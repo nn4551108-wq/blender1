@@ -1,1 +1,2 @@
 Referenced by issue #138613, Template Output Paths not resolved properly when using ALT+Click
+Referenced by pull request #167538, Fix: Viewport render leaking render result lock on invalid output path
