@@ -161,6 +161,12 @@ class TestGpuPointSize(unittest.TestCase):
 
     def setUp(self):
         gpu.init()
+
+        # Clearing and reading the texture requires a render boundary on Metal, which can't be
+        # guaranteed from Python.
+        if gpu.platform.backend_type_get() == "METAL":
+            self.skipTest("Texture clear and read require a render boundary on Metal")
+
         self.texture = gpu.types.GPUTexture(size=(8, 8), format='RGBA8')
         self.framebuffer = gpu.types.GPUFrameBuffer(color_slots=[self.texture])
 
@@ -216,12 +222,11 @@ class TestGpuPointSize(unittest.TestCase):
         """The shader is reported on every backend, but only Vulkan and Metal skip the draw."""
         warnings_caught, drawn_pixels = self._draw_point(self._make_point_shader(False))
         self.assertEqual(len(self._point_size_warnings(warnings_caught)), 1)
+        # On OpenGL the draw is performed, but the point size is undefined as
+        # `GL_PROGRAM_POINT_SIZE` is always enabled, so the drawn pixels depend on the driver.
         if gpu.platform.backend_type_get() in {"VULKAN", "METAL"}:
             # The draw call is skipped.
             self.assertEqual(drawn_pixels, 0)
-        else:
-            # OpenGL has a global point size, so the draw is still performed.
-            self.assertGreater(drawn_pixels, 0)
 
     def test_deprecated_point_builtin(self):
         """Drawing points with a regular builtin still works on OpenGL."""
