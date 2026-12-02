@@ -41,7 +41,7 @@ uint decode_object_id(uint i)
   return (i & 0xFFFFu) + 1u;
 }
 
-uint decode_gs_id(uint i)
+uint decode_gs_id_truncated(uint i)
 {
   return i >> 16u;
 }
@@ -415,7 +415,7 @@ struct OpaqueOut {
 
 [[fragment]] void frag_opaque([[resource_table]] Resources &srt,
                               [[in]] const VertOutCommon &v_out,
-                              [[in, condition(use_gsplat)]] const VertOutGsplat &v_out_gsplat,
+                              [[in, condition(use_gsplat)]] const VertOutGsplat &v_out_gs,
                               [[frag_coord]] const float4 frag_co,
                               [[front_facing]] const bool facing,
                               [[out]] OpaqueOut &frag_out)
@@ -437,10 +437,11 @@ struct OpaqueOut {
 
   if (srt.use_gsplat) [[static_branch]] {
     /* For gsplats, we do a dithered discard instead of proper transparency. */
-    const uint gs_id_mod = detail::decode_gs_id(v_out.object_id);
-    const float threshold = detail::alpha_threshold(v_out_gsplat.P, gs_id_mod);
-    const float alpha = draw::gsplat::evaluate_gaussian(v_out.uv, v_out.alpha);
+    float alpha = draw::gsplat::evaluate_gaussian(v_out.uv, v_out.alpha);
+    alpha = saturate(alpha * (256.0f / 255.0f));
 
+    const uint gs_id = detail::decode_gs_id_truncated(v_out.object_id);
+    const float threshold = detail::alpha_threshold(v_out_gs.P, gs_id);
     if (alpha <= threshold) {
       gpu_discard_fragment();
     }
