@@ -529,7 +529,7 @@ void BKE_idtype_id_foreach_embedded_id(ID *id, FunctionRef<void(ID &embedded_id)
 void BKE_idtype_id_foreach_embedded_id_pair(
     ID *id_a, ID *id_b, FunctionRef<void(ID **embedded_a_p, ID **embedded_b_p)> fn)
 {
-  BLI_assert(GS(id_a->name) == GS(id_b->name));
+  BLI_assert(id_a->id_type() == id_b->id_type());
 
   /* Slots are in the same order for IDs of the same type. */
   Vector<ID **> embedded_a_ps;
@@ -543,6 +543,8 @@ void BKE_idtype_id_foreach_embedded_id_pair(
       id_b, [&](ID **embedded_id_p, const ID_Type /*id_type*/, StringRefNull /*rna_identifier*/) {
         fn(embedded_a_ps[index++], embedded_id_p);
       });
+  /* This code assumes that both owner IDs have exactly the same layout of embedded IDs. */
+  BLI_assert(embedded_a_ps.size() == index);
 }
 
 }  // namespace blender

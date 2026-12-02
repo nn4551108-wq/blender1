@@ -869,11 +869,20 @@ static bool strip_foreach_member_id_cb(Strip *strip, void *user_data)
 static void scene_foreach_embedded_id(ID *id, IDTypeForeachEmbeddedIDFunctionCallback fn)
 {
   Scene *scene = id_cast<Scene *>(id);
+
   /* Only used in files. When there is a compositing node group, the node tree was written for
    * forward compatibility only and is ignored, see #scene_blend_read_data. */
-  if (scene->compositing_node_group == nullptr) {
+  /* WARNING! This is an unfortunate case. Ideally, processing a given pointer should never be
+   * conditional here. `BKE_idtype_id_foreach_embedded_id_pair` e.g. relies on identical layout of
+   * embedded IDs in both processed owner IDs.
+   *
+   * Here it should be fine however, as `Scene::nodetree` should only ever be non-null while
+   * `Scene::compositing_node_group` is null, during readfile, when loading older blendfiles. In
+   * all other cases (in particular in any runtime case), it should always be null. */
+  if (scene->compositing_node_group == nullptr && scene->nodetree != nullptr) {
     fn(reinterpret_cast<ID **>(&scene->nodetree), ID_NT, "node_tree");
   }
+
   fn(reinterpret_cast<ID **>(&scene->master_collection), ID_GR, "collection");
 }
 
