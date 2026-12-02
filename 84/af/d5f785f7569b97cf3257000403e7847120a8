@@ -1,3 +1,4 @@
 Referenced by issue #162688, Windows: Keyboard input lost after switching from a Chinese IME-enabled app when "Use different input method per app window" is enabled
 Referenced by issue #162327, transfom navigate hotkey doesn't work with click-drag
 Referenced by issue #162330, transfom modal navigate hotkey cannot be remapped
+Referenced by issue #167552, XR: Passthrough washed out by the viewport background
