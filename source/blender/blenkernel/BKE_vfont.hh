@@ -160,8 +160,19 @@ void BKE_vfont_char_build(const Curve &cu,
                           int charidx,
                           float fsize);
 
+/**
+ * A glyph placed by text shaping (HarfBuzz).
+ *
+ * Shaping maps characters to glyphs, but not one-to-one. A cluster of characters may be
+ * drawn with a single glyph (ligatures, pre-composed accents), a character may take a contextual
+ * form (Arabic initial/medial/final forms) or be split into several glyphs, and glyphs are
+ * positioned relative to each other. Glyphs are identified by their
+ * index in the font file, not by a code-point, see #BKE_vfontdata_glyph_from_freetypefont.
+ */
 struct VFontGlyph {
+  /** The glyph's index in the font file. */
   uint glyph_index = 0;
+  /** Position relative to the character the glyph is drawn with (in VFont units). */
   float2 offset = float2(0.0f);
   /**
    * The character the glyph comes from relative to the character drawn with it, non-zero for a
@@ -170,6 +181,9 @@ struct VFontGlyph {
   int char_offset = 0;
 };
 
+/**
+ * The glyphs each character of the text is drawn with.
+ */
 struct VFontTextGlyphs {
   struct Char {
     /* The font of the glyphs, null when the character isn't shaped. */
@@ -180,6 +194,7 @@ struct VFontTextGlyphs {
      */
     IndexRange glyphs;
   };
+  /** One per character of the text. */
   Vector<Char> chars;
   Vector<VFontGlyph> glyphs;
 };

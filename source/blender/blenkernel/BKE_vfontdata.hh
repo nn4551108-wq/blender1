@@ -55,6 +55,18 @@ struct VFontData {
    */
   Map<uint, struct VChar *> *characters;
 
+  /**
+   * A hash that maps `uint -> VChar` (glyph indices to glyph outlines), for shaped text.
+   *
+   * Text shaping outputs glyph indices of the font file rather than code-points,
+   * so their outlines are loaded by index (see #BKE_vfontdata_glyph_from_freetypefont).
+   *
+   * #VFontData::characters is still used for text that isn't shaped: without HarfBuzz,
+   * for fonts HarfBuzz can't read, and for characters the font has
+   * no glyph for.
+   *
+   * \note values may be null as with #VFontData::characters.
+   */
   Map<uint, struct VChar *> *glyphs;
   char name[128];
 

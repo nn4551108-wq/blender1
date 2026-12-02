@@ -748,9 +748,14 @@ struct VFontCharShape {
   bool is_shaped = false;
 };
 
+/**
+ * The result of shaping the text, indexed by character (see #vfont_text_shape).
+ * The layout reads advances and glyphs from it in place of the per-character #VChar.
+ */
 struct VFontShapeData {
-  /* Empty when shaping is unused. */
+  /* One per character of the text (including the trailing null), empty when shaping is unused. */
   Array<VFontCharShape> chars;
+  /** The glyphs of all characters, sliced by #VFontCharShape::glyph_start & glyph_num. */
   Vector<VFontGlyph> glyphs;
 
   /** Return the shape for character `index`, or null when unshaped. */
@@ -903,8 +908,14 @@ static void vfont_text_run_shape(VFont *vfont,
   const hb_glyph_info_t *infos = hb_buffer_get_glyph_infos(buffer, &glyph_num);
   const hb_glyph_position_t *positions = hb_buffer_get_glyph_positions(buffer, nullptr);
 
+  /**
+   * Where each glyph of `buffer` was stored, so glyphs can be matched to the character within
+   * their cluster they come from.
+   */
   struct GlyphDst {
+    /** Index in #VFontShapeData::glyphs, -1 when the glyph wasn't stored. */
     int index = -1;
+    /** The end of the glyph's cluster (exclusive character index). */
     int char_end = -1;
   };
   Array<GlyphDst, 64> glyph_dsts(glyph_num);
@@ -958,9 +969,11 @@ static void vfont_text_run_shape(VFont *vfont,
   }
 
   if (use_char_offset) {
-    /* A mark composed into its base's glyph (e.g. `A` + U+0308 as `Adieresis`)
-     * and has no glyph of its own, so it uses the base's material.
-     d*/
+    /* A cluster has characters with different materials: find the character each glyph comes
+     * from by shaping again at character cluster level, falling back to matching the glyph to
+     * the character's nominal glyph. A mark composed into its base's glyph
+     * (e.g. `A` + U+0308 as `Adieresis`) has no glyph of its own, so it uses the base's
+     * material. */
     hb_buffer_t *buffer_chars = buffer_shape(HB_BUFFER_CLUSTER_LEVEL_CHARACTERS);
     uint glyph_chars_num = 0;
     const hb_glyph_info_t *infos_chars = hb_buffer_get_glyph_infos(buffer_chars, &glyph_chars_num);
