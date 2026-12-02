@@ -606,11 +606,14 @@ class _defs_view3d_add:
     def cube_add():
         def draw_settings(context, layout, tool, *, extra=False):
             show_extra = _defs_view3d_add.draw_settings_interactive_add(layout, context.tool_settings, tool, extra)
-            if show_extra:
-                layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
+            if extra:
+                return
 
             props = tool.operator_properties("mesh.primitive_cube_add")
             layout.prop(props, "subdivisions")
+
+            if show_extra:
+                layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 
             _defs_view3d_add.draw_settings_defaults_init(context.mode, tool, 'CUBE')
 
