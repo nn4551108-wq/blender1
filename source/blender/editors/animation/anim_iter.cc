@@ -6,7 +6,7 @@
  * \ingroup edanimation
  */
 
-#include "float.h"
+#include <cfloat>
 
 #include "BLI_bounds_types.hh"
 #include "BLI_span.hh"
