@@ -521,6 +521,7 @@ static void rna_Object_shape_key_remove(Object *ob,
   }
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  DEG_relations_tag_update(bmain);
   WM_main_add_notifier(NC_OBJECT | ND_DRAW, ob);
 
   kb_ptr->invalidate();
@@ -531,6 +532,7 @@ static void rna_Object_shape_key_clear(Object *ob, Main *bmain)
   BKE_object_shapekey_free(bmain, ob);
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  DEG_relations_tag_update(bmain);
   WM_main_add_notifier(NC_OBJECT | ND_DRAW, ob);
 }
 
