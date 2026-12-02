@@ -2243,7 +2243,7 @@ static void direct_link_id_embedded_id(BlendDataReader *reader,
                                        ID *id_old)
 {
   /* Note: This code follows the same logic as in `BKE_idtype_id_foreach_embedded_id_pair`, but
-   * cannot use that generic API because of the way it handles missing embedded pointers form the
+   * cannot use that generic API because of the way it handles missing embedded pointers from the
    * old 'reference' owner ID vs. from the newly read one. */
 
   const IDTypeInfo *type_info = BKE_idtype_get_info_from_id(id);
