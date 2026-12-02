@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include "BLI_enum_flags.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_math_vector_types.hh"
@@ -599,7 +601,7 @@ struct TransCon {
   eTConstraint mode;
   void (*drawExtra)(TransInfo *t);
 
-  /* NOTE: if 'tc' is NULL, 'td' must also be NULL.
+  /* NOTE: if 'tc' is NULL, 'td_index' must be std::nullopt.
    * For constraints that needs to draw differently from the other
    * uses this instead of the generic draw function. */
 
@@ -607,18 +609,18 @@ struct TransCon {
    * The last three parameters are pointers to the in/out/printable vectors. */
   void (*applyVec)(const TransInfo *t,
                    const TransDataContainer *tc,
-                   const TransData *td,
+                   std::optional<int> td_index,
                    const float in[3],
                    float r_out[3]);
   /** Apply function pointer for size transformation. */
   void (*applySize)(const TransInfo *t,
                     const TransDataContainer *tc,
-                    const TransData *td,
+                    std::optional<int> td_index,
                     float r_smat[3][3]);
   /** Apply function pointer for rotation transformation. */
   void (*applyRot)(const TransInfo *t,
                    const TransDataContainer *tc,
-                   const TransData *td,
+                   std::optional<int> td_index,
                    float r_axis[3]);
 };
 
@@ -1176,8 +1178,7 @@ void calculatePropRatio(TransInfo *t);
  * Similar to #ElementRotation.
  */
 void transform_data_ext_rotate(const TransDataContainer *tc,
-                               TransData *td,
-                               TransDataExtension *td_ext,
+                               int td_index,
                                float mat[3][3],
                                bool use_drot);
 

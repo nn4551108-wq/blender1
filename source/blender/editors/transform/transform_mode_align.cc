@@ -32,6 +32,8 @@ static void applyAlign(TransInfo *t)
   int i;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
+    /* Since data_axismtx is only allocated when needed, it may be null
+     * if align to transform orientation is run in edit mode. */
     if (tc->data_axismtx == nullptr) {
       continue;
     }
@@ -60,8 +62,7 @@ static void applyAlign(TransInfo *t)
 
       mul_m3_m3m3(mat, t->spacemtx, invmat);
 
-      TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
-      ElementRotation(t, tc, td, td_ext, mat, t->around);
+      ElementRotation(t, tc, i, mat, t->around);
     }
     /* Restoring original center. */
     copy_v3_v3(tc->center_local, center);

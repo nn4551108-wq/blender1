@@ -16,10 +16,10 @@
 #include "BLI_array_utils.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_kdtree_new.hh"
-#include "BLI_linklist_stack.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_vector.hh"
 
 #include "BKE_action.hh"
 #include "BKE_anim_data.hh"
@@ -394,86 +394,82 @@ void transform_autoik_update(TransInfo *t, short mode)
 /** \name Curve Surface
  * \{ */
 
-void calc_distanceCurveVerts(TransData *head,
-                             TransData *tail,
-                             TransDataPropDist *dist_head,
-                             const float mtx[3][3],
-                             bool cyclic)
+void calc_distanceCurveVerts(TransDataContainer *tc,
+                             const int head_index,
+                             const int tail_index,
+                             const bool cyclic)
 {
-  TransData *td;
-  BLI_LINKSTACK_DECLARE(queue, TransData *);
-  BLI_LINKSTACK_INIT(queue);
-  for (td = head; td <= tail; td++) {
-    const int index = td - head;
-    if (td->flag & TD_SELECTED) {
-      dist_head[index].dist = 0.0f;
-      BLI_LINKSTACK_PUSH(queue, td);
+  const TransData *data = tc->data;
+  TransDataPropDist *data_dist = tc->data_dist;
+  Vector<int> queue;
+  for (const int index : IndexRange::from_begin_end_inclusive(head_index, tail_index)) {
+    if (data[index].flag & TD_SELECTED) {
+      data_dist[index].dist = 0.0f;
+      queue.append(index);
     }
     else {
-      dist_head[index].dist = FLT_MAX;
+      data_dist[index].dist = FLT_MAX;
     }
   }
 
-  while ((td = BLI_LINKSTACK_POP(queue))) {
-    const int td_index = td - head;
+  while (!queue.is_empty()) {
+    const int td_index = queue.pop_last();
+    const TransData *td = &data[td_index];
     float dist;
     float vec[3];
 
-    TransData *next_td = nullptr;
+    int next_index = -1;
 
-    if (td + 1 <= tail) {
-      next_td = td + 1;
+    if (td_index + 1 <= tail_index) {
+      next_index = td_index + 1;
     }
     else if (cyclic) {
-      next_td = head;
+      next_index = head_index;
     }
 
-    if (next_td != nullptr) {
-      const int next_index = next_td - head;
-      sub_v3_v3v3(vec, next_td->center, td->center);
-      mul_m3_v3(mtx, vec);
-      dist = len_v3(vec) + dist_head[td_index].dist;
+    if (next_index != -1) {
+      sub_v3_v3v3(vec, data[next_index].center, td->center);
+      mul_m3_v3(tc->mat3, vec);
+      dist = len_v3(vec) + data_dist[td_index].dist;
 
-      if (dist < dist_head[next_index].dist) {
-        dist_head[next_index].dist = dist;
-        BLI_LINKSTACK_PUSH(queue, next_td);
+      if (dist < data_dist[next_index].dist) {
+        data_dist[next_index].dist = dist;
+        queue.append(next_index);
       }
     }
 
-    next_td = nullptr;
+    next_index = -1;
 
-    if (td - 1 >= head) {
-      next_td = td - 1;
+    if (td_index - 1 >= head_index) {
+      next_index = td_index - 1;
     }
     else if (cyclic) {
-      next_td = tail;
+      next_index = tail_index;
     }
 
-    if (next_td != nullptr) {
-      const int next_index = next_td - head;
-      sub_v3_v3v3(vec, next_td->center, td->center);
-      mul_m3_v3(mtx, vec);
-      dist = len_v3(vec) + dist_head[td_index].dist;
+    if (next_index != -1) {
+      sub_v3_v3v3(vec, data[next_index].center, td->center);
+      mul_m3_v3(tc->mat3, vec);
+      dist = len_v3(vec) + data_dist[td_index].dist;
 
-      if (dist < dist_head[next_index].dist) {
-        dist_head[next_index].dist = dist;
-        BLI_LINKSTACK_PUSH(queue, next_td);
+      if (dist < data_dist[next_index].dist) {
+        data_dist[next_index].dist = dist;
+        queue.append(next_index);
       }
     }
   }
-  BLI_LINKSTACK_FREE(queue);
 }
 
 TransDataCurveHandleFlags *initTransDataCurveHandles(TransDataContainer *tc,
-                                                     TransData *td,
+                                                     const int td_index,
                                                      BezTriple *bezt)
 {
   if (tc->data_hdata == nullptr) {
     tc->data_hdata = MEM_new_array_zeroed<TransDataCurveHandleFlags>(tc->data_len,
                                                                      "CuHandle Data");
   }
-  td->flag |= TD_BEZTRIPLE;
-  TransDataCurveHandleFlags *hdata = &tc->data_hdata[td - tc->data];
+  tc->data[td_index].flag |= TD_BEZTRIPLE;
+  TransDataCurveHandleFlags *hdata = &tc->data_hdata[td_index];
   hdata->ih1 = bezt->h1;
   hdata->h1 = &bezt->h1;
   hdata->ih2 = bezt->h2; /* In case the second is not selected. */

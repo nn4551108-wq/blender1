@@ -95,9 +95,9 @@ static void createTransParticleVerts(bContext * /*C*/, TransInfo *t)
 
     invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
 
+    int td_index = 0;
     for (i = 0, point = edit->points; i < edit->totpoint; i++, point++) {
-      TransData *head, *tail;
-      head = tail = td;
+      const int head_index = td_index;
 
       if (!(point->flag & PEP_TRANSFORM)) {
         continue;
@@ -135,10 +135,11 @@ static void createTransParticleVerts(bContext * /*C*/, TransInfo *t)
         }
 
         td++;
-        tail++;
+        td_index++;
       }
-      if (is_prop_edit && head != tail) {
-        calc_distanceCurveVerts(head, tail - 1, &tc->data_dist[head - tc->data], tc->mat3, false);
+      const int tail_index = td_index;
+      if (is_prop_edit && head_index != tail_index) {
+        calc_distanceCurveVerts(tc, head_index, tail_index - 1, false);
       }
     }
   }

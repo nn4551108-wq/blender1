@@ -62,12 +62,15 @@ static const float *shrinkfatten_shell_factor_ensure(TransDataContainer *tc)
   return static_cast<const float *>(tc->custom.mode.data);
 }
 
-static void transdata_elem_shrink_fatten(TransData *td, const float distance)
+static void transdata_elem_shrink_fatten(const TransDataContainer *tc,
+                                         const int td_index,
+                                         const float distance)
 {
+  TransData *td = &tc->data[td_index];
   /* Get the final offset. */
   const float tdistance = distance * td->factor;
 
-  madd_v3_v3v3fl(td->loc, td->iloc, tc->data_axismtx[td - tc->data][2], tdistance);
+  madd_v3_v3v3fl(td->loc, td->iloc, tc->data_axismtx[td_index][2], tdistance);
 }
 
 static eRedrawFlag shrinkfatten_handleEvent(TransInfo *t, const wmEvent *event)
@@ -153,7 +156,7 @@ static void applyShrinkFatten(TransInfo *t)
         if (shell_factors) {
           elem_distance *= shell_factors[i];
         }
-        transdata_elem_shrink_fatten(td, elem_distance);
+        transdata_elem_shrink_fatten(tc, i, elem_distance);
       }
     });
   }

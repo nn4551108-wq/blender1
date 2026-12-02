@@ -250,12 +250,12 @@ void protectedScaleBits(short protectflag, float scale[3])
 /** \name Transform Limits
  * \{ */
 
-void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransData *td)
+void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, const int td_index)
 {
   if (!tc->data_ext) {
     return;
   }
-  const int td_index = td - tc->data;
+  TransData *td = &tc->data[td_index];
   TransDataExtension *td_ext = &tc->data_ext[td_index];
   if (td_ext->con) {
     const bConstraintTypeInfo *ctiLoc = BKE_constraint_typeinfo_from_type(
@@ -381,16 +381,14 @@ static void constraintob_from_transdata(bConstraintOb *cob, TransDataExtension *
 
 static void constraintRotLim(const TransInfo * /*t*/,
                              const TransDataContainer *tc,
-                             TransData *td,
-                             TransDataExtension *td_ext)
+                             const int td_index)
 {
+  TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[td_index] : nullptr;
   if (td_ext && td_ext->con) {
     const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_from_type(CONSTRAINT_TYPE_ROTLIMIT);
     bConstraintOb cob;
     bConstraint *con;
     bool do_limit = false;
-
-    const int td_index = td - tc->data;
 
     /* Evaluate valid constraints. */
     for (con = td_ext->con; con; con = con->next) {
@@ -592,15 +590,15 @@ void headerRotation(TransInfo *t, MutableCStr str, float final)
 
 void ElementRotation_ex(const TransInfo *t,
                         const TransDataContainer *tc,
-                        TransData *td,
-                        TransDataExtension *td_ext,
+                        const int td_index,
                         const float mat[3][3],
                         const float *center)
 {
+  TransData *td = &tc->data[td_index];
+  TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[td_index] : nullptr;
   float vec[3], totmat[3][3], smat[3][3];
   float eul[3], fmat[3][3], quat[4];
 
-  const int td_index = td - tc->data;
   const TransDataMatrix *td_mtx = tc->data_mtx ? &tc->data_mtx[td_index] : nullptr;
   const auto *mtx = td_mtx ? td_mtx->mtx : tc->mat3;
   const auto *smtx = td_mtx ? td_mtx->smtx : tc->imat3;
@@ -687,7 +685,7 @@ void ElementRotation_ex(const TransInfo *t,
 
       add_v3_v3v3(td->loc, td->iloc, vec);
 
-      constraintTransLim(t, tc, td);
+      constraintTransLim(t, tc, td_index);
     }
 
     /* Rotation. */
@@ -745,7 +743,7 @@ void ElementRotation_ex(const TransInfo *t,
         copy_v3_v3(td_ext->rot, eul);
       }
 
-      constraintRotLim(t, tc, td, td_ext);
+      constraintRotLim(t, tc, td_index);
     }
   }
   else {
@@ -763,7 +761,7 @@ void ElementRotation_ex(const TransInfo *t,
       add_v3_v3v3(td->loc, td->iloc, vec);
     }
 
-    constraintTransLim(t, tc, td);
+    constraintTransLim(t, tc, td_index);
 
     /* Rotation. */
     if ((t->flag & T_V3D_ALIGN) == 0) { /* Align mode doesn't rotate objects itself. */
@@ -843,18 +841,18 @@ void ElementRotation_ex(const TransInfo *t,
         copy_v3_v3(td_ext->rot, eul);
       }
 
-      constraintRotLim(t, tc, td, td_ext);
+      constraintRotLim(t, tc, td_index);
     }
   }
 }
 
 void ElementRotation(const TransInfo *t,
                      const TransDataContainer *tc,
-                     TransData *td,
-                     TransDataExtension *td_ext,
+                     const int td_index,
                      const float mat[3][3],
                      const short around)
 {
+  const TransData *td = &tc->data[td_index];
   const float *center;
 
   /* Local constraint shouldn't alter center. */
@@ -865,7 +863,7 @@ void ElementRotation(const TransInfo *t,
     center = tc->center_local;
   }
 
-  ElementRotation_ex(t, tc, td, td_ext, mat, center);
+  ElementRotation_ex(t, tc, td_index, mat, center);
 }
 
 /** \} */
@@ -980,7 +978,7 @@ void ElementResize(const TransInfo *t,
   }
 
   if (t->con.applySize) {
-    t->con.applySize(t, tc, td, tmat);
+    t->con.applySize(t, tc, td_index, tmat);
   }
 
   /* Local constraint shouldn't alter center. */
@@ -1116,7 +1114,7 @@ void ElementResize(const TransInfo *t,
     add_v3_v3v3(td->loc, td->iloc, vec);
   }
 
-  constraintTransLim(t, tc, td);
+  constraintTransLim(t, tc, td_index);
 }
 
 /** \} */
@@ -1268,7 +1266,7 @@ void transform_mode_default_modal_orientation_set(TransInfo *t, int type)
 void transform_mode_rotation_axis_get(const TransInfo *t, float3 &r_axis)
 {
   if ((t->con.mode & CON_APPLY) && t->con.applyRot) {
-    t->con.applyRot(t, nullptr, nullptr, r_axis);
+    t->con.applyRot(t, nullptr, std::nullopt, r_axis);
   }
   else {
     r_axis = t->spacemtx[t->orient_axis];

@@ -91,8 +91,7 @@ static void rmat_cache_update(RotateMatrixCache *rmc,
 
 static void transdata_elem_rotate(const TransInfo *t,
                                   const TransDataContainer *tc,
-                                  TransData *td,
-                                  TransDataExtension *td_ext,
+                                  const int td_index,
                                   const float axis[3],
                                   const float angle,
                                   const float angle_step,
@@ -100,6 +99,8 @@ static void transdata_elem_rotate(const TransInfo *t,
                                   const std::optional<int> quadrant,
                                   RotateMatrixCache *rmc)
 {
+  const TransData *td = &tc->data[td_index];
+  TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[td_index] : nullptr;
   float axis_buffer[3];
   const float *axis_final = axis;
 
@@ -109,7 +110,7 @@ static void transdata_elem_rotate(const TransInfo *t,
   if (t->con.applyRot) {
     copy_v3_v3(axis_buffer, axis);
     axis_final = axis_buffer;
-    t->con.applyRot(t, tc, td, axis_buffer);
+    t->con.applyRot(t, tc, td_index, axis_buffer);
     angle_final = angle * td->factor;
     if (td->factor != 1.0f) {
       quadrant_final = std::nullopt;
@@ -143,7 +144,7 @@ static void transdata_elem_rotate(const TransInfo *t,
       /* Intermediate step angles are not quadrant angles. */
       axis_angle_normalized_to_mat3_with_quadrant(
           rmc->mat, axis_final, angle_progress, std::nullopt);
-      ElementRotation(t, tc, td, td_ext, rmc->mat, t->around);
+      ElementRotation(t, tc, td_index, rmc->mat, t->around);
     }
     rmat_cache_reset(rmc);
   }
@@ -153,7 +154,7 @@ static void transdata_elem_rotate(const TransInfo *t,
 
   rmat_cache_update(rmc, axis_final, angle_final, quadrant_final);
 
-  ElementRotation(t, tc, td, td_ext, rmc->mat, t->around);
+  ElementRotation(t, tc, td_index, rmc->mat, t->around);
 }
 
 /** \} */
@@ -173,7 +174,7 @@ static float RotationBetween(TransInfo *t, const float p1[3], const float p2[3])
   if (t->con.applyRot != nullptr && (t->con.mode & CON_APPLY)) {
     float axis[3];
 
-    t->con.applyRot(t, nullptr, nullptr, axis);
+    t->con.applyRot(t, nullptr, std::nullopt, axis);
 
     angle = -angle_signed_on_axis_v3v3_v3(start, end, axis);
   }
@@ -246,12 +247,11 @@ static void applyRotationValue(TransInfo *t,
       rmat_cache_init(&rmc, angle, axis, quadrant);
       for (const int i : range) {
         TransData *td = &tc->data[i];
-        TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
         if (td->flag & TD_SKIP) {
           continue;
         }
         transdata_elem_rotate(
-            t, tc, td, td_ext, axis, angle, angle_step, is_large_rotation, quadrant, &rmc);
+            t, tc, i, axis, angle, angle_step, is_large_rotation, quadrant, &rmc);
       }
     });
   }

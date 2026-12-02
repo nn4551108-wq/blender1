@@ -1408,11 +1408,11 @@ void calculatePropRatio(TransInfo *t)
 }
 
 void transform_data_ext_rotate(const TransDataContainer *tc,
-                               TransData *td,
-                               TransDataExtension *td_ext,
+                               const int td_index,
                                float mat[3][3],
                                bool use_drot)
 {
+  TransDataExtension *td_ext = &tc->data_ext[td_index];
   float smat[3][3];
   float fmat[3][3];
   float obmat[3][3];
@@ -1420,7 +1420,7 @@ void transform_data_ext_rotate(const TransDataContainer *tc,
   float dmat[3][3]; /* Delta rotation. */
   float dmat_inv[3][3];
 
-  mul_m3_m3m3(smat, tc->data_mtx ? tc->data_mtx[td - tc->data].smtx : tc->imat3, mat);
+  mul_m3_m3m3(smat, tc->data_mtx ? tc->data_mtx[td_index].smtx : tc->imat3, mat);
 
   /* Logic from #BKE_object_rot_to_mat3. */
   if (use_drot) {

@@ -401,6 +401,7 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
   copy_m3_m3(tc->imat3, smtx);
 
   bool at_least_one_key_selected = false;
+  int td_index = 0;
 
   /* Loop 2: build transdata arrays. */
   for (bAnimListElem *ale : unique_fcu_anim_list_elements) {
@@ -436,7 +437,7 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
           bool is_sel = (sel_key || sel_left || sel_right);
           /* We always select all handles for proportional editing * if central handle is
            * selected. */
-          initTransDataCurveHandles(tc, td, bezt);
+          initTransDataCurveHandles(tc, td_index, bezt);
           bezt_to_transdata(td++,
                             td2d++,
                             tdg++,
@@ -447,11 +448,10 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
                             is_sel,
                             true,
                             intvals,
-                            mtx,
-                            smtx,
                             unit_mapping.scale,
                             unit_mapping.offset);
-          initTransDataCurveHandles(td, bezt);
+          td_index++;
+          initTransDataCurveHandles(tc, td_index, bezt);
           bezt_to_transdata(td++,
                             td2d++,
                             tdg++,
@@ -462,11 +462,10 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
                             is_sel,
                             false,
                             intvals,
-                            mtx,
-                            smtx,
                             unit_mapping.scale,
                             unit_mapping.offset);
-          initTransDataCurveHandles(td, bezt);
+          td_index++;
+          initTransDataCurveHandles(tc, td_index, bezt);
           bezt_to_transdata(td++,
                             td2d++,
                             tdg++,
@@ -477,10 +476,9 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
                             is_sel,
                             true,
                             intvals,
-                            mtx,
-                            smtx,
                             unit_mapping.scale,
                             unit_mapping.offset);
+          td_index++;
 
           if (is_sel) {
             bezt->f1 |= BEZT_FLAG_TEMP_TAG;
@@ -492,7 +490,7 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
           /* Only include handles if selected, irrespective of the interpolation modes.
            * also, only treat handles specially if the center point isn't selected. */
           if (sel_left) {
-            hdata = initTransDataCurveHandles(tc, td, bezt);
+            hdata = initTransDataCurveHandles(tc, td_index, bezt);
             bezt_to_transdata(td++,
                               td2d++,
                               tdg++,
@@ -503,16 +501,15 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
                               sel_left,
                               true,
                               intvals,
-                              mtx,
-                              smtx,
                               unit_mapping.scale,
                               unit_mapping.offset);
+            td_index++;
             bezt->f1 |= BEZT_FLAG_TEMP_TAG;
           }
 
           if (sel_right) {
             if (hdata == nullptr) {
-              hdata = initTransDataCurveHandles(tc, td, bezt);
+              hdata = initTransDataCurveHandles(tc, td_index, bezt);
             }
             bezt_to_transdata(td++,
                               td2d++,
@@ -524,10 +521,9 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
                               sel_right,
                               true,
                               intvals,
-                              mtx,
-                              smtx,
                               unit_mapping.scale,
                               unit_mapping.offset);
+            td_index++;
             bezt->f3 |= BEZT_FLAG_TEMP_TAG;
           }
 
@@ -546,7 +542,7 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
             /* If handles were not selected, store their selection status. */
             if (!(sel_left) || !(sel_right)) {
               if (hdata == nullptr) {
-                hdata = initTransDataCurveHandles(tc, td, bezt);
+                hdata = initTransDataCurveHandles(tc, td_index, bezt);
               }
             }
 
@@ -560,10 +556,9 @@ static void createTransGraphEditData(bContext *C, TransInfo *t)
                               sel_key,
                               false,
                               intvals,
-                              mtx,
-                              smtx,
                               unit_mapping.scale,
                               unit_mapping.offset);
+            td_index++;
             bezt->f2 |= BEZT_FLAG_TEMP_TAG;
           }
           /* Special hack (must be done after #initTransDataCurveHandles(),

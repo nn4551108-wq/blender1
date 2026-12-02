@@ -192,7 +192,7 @@ static void applyResize(TransInfo *t)
 
   size_to_mat3(mat, t->values_final);
   if (t->con.mode & CON_APPLY) {
-    t->con.applySize(t, nullptr, nullptr, mat);
+    t->con.applySize(t, nullptr, std::nullopt, mat);
 
     /* Only so we have re-usable value with redo. */
     float pvec[3] = {0.0f, 0.0f, 0.0f};
@@ -230,7 +230,7 @@ static void applyResize(TransInfo *t)
     size_to_mat3(mat, t->values_final);
 
     if (t->con.mode & CON_APPLY) {
-      t->con.applySize(t, nullptr, nullptr, mat);
+      t->con.applySize(t, nullptr, std::nullopt, mat);
     }
 
     FOREACH_TRANS_DATA_CONTAINER (t, tc) {

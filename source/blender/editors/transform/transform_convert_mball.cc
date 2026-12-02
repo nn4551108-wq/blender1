@@ -67,13 +67,14 @@ static void createTransMBallVerts(bContext * /*C*/, TransInfo *t)
                                                                  "MetaElement_TransExtension");
     tc->data_axismtx = MEM_new_array_zeroed<float[3][3]>(tc->data_len, __func__);
 
+    int td_index = 0;
     for (MetaElem &ml : *mb->editelems) {
       if (is_prop_edit || (ml.flag & SELECT)) {
         td->loc = &ml.x;
         copy_v3_v3(td->iloc, td->loc);
         copy_v3_v3(td->center, td->loc);
 
-        quat_to_mat3(tc->data_axismtx[td - tc->data], ml.quat);
+        quat_to_mat3(tc->data_axismtx[td_index], ml.quat);
 
         if (ml.flag & SELECT) {
           td->flag = TD_SELECTED | TD_USEQUAT | TD_SINGLE_SCALE;
@@ -105,6 +106,7 @@ static void createTransMBallVerts(bContext * /*C*/, TransInfo *t)
         tx->rot = nullptr;
 
         td++;
+        td_index++;
         tx++;
       }
     }

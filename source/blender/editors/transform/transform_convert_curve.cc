@@ -185,10 +185,10 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
     auto *data_dist = tc->data_dist;
 
     TransData *td = tc->data;
+    int td_index = 0;
     ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
     for (Nurb &nu : *nurbs) {
-      TransData *head, *tail;
-      head = tail = td;
+      const int head_index = td_index;
       bool has_any_selected = false;
       if (nu.type == CU_BEZIER) {
         for (a = 0, bezt = nu.bezt; a < nu.pntsu; a++, bezt++) {
@@ -235,14 +235,14 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
               }
               td->val = nullptr;
 
-              hdata = initTransDataCurveHandles(tc, td, bezt);
+              hdata = initTransDataCurveHandles(tc, td_index, bezt);
 
               if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
-                copy_m3_m3(data_axismtx[td - tc->data], axismtx);
+                copy_m3_m3(data_axismtx[td_index], axismtx);
               }
 
               td++;
-              tail++;
+              td_index++;
             }
 
             /* This is the Curve Point, the other two are handles. */
@@ -271,19 +271,19 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
               }
 
               if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
-                copy_m3_m3(data_axismtx[td - tc->data], axismtx);
+                copy_m3_m3(data_axismtx[td_index], axismtx);
               }
 
               if ((bezt_tx & SEL_F1) == 0 && (bezt_tx & SEL_F3) == 0) {
                 /* If the middle is selected but the sides aren't, this is needed. */
                 if (hdata == nullptr) {
                   /* If the handle was not saved by the previous handle. */
-                  hdata = initTransDataCurveHandles(tc, td, bezt);
+                  hdata = initTransDataCurveHandles(tc, td_index, bezt);
                 }
               }
 
               td++;
-              tail++;
+              td_index++;
             }
             if (is_prop_edit || bezt_tx & SEL_F3) {
               copy_v3_v3(td->iloc, bezt->vec[2]);
@@ -313,15 +313,15 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
 
               if (hdata == nullptr) {
                 /* If the handle was not saved by the previous handle. */
-                hdata = initTransDataCurveHandles(tc, td, bezt);
+                hdata = initTransDataCurveHandles(tc, td_index, bezt);
               }
 
               if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
-                copy_m3_m3(data_axismtx[td - tc->data], axismtx);
+                copy_m3_m3(data_axismtx[td_index], axismtx);
               }
 
               td++;
-              tail++;
+              td_index++;
             }
 
             (void)hdata; /* Quiet warning. */
@@ -359,25 +359,25 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
                   BKE_nurb_bpoint_calc_normal(&nu, bp, normal);
                   BKE_nurb_bpoint_calc_plane(&nu, bp, plane);
 
-                  createSpaceNormalTangent_or_fallback(data_axismtx[td - tc->data], normal, plane);
+                  createSpaceNormalTangent_or_fallback(data_axismtx[td_index], normal, plane);
                 }
               }
 
               td++;
-              tail++;
+              td_index++;
             }
           }
         }
       }
-      if (is_prop_edit && head != tail) {
-        tail -= 1;
+      const int tail_index = td_index;
+      if (is_prop_edit && head_index != tail_index) {
         if (is_prop_connected && has_any_selected) {
           bool cyclic = (nu.flagu & CU_NURB_CYCLIC) != 0;
-          calc_distanceCurveVerts(head, tail, &data_dist[head - tc->data], tc->mat3, cyclic);
+          calc_distanceCurveVerts(tc, head_index, tail_index - 1, cyclic);
         }
         else {
-          for (td = head; td <= tail; td++) {
-            data_dist[td - tc->data].dist = FLT_MAX;
+          for (const int index : IndexRange::from_begin_end(head_index, tail_index)) {
+            data_dist[index].dist = FLT_MAX;
           }
         }
       }

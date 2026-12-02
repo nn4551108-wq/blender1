@@ -63,8 +63,7 @@ struct BendCustomData {
 
 static void transdata_elem_bend(const TransInfo *t,
                                 const TransDataContainer *tc,
-                                TransData *td,
-                                TransDataExtension *td_ext,
+                                const int td_index,
                                 float angle,
                                 const BendCustomData *bend_data,
                                 const float warp_sta_local[3],
@@ -74,6 +73,7 @@ static void transdata_elem_bend(const TransInfo *t,
 
                                 bool is_clamp)
 {
+  TransData *td = &tc->data[td_index];
   if (angle == 0.0f) [[unlikely]] {
     copy_v3_v3(td->loc, td->iloc);
     return;
@@ -84,7 +84,6 @@ static void transdata_elem_bend(const TransInfo *t,
   float delta[3];
   float fac, fac_scaled;
 
-  const int td_index = td - tc->data;
   copy_v3_v3(vec, td->iloc);
   mul_m3_v3(tc->data_mtx ? tc->data_mtx[td_index].mtx : tc->mat3, vec);
 
@@ -122,7 +121,7 @@ static void transdata_elem_bend(const TransInfo *t,
 
   /* Rotation. */
   if ((t->flag & T_POINTS) == 0) {
-    ElementRotation(t, tc, td, td_ext, mat, V3D_AROUND_LOCAL_ORIGINS);
+    ElementRotation(t, tc, td_index, mat, V3D_AROUND_LOCAL_ORIGINS);
   }
 
   /* Location. */
@@ -257,14 +256,12 @@ static void Bend(TransInfo *t)
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       for (const int i : range) {
         TransData *td = &tc->data[i];
-        TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
         if (td->flag & TD_SKIP) {
           continue;
         }
         transdata_elem_bend(t,
                             tc,
-                            td,
-                            td_ext,
+                            i,
                             values.angle,
                             bend_data,
                             warp_sta_local,

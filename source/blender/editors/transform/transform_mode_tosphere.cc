@@ -106,12 +106,13 @@ static void to_sphere_radius_update(TransInfo *t)
 
 static void transdata_elem_to_sphere(const TransInfo * /*t*/,
                                      const TransDataContainer *tc,
-                                     TransData *td,
+                                     const int td_index,
                                      const float ratio,
                                      const ToSphereInfo *to_sphere_info,
                                      const bool is_local_center,
                                      const bool is_data_space)
 {
+  TransData *td = &tc->data[td_index];
   float vec[3];
   const float *center = is_local_center ? td->center : tc->center_local;
   if (is_data_space) {
@@ -129,7 +130,7 @@ static void transdata_elem_to_sphere(const TransInfo * /*t*/,
 
   if (is_data_space) {
     sub_v3_v3(vec, td->center);
-    mul_m3_v3(tc->data_mtx ? tc->data_mtx[td - tc->data].smtx : tc->imat3, vec);
+    mul_m3_v3(tc->data_mtx ? tc->data_mtx[td_index].smtx : tc->imat3, vec);
     add_v3_v3(vec, td->iloc);
   }
 
@@ -185,7 +186,7 @@ static void applyToSphere(TransInfo *t)
         if (td->flag & TD_SKIP) {
           continue;
         }
-        transdata_elem_to_sphere(t, tc, td, ratio, to_sphere_info, is_local_center, is_data_space);
+        transdata_elem_to_sphere(t, tc, i, ratio, to_sphere_info, is_local_center, is_data_space);
       }
     });
   }

@@ -69,16 +69,14 @@ struct TranslateCustomData {
 
 static void transdata_elem_translate(const TransInfo *t,
                                      const TransDataContainer *tc,
-                                     TransData *td,
-                                     TransDataExtension *td_ext,
+                                     const int td_index,
                                      const float3 &snap_source_local,
                                      const float3 &vec,
                                      enum eTranslateRotateMode rotate_mode)
 {
+  TransData *td = &tc->data[td_index];
   float rotate_offset[3] = {0};
   bool use_rotate_offset = false;
-
-  const int td_index = td - tc->data;
 
   /* Handle snapping rotation before doing the translation. */
   if (rotate_mode != TRANSLATE_ROTATE_OFF) {
@@ -107,7 +105,7 @@ static void transdata_elem_translate(const TransInfo *t,
       rotation_between_vecs_to_mat3(mat, original_normal, t->tsnap.snapNormal);
     }
 
-    ElementRotation_ex(t, tc, td, td_ext, mat, snap_source_local);
+    ElementRotation_ex(t, tc, td_index, mat, snap_source_local);
 
     if (td->loc) {
       use_rotate_offset = true;
@@ -118,7 +116,7 @@ static void transdata_elem_translate(const TransInfo *t,
   float tvec[3];
 
   if (t->con.applyVec) {
-    t->con.applyVec(t, tc, td, vec, tvec);
+    t->con.applyVec(t, tc, td_index, vec, tvec);
   }
   else {
     copy_v3_v3(tvec, vec);
@@ -151,7 +149,7 @@ static void transdata_elem_translate(const TransInfo *t,
     add_v3_v3v3(td->loc, td->iloc, tvec);
   }
 
-  constraintTransLim(t, tc, td);
+  constraintTransLim(t, tc, td_index);
 }
 
 /** \} */
@@ -385,7 +383,7 @@ static bool translate_snap_increment(const TransInfo *t, float *r_val)
     add_v3_v3(r_val, absolute_grid_snap_offset);
 
     if (t->con.mode & CON_APPLY) {
-      t->con.applyVec(t, nullptr, nullptr, r_val, r_val);
+      t->con.applyVec(t, nullptr, std::nullopt, r_val, r_val);
     }
   }
   return true;
@@ -437,11 +435,10 @@ static void applyTranslationValue(TransInfo *t, const float vec[3])
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       for (const int i : range) {
         TransData *td = &tc->data[i];
-        TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
         if (td->flag & TD_SKIP) {
           continue;
         }
-        transdata_elem_translate(t, tc, td, td_ext, snap_source_local, vec, rotate_mode);
+        transdata_elem_translate(t, tc, i, snap_source_local, vec, rotate_mode);
       }
     });
   }
@@ -521,7 +518,7 @@ static void applyTranslation(TransInfo *t)
     if (t->con.mode & CON_APPLY) {
       float in[3];
       copy_v3_v3(in, global_dir);
-      t->con.applyVec(t, nullptr, nullptr, in, global_dir);
+      t->con.applyVec(t, nullptr, std::nullopt, in, global_dir);
     }
 
     float incr_dir[3];

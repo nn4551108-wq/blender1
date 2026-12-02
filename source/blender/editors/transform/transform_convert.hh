@@ -193,16 +193,12 @@ void transform_around_single_fallback(TransInfo *t);
  * this semi-hack ;-)    - Aligorith
  */
 bool constraints_list_needinv(TransInfo *t, ListBaseT<bConstraint> *list);
-void calc_distanceCurveVerts(TransData *head,
-                             TransData *tail,
-                             TransDataPropDist *dist_head,
-                             const float mtx[3][3],
-                             bool cyclic);
+void calc_distanceCurveVerts(TransDataContainer *tc, int head_index, int tail_index, bool cyclic);
 /**
  * Utility function for getting the handle data from bezier's.
  */
 TransDataCurveHandleFlags *initTransDataCurveHandles(TransDataContainer *tc,
-                                                     TransData *td,
+                                                     int td_index,
                                                      BezTriple *bezt);
 /**
  * Used for `TFM_TIME_EXTEND`.

@@ -253,6 +253,7 @@ static void createTransUVs(bContext *C, TransInfo *t)
 
     TransData *td = nullptr;
     TransData2D *td2d = nullptr;
+    TransDataPropDist *td_dist = nullptr;
     BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
     BMFace *efa;
     BMIter iter, liter;

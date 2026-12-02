@@ -76,18 +76,18 @@ static void headerBoneSize(TransInfo *t, const float vec[3], char str[UI_MAX_DRA
 
 static void ElementBoneSize(TransInfo *t,
                             TransDataContainer *tc,
-                            TransData *td,
+                            const int td_index,
                             const float mat[3][3])
 {
+  TransData *td = &tc->data[td_index];
   float tmat[3][3], smat[3][3], oldy;
   float sizemat[3][3];
 
-  const int td_index = td - tc->data;
   mul_m3_m3m3(smat, mat, tc->data_mtx ? tc->data_mtx[td_index].mtx : tc->mat3);
   mul_m3_m3m3(tmat, tc->data_mtx ? tc->data_mtx[td_index].smtx : tc->imat3, smat);
 
   if (t->con.applySize) {
-    t->con.applySize(t, tc, td, tmat);
+    t->con.applySize(t, tc, td_index, tmat);
   }
 
   /* We've tucked the scale in loc. */
@@ -123,7 +123,7 @@ static void applyBoneSize(TransInfo *t)
   size_to_mat3(mat, t->values_final);
 
   if (t->con.applySize) {
-    t->con.applySize(t, nullptr, nullptr, mat);
+    t->con.applySize(t, nullptr, std::nullopt, mat);
     for (i = 0; i < 3; i++) {
       if (!(t->con.mode & (CON_AXIS0 << i))) {
         t->values_final[i] = 1.0f;
@@ -142,7 +142,7 @@ static void applyBoneSize(TransInfo *t)
         continue;
       }
 
-      ElementBoneSize(t, tc, td, mat);
+      ElementBoneSize(t, tc, i, mat);
     }
   }
 

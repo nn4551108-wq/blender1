@@ -36,19 +36,19 @@ namespace blender::ed::transform {
 
 static void transdata_elem_trackball(const TransInfo *t,
                                      const TransDataContainer *tc,
-                                     TransData *td,
-                                     TransDataExtension *td_ext,
+                                     const int td_index,
                                      const float axis[3],
                                      const float angle,
                                      const float mat_final[3][3])
 {
+  const TransData *td = &tc->data[td_index];
   float mat_buf[3][3];
   const float (*mat)[3] = mat_final;
   if (t->flag & T_PROP_EDIT) {
     axis_angle_normalized_to_mat3(mat_buf, axis, td->factor * angle);
     mat = mat_buf;
   }
-  ElementRotation(t, tc, td, td_ext, mat, t->around);
+  ElementRotation(t, tc, td_index, mat, t->around);
 }
 
 static void applyTrackballValue_calc_axis_angle(const TransInfo *t,
@@ -75,11 +75,10 @@ static void applyTrackballValue(TransInfo *t, const float axis[3], const float a
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       for (const int i : range) {
         TransData *td = &tc->data[i];
-        TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
         if (td->flag & TD_SKIP) {
           continue;
         }
-        transdata_elem_trackball(t, tc, td, td_ext, axis, angle, mat_final);
+        transdata_elem_trackball(t, tc, i, axis, angle, mat_final);
       }
     });
   }

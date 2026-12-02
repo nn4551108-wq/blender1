@@ -194,6 +194,21 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
     tc->data_len = data_len;
     tc->data = MEM_new_array_zeroed<TransData>(data_len, "TransObData(Mesh EditMode)");
 
+    if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
+      tc->data_axismtx = MEM_new_array_zeroed<float[3][3]>(tc->data_len, __func__);
+    }
+    if (prop_mode) {
+      tc->data_dist = MEM_new_array_zeroed<TransDataPropDist>(tc->data_len, __func__);
+    }
+    const bool has_crazyspace = !crazyspace_data.defmats.is_empty() ||
+                                (crazyspace_data.quats != nullptr);
+    if (has_crazyspace) {
+      tc->data_mtx = MEM_new_array_zeroed<TransDataMatrix>(tc->data_len, __func__);
+    }
+    auto *data_axismtx = tc->data_axismtx;
+    auto *data_dist = tc->data_dist;
+    auto *data_mtx = tc->data_mtx;
+
     SkinTransformData &transform_data = create_transform_custom_data(tc->custom.type);
     transform_data.cd_skin_radius_offset = cd_skin_radius_offset;
     transform_data.radii.reinitialize(data_len + tc->data_mirror_len);
@@ -202,6 +217,7 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
     int radius_mirror_i = data_len;
 
     TransData *td = tc->data;
+    int td_index = 0;
     TransDataMirror *td_mirror = tc->data_mirror;
     BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, a) {
       if (BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
@@ -234,7 +250,6 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
         radius_mirror_i++;
       }
       else if (prop_mode || BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
-        const int td_index = td - tc->data;
         mesh_skin_transdata_create(static_cast<TransDataBasic *>(td),
                                    transform_data.radii[radius_i],
                                    eve,
@@ -269,6 +284,7 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
 
         transform_data.verts[radius_i] = eve;
         td++;
+        td_index++;
         radius_i++;
       }
     }

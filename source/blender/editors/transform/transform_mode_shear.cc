@@ -34,14 +34,14 @@ namespace blender::ed::transform {
 
 static void transdata_elem_shear(const TransInfo *t,
                                  const TransDataContainer *tc,
-                                 TransData *td,
+                                 const int td_index,
                                  const float mat_final[3][3],
                                  const bool is_local_center)
 {
+  TransData *td = &tc->data[td_index];
   float tmat[3][3];
   const float *center;
   if (t->flag & T_EDIT) {
-    const int td_index = td - tc->data;
     mul_m3_series(tmat,
                   tc->data_mtx ? tc->data_mtx[td_index].smtx : tc->imat3,
                   mat_final,
@@ -194,7 +194,7 @@ static void apply_shear_value(TransInfo *t, const float value)
         if (td->flag & TD_SKIP) {
           continue;
         }
-        transdata_elem_shear(t, tc, td, mat_final, is_local_center);
+        transdata_elem_shear(t, tc, i, mat_final, is_local_center);
       }
     });
   }

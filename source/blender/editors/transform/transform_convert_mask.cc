@@ -311,6 +311,7 @@ static void createTransMaskingData(bContext *C, TransInfo *t)
   tc->custom.type.use_free = true;
 
   /* Create data. */
+  int td_index = 0;
   for (MaskLayer &masklay : mask->masklayers) {
     if (masklay.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
       continue;
@@ -318,8 +319,7 @@ static void createTransMaskingData(bContext *C, TransInfo *t)
 
     for (MaskSpline &spline : masklay.splines) {
       int i;
-      TransData *head, *tail;
-      head = tail = td;
+      const int head_index = td_index;
       for (i = 0; i < spline.tot_point; i++) {
         MaskSplinePoint *point = &spline.points[i];
 
@@ -328,14 +328,14 @@ static void createTransMaskingData(bContext *C, TransInfo *t)
 
           if (is_prop_edit || BKE_mask_point_selected_knot(point)) {
             td += 3;
-            tail += 3;
+            td_index += 3;
             td2d += 3;
             tdm += 3;
           }
           else {
             if (BKE_mask_point_handles_mode_get(point) == MASK_HANDLE_MODE_STICK) {
               td++;
-              tail++;
+              td_index++;
               td2d++;
               tdm++;
             }
@@ -343,13 +343,13 @@ static void createTransMaskingData(bContext *C, TransInfo *t)
               BezTriple *bezt = &point->bezt;
               if (bezt->f1 & SELECT) {
                 td++;
-                tail++;
+                td_index++;
                 td2d++;
                 tdm++;
               }
               if (bezt->f3 & SELECT) {
                 td++;
-                tail++;
+                td_index++;
                 td2d++;
                 tdm++;
               }
@@ -358,19 +358,19 @@ static void createTransMaskingData(bContext *C, TransInfo *t)
         }
       }
 
-      if (is_prop_edit && head != tail) {
+      const int tail_index = td_index;
+      if (is_prop_edit && head_index != tail_index) {
         if (tc->data_dist == nullptr) {
           tc->data_dist = MEM_new_array_zeroed<TransDataPropDist>(tc->data_len, __func__);
         }
         TransDataPropDist *data_dist = tc->data_dist;
-        tail -= 1;
         if (is_prop_connected) {
           const bool cyclic = (spline.flag & MASK_SPLINE_CYCLIC) != 0;
-          calc_distanceCurveVerts(head, tail, &data_dist[head - tc->data], tc->mat3, cyclic);
+          calc_distanceCurveVerts(tc, head_index, tail_index - 1, cyclic);
         }
         else {
-          for (td = head; td <= tail; td++) {
-            data_dist[td - tc->data].dist = FLT_MAX;
+          for (const int index : IndexRange::from_begin_end(head_index, tail_index)) {
+            data_dist[index].dist = FLT_MAX;
           }
         }
       }

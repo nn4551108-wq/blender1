@@ -364,9 +364,8 @@ static short transform_orientation_or_default(const TransInfo *t)
 
 static const float (*transform_object_axismtx_get(const TransInfo *t,
                                                   const TransDataContainer *tc,
-                                                  const TransData *td))[3]
+                                                  const int td_index))[3]
 {
-  const int td_index = td - tc->data;
   if (transform_orientation_or_default(t) == V3D_ORIENT_GIMBAL) {
     BLI_assert(t->orient_type_mask & (1 << V3D_ORIENT_GIMBAL));
     if (t->options & (CTX_POSE_BONE | CTX_OBJECT)) {
@@ -451,11 +450,11 @@ void transform_constraint_get_nearest(const TransInfo *t, const float3 &vec, flo
  */
 static void applyAxisConstraintVec(const TransInfo *t,
                                    const TransDataContainer * /*tc*/,
-                                   const TransData *td,
+                                   const std::optional<int> td_index,
                                    const float in[3],
                                    float out[3])
 {
-  if (td || !(t->con.mode & CON_APPLY)) {
+  if (td_index.has_value() || !(t->con.mode & CON_APPLY)) {
     copy_v3_v3(out, in);
     return;
   }
@@ -475,19 +474,19 @@ static void applyAxisConstraintVec(const TransInfo *t,
  */
 static void applyObjectConstraintVec(const TransInfo *t,
                                      const TransDataContainer *tc,
-                                     const TransData *td,
+                                     const std::optional<int> td_index,
                                      const float in[3],
                                      float out[3])
 {
-  if (!td) {
-    applyAxisConstraintVec(t, tc, td, in, out);
+  if (!td_index.has_value()) {
+    applyAxisConstraintVec(t, tc, td_index, in, out);
   }
   else {
     /* Specific TransData's space. */
     copy_v3_v3(out, in);
     if (t->con.mode & CON_APPLY) {
       mul_m3_v3(t->spacemtx_inv, out);
-      const float (*axismtx)[3] = transform_object_axismtx_get(t, tc, td);
+      const float (*axismtx)[3] = transform_object_axismtx_get(t, tc, *td_index);
       mul_m3_v3(axismtx, out);
       if (t->flag & T_EDIT) {
         mul_m3_v3(tc->mat3_unit, out);
@@ -501,10 +500,10 @@ static void applyObjectConstraintVec(const TransInfo *t,
  */
 static void applyAxisConstraintSize(const TransInfo *t,
                                     const TransDataContainer * /*tc*/,
-                                    const TransData *td,
+                                    const std::optional<int> td_index,
                                     float r_smat[3][3])
 {
-  if (!td && t->con.mode & CON_APPLY) {
+  if (!td_index.has_value() && t->con.mode & CON_APPLY) {
     float tmat[3][3];
 
     if (!(t->con.mode & CON_AXIS0)) {
@@ -527,14 +526,14 @@ static void applyAxisConstraintSize(const TransInfo *t,
  */
 static void applyObjectConstraintSize(const TransInfo *t,
                                       const TransDataContainer *tc,
-                                      const TransData *td,
+                                      const std::optional<int> td_index,
                                       float r_smat[3][3])
 {
-  if (td && t->con.mode & CON_APPLY) {
+  if (td_index.has_value() && t->con.mode & CON_APPLY) {
     float tmat[3][3];
     float imat[3][3];
 
-    const float (*axismtx)[3] = transform_object_axismtx_get(t, tc, td);
+    const float (*axismtx)[3] = transform_object_axismtx_get(t, tc, *td_index);
     invert_m3_m3(imat, axismtx);
 
     if (!(t->con.mode & CON_AXIS0)) {
@@ -588,10 +587,10 @@ static void constraints_rotation_impl(const TransInfo *t,
  */
 static void applyAxisConstraintRot(const TransInfo *t,
                                    const TransDataContainer * /*tc*/,
-                                   const TransData *td,
+                                   const std::optional<int> td_index,
                                    float r_axis[3])
 {
-  if (!td && t->con.mode & CON_APPLY) {
+  if (!td_index.has_value() && t->con.mode & CON_APPLY) {
     constraints_rotation_impl(t, t->spacemtx, r_axis);
   }
 }
@@ -606,7 +605,7 @@ static void applyAxisConstraintRot(const TransInfo *t,
  */
 static void applyObjectConstraintRot(const TransInfo *t,
                                      const TransDataContainer *tc,
-                                     const TransData *td,
+                                     std::optional<int> td_index,
                                      float r_axis[3])
 {
   if (t->con.mode & CON_APPLY) {
@@ -614,18 +613,18 @@ static void applyObjectConstraintRot(const TransInfo *t,
     const float (*axismtx)[3];
 
     /* On setup call, use first object. */
-    if (td == nullptr) {
+    if (!td_index.has_value()) {
       BLI_assert(tc == nullptr);
       tc = TRANS_DATA_CONTAINER_FIRST_OK(t);
-      td = tc->data;
+      td_index = 0;
     }
 
     if (t->flag & T_EDIT) {
-      mul_m3_m3m3(tmp_axismtx, tc->mat3_unit, tc->data_axismtx[td - tc->data]);
+      mul_m3_m3m3(tmp_axismtx, tc->mat3_unit, tc->data_axismtx[*td_index]);
       axismtx = tmp_axismtx;
     }
     else {
-      axismtx = transform_object_axismtx_get(t, tc, td);
+      axismtx = transform_object_axismtx_get(t, tc, *td_index);
     }
 
     constraints_rotation_impl(t, axismtx, r_axis);
@@ -1002,7 +1001,7 @@ static void drawObjectConstraint(TransInfo *t)
         else {
           copy_v3_v3(co, td->center);
         }
-        axismtx = transform_object_axismtx_get(t, tc, td);
+        axismtx = transform_object_axismtx_get(t, tc, i);
       }
 
       if (t->con.mode & CON_AXIS0) {

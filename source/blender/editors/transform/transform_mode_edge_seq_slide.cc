@@ -126,7 +126,7 @@ static void applySeqSlide(TransInfo *t)
     transform_snap_mixed_apply(t, values_final);
 
     if (t->con.mode & CON_APPLY) {
-      t->con.applyVec(t, nullptr, nullptr, values_final, values_final);
+      t->con.applyVec(t, nullptr, std::nullopt, values_final, values_final);
     }
   }
 

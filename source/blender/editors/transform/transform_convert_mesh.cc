@@ -1435,6 +1435,7 @@ static void mesh_transdata_center_copy(const TransIslandData *island_data,
 /* Way to overwrite what data is edited with transform. */
 static void VertsToTransData(TransInfo *t,
                              TransData *td,
+                             float r_axismtx[3][3],
                              EditMesh *em,
                              BMVert *eve,
                              const TransIslandData *island_data,
@@ -1461,17 +1462,19 @@ static void VertsToTransData(TransInfo *t,
 
   mesh_transdata_center_copy(island_data, island_index, td->iloc, td->center);
 
-  if ((island_index != -1) && !island_data->axismtx.is_empty()) {
-    copy_m3_m3(td->axismtx, island_data->axismtx[island_index].ptr());
-  }
-  else if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
-    createSpaceNormal(td->axismtx, no);
-  }
-  else {
-    /* Setting normals. */
-    copy_v3_v3(td->axismtx[2], no);
-    td->axismtx[0][0] = td->axismtx[0][1] = td->axismtx[0][2] = td->axismtx[1][0] =
-        td->axismtx[1][1] = td->axismtx[1][2] = 0.0f;
+  if (r_axismtx) {
+    if ((island_index != -1) && !island_data->axismtx.is_empty()) {
+      copy_m3_m3(r_axismtx, island_data->axismtx[island_index].ptr());
+    }
+    else if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
+      createSpaceNormal(r_axismtx, no);
+    }
+    else {
+      /* Setting normals. */
+      copy_v3_v3(r_axismtx[2], no);
+      r_axismtx[0][0] = r_axismtx[0][1] = r_axismtx[0][2] = r_axismtx[1][0] = r_axismtx[1][1] =
+          r_axismtx[1][2] = 0.0f;
+    }
   }
 
   td->val = nullptr;
@@ -1619,6 +1622,7 @@ static void createTransEditVerts(bContext * /*C*/, TransInfo *t)
     auto *data_mtx = tc->data_mtx;
 
     TransData *tob = tc->data;
+    int td_index = 0;
     TransDataMirror *td_mirror = tc->data_mirror;
     BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, a) {
       if (BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
@@ -1649,10 +1653,15 @@ static void createTransEditVerts(bContext * /*C*/, TransInfo *t)
         td_mirror++;
       }
       else if (prop_mode || BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
-        const int td_index = tob - tc->data;
         /* Do not use the island center in case we are using islands
          * only to get axis for snap/rotate to normal... */
-        VertsToTransData(t, tob, em, eve, &island_data, island_index);
+        VertsToTransData(t,
+                         tob,
+                         data_axismtx ? data_axismtx[td_index] : nullptr,
+                         em,
+                         eve,
+                         &island_data,
+                         island_index);
 
         /* Selected. */
         if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
@@ -1693,6 +1702,7 @@ static void createTransEditVerts(bContext * /*C*/, TransInfo *t)
         }
 
         tob++;
+        td_index++;
       }
     }
 
@@ -2199,7 +2209,7 @@ float *transform_convert_mesh_shell_factor_calc(const TransDataContainer *tc)
         continue;
       }
       const BMVert *eve = static_cast<BMVert *>(td->extra);
-      const float *no = td->axismtx[2];
+      const float *no = tc->data_axismtx[i][2];
       /* Extruded vertices from an edge are connected to faces with zero area
        * at the initial point of extrusion so derive the shell factor from the coincident
        * original vertices instead. See #119253. */

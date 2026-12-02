@@ -78,7 +78,7 @@ static void ElementMirror(TransInfo *t, TransDataContainer *tc, int td_index, in
       mul_m3_m3m3(rmat, rmat, imat);
       mul_m3_m3m3(rmat, t->spacemtx, rmat);
 
-      ElementRotation_ex(t, tc, td, td_ext, rmat, td->center);
+      ElementRotation_ex(t, tc, td_index, rmat, td->center);
 
       if (td_ext->rotAngle) {
         *td_ext->rotAngle = -td_ext->irotAngle;
@@ -86,7 +86,7 @@ static void ElementMirror(TransInfo *t, TransDataContainer *tc, int td_index, in
     }
     else {
       unit_m3(rmat);
-      ElementRotation_ex(t, tc, td, td_ext, rmat, td->center);
+      ElementRotation_ex(t, tc, td_index, rmat, td->center);
 
       if (td_ext->rotAngle) {
         *td_ext->rotAngle = td_ext->irotAngle;
@@ -152,7 +152,7 @@ static void ElementMirror(TransInfo *t, TransDataContainer *tc, int td_index, in
       add_v3_v3v3(td->loc, td->iloc, vec);
     }
 
-    constraintTransLim(t, tc, td);
+    constraintTransLim(t, tc, td_index);
   }
 }
 

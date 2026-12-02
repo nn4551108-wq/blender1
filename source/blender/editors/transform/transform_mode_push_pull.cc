@@ -36,20 +36,21 @@ namespace blender::ed::transform {
 
 static void transdata_elem_push_pull(const TransInfo *t,
                                      const TransDataContainer *tc,
-                                     TransData *td,
+                                     const int td_index,
                                      const float distance,
                                      const float axis_global[3],
                                      const bool is_lock_constraint,
                                      const bool is_data_space)
 {
+  TransData *td = &tc->data[td_index];
   float vec[3];
   sub_v3_v3v3(vec, tc->center_local, td->center);
   if (t->con.applyRot && t->con.mode & CON_APPLY) {
     float axis[3];
     copy_v3_v3(axis, axis_global);
-    t->con.applyRot(t, tc, td, axis);
+    t->con.applyRot(t, tc, td_index, axis);
 
-    mul_m3_v3(tc->data_mtx ? tc->data_mtx[td - tc->data].smtx : tc->imat3, axis);
+    mul_m3_v3(tc->data_mtx ? tc->data_mtx[td_index].smtx : tc->imat3, axis);
     if (is_lock_constraint) {
       float dvec[3];
       project_v3_v3v3(dvec, vec, axis);
@@ -61,7 +62,7 @@ static void transdata_elem_push_pull(const TransInfo *t,
   }
   normalize_v3_length(vec, distance * td->factor);
   if (is_data_space) {
-    mul_m3_v3(tc->data_mtx ? tc->data_mtx[td - tc->data].smtx : tc->imat3, vec);
+    mul_m3_v3(tc->data_mtx ? tc->data_mtx[td_index].smtx : tc->imat3, vec);
   }
 
   add_v3_v3v3(td->loc, td->iloc, vec);
@@ -95,7 +96,7 @@ static void applyPushPull(TransInfo *t)
   }
 
   if (t->con.applyRot && t->con.mode & CON_APPLY) {
-    t->con.applyRot(t, nullptr, nullptr, axis_global);
+    t->con.applyRot(t, nullptr, std::nullopt, axis_global);
   }
 
   const bool is_lock_constraint = isLockConstraint(t);
@@ -109,7 +110,7 @@ static void applyPushPull(TransInfo *t)
           continue;
         }
         transdata_elem_push_pull(
-            t, tc, td, distance, axis_global, is_lock_constraint, is_data_space);
+            t, tc, i, distance, axis_global, is_lock_constraint, is_data_space);
       }
     });
   }

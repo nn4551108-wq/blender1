@@ -33,14 +33,14 @@ namespace blender::ed::transform {
 
 static void transdata_elem_skin_resize(const TransInfo *t,
                                        const TransDataContainer *tc,
-                                       TransData *td,
+                                       const int td_index,
                                        const float mat[3][3])
 {
+  TransData *td = &tc->data[td_index];
   float tmat[3][3], smat[3][3];
   float fscale[3];
 
   if (t->flag & T_EDIT) {
-    const int td_index = td - tc->data;
     mul_m3_m3m3(smat, mat, tc->data_mtx ? tc->data_mtx[td_index].mtx : tc->mat3);
     mul_m3_m3m3(tmat, tc->data_mtx ? tc->data_mtx[td_index].smtx : tc->imat3, smat);
   }
@@ -49,7 +49,7 @@ static void transdata_elem_skin_resize(const TransInfo *t,
   }
 
   if (t->con.applySize) {
-    t->con.applySize(t, nullptr, nullptr, tmat);
+    t->con.applySize(t, nullptr, std::nullopt, tmat);
   }
 
   mat3_to_size(fscale, tmat);
@@ -89,7 +89,7 @@ static void applySkinResize(TransInfo *t)
         if (td->flag & TD_SKIP) {
           continue;
         }
-        transdata_elem_skin_resize(t, tc, td, mat_final);
+        transdata_elem_skin_resize(t, tc, i, mat_final);
       }
     });
   }

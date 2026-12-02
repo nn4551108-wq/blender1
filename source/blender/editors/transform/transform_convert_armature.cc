@@ -882,6 +882,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
     tc->data_mtx = data_mtx;
     tc->data_axismtx = data_axismtx;
 
+    int td_index = 0;
     for (EditBone &ebo : *edbo) {
       td_old = td;
 
@@ -900,6 +901,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             td->loc = nullptr;
 
             td++;
+            td_index++;
           }
           if (ebo.flag & BONE_TIPSEL) {
             td->val = &ebo.rad_tail;
@@ -910,6 +912,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             td->loc = nullptr;
 
             td++;
+            td_index++;
           }
         }
         else if (ELEM(t->mode, TFM_BONESIZE, TFM_BONE_ENVELOPE_DIST)) {
@@ -929,7 +932,6 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             td->flag = TD_SELECTED;
 
             /* Use local bone matrix. */
-            const int td_index = td - tc->data;
             ED_armature_ebone_to_mat3(&ebo, bonemat);
             mul_m3_m3m3(data_mtx[td_index].mtx, tc->mat3, bonemat);
             invert_m3_m3(data_mtx[td_index].smtx, data_mtx[td_index].mtx);
@@ -938,6 +940,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             normalize_m3(data_axismtx[td_index]);
 
             td++;
+            td_index++;
           }
         }
         else if (t->mode == TFM_BONE_ROLL) {
@@ -950,6 +953,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             td->flag = TD_SELECTED;
 
             td++;
+            td_index++;
           }
         }
         else {
@@ -975,7 +979,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
               td->protectflag = OB_LOCK_LOC | OB_LOCK_ROT | OB_LOCK_SCALE;
             }
 
-            ED_armature_ebone_to_mat3(&ebo, data_axismtx[td - tc->data]);
+            ED_armature_ebone_to_mat3(&ebo, data_axismtx[td_index]);
 
             if ((ebo.flag & BONE_ROOTSEL) == 0) {
               td->extra = &ebo;
@@ -985,6 +989,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             td->val = nullptr;
 
             td++;
+            td_index++;
           }
           if (ebo.flag & BONE_ROOTSEL) {
             copy_v3_v3(td->iloc, ebo.head);
@@ -995,7 +1000,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
               td->protectflag = OB_LOCK_LOC | OB_LOCK_ROT | OB_LOCK_SCALE;
             }
 
-            ED_armature_ebone_to_mat3(&ebo, data_axismtx[td - tc->data]);
+            ED_armature_ebone_to_mat3(&ebo, data_axismtx[td_index]);
 
             td->extra = &ebo; /* To fix roll. */
             td->ival = ebo.roll;
@@ -1003,6 +1008,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             td->val = nullptr;
 
             td++;
+            td_index++;
           }
         }
       }

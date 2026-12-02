@@ -160,6 +160,7 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
     auto *data_mtx = tc->data_mtx;
 
     TransData *td = tc->data;
+    int td_index = 0;
     BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, a) {
       if (BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
         continue;
@@ -173,7 +174,6 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
 
       float *weight = static_cast<float *>(BM_ELEM_CD_GET_VOID_P(eve, cd_offset));
       if (prop_mode || BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
-        const int td_index = td - tc->data;
         mesh_cdata_transdata_create(td, eve, weight, &island_data, island_index);
 
         if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
@@ -202,6 +202,7 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
         }
 
         td++;
+        td_index++;
       }
     }
 
