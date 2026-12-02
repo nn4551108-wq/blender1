@@ -85,19 +85,16 @@ static void vfont_init_data(ID *id)
 static void vfont_copy_data(Main * /*bmain*/,
                             std::optional<Library *> /*owner_library*/,
                             ID *id_dst,
-                            const ID *id_src,
+                            const ID * /*id_src*/,
                             const int flag)
 {
   VFont *vfont_dst = id_cast<VFont *>(id_dst);
-  const VFont *vfont_src = id_cast<const VFont *>(id_src);
 
   /* We never handle user-count here for own data. */
   const int flag_subdata = flag | LIB_ID_CREATE_NO_USER_REFCOUNT;
 
-  /* The font file in memory, the glyphs are loaded & text is shaped from it. The data is copied
-   * below, so #BKE_vfont_data_ensure won't load the file for the copy, copy it too.
-   * Null for fonts that are read from a file (loaded along with the data). */
-  vfont_dst->temp_pf = vfont_src->temp_pf ? BKE_packedfile_duplicate(vfont_src->temp_pf) : nullptr;
+  /* Just to be sure, should not have any value actually after reading time. */
+  vfont_dst->temp_pf = nullptr;
 
   if (vfont_dst->packedfile) {
     vfont_dst->packedfile = BKE_packedfile_duplicate(vfont_dst->packedfile);

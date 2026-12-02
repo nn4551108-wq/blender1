@@ -339,22 +339,16 @@ static std::optional<TextLayout> get_text_layout(GeoNodeExecParams &params)
   const char32_t *r_text = nullptr;
   float final_font_size = 0.0f;
   /* Mode FO_DUPLI used because it doesn't create curve splines. */
-  if (!BKE_vfont_to_curve_ex(nullptr,
-                             cu,
-                             FO_DUPLI,
-                             nullptr,
-                             &r_text,
-                             &text_len,
-                             &text_free,
-                             &chartransdata,
-                             &final_font_size,
-                             &layout.text_glyphs))
-  {
-    MEM_SAFE_DELETE(cu.str);
-    MEM_SAFE_DELETE(cu.strinfo);
-    MEM_SAFE_DELETE(cu.tb);
-    return std::nullopt;
-  }
+  BKE_vfont_to_curve_ex(nullptr,
+                        cu,
+                        FO_DUPLI,
+                        nullptr,
+                        &r_text,
+                        &text_len,
+                        &text_free,
+                        &chartransdata,
+                        &final_font_size,
+                        &layout.text_glyphs);
 
   if (text_free) {
     MEM_delete(r_text);
@@ -486,7 +480,6 @@ static Array<int> create_curve_instances(GeoNodeExecParams &params,
     }
     Curves *curves_id = bke::curve_legacy_to_curves(cu);
     if (curves_id == nullptr) {
-      BKE_nurbList_free(&cu.nurb);
       const int handle = instances.add_reference({});
       if (pivot_required && (handle >= layout.pivot_points.size())) {
         layout.pivot_points.resize(handle + 1, float3(0));

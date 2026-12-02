@@ -1351,10 +1351,10 @@ static FT_GlyphSlot blf_glyph_render(FontBLF *settings_font,
 
   /* Default style values of the font containing the glyph. */
   BLFGlyphStyle style = {
-      float(glyph_font->metrics.weight),
-      glyph_font->metrics.slant,
-      glyph_font->metrics.width,
-      glyph_font->metrics.spacing,
+      .weight = float(glyph_font->metrics.weight),
+      .slant = glyph_font->metrics.slant,
+      .width = glyph_font->metrics.width,
+      .spacing = glyph_font->metrics.spacing,
   };
   const BLFGlyphStyle target = blf_glyph_style_target(settings_font);
 
