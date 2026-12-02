@@ -195,7 +195,7 @@ ccl_device_forceinline void integrate_surface_emission(KernelGlobals kg,
 
   guiding_record_surface_emission(kg, state, L, mis_weight);
 
-  const bool use_di = path_use_restir(kg, state) && INTEGRATOR_STATE(state, path, bounce) == 1 &&
+  const bool use_di = restir_di_enabled(kg) && INTEGRATOR_STATE(state, path, bounce) == 1 &&
                       !INTEGRATOR_STATE(state, path, restir_path_diverted);
   const bool use_gi = !use_di && path_use_restir_gi(kg, state);
 
@@ -906,9 +906,9 @@ restir_dbg_nee(state, 1);
   }
 #endif
 
-  const bool use_restir_di = is_direct_light && !will_enter_sss &&
-                            !INTEGRATOR_STATE(state, path, restir_path_diverted) &&
-                            (!is_sss_exit || is_sss_exit_primary);
+  const bool use_restir_di = restir_di_enabled(kg) && is_direct_light && !will_enter_sss &&
+                             !INTEGRATOR_STATE(state, path, restir_path_diverted) &&
+                             (!is_sss_exit || is_sss_exit_primary);
 
   if (will_enter_sss) {
     restir_dbg_nee(state, 2);

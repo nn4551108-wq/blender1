@@ -99,6 +99,7 @@ NODE_DEFINE(Integrator)
 
   /* ReSTIR. */
   SOCKET_BOOLEAN(use_restir, "ReSTIR", true);
+  SOCKET_BOOLEAN(restir_di,  "ReSTIR DI", true);
   SOCKET_BOOLEAN(restir_gi,  "ReSTIR GI", true);
   SOCKET_BOOLEAN(restir_pairwise, "Pairwise MIS", true);
   SOCKET_BOOLEAN(restir_unbiased, "Unbiased", true);

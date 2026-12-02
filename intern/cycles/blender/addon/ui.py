@@ -549,8 +549,10 @@ class CYCLES_RENDER_PT_sampling_lights_restir(CyclesButtonsPanel, Panel):
         scene = context.scene
         cscene = scene.cycles
 
-        col = layout.column(align=True)
-        col.prop(cscene, "restir_gi", text="GI", toggle=True)
+        col = layout.column(heading="Technique", align=True)
+        row = col.row(align=True)
+        row.prop(cscene, "restir_di", text="DI", toggle=True)
+        row.prop(cscene, "restir_gi", text="GI", toggle=True)
 
         col = layout.column(heading="Surface MIS", align=True)
         row = col.row(align=True)

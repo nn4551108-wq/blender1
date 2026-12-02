@@ -109,6 +109,7 @@ class Integrator : public Node {
 
   /* ReSTIR. */
   NODE_SOCKET_API(bool, use_restir)
+  NODE_SOCKET_API(bool, restir_di)
   NODE_SOCKET_API(bool, restir_gi)
   NODE_SOCKET_API(bool, restir_pairwise)
   NODE_SOCKET_API(bool, restir_unbiased)

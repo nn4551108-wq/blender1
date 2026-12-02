@@ -85,7 +85,7 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
 
   guiding_record_surface_emission(kg, state, eval, mis_weight);
 
-  const bool use_di = INTEGRATOR_STATE(state, path, bounce) == 1 &&
+  const bool use_di = restir_di_enabled(kg) && INTEGRATOR_STATE(state, path, bounce) == 1 &&
                       !INTEGRATOR_STATE(state, path, restir_path_diverted);
   const bool use_gi = !use_di && path_use_restir_gi(kg, state);
 
@@ -96,7 +96,7 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
     path_state_rng_load(state, &rng_state);
 
     /* TODO(Weizhen): TODO(Tri): this has artifacts when `num_hits > 1` due to transparent lights. */
-    if (use_di) { // ???: A mirror lobe is a delta, so its evaluation is zero and the candidate contributes nothing.
+    if (use_di) {
       /* Reconstruct both LightSample and the ReSTIR reference */
       LightSample ls ccl_optional_struct_init;
       LightSampleReference ref = light_reference_empty();

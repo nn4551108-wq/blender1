@@ -453,21 +453,18 @@ ccl_device_inline float path_state_rng_light_termination(KernelGlobals kg,
   return 0.0f;
 }
 
-/* TODO(weizhen): move these radiance functions to somewhere more appropriate. Revisit when 
+/* TODO(weizhen): TODO(Tri): move these radiance functions to somewhere more appropriate. Revisit when 
     implementing ReSTIR PT. */
 ccl_device_forceinline bool light_is_direct_illumination(IntegratorState state)
 {
   return !(INTEGRATOR_STATE(state, path, flag) & PATH_RAY_ANY_PASS);
 }
 
-// TODO(Tri): Rename or what?
-ccl_device_forceinline bool path_use_restir(KernelGlobals kg, IntegratorState state) // TODO(Tri): Remove?
+/* ReSTIR DI is on: NEE at the primary surface & the bounce-1 forward hits go through the DI
+ * reservoir. */
+ccl_device_forceinline bool restir_di_enabled(KernelGlobals kg)
 {
-// ccl_debug_printf("path_use_restir() use_initial_resampling=%d\n\n", kernel_data.integrator.use_initial_resampling);
-
-  return INTEGRATOR_STATE(state, path, bounce) >= 1 &&
-         kernel_data.integrator.use_restir &&
-        //  kernel_data.integrator.use_initial_resampling &&
+  return kernel_data.integrator.use_restir && kernel_data.integrator.restir_di &&
          kernel_data.integrator.use_direct_light;
 }
 

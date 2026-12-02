@@ -559,6 +559,11 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         default=True,
     )
 
+    restir_di: BoolProperty(
+        name="ReSTIR DI",
+        description="Resample direct light with ReSTIR DI.",
+        default=True,
+    )
     restir_gi: BoolProperty(
         name="ReSTIR GI",
         description="Resample indirect light with ReSTIR GI.",

@@ -1133,6 +1133,11 @@ bool integrator_restir_temporal_surface(KernelGlobals kg,
 {
   PROFILING_INIT(kg, PROFILING_RESTIR_SPATIAL_RESAMPLING);
 
+  if (!restir_di_enabled(kg)) {
+    integrator_path_terminate(kg, state, render_buffer, DEVICE_KERNEL_INTEGRATOR_RESTIR_TEMPORAL);
+    return false;
+  }
+
   SpatialReservoir current;
   spatial_reservoir_init(kg, &current);
 
@@ -1594,18 +1599,19 @@ ccl_device_noinline bool integrator_restir_surface(KernelGlobals kg,
 
   // TODO(Tri): M is only incremented with spatial_iteration?
 
-  /* Uniformly sample neighboring reservoirs within a radius. There is probability to pick the same
-   * reservoir twice, but the chance should be low if the radius is big enough and low descrepancy
-   * samples are used. */
-  if (kernel_data.integrator.restir_pairwise) {
-    streaming_di_samples(
-        kg, state, &spatial_resampling, &current, &rng_state, samples, visibility, render_buffer);
+  if (restir_di_enabled(kg)) {
+    /* Uniformly sample neighboring reservoirs within a radius. There is probability to pick the same
+     * reservoir twice, but the chance should be low if the radius is big enough and low descrepancy
+     * samples are used. */
+    if (kernel_data.integrator.restir_pairwise) {
+      streaming_di_samples(
+          kg, state, &spatial_resampling, &current, &rng_state, samples, visibility, render_buffer);
+    }
+    else {
+      streaming_di_samples_balance(
+          kg, state, &spatial_resampling, &current, &rng_state, samples, visibility, render_buffer);
+    }
   }
-  else {
-    streaming_di_samples_balance(
-        kg, state, &spatial_resampling, &current, &rng_state, samples, visibility, render_buffer);
-  }
-
 
   GlobalReservoir current_pt;
   global_reservoir_init(kg, &current_pt);
