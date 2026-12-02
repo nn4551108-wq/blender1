@@ -1,0 +1,572 @@
+diff --git a/unified-runtime/cmake/FetchLevelZero.cmake b/unified-runtime/cmake/FetchLevelZero.cmake
+index f921d9e80..3d49805d1 100644
+--- a/unified-runtime/cmake/FetchLevelZero.cmake
++++ b/unified-runtime/cmake/FetchLevelZero.cmake
+@@ -121,36 +121,5 @@ target_include_directories(LevelZeroLoader-Headers
+               "$<BUILD_INTERFACE:${LEVEL_ZERO_INCLUDE_DIR}/..>"
+               "$<INSTALL_INTERFACE:${LEVEL_ZERO_TARGET_INCLUDE_DIR}>"
+ )
+-find_path(L0_COMPUTE_RUNTIME_HEADERS
+-  NAMES "ze_intel_gpu.h"
+-  PATH_SUFFIXES "level_zero"
+-)
+-if(L0_COMPUTE_RUNTIME_HEADERS)
+-    set(COMPUTE_RUNTIME_LEVEL_ZERO_INCLUDE "${L0_COMPUTE_RUNTIME_HEADERS}")
+-    set(COMPUTE_RUNTIME_REPO_PATH "${L0_COMPUTE_RUNTIME_HEADERS}")
+-else()
+-    set(UR_COMPUTE_RUNTIME_REPO "https://github.com/intel/compute-runtime.git")
+-    set(UR_COMPUTE_RUNTIME_TAG 26.18.38308.1)
+-
+-    include(FetchContent)
+-    # Sparse fetch only the dir with level zero headers for experimental features to avoid pulling in the entire compute-runtime.
+-    FetchContentSparse_Declare(exp-headers ${UR_COMPUTE_RUNTIME_REPO} "${UR_COMPUTE_RUNTIME_TAG}" "level_zero/include")
+-    FetchContent_GetProperties(exp-headers)
+-    if(NOT exp-headers_POPULATED)
+-      FetchContent_Populate(exp-headers)
+-    endif()
+-    set(COMPUTE_RUNTIME_LEVEL_ZERO_INCLUDE "${exp-headers_SOURCE_DIR}")
+-    set(COMPUTE_RUNTIME_REPO_PATH "${exp-headers_SOURCE_DIR}/../..")
+-endif()
+-
+-message(STATUS "Using Level Zero include headers from ${COMPUTE_RUNTIME_LEVEL_ZERO_INCLUDE}")
+-
+-add_library(ComputeRuntimeLevelZero-Headers INTERFACE)
+-message(STATUS "Level Zero Adapter: Using Level Zero headers from ${COMPUTE_RUNTIME_LEVEL_ZERO_INCLUDE}")
+-target_include_directories(ComputeRuntimeLevelZero-Headers
+-    INTERFACE "$<BUILD_INTERFACE:${COMPUTE_RUNTIME_LEVEL_ZERO_INCLUDE}>"
+-              "$<BUILD_INTERFACE:${COMPUTE_RUNTIME_REPO_PATH}>"
+-              "$<INSTALL_INTERFACE:${LEVEL_ZERO_TARGET_INCLUDE_DIR}>"
+-)
+
+ set(LEVEL_ZERO_INCLUDE_DIR "${LEVEL_ZERO_INCLUDE_DIR}" CACHE PATH INTERNAL)
+diff --git a/unified-runtime/source/adapters/level_zero/CMakeLists.txt b/unified-runtime/source/adapters/level_zero/CMakeLists.txt
+index 908bb021f..d52904262 100644
+--- a/unified-runtime/source/adapters/level_zero/CMakeLists.txt
++++ b/unified-runtime/source/adapters/level_zero/CMakeLists.txt
+@@ -18,6 +18,7 @@ if(UR_BUILD_ADAPTER_L0)
+         ${CMAKE_CURRENT_SOURCE_DIR}/command_buffer_command.hpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/command_buffer_command.cpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/common.hpp
++        ${CMAKE_CURRENT_SOURCE_DIR}/ze_intel_ext.hpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/context.hpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/device.hpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/event.hpp
+@@ -64,7 +65,7 @@ if(UR_BUILD_ADAPTER_L0)
+     target_compile_definitions(ur_adapter_level_zero PUBLIC UR_STATIC_LEVEL_ZERO)
+     if(UR_STATIC_ADAPTER_L0)
+         target_compile_definitions(ur_adapter_level_zero PUBLIC UR_STATIC_ADAPTER_LEVEL_ZERO)
+-        set(ADAPTER_L0_TARGETS_TO_INSTALL LevelZeroLoader LevelZeroLoader-Headers ComputeRuntimeLevelZero-Headers)
++        set(ADAPTER_L0_TARGETS_TO_INSTALL LevelZeroLoader LevelZeroLoader-Headers)
+         # 'utils' target from 'level-zero-loader' includes path which is prefixed
+         # in the source directory, this breaks the installation of 'utils' target.
+         if(TARGET level_zero_utils)
+@@ -113,7 +114,6 @@ if(UR_BUILD_ADAPTER_L0)
+         ${PROJECT_NAME}::umf
+         LevelZeroLoader
+         LevelZeroLoader-Headers
+-        ComputeRuntimeLevelZero-Headers
+     )
+
+     target_include_directories(ur_adapter_level_zero PRIVATE
+@@ -129,6 +129,7 @@ if(UR_BUILD_ADAPTER_L0_V2)
+         ${CMAKE_CURRENT_SOURCE_DIR}/adapter.hpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/command_buffer_command.hpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/common.hpp
++        ${CMAKE_CURRENT_SOURCE_DIR}/ze_intel_ext.hpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/device.hpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/image_common.hpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/platform.hpp
+@@ -224,7 +225,6 @@ if(UR_BUILD_ADAPTER_L0_V2)
+         ${PROJECT_NAME}::umf
+         LevelZeroLoader
+         LevelZeroLoader-Headers
+-        ComputeRuntimeLevelZero-Headers
+     )
+
+     target_include_directories(ur_adapter_level_zero_v2 PRIVATE
+diff --git a/unified-runtime/source/adapters/level_zero/common.cpp b/unified-runtime/source/adapters/level_zero/common.cpp
+index e298a9f2e..183b71f27 100644
+--- a/unified-runtime/source/adapters/level_zero/common.cpp
++++ b/unified-runtime/source/adapters/level_zero/common.cpp
+@@ -351,18 +351,16 @@ ze_structure_type_t getZeStructureType<
+   return ZE_STRUCTURE_TYPE_COMMAND_LIST_APPEND_PARAM_COOPERATIVE_DESC;
+ }
+
+-#ifdef ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_NAME
+ template <>
+-ze_structure_type_ext_t
+-getZexStructureType<ze_intel_device_block_array_exp_properties_t>() {
+-  return ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_PROPERTIES;
++ur_ze_structure_type_ext_t
++getZexStructureType<ur_ze_intel_device_block_array_exp_properties_t>() {
++  return UR_ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_PROPERTIES;
+ }
+-#endif // ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_NAME
+
+ template <>
+-ze_structure_type_ext_t
+-getZexStructureType<ze_intel_xe_device_exp_properties_t>() {
+-  return ZE_STRUCTURE_TYPE_INTEL_XE_DEVICE_EXP_PROPERTIES;
++ur_ze_structure_type_ext_t
++getZexStructureType<ur_ze_intel_xe_device_exp_properties_t>() {
++  return UR_ZE_STRUCTURE_TYPE_INTEL_XE_DEVICE_EXP_PROPERTIES;
+ }
+ template <>
+ ze_structure_type_t
+@@ -376,10 +374,15 @@ getZeStructureType<ze_pitched_alloc_2dimage_linear_pitch_exp_info_t>() {
+   return ZE_STRUCTURE_TYPE_PITCHED_ALLOC_2DIMAGE_LINEAR_PITCH_EXP_INFO;
+ }
+ template <>
+-ze_structure_type_ext_t
++ur_ze_structure_type_ext_t
+ getZexStructureType<ze_record_replay_graph_ext_properties_t>() {
+   return ZE_STRUCTURE_TYPE_RECORD_REPLAY_GRAPH_EXT_PROPERTIES;
+ }
++template <>
++ur_ze_structure_type_ext_t getZexStructureType<
++    ur_zex_intel_queue_copy_operations_offload_hint_exp_desc_t>() {
++  return UR_ZEX_INTEL_STRUCTURE_TYPE_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_PROPERTIES;
++}
+
+ // Global variables for ZER_EXT_RESULT_ADAPTER_SPECIFIC_ERROR
+ thread_local int32_t ErrorMessageCode = 0;
+diff --git a/unified-runtime/source/adapters/level_zero/common.hpp b/unified-runtime/source/adapters/level_zero/common.hpp
+index af5976fa8..dd18244e6 100644
+--- a/unified-runtime/source/adapters/level_zero/common.hpp
++++ b/unified-runtime/source/adapters/level_zero/common.hpp
+@@ -30,7 +30,7 @@
+ #include <ze_api.h>
+ #include <zes_api.h>
+
+-#include <level_zero/ze_intel_gpu.h>
++#include "ze_intel_ext.hpp"
+ #include <umf_pools/disjoint_pool_config_parser.hpp>
+
+ #include "common/ur_ref_count.hpp"
+@@ -169,7 +169,7 @@ bool setEnvVar(const char *name, const char *value);
+ // Returns the ze_structure_type_t to use in .stype of a structured descriptor.
+ // Intentionally not defined; will give an error if no proper specialization
+ template <class T> ze_structure_type_t getZeStructureType();
+-template <class T> ze_structure_type_ext_t getZexStructureType();
++template <class T> ur_ze_structure_type_ext_t getZexStructureType();
+ template <class T> zes_structure_type_t getZesStructureType();
+
+ // The helpers to properly default initialize Level-Zero descriptor and
+diff --git a/unified-runtime/source/adapters/level_zero/device.cpp b/unified-runtime/source/adapters/level_zero/device.cpp
+index 6a785398e..06a2ed70e 100644
+--- a/unified-runtime/source/adapters/level_zero/device.cpp
++++ b/unified-runtime/source/adapters/level_zero/device.cpp
+@@ -1369,28 +1369,24 @@ ur_result_t urDeviceGetInfo(
+   case UR_DEVICE_INFO_USM_POOL_SUPPORT:
+     return ReturnValue(true);
+   case UR_DEVICE_INFO_2D_BLOCK_ARRAY_CAPABILITIES_EXP: {
+-#ifdef ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_NAME
+     const auto ZeDeviceBlockArrayFlags =
+         Device->ZeDeviceBlockArrayProperties->flags;
+
+     auto supportsFlags =
+-        [&](ze_intel_device_block_array_exp_flags_t RequiredFlags) {
++        [&](ur_ze_intel_device_block_array_exp_flags_t RequiredFlags) {
+           return (ZeDeviceBlockArrayFlags & RequiredFlags) == RequiredFlags;
+         };
+
+     ur_exp_device_2d_block_array_capability_flags_t BlockArrayCapabilities = 0;
+-    if (supportsFlags(ZE_INTEL_DEVICE_EXP_FLAG_2D_BLOCK_LOAD)) {
++    if (supportsFlags(UR_ZE_INTEL_DEVICE_EXP_FLAG_2D_BLOCK_LOAD)) {
+       BlockArrayCapabilities |=
+           UR_EXP_DEVICE_2D_BLOCK_ARRAY_CAPABILITY_FLAG_LOAD;
+     }
+-    if (supportsFlags(ZE_INTEL_DEVICE_EXP_FLAG_2D_BLOCK_STORE)) {
++    if (supportsFlags(UR_ZE_INTEL_DEVICE_EXP_FLAG_2D_BLOCK_STORE)) {
+       BlockArrayCapabilities |=
+           UR_EXP_DEVICE_2D_BLOCK_ARRAY_CAPABILITY_FLAG_STORE;
+     }
+     return ReturnValue(BlockArrayCapabilities);
+-#else
+-    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+-#endif
+   }
+   case UR_DEVICE_INFO_IPC_MEMORY_SUPPORT_EXP:
+ #ifdef _WIN32
+@@ -2180,16 +2176,14 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
+         ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+       };
+
+-#ifdef ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_NAME
+   ZeDeviceBlockArrayProperties.Compute =
+-      [ZeDevice](
+-          ZexStruct<ze_intel_device_block_array_exp_properties_t> &Properties) {
++      [ZeDevice](ZexStruct<ur_ze_intel_device_block_array_exp_properties_t>
++                     &Properties) {
+         ze_device_properties_t P;
+         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
+         P.pNext = &Properties;
+         ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+       };
+-#endif // ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_NAME
+
+   auto UrPlatform = this->Platform;
+   ZeDeviceVectorWidthPropertiesExt.Compute =
+@@ -2253,7 +2247,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
+       };
+
+   ZeXEDeviceProperties.Compute =
+-      [ZeDevice](ze_intel_xe_device_exp_properties_t &Properties) {
++      [ZeDevice](ur_ze_intel_xe_device_exp_properties_t &Properties) {
+         // Set up default values of 0
+         Properties.numXeStacks = 0;
+         Properties.numXeRegionsPerStack = 0;
+diff --git a/unified-runtime/source/adapters/level_zero/device.hpp b/unified-runtime/source/adapters/level_zero/device.hpp
+index a45867077..fd456d596 100644
+--- a/unified-runtime/source/adapters/level_zero/device.hpp
++++ b/unified-runtime/source/adapters/level_zero/device.hpp
+@@ -279,13 +279,12 @@ struct ur_device_handle_t_ : ur_object {
+   ZeCache<struct ze_global_memsize> ZeGlobalMemSize;
+   ZeCache<ZeStruct<ze_mutable_command_list_exp_properties_t>>
+       ZeDeviceMutableCmdListsProperties;
+-#ifdef ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_NAME
+-  ZeCache<ZexStruct<ze_intel_device_block_array_exp_properties_t>>
++  ZeCache<ZexStruct<ur_ze_intel_device_block_array_exp_properties_t>>
+       ZeDeviceBlockArrayProperties;
+-#endif // ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_NAME
+   ZeCache<ZeStruct<ze_device_vector_width_properties_ext_t>>
+       ZeDeviceVectorWidthPropertiesExt;
+-  ZeCache<ZexStruct<ze_intel_xe_device_exp_properties_t>> ZeXEDeviceProperties;
++  ZeCache<ZexStruct<ur_ze_intel_xe_device_exp_properties_t>>
++      ZeXEDeviceProperties;
+
+   // Map device bindless image offset to corresponding host image handle.
+   std::unordered_map<ur_exp_image_native_handle_t, ze_image_handle_t>
+diff --git a/unified-runtime/source/adapters/level_zero/platform.cpp b/unified-runtime/source/adapters/level_zero/platform.cpp
+index 0550345b8..8f6e2ec6d 100644
+--- a/unified-runtime/source/adapters/level_zero/platform.cpp
++++ b/unified-runtime/source/adapters/level_zero/platform.cpp
+@@ -276,11 +276,11 @@ ur_result_t ur_platform_handle_t_::initialize() {
+       }
+     }
+     if (strncmp(extension.name,
+-                ZEX_INTEL_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_NAME,
+-                strlen(ZEX_INTEL_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_NAME) +
++                UR_ZEX_INTEL_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_NAME,
++                strlen(UR_ZEX_INTEL_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_NAME) +
+                     1) == 0) {
+       if (extension.version ==
+-          ZEX_INTEL_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_VERSION_1_0) {
++          UR_ZEX_INTEL_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_VERSION_1_0) {
+         ZeCopyOffloadExtensionSupported = true;
+       }
+     }
+diff --git a/unified-runtime/source/adapters/level_zero/v2/command_list_cache.cpp b/unified-runtime/source/adapters/level_zero/v2/command_list_cache.cpp
+index c2afb1bc7..37ec1d536 100644
+--- a/unified-runtime/source/adapters/level_zero/v2/command_list_cache.cpp
++++ b/unified-runtime/source/adapters/level_zero/v2/command_list_cache.cpp
+@@ -12,40 +12,6 @@
+
+ #include "../device.hpp"
+
+-// UR copy of the deprecated
+-// zex_intel_queue_copy_operations_offload_hint_exp_desc_t
+-typedef struct _ur_zex_intel_queue_copy_operations_offload_hint_exp_desc_t {
+-  ze_structure_type_ext_t stype; ///< [in] type of this structure
+-  const void
+-      *pNext; ///< [in][optional] must be null or a pointer to an
+-              ///< extension-specific structure (i.e. contains stype and pNext).
+-  ze_bool_t
+-      copyOffloadEnabled; ///< [in] If set, try to offload copy operations to
+-                          ///< different engines. Applicable only for compute
+-                          ///< queues. This is only a hint. Driver may ignore it
+-                          ///< per append call, based on platform capabilities
+-                          ///< or internal heuristics. If not set, driver will
+-                          ///< follow default behaviour. Copy operations will be
+-                          ///< submitted to same engine as compute operations.
+-
+-} ur_zex_intel_queue_copy_operations_offload_hint_exp_desc_t;
+-
+-// ZEX_INTEL_STRUCTURE_TYPE_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_PROPERTIES is
+-// deprecated and will be removed
+-#ifdef ZEX_INTEL_STRUCTURE_TYPE_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_PROPERTIES
+-#define UR_ZEX_INTEL_STRUCTURE_TYPE_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_PROPERTIES \
+-  ZEX_INTEL_STRUCTURE_TYPE_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_PROPERTIES
+-#else
+-#define UR_ZEX_INTEL_STRUCTURE_TYPE_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_PROPERTIES \
+-  static_cast<ze_structure_type_ext_t>(0x0003001B)
+-#endif // ZEX_INTEL_STRUCTURE_TYPE_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_PROPERTIES
+-
+-template <>
+-ze_structure_type_ext_t getZexStructureType<
+-    ur_zex_intel_queue_copy_operations_offload_hint_exp_desc_t>() {
+-  return UR_ZEX_INTEL_STRUCTURE_TYPE_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_PROPERTIES;
+-}
+-
+ bool v2::immediate_command_list_descriptor_t::operator==(
+     const immediate_command_list_descriptor_t &rhs) const {
+   return ZeDevice == rhs.ZeDevice && IsInOrder == rhs.IsInOrder &&
+diff --git a/unified-runtime/source/adapters/level_zero/v2/event_provider_counter.cpp b/unified-runtime/source/adapters/level_zero/v2/event_provider_counter.cpp
+index 2f33959e6..0452b95e8 100644
+--- a/unified-runtime/source/adapters/level_zero/v2/event_provider_counter.cpp
++++ b/unified-runtime/source/adapters/level_zero/v2/event_provider_counter.cpp
+@@ -41,31 +41,31 @@ provider_counter::provider_counter(ur_platform_handle_t platform,
+       (ZEL_HANDLE_DEVICE, device->ZeDevice, (void **)&translatedDevice));
+ }
+
+-static zex_counter_based_event_exp_flags_t createZeFlags(queue_type queueType,
++static ur_zex_counter_based_event_exp_flags_t createZeFlags(queue_type queueType,
+                                                          event_flags_t flags) {
+-  zex_counter_based_event_exp_flags_t zeFlags =
+-      ZEX_COUNTER_BASED_EVENT_FLAG_HOST_VISIBLE;
++  ur_zex_counter_based_event_exp_flags_t zeFlags =
++      UR_ZEX_COUNTER_BASED_EVENT_FLAG_HOST_VISIBLE;
+   if (flags & EVENT_FLAGS_PROFILING_ENABLED) {
+-    zeFlags |= ZEX_COUNTER_BASED_EVENT_FLAG_KERNEL_TIMESTAMP;
++    zeFlags |= UR_ZEX_COUNTER_BASED_EVENT_FLAG_KERNEL_TIMESTAMP;
+   }
+
+   if (flags & EVENT_FLAGS_IPC) {
+-    zeFlags |= ZEX_COUNTER_BASED_EVENT_FLAG_IPC;
++    zeFlags |= UR_ZEX_COUNTER_BASED_EVENT_FLAG_IPC;
+   }
+
+   if (queueType == QUEUE_IMMEDIATE) {
+-    zeFlags |= ZEX_COUNTER_BASED_EVENT_FLAG_IMMEDIATE;
++    zeFlags |= UR_ZEX_COUNTER_BASED_EVENT_FLAG_IMMEDIATE;
+   }
+   // Always set non immediate flag for compatibility with graph record & replay
+-  zeFlags |= ZEX_COUNTER_BASED_EVENT_FLAG_NON_IMMEDIATE;
++  zeFlags |= UR_ZEX_COUNTER_BASED_EVENT_FLAG_NON_IMMEDIATE;
+
+   return zeFlags;
+ }
+
+ raii::cache_borrowed_event provider_counter::allocate() {
+   if (freelist.empty()) {
+-    zex_counter_based_event_desc_t desc = {};
+-    desc.stype = ZEX_STRUCTURE_COUNTER_BASED_EVENT_DESC;
++    ur_zex_counter_based_event_desc_t desc = {};
++    desc.stype = UR_ZEX_STRUCTURE_COUNTER_BASED_EVENT_DESC;
+     desc.flags = createZeFlags(queueType, flags);
+     desc.signalScope = ZE_EVENT_SCOPE_FLAG_HOST;
+
+diff --git a/unified-runtime/source/adapters/level_zero/v2/event_provider_counter.hpp b/unified-runtime/source/adapters/level_zero/v2/event_provider_counter.hpp
+index 760fe55ce..7c61b06ff 100644
+--- a/unified-runtime/source/adapters/level_zero/v2/event_provider_counter.hpp
++++ b/unified-runtime/source/adapters/level_zero/v2/event_provider_counter.hpp
+@@ -24,14 +24,13 @@
+
+ #include "../device.hpp"
+
+-#include <level_zero/driver_experimental/zex_event.h>
+-#include <level_zero/ze_intel_gpu.h>
++#include "../ze_intel_ext.hpp"
+
+ namespace v2 {
+
+ typedef ze_result_t (*zexCounterBasedEventCreate)(
+     ze_context_handle_t hContext, ze_device_handle_t hDevice,
+-    const zex_counter_based_event_desc_t *desc, ze_event_handle_t *phEvent);
++    const ur_zex_counter_based_event_desc_t *desc, ze_event_handle_t *phEvent);
+
+ class provider_counter : public event_provider {
+ public:
+diff --git a/unified-runtime/source/adapters/level_zero/ze_intel_ext.hpp b/unified-runtime/source/adapters/level_zero/ze_intel_ext.hpp
+new file mode 100644
+index 000000000..0ff1427d9
+--- /dev/null
++++ b/unified-runtime/source/adapters/level_zero/ze_intel_ext.hpp
+@@ -0,0 +1,157 @@
++//===--------- ze_intel_ext.hpp - Level Zero Adapter ----------------------===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM
++// Exceptions. See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++#pragma once
++
++#include <cstdint>
++
++#include <ze_api.h>
++
++// UR copies of the Intel Level Zero driver experimental definitions used by
++// the adapters, taken from the compute-runtime level_zero/include headers
++// (ze_stypes.h, ze_intel_gpu.h and driver_experimental/zex_common.h). They are
++// prefixed with ur_/UR_ so they don't clash with the original names once those
++// get upstreamed to the Level Zero loader headers.
++
++
++// Structure type of the Intel experimental extension structures.
++using ur_ze_structure_type_ext_t = uint32_t;
++
++///////////////////////////////////////////////////////////////////////////////
++// ZE_intel_experimental_device_block_array_properties
++
++constexpr ur_ze_structure_type_ext_t
++    UR_ZE_INTEL_DEVICE_BLOCK_ARRAY_EXP_PROPERTIES = 0x00030007;
++
++// Supported 2D block array flags
++typedef uint32_t ur_ze_intel_device_block_array_exp_flags_t;
++typedef enum _ur_ze_intel_device_block_array_exp_flag_t {
++  UR_ZE_INTEL_DEVICE_EXP_FLAG_2D_BLOCK_STORE =
++      ZE_BIT(0), ///< Supports store operation
++  UR_ZE_INTEL_DEVICE_EXP_FLAG_2D_BLOCK_LOAD =
++      ZE_BIT(1), ///< Supports load operation
++  UR_ZE_INTEL_DEVICE_EXP_FLAG_2D_BLOCK_FORCE_UINT32 = 0x7fffffff
++} ur_ze_intel_device_block_array_exp_flag_t;
++
++// Device 2D block array properties, passed to zeDeviceGetProperties via the
++// pNext member of ze_device_properties_t.
++typedef struct _ur_ze_intel_device_block_array_exp_properties_t {
++  ur_ze_structure_type_ext_t stype; ///< [in] type of this structure
++  void *pNext; ///< [in,out][optional] must be null or a pointer to an
++               ///< extension-specific structure
++  ur_ze_intel_device_block_array_exp_flags_t
++      flags; ///< [out] 0 (none) or a valid combination of
++             ///< ur_ze_intel_device_block_array_exp_flag_t
++} ur_ze_intel_device_block_array_exp_properties_t;
++
++///////////////////////////////////////////////////////////////////////////////
++// ZE_intel_experimental_xe_device_properties
++
++constexpr ur_ze_structure_type_ext_t
++    UR_ZE_STRUCTURE_TYPE_INTEL_XE_DEVICE_EXP_PROPERTIES = 0x00030021;
++
++// Intel Xe device compute unit properties, passed to zeDeviceGetProperties via
++// the pNext member of ze_device_properties_t.
++typedef struct _ur_ze_intel_xe_device_exp_properties_t {
++  ur_ze_structure_type_ext_t stype; ///< [in] type of this structure
++  void *pNext;          ///< [in][optional] must be null or a pointer to an
++                        ///< extension-specific structure
++  uint32_t numXeStacks; ///< [out] number of Stacks (Tiles)
++  uint32_t numXeRegionsPerStack;   ///< [out] number of Regions per stack
++  uint32_t numXeClustersPerRegion; ///< [out] number of Clusters (Slices) per
++                                   ///< Region
++  uint32_t numXeCorePerCluster;    ///< [out] number of XE Cores per Cluster
++  uint32_t numExecutionEnginesPerXeCore; ///< [out] number of Execution Engines
++                                         ///< (EUs) per XE Core
++  uint32_t maxNumHwThreadsPerExecutionEngine; ///< [out] maximal number of HW
++                                              ///< threads per Execution Engine
++  uint32_t maxNumLanesPerHwThread; ///< [out] maximal number of lanes (virtual
++                                   ///< SIMD size) per HW thread
++} ur_ze_intel_xe_device_exp_properties_t;
++
++///////////////////////////////////////////////////////////////////////////////
++// Queue priority levels (zeDeviceGetPriorityLevels)
++
++constexpr ur_ze_structure_type_ext_t UR_ZE_STRUCTURE_TYPE_QUEUE_PRIORITY_DESC =
++    0x00030028;
++
++// Descriptor used for setting priority on command queues and immediate command
++// lists, passed via the pNext member of ze_command_queue_desc_t.
++typedef struct _ur_ze_queue_priority_desc_t {
++  ur_ze_structure_type_ext_t stype; ///< [in] type of this structure
++  const void *pNext; ///< [in][optional] must be null or a pointer to an
++                     ///< extension-specific structure
++  int priority;      ///< [in] priority of the queue
++} ur_ze_queue_priority_desc_t;
++
++///////////////////////////////////////////////////////////////////////////////
++// ZEX_intel_experimental_queue_copy_operations_offload_hint (deprecated)
++
++constexpr ur_ze_structure_type_ext_t
++    UR_ZEX_INTEL_STRUCTURE_TYPE_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_PROPERTIES =
++        0x0003001B;
++
++typedef struct _ur_zex_intel_queue_copy_operations_offload_hint_exp_desc_t {
++  ur_ze_structure_type_ext_t stype; ///< [in] type of this structure
++  const void *pNext; ///< [in][optional] must be null or a pointer to an
++                     ///< extension-specific structure
++  ze_bool_t
++      copyOffloadEnabled; ///< [in] If set, try to offload copy operations to
++                          ///< different engines. Applicable only for compute
++                          ///< queues. This is only a hint. Driver may ignore it
++                          ///< per append call, based on platform capabilities
++                          ///< or internal heuristics. If not set, driver will
++                          ///< follow default behaviour. Copy operations will be
++                          ///< submitted to same engine as compute operations.
++} ur_zex_intel_queue_copy_operations_offload_hint_exp_desc_t;
++
++///////////////////////////////////////////////////////////////////////////////
++// ZEX_counter_based_event (deprecated, superseded by the core
++// zeEventCounterBasedCreate API in Level Zero spec version 1.15)
++
++constexpr ur_ze_structure_type_ext_t UR_ZEX_STRUCTURE_COUNTER_BASED_EVENT_DESC =
++    0x0003001C;
++
++// Supported event flags for defining counter-based event
++typedef uint32_t ur_zex_counter_based_event_exp_flags_t;
++typedef enum _ur_zex_counter_based_event_exp_flag_t {
++  UR_ZEX_COUNTER_BASED_EVENT_FLAG_IMMEDIATE =
++      ZE_BIT(0), ///< Counter-based event is used for immediate command lists
++  UR_ZEX_COUNTER_BASED_EVENT_FLAG_NON_IMMEDIATE =
++      ZE_BIT(1), ///< Counter-based event is used for non-immediate command
++                 ///< lists
++  UR_ZEX_COUNTER_BASED_EVENT_FLAG_HOST_VISIBLE =
++      ZE_BIT(2), ///< Signals and waits are also visible to host
++  UR_ZEX_COUNTER_BASED_EVENT_FLAG_IPC =
++      ZE_BIT(3), ///< Event can be shared across processes for waiting
++  UR_ZEX_COUNTER_BASED_EVENT_FLAG_KERNEL_TIMESTAMP =
++      ZE_BIT(4), ///< Event contains kernel timestamps
++  UR_ZEX_COUNTER_BASED_EVENT_FLAG_FORCE_UINT32 = 0x7fffffff
++} ur_zex_counter_based_event_exp_flag_t;
++
++typedef struct _ur_zex_counter_based_event_desc_t {
++  ur_ze_structure_type_ext_t stype; ///< [in] type of this structure
++  const void *pNext; ///< [in][optional] must be null or a pointer to an
++                     ///< extension-specific structure
++  ur_zex_counter_based_event_exp_flags_t
++      flags; ///< [in] counter based event flags
++  ze_event_scope_flags_t
++      signalScope; ///< [in] scope of relevant cache hierarchies to flush on a
++                   ///< signal action before the event is triggered
++  ze_event_scope_flags_t
++      waitScope; ///< [in] scope of relevant cache hierarchies to invalidate on
++                 ///< a wait action after the event is complete
++} ur_zex_counter_based_event_desc_t;
++
++// Queue copy operations offload hint extension name and version, used by the
++// driver extension check in platform.cpp. Values from compute-runtime's
++// ze_intel_gpu.h. (Blender backport to DPC++ 7.2: later sycl versions replace
++// this check with driver version tests.)
++#define UR_ZEX_INTEL_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_NAME                  "ZEX_intel_experimental_queue_copy_operations_offload_hint"
++constexpr uint32_t UR_ZEX_INTEL_QUEUE_COPY_OPERATIONS_OFFLOAD_HINT_EXP_VERSION_1_0 =
++    ZE_MAKE_VERSION(1, 0);
++
+diff --git a/unified-runtime/test/adapters/level_zero/CMakeLists.txt b/unified-runtime/test/adapters/level_zero/CMakeLists.txt
+index 6cbddb398..f7e65332b 100644
+--- a/unified-runtime/test/adapters/level_zero/CMakeLists.txt
++++ b/unified-runtime/test/adapters/level_zero/CMakeLists.txt
+@@ -13,7 +13,6 @@ function(add_l0_loader_kernels_test name)
+     target_link_libraries(${name}-test PRIVATE
+         LevelZeroLoader
+         LevelZeroLoader-Headers
+-        ComputeRuntimeLevelZero-Headers
+     )
+
+     target_include_directories(${name}-test PRIVATE
+@@ -26,7 +25,6 @@ function(add_l0_loader_devices_test name)
+     target_link_libraries(${name}-test PRIVATE
+         LevelZeroLoader
+         LevelZeroLoader-Headers
+-        ComputeRuntimeLevelZero-Headers
+     )
+
+     target_include_directories(${name}-test PRIVATE
+diff --git a/unified-runtime/test/adapters/level_zero/v2/CMakeLists.txt b/unified-runtime/test/adapters/level_zero/v2/CMakeLists.txt
+index 3753501de..69dacb312 100644
+--- a/unified-runtime/test/adapters/level_zero/v2/CMakeLists.txt
++++ b/unified-runtime/test/adapters/level_zero/v2/CMakeLists.txt
+@@ -9,7 +9,6 @@ function(add_l0_v2_devices_test test)
+         ${PROJECT_NAME}::umf
+         LevelZeroLoader
+         LevelZeroLoader-Headers
+-        ComputeRuntimeLevelZero-Headers
+     )
+
+     target_include_directories(${test}-test PRIVATE
+@@ -27,7 +26,6 @@ function(add_l0_v2_kernels_test test)
+         ${PROJECT_NAME}::umf
+         LevelZeroLoader
+         LevelZeroLoader-Headers
+-        ComputeRuntimeLevelZero-Headers
+     )
+
+     target_include_directories(${test}-test PRIVATE

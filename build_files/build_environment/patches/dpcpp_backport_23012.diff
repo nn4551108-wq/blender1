@@ -1,8 +1,8 @@
 diff --git a/clang/include/clang/Basic/DiagnosticGroups.td b/clang/include/clang/Basic/DiagnosticGroups.td
-index 266b821db..d3874cceb 100644
+index ba7d559f0..f0f430195 100644
 --- a/clang/include/clang/Basic/DiagnosticGroups.td
 +++ b/clang/include/clang/Basic/DiagnosticGroups.td
-@@ -1592,6 +1592,7 @@ def SyclFPGAMismatch : DiagGroup<"sycl-fpga-mismatch">;
+@@ -1781,6 +1781,7 @@ def SyclFPGAMismatch : DiagGroup<"sycl-fpga-mismatch">;
  def SyclAspectMismatch : DiagGroup<"sycl-aspect-mismatch">;
  def SyclNativeCPUTargets: DiagGroup<"sycl-native-cpu-targets">;
  def SyclPrivateAllocaPositiveSize : DiagGroup<"sycl-private-alloca-positive-size">;
@@ -11,10 +11,10 @@ index 266b821db..d3874cceb 100644
  // Common warnings for SYCL and OpenMP offloading
  def OffloadTarget : DiagGroup<"offload-target">;
 diff --git a/clang/include/clang/Options/Options.td b/clang/include/clang/Options/Options.td
-index ea1598bf8..da5988767 100644
+index 0b784f010..94959f7fc 100644
 --- a/clang/include/clang/Options/Options.td
 +++ b/clang/include/clang/Options/Options.td
-@@ -942,6 +942,14 @@ def Wno_nonportable_cfstrings : Joined<["-"], "Wno-nonportable-cfstrings">, Grou
+@@ -945,6 +945,14 @@ def Wno_nonportable_cfstrings : Joined<["-"], "Wno-nonportable-cfstrings">, Grou
  def Wnonportable_cfstrings : Joined<["-"], "Wnonportable-cfstrings">, Group<W_Group>,
    Visibility<[ClangOption, CC1Option]>;
  def Wno_sycl_strict : Flag<["-"], "Wno-sycl-strict">, Group<W_Group>, Flags<[HelpHidden]>, HelpText<"Disable warnings which enforce strict SYCL language compatibility.">;
@@ -30,10 +30,10 @@ index ea1598bf8..da5988767 100644
    HelpText<"Pass the comma separated arguments in <arg> to the preprocessor">,
    MetaVarName<"<arg>">, Group<Preprocessor_Group>;
 diff --git a/clang/lib/Driver/ToolChains/Clang.cpp b/clang/lib/Driver/ToolChains/Clang.cpp
-index 7aeb681b4..9f08fa002 100644
+index f954873a0..2793b7cb4 100644
 --- a/clang/lib/Driver/ToolChains/Clang.cpp
 +++ b/clang/lib/Driver/ToolChains/Clang.cpp
-@@ -10921,6 +10921,13 @@ static void getNonTripleBasedSYCLPostLinkOpts(const ToolChain &TC,
+@@ -11512,6 +11512,13 @@ static void getNonTripleBasedSYCLPostLinkOpts(const ToolChain &TC,
    if (allowDeviceImageDependencies(TCArgs))
      addArgs(PostLinkArgs, TCArgs, {"-allow-device-image-dependencies"});
 
@@ -44,10 +44,10 @@ index 7aeb681b4..9f08fa002 100644
 +                      /*Default=*/true))
 +    addArgs(PostLinkArgs, TCArgs, {"-suppress-undefined-func-warnings"});
 +
-   // For bfloat16 conversions LLVM IR devicelib, we only need to embed it
-   // when non-AOT compilation is used.
-   if (TC.getTriple().isSPIROrSPIRV() && !TC.getTriple().isSPIRAOT()) {
-@@ -11600,6 +11607,16 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
+   // Forward -fsycl-id-queries-range= to sycl-post-link.
+   if (Arg *A = TCArgs.getLastArg(options::OPT_fsycl_id_queries_range_EQ)) {
+     PostLinkArgs.push_back(
+@@ -12316,6 +12323,16 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
        CmdArgs.push_back(
            Args.MakeArgString("-sycl-allow-device-image-dependencies"));
 
@@ -61,9 +61,57 @@ index 7aeb681b4..9f08fa002 100644
 +      CmdArgs.push_back(
 +          Args.MakeArgString("--sycl-suppress-undefined-func-warnings"));
 +
-     // Pass backend compiler and linker options specified at link time to
-     // clang-linker-wrapper. Link-time options passed via -Xsycl-target-backend
-     // are forwarded using --device-compiler, while options passed via
+     // Pass backend compiler, linker, sycl-post-link,
+     // llvm-spirv, and spirv-to-ir-wrapper options specified at link
+     // time to clang-linker-wrapper, using the following mapping:
+diff --git a/clang/test/Driver/clang-linker-wrapper.cpp b/clang/test/Driver/clang-linker-wrapper.cpp
+index 9c20a1960..677d44274 100644
+--- a/clang/test/Driver/clang-linker-wrapper.cpp
++++ b/clang/test/Driver/clang-linker-wrapper.cpp
+@@ -76,26 +76,37 @@
+
+ // CHK-SPEC-CONST-MODE-EMULATION: sycl-post-link-library:{{.*}} SpecializationConstantMode: emulation
+
++// Check how --sycl-suppress-undefined-func-warnings maps to
++// PostLinkSettings.SuppressUndefinedFuncWarnings for the in-process library
++// path.
++// RUN: clang-linker-wrapper --sycl-suppress-undefined-func-warnings -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc -sycl-post-link-options="SYCL_POST_LINK_OPTIONS" -llvm-spirv-options="LLVM_SPIRV_OPTIONS" "--host-triple=x86_64-unknown-linux-gnu" "--triple=spir64" "--linker-path=/usr/bin/ld" "--" HOST_LINKER_FLAGS "-dynamic-linker" HOST_DYN_LIB "-o" "a.out" HOST_LIB_PATH HOST_STAT_LIB %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-SUPPRESS-UNDEF-TRUE %s
++// RUN: clang-linker-wrapper -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc -sycl-post-link-options="SYCL_POST_LINK_OPTIONS" -llvm-spirv-options="LLVM_SPIRV_OPTIONS" "--host-triple=x86_64-unknown-linux-gnu" "--triple=spir64" "--linker-path=/usr/bin/ld" "--" HOST_LINKER_FLAGS "-dynamic-linker" HOST_DYN_LIB "-o" "a.out" HOST_LIB_PATH HOST_STAT_LIB %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-SUPPRESS-UNDEF-FALSE %s
++
++// CHK-SUPPRESS-UNDEF-TRUE: sycl-post-link-library:{{.*}} SuppressUndefinedFuncWarnings: true
++// CHK-SUPPRESS-UNDEF-TRUE-SAME: esimd.SuppressUndefinedFuncWarnings: true
++// CHK-SUPPRESS-UNDEF-FALSE: sycl-post-link-library:{{.*}} SuppressUndefinedFuncWarnings: false
++// CHK-SUPPRESS-UNDEF-FALSE-SAME: esimd.SuppressUndefinedFuncWarnings: false
++
+ // Check how clang-linker-wrapper constructs the settings for SYCLPostLink step for
+ // the following fsycl-targets: intel_gpu_pvc, spir64_x86_64, nvptx64-nvidia-cuda, amdgcn-amd-amdhsa, native_cpu.
+
+ // RUN: clang-linker-wrapper %t_aot_gpu.o --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc -no-use-sycl-post-link-tool -sycl-module-split-mode=auto -sycl-post-link-options="SYCL_POST_LINK_OPTIONS" -llvm-spirv-options="LLVM_SPIRV_OPTIONS" "--host-triple=x86_64-unknown-linux-gnu" "--linker-path=/usr/bin/ld" "--" HOST_LINKER_FLAGS "-dynamic-linker" HOST_DYN_LIB "-o" "a.out" HOST_LIB_PATH HOST_STAT_LIB --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-INTEL-GPU %s
+-// CHK-SYCL-POST-LINK-SETTINGS-INTEL-GPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
++// CHK-SYCL-POST-LINK-SETTINGS-INTEL-GPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+
+ // RUN: clang-linker-wrapper %t_aot_cpu.o --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc -no-use-sycl-post-link-tool -sycl-module-split-mode=auto -sycl-post-link-options="SYCL_POST_LINK_OPTIONS" -llvm-spirv-options="LLVM_SPIRV_OPTIONS" "--host-triple=x86_64-unknown-linux-gnu" "--linker-path=/usr/bin/ld" "--" HOST_LINKER_FLAGS "-dynamic-linker" HOST_DYN_LIB "-o" "a.out" HOST_LIB_PATH HOST_STAT_LIB --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-INTEL-CPU %s
+-// CHK-SYCL-POST-LINK-SETTINGS-INTEL-CPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
++// CHK-SYCL-POST-LINK-SETTINGS-INTEL-CPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+
+ // RUN: clang-linker-wrapper %t_nvptx.o --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc -no-use-sycl-post-link-tool -sycl-module-split-mode=auto -sycl-post-link-options="SYCL_POST_LINK_OPTIONS" -llvm-spirv-options="LLVM_SPIRV_OPTIONS" "--host-triple=x86_64-unknown-linux-gnu" "--linker-path=/usr/bin/ld" "--" HOST_LINKER_FLAGS "-dynamic-linker" HOST_DYN_LIB "-o" "a.out" HOST_LIB_PATH HOST_STAT_LIB --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-NVPTX %s
+-// CHK-SYCL-POST-LINK-SETTINGS-NVPTX: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: false, EmitParamInfo: true, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
++// CHK-SYCL-POST-LINK-SETTINGS-NVPTX: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: false, EmitParamInfo: true, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+
+ // RUN: clang-linker-wrapper %t_amdgcn.o -no-use-sycl-post-link-tool -sycl-module-split-mode=auto -sycl-post-link-options="SYCL_POST_LINK_OPTIONS" -llvm-spirv-options="LLVM_SPIRV_OPTIONS" "--host-triple=x86_64-unknown-linux-gnu" "--linker-path=/usr/bin/ld" "--" HOST_LINKER_FLAGS "-dynamic-linker" HOST_DYN_LIB "-o" "a.out" HOST_LIB_PATH HOST_STAT_LIB --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-AMDGCN %s
+-// CHK-SYCL-POST-LINK-SETTINGS-AMDGCN: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: false, EmitParamInfo: false, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
++// CHK-SYCL-POST-LINK-SETTINGS-AMDGCN: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: false, EmitParamInfo: false, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+
+ // RUN: clang-linker-wrapper %t_native_cpu.o --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc -no-use-sycl-post-link-tool -sycl-module-split-mode=auto -sycl-post-link-options="SYCL_POST_LINK_OPTIONS" -llvm-spirv-options="LLVM_SPIRV_OPTIONS" "--host-triple=x86_64-unknown-linux-gnu" "--linker-path=/usr/bin/ld" "--" HOST_LINKER_FLAGS "-dynamic-linker" HOST_DYN_LIB "-o" "a.out" HOST_LIB_PATH HOST_STAT_LIB --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-NATIVE-CPU %s
+-// CHK-SYCL-POST-LINK-SETTINGS-NATIVE-CPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
++// CHK-SYCL-POST-LINK-SETTINGS-NATIVE-CPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+
+ // RUN: clang-linker-wrapper --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc -no-use-sycl-post-link-tool -sycl-module-split-mode=auto -sycl-post-link-options="SYCL_POST_LINK_OPTIONS" -llvm-spirv-options="LLVM_SPIRV_OPTIONS" "--host-triple=x86_64-unknown-linux-gnu" "--linker-path=/usr/bin/ld" "--" HOST_LINKER_FLAGS "-dynamic-linker" HOST_DYN_LIB "-o" "a.out" HOST_LIB_PATH HOST_STAT_LIB %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-SPEC-CONST-MODE-NATIVE %s
+-// CHK-SPEC-CONST-MODE-NATIVE: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: native, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
++// CHK-SPEC-CONST-MODE-NATIVE: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: native, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+
+ /// check for PIC for device wrap compilation when using -shared
+ // RUN: clang-linker-wrapper --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc -sycl-post-link-options="SYCL_POST_LINK_OPTIONS" -llvm-spirv-options="LLVM_SPIRV_OPTIONS" "--host-triple=x86_64-unknown-linux-gnu" "--triple=spir64" "--linker-path=/usr/bin/ld" -shared "--" HOST_LINKER_FLAGS "-dynamic-linker" HOST_DYN_LIB "-o" "a.out" HOST_LIB_PATH HOST_STAT_LIB %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-SHARED %s
 diff --git a/clang/test/Driver/sycl-suppress-undefined-func-warnings.cpp b/clang/test/Driver/sycl-suppress-undefined-func-warnings.cpp
 new file mode 100644
 index 000000000..f14968efd
@@ -133,23 +181,25 @@ index 000000000..f14968efd
 +// RUN: %clangxx -### -fsycl --offload-new-driver -fsycl-targets=spir64_gen -Wno-sycl-undefined-func-in-image %s 2>&1 \
 +// RUN:   | FileCheck --check-prefix=WNO-NEW %s
 diff --git a/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp b/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp
-index 1cd1e5b84..83900a2d8 100644
+index 0b72e9b5d..b3574f201 100644
 --- a/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp
 +++ b/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp
-@@ -829,6 +829,8 @@ runSYCLSplitLibrary(ArrayRef<StringRef> InputFiles, const ArgList &Args,
-   llvm::module_split::ModuleSplitterSettings Settings;
-   Settings.Mode = Mode;
-   Settings.OutputPrefix = "";
-+  Settings.SuppressUndefinedFuncWarnings =
-+      Args.hasArg(OPT_sycl_suppress_undefined_func_warnings);
+@@ -694,6 +694,10 @@ getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
+   // TODO: fill AllowDeviceImageDependencies, ESIMDOptions.OptLevel and
+   // ESIMDOptions.ForceDisableESIMDOpt
 
-   for (StringRef InputFile : InputFiles) {
-     SMDiagnostic Err;
++  Settings.SuppressUndefinedFuncWarnings =
++      Settings.ESIMDOptions.SuppressUndefinedFuncWarnings =
++          Args.hasArg(OPT_sycl_suppress_undefined_func_warnings);
++
+   return Settings;
+ }
+
 diff --git a/clang/tools/clang-linker-wrapper/LinkerWrapperOpts.td b/clang/tools/clang-linker-wrapper/LinkerWrapperOpts.td
-index 1ec664111..e4e2d293b 100644
+index a9b0ec46a..764a3fc4c 100644
 --- a/clang/tools/clang-linker-wrapper/LinkerWrapperOpts.td
 +++ b/clang/tools/clang-linker-wrapper/LinkerWrapperOpts.td
-@@ -224,6 +224,15 @@ def sycl_allow_device_image_dependencies : Flag<["--", "-"], "sycl-allow-device-
+@@ -235,6 +235,15 @@ def sycl_allow_device_image_dependencies : Flag<["--", "-"], "sycl-allow-device-
    Flags<[WrapperOnlyOption, HelpHidden]>,
    HelpText<"Allow dependencies between device code images">;
 
@@ -166,7 +216,7 @@ index 1ec664111..e4e2d293b 100644
  def syclbin_EQ : Joined<["--", "-"], "syclbin=">,
    Flags<[WrapperOnlyOption]>,
 diff --git a/llvm/include/llvm/SYCLPostLink/ESIMDPostSplitProcessing.h b/llvm/include/llvm/SYCLPostLink/ESIMDPostSplitProcessing.h
-index ef379b815..49aa51b09 100644
+index 4a085d990..dec63a9fe 100644
 --- a/llvm/include/llvm/SYCLPostLink/ESIMDPostSplitProcessing.h
 +++ b/llvm/include/llvm/SYCLPostLink/ESIMDPostSplitProcessing.h
 @@ -27,6 +27,7 @@ struct ESIMDProcessingOptions {
@@ -178,10 +228,10 @@ index ef379b815..49aa51b09 100644
    bool SplitESIMD = false;
    unsigned OptLevel = 0;
 diff --git a/llvm/include/llvm/SYCLPostLink/ModuleSplitter.h b/llvm/include/llvm/SYCLPostLink/ModuleSplitter.h
-index 1446f8b9f..3c644b5d7 100644
+index 45168f23a..d6f7eba32 100644
 --- a/llvm/include/llvm/SYCLPostLink/ModuleSplitter.h
 +++ b/llvm/include/llvm/SYCLPostLink/ModuleSplitter.h
-@@ -255,6 +255,7 @@ protected:
+@@ -257,6 +257,7 @@ protected:
    std::unique_ptr<ModuleDesc> Input;
    EntryPointGroupVec Groups;
    bool AllowDeviceImageDependencies;
@@ -189,7 +239,7 @@ index 1446f8b9f..3c644b5d7 100644
 
  protected:
    EntryPointGroup nextGroup() {
-@@ -273,9 +274,11 @@ protected:
+@@ -275,9 +276,11 @@ protected:
  public:
    ModuleSplitterBase(std::unique_ptr<ModuleDesc> MD,
                       EntryPointGroupVec &&GroupVec,
@@ -203,7 +253,7 @@ index 1446f8b9f..3c644b5d7 100644
      assert(!Groups.empty() && "Entry points groups collection is empty!");
    }
 
-@@ -301,12 +304,14 @@ public:
+@@ -303,12 +306,14 @@ public:
 
  SmallVector<std::unique_ptr<ModuleDesc>, 2>
  splitByESIMD(std::unique_ptr<ModuleDesc> MD, bool EmitOnlyKernelsAsEntryPoints,
@@ -220,20 +270,51 @@ index 1446f8b9f..3c644b5d7 100644
 
  #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
  LLVM_DUMP_METHOD void dumpEntryPoints(const EntryPointSet &C,
-@@ -342,6 +347,7 @@ struct ModuleSplitterSettings {
-   bool OutputAssembly = false; // Bitcode or LLVM IR.
-   StringRef OutputPrefix;
+@@ -342,6 +347,7 @@ struct SplitModule {
+ struct ModuleSplitterSettings {
+   IRSplitMode Mode;
    bool AllowDeviceImageDependencies = false;
 +  bool SuppressUndefinedFuncWarnings = false;
  };
 
- /// Parses the output table file from sycl-post-link tool.
+ /// PreSplitProcessingPipeline maintains correctness.
+diff --git a/llvm/include/llvm/SYCLPostLink/SYCLPostLink.h b/llvm/include/llvm/SYCLPostLink/SYCLPostLink.h
+index 86179f7e3..36e2d1655 100644
+--- a/llvm/include/llvm/SYCLPostLink/SYCLPostLink.h
++++ b/llvm/include/llvm/SYCLPostLink/SYCLPostLink.h
+@@ -78,6 +78,7 @@ struct PostLinkSettings {
+   bool EmitKernelNames = false;
+   bool EmitExportedSymbols = false;
+   bool EmitImportedSymbols = false;
++  bool SuppressUndefinedFuncWarnings = false;
+   llvm::sycl_post_link::ESIMDProcessingOptions ESIMDOptions;
+ };
+
 diff --git a/llvm/lib/SYCLPostLink/ESIMDPostSplitProcessing.cpp b/llvm/lib/SYCLPostLink/ESIMDPostSplitProcessing.cpp
-index a1c1a0832..f9a14eb50 100644
+index dcd2a6dc7..3970394d8 100644
 --- a/llvm/lib/SYCLPostLink/ESIMDPostSplitProcessing.cpp
 +++ b/llvm/lib/SYCLPostLink/ESIMDPostSplitProcessing.cpp
-@@ -118,7 +118,8 @@ llvm::sycl::handleESIMD(std::unique_ptr<ModuleDesc> MDesc,
-                         bool &Modified, bool &SplitOccurred) {
+@@ -88,12 +88,14 @@ SmallString<0> sycl_post_link::convertESIMDOptionsToString(
+     const sycl_post_link::ESIMDProcessingOptions &Options) {
+   return formatv(
+              "esimd.split_mode: {0}, esimd.EmitOnlyKernelsAsEntryPoints: {1}, "
+-             "esimd.AllowDeviceImageDependencies: {2}, esimd.LowerESIMD: {3}, "
+-             "esimd.SplitESIMD: {4}, esimd.OptLevel: {5}, "
+-             "esimd.ForceDisableESIMDOpt: {6}",
++             "esimd.AllowDeviceImageDependencies: {2}, "
++             "esimd.SuppressUndefinedFuncWarnings: {3}, esimd.LowerESIMD: {4}, "
++             "esimd.SplitESIMD: {5}, esimd.OptLevel: {6}, "
++             "esimd.ForceDisableESIMDOpt: {7}",
+              module_split::convertSplitModeToString(Options.SplitMode),
+              Options.EmitOnlyKernelsAsEntryPoints,
+-             Options.AllowDeviceImageDependencies, Options.LowerESIMD,
++             Options.AllowDeviceImageDependencies,
++             Options.SuppressUndefinedFuncWarnings, Options.LowerESIMD,
+              Options.SplitESIMD, Options.OptLevel, Options.ForceDisableESIMDOpt)
+       .sstr<0>();
+ }
+@@ -133,7 +135,8 @@ llvm::sycl_post_link::handleESIMD(
+     bool &SplitOccurred) {
    SmallVector<std::unique_ptr<ModuleDesc>, 2> Result =
        splitByESIMD(std::move(MDesc), Options.EmitOnlyKernelsAsEntryPoints,
 -                   Options.AllowDeviceImageDependencies);
@@ -243,10 +324,10 @@ index a1c1a0832..f9a14eb50 100644
    assert(Result.size() <= 2 &&
           "Split modules aren't expected to be more than 2.");
 diff --git a/llvm/lib/SYCLPostLink/ModuleSplitter.cpp b/llvm/lib/SYCLPostLink/ModuleSplitter.cpp
-index 32e241e4f..499cd2714 100644
+index 26c3c0e9e..b8c15f439 100644
 --- a/llvm/lib/SYCLPostLink/ModuleSplitter.cpp
 +++ b/llvm/lib/SYCLPostLink/ModuleSplitter.cpp
-@@ -308,14 +308,16 @@ static bool isIntrinsicOrBuiltin(const Function &F) {
+@@ -301,14 +301,16 @@ static bool isIntrinsicOrBuiltin(const Function &F) {
  // Checks for use of undefined user functions and emits a warning message.
  static void
  checkForCallsToUndefinedFunctions(const Module &M,
@@ -268,7 +349,7 @@ index 32e241e4f..499cd2714 100644
    }
  }
 
-@@ -392,6 +394,7 @@ extractSubModule(const ModuleDesc &MD, const SetVector<const GlobalValue *> GVs,
+@@ -385,6 +387,7 @@ extractSubModule(const ModuleDesc &MD, const SetVector<const GlobalValue *> GVs,
  std::unique_ptr<ModuleDesc> extractCallGraph(
      const ModuleDesc &MD, EntryPointGroup &&ModuleEntryPoints,
      const DependencyGraph &CG, bool AllowDeviceImageDependencies,
@@ -276,7 +357,7 @@ index 32e241e4f..499cd2714 100644
      const std::function<bool(const Function *)> &IncludeFunctionPredicate =
          nullptr) {
    SetVector<const GlobalValue *> GVs;
-@@ -406,7 +409,8 @@ std::unique_ptr<ModuleDesc> extractCallGraph(
+@@ -399,7 +402,8 @@ std::unique_ptr<ModuleDesc> extractCallGraph(
    // can be removed once that pass no longer depends on this cleanup.
    SplitM->cleanup(AllowDeviceImageDependencies);
    checkForCallsToUndefinedFunctions(SplitM->getModule(),
@@ -286,7 +367,7 @@ index 32e241e4f..499cd2714 100644
 
    return SplitM;
  }
-@@ -459,14 +463,17 @@ public:
+@@ -452,14 +456,17 @@ public:
  class ModuleSplitter : public ModuleSplitterBase {
  public:
    ModuleSplitter(std::unique_ptr<ModuleDesc> MD, EntryPointGroupVec &&GroupVec,
@@ -307,7 +388,7 @@ index 32e241e4f..499cd2714 100644
    }
 
  private:
-@@ -1045,7 +1052,8 @@ std::string computeFuncCategoryForSplitting(const Function &F,
+@@ -1049,7 +1056,8 @@ std::string computeFuncCategoryForSplitting(const Function &F,
  std::unique_ptr<ModuleSplitterBase>
  getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
                        bool IROutputOnly, bool EmitOnlyKernelsAsEntryPoints,
@@ -317,7 +398,7 @@ index 32e241e4f..499cd2714 100644
    EntryPointsGroupScope Scope =
        selectDeviceCodeGroupScope(MD->getModule(), Mode, IROutputOnly);
 
-@@ -1091,10 +1099,12 @@ getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
+@@ -1095,10 +1103,12 @@ getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
 
    if (DoSplit)
      return std::make_unique<ModuleSplitter>(std::move(MD), std::move(Groups),
@@ -332,7 +413,7 @@ index 32e241e4f..499cd2714 100644
  }
 
  // Splits input module into two:
-@@ -1118,7 +1128,8 @@ getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
+@@ -1122,7 +1132,8 @@ getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
  // outside of this function.
  SmallVector<std::unique_ptr<ModuleDesc>, 2>
  splitByESIMD(std::unique_ptr<ModuleDesc> MD, bool EmitOnlyKernelsAsEntryPoints,
@@ -342,7 +423,7 @@ index 32e241e4f..499cd2714 100644
 
    SmallVector<std::unique_ptr<module_split::ModuleDesc>, 2> Result;
    EntryPointGroupVec EntryPointGroups{};
-@@ -1178,6 +1189,7 @@ splitByESIMD(std::unique_ptr<ModuleDesc> MD, bool EmitOnlyKernelsAsEntryPoints,
+@@ -1182,6 +1193,7 @@ splitByESIMD(std::unique_ptr<ModuleDesc> MD, bool EmitOnlyKernelsAsEntryPoints,
        // module here.
        Result.emplace_back(extractCallGraph(
            *MD, std::move(Group), CG, AllowDeviceImageDependencies,
@@ -350,7 +431,7 @@ index 32e241e4f..499cd2714 100644
            [=](const Function *F) -> bool { return !isESIMDFunction(*F); }));
      }
    }
-@@ -1321,7 +1333,8 @@ splitSYCLModule(std::unique_ptr<Module> M, ModuleSplitterSettings Settings) {
+@@ -1238,7 +1250,8 @@ Error splitSYCLModule(
    auto Splitter = getDeviceCodeSplitter(std::move(MD), Settings.Mode,
                                          /*IROutputOnly=*/false,
                                          /*EmitOnlyKernelsAsEntryPoints=*/false,
@@ -359,7 +440,37 @@ index 32e241e4f..499cd2714 100644
 +                                        Settings.SuppressUndefinedFuncWarnings);
 
    size_t ID = 0;
-   std::vector<SplitModule> OutputImages;
+   while (Splitter->hasMoreSplits()) {
+diff --git a/llvm/lib/SYCLPostLink/SYCLPostLink.cpp b/llvm/lib/SYCLPostLink/SYCLPostLink.cpp
+index fd9ea5e23..91945f63b 100644
+--- a/llvm/lib/SYCLPostLink/SYCLPostLink.cpp
++++ b/llvm/lib/SYCLPostLink/SYCLPostLink.cpp
+@@ -129,13 +129,15 @@ std::string llvm::sycl_post_link::convertSettingsToString(
+       "EmitOnlyKernelsAsEntryPoints: {4}, EmitParamInfo: {5}, "
+       "EmitProgramMetadata: {6}, EmitKernelNames: {7}, "
+       "EmitExportedSymbols: {8}, EmitImportedSymbols: {9}, "
+-      "{10}",
++      "SuppressUndefinedFuncWarnings: {10}, "
++      "{11}",
+       Settings.OutputAssembly,
+       module_split::convertSplitModeToString(Settings.SplitMode), SpecConstMode,
+       Settings.GenerateModuleDescWithDefaultSpecConsts,
+       Settings.EmitOnlyKernelsAsEntryPoints, Settings.EmitParamInfo,
+       Settings.EmitProgramMetadata, Settings.EmitKernelNames,
+       Settings.EmitExportedSymbols, Settings.EmitImportedSymbols,
++      Settings.SuppressUndefinedFuncWarnings,
+       sycl_post_link::convertESIMDOptionsToString(Settings.ESIMDOptions));
+ }
+
+@@ -189,6 +191,8 @@ llvm::sycl_post_link::performPostLinkProcessing(
+
+   module_split::ModuleSplitterSettings SplitSettings;
+   SplitSettings.Mode = Settings.SplitMode;
++  SplitSettings.SuppressUndefinedFuncWarnings =
++      Settings.SuppressUndefinedFuncWarnings;
+   if (Error E = module_split::splitSYCLModule(std::move(M), SplitSettings,
+                                               PostSplitCallback))
+     return createStringError(
 diff --git a/llvm/test/tools/sycl-post-link/suppress-undefined-func-warnings.ll b/llvm/test/tools/sycl-post-link/suppress-undefined-func-warnings.ll
 new file mode 100644
 index 000000000..d1bdd660c
@@ -395,10 +506,10 @@ index 000000000..d1bdd660c
 +
 +attributes #0 = { "sycl-module-id"="a.cpp" }
 diff --git a/llvm/tools/sycl-post-link/sycl-post-link.cpp b/llvm/tools/sycl-post-link/sycl-post-link.cpp
-index c49c552c1..258c6e1b7 100644
+index 762c48281..afdbb73d9 100644
 --- a/llvm/tools/sycl-post-link/sycl-post-link.cpp
 +++ b/llvm/tools/sycl-post-link/sycl-post-link.cpp
-@@ -255,6 +255,12 @@ cl::opt<bool> AllowDeviceImageDependencies{
+@@ -241,6 +241,12 @@ cl::opt<bool> AllowDeviceImageDependencies{
      cl::desc("Allow dependencies between device images"), cl::cat(PostLinkCat),
      cl::init(false)};
 
@@ -408,10 +519,10 @@ index c49c552c1..258c6e1b7 100644
 +             "in a device image."),
 +    cl::cat(PostLinkCat), cl::init(false)};
 +
- struct IrPropSymFilenameTriple {
-   std::string Ir;
-   std::string Prop;
-@@ -542,7 +548,7 @@ processInputModule(std::unique_ptr<Module> M, const StringRef OutputPrefix) {
+ enum class IdQueriesRangeMode { IDQR_INT = 0, IDQR_UINT = 1, IDQR_SIZE_T = 2 };
+
+ cl::opt<IdQueriesRangeMode> IdQueriesRange{
+@@ -435,7 +441,7 @@ processInputModule(std::unique_ptr<Module> M, const StringRef OutputPrefix) {
        module_split::getDeviceCodeSplitter(
            std::make_unique<module_split::ModuleDesc>(std::move(M)), SplitMode,
            IROutputOnly, EmitOnlyKernelsAsEntryPoints,
@@ -420,19 +531,19 @@ index c49c552c1..258c6e1b7 100644
    bool SplitOccurred = Splitter->remainingSplits() > 1;
    Modified |= SplitOccurred;
 
-@@ -571,6 +577,7 @@ processInputModule(std::unique_ptr<Module> M, const StringRef OutputPrefix) {
-     ESIMDProcessingOptions Options = {SplitMode,
-                                       EmitOnlyKernelsAsEntryPoints,
-                                       AllowDeviceImageDependencies,
-+                                      SuppressUndefinedFuncWarnings,
-                                       LowerEsimd,
-                                       SplitEsimd,
-                                       getOptLevel(),
+@@ -462,6 +468,7 @@ processInputModule(std::unique_ptr<Module> M, const StringRef OutputPrefix) {
+         SplitMode,
+         EmitOnlyKernelsAsEntryPoints,
+         AllowDeviceImageDependencies,
++        SuppressUndefinedFuncWarnings,
+         LowerEsimd,
+         SplitEsimd,
+         getOptLevel(),
 diff --git a/sycl-jit/jit-compiler/lib/rtc/DeviceCompilation.cpp b/sycl-jit/jit-compiler/lib/rtc/DeviceCompilation.cpp
-index e1db08d9e..abc63be7a 100644
+index 5c4406841..2c16a7068 100644
 --- a/sycl-jit/jit-compiler/lib/rtc/DeviceCompilation.cpp
 +++ b/sycl-jit/jit-compiler/lib/rtc/DeviceCompilation.cpp
-@@ -1012,6 +1012,10 @@ jit_compiler::performPostLink(ModuleUPtr Module,
+@@ -1016,6 +1016,10 @@ jit_compiler::performPostLink(ModuleUPtr Module,
        options::OPT_fsycl_allow_device_image_dependencies,
        options::OPT_fno_sycl_allow_device_image_dependencies, false);
 
@@ -440,10 +551,10 @@ index e1db08d9e..abc63be7a 100644
 +      !UserArgList.hasFlag(options::OPT_Wsycl_undefined_func_in_image,
 +                           options::OPT_Wno_sycl_undefined_func_in_image, true);
 +
+   const int MaxIdRange = getSYCLIdMaxRange(UserArgList);
+
    // TODO: EmitOnlyKernelsAsEntryPoints is controlled by
-   //       `shouldEmitOnlyKernelsAsEntryPoints` in
-   //       `clang/lib/Driver/ToolChains/Clang.cpp`.
-@@ -1051,7 +1055,7 @@ jit_compiler::performPostLink(ModuleUPtr Module,
+@@ -1057,7 +1061,7 @@ jit_compiler::performPostLink(ModuleUPtr Module,
    std::unique_ptr<ModuleSplitterBase> Splitter = getDeviceCodeSplitter(
        std::make_unique<ModuleDesc>(std::move(Module)), SplitMode,
        /*IROutputOnly=*/false, EmitOnlyKernelsAsEntryPoints,
@@ -452,7 +563,7 @@ index e1db08d9e..abc63be7a 100644
    assert(Splitter->hasMoreSplits());
 
    if (auto Err = Splitter->verifyNoCrossModuleDeviceGlobalUsage()) {
-@@ -1073,9 +1077,9 @@ jit_compiler::performPostLink(ModuleUPtr Module,
+@@ -1079,9 +1083,9 @@ jit_compiler::performPostLink(ModuleUPtr Module,
      // TODO: Call `MDesc.fixupLinkageOfDirectInvokeSimdTargets()` when
      //       `invoke_simd` is supported.
 
@@ -466,10 +577,10 @@ index e1db08d9e..abc63be7a 100644
        MDesc = std::move(ES);
 
 diff --git a/sycl/doc/UsersManual.md b/sycl/doc/UsersManual.md
-index dbb739f28..3956c61fc 100644
+index 68ce2b8d6..350e8a8b2 100644
 --- a/sycl/doc/UsersManual.md
 +++ b/sycl/doc/UsersManual.md
-@@ -486,6 +486,17 @@ and not recommended to use in production environment.
+@@ -491,6 +491,17 @@ and not recommended to use in production environment.
      When this option is used in conjunction with -fsycl, the driver will link
      against an alternate form of libsycl, libsycl-preview.
 

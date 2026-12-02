@@ -1,8 +1,8 @@
 diff --git a/hwloc/topology-x86.c b/hwloc/topology-x86.c
-index 7aabd168f..b01e44557 100644
+index 2b93b62..20d0349 100644
 --- a/hwloc/topology-x86.c
 +++ b/hwloc/topology-x86.c
-@@ -1375,6 +1375,9 @@ look_procs(struct hwloc_backend *backend, struct procinfo *infos, unsigned long
+@@ -1371,6 +1371,9 @@ look_procs(struct hwloc_backend *backend, struct procinfo *infos, unsigned long
    hwloc_bitmap_t set = NULL;
    unsigned i;
 

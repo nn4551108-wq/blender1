@@ -59,8 +59,8 @@ set(DPCPP_EXTRA_ARGS
   # set the value for this variable manually to the proper version
   # ourselves, which is the timestamp of the latest commit in the tag or
   # branch which is used.
-  # In our case: 880399f47228ac92f403e3b2b865cf1d6f0b1382
-  -DSYCL_COMPILER_VERSION=20260831
+  # In our case: 71767974d44acf0464ebf4b26c2059781eb7d6ee
+  -DSYCL_COMPILER_VERSION=20261014
 
   # Below here is copied from an invocation of buildbot/configure.py with
   # arguments:
@@ -72,21 +72,21 @@ set(DPCPP_EXTRA_ARGS
   #   -DCMAKE_BUILD_TYPE=Release
   #   -DLLVM_ENABLE_ASSERTIONS=ON
   #   '-DLLVM_TARGETS_TO_BUILD=x86;SPIRV'
-  #   '-DLLVM_EXTERNAL_PROJECTS=sycl;llvm-spirv;opencl;xpti;xptifw;compiler-rt;libdevice'
-  #   '-DLLVM_EXTERNAL_SYCL_SOURCE_DIR=C:\Repos\llvm-7.1.0\sycl'
-  #   '-DLLVM_EXTERNAL_LLVM_SPIRV_SOURCE_DIR=C:\Repos\llvm-7.1.0\llvm-spirv'
-  #   '-DLLVM_EXTERNAL_XPTI_SOURCE_DIR=C:\Repos\llvm-7.1.0\xpti'
-  #   '-DXPTI_SOURCE_DIR=C:\Repos\llvm-7.1.0\xpti'
-  #   '-DLLVM_EXTERNAL_XPTIFW_SOURCE_DIR=C:\Repos\llvm-7.1.0\xptifw'
-  #   '-DLLVM_EXTERNAL_LIBDEVICE_SOURCE_DIR=C:\Repos\llvm-7.1.0\libdevice'
-  #   '-DLLVM_EXTERNAL_SYCL_JIT_SOURCE_DIR=C:\Repos\llvm-7.1.0\sycl-jit'
-  #   '-DLLVM_ENABLE_PROJECTS=clang;sycl;llvm-spirv;opencl;xpti;xptifw;compiler-rt;libdevice;lld'
-  #   -DSYCL_BUILD_PI_HIP_PLATFORM=AMD
+  #   '-DLLVM_EXTERNAL_PROJECTS=sycl;llvm-spirv;opencl;xpti;xptifw;;libdevice'
+  #   '-DLLVM_EXTERNAL_SYCL_SOURCE_DIR=C:\Repos\llvm-7.2.0\sycl'
+  #   '-DLLVM_EXTERNAL_LLVM_SPIRV_SOURCE_DIR=C:\Repos\llvm-7.2.0\llvm-spirv'
+  #   '-DLLVM_EXTERNAL_XPTI_SOURCE_DIR=C:\Repos\llvm-7.2.0\xpti'
+  #   '-DXPTI_SOURCE_DIR=C:\Repos\llvm-7.2.0\xpti'
+  #   '-DLLVM_EXTERNAL_XPTIFW_SOURCE_DIR=C:\Repos\llvm-7.2.0\xptifw'
+  #   '-DLLVM_EXTERNAL_LIBDEVICE_SOURCE_DIR=C:\Repos\llvm-7.2.0\libdevice'
+  #   '-DLLVM_EXTERNAL_SYCL_JIT_SOURCE_DIR=C:\Repos\llvm-7.2.0\sycl-jit'
+  #   '-DLLVM_ENABLE_PROJECTS=clang;sycl;llvm-spirv;opencl;xpti;xptifw;;libdevice;lld'
+  #   -DSYCL_BUILD_UR_HIP_PLATFORM=AMD
   #   -DLLVM_BUILD_TOOLS=ON
   #   -DLLVM_ENABLE_ZSTD=FORCE_ON
   #   -DLLVM_USE_STATIC_ZSTD=ON
   #   -DSYCL_ENABLE_WERROR=OFF
-  #   '-DCMAKE_INSTALL_PREFIX=C:\Repos\llvm-7.1.0\build\install'
+  #   '-DCMAKE_INSTALL_PREFIX=C:\Repos\llvm-7.2.0\build\install'
   #   -DSYCL_INCLUDE_TESTS=ON
   #   -DLLVM_ENABLE_DOXYGEN=OFF
   #   -DLLVM_ENABLE_SPHINX=OFF
@@ -96,11 +96,11 @@ set(DPCPP_EXTRA_ARGS
   #   -DLLVM_SPIRV_ENABLE_LIBSPIRV_DIS=OFF
   #   -DXPTI_ENABLE_WERROR=OFF
   #   -DSYCL_CLANG_EXTRA_FLAGS=
-  #   '-DSYCL_ENABLE_BACKENDS=opencl;level_zero_v2;level_zero'
+  #   '-DSYCL_ENABLE_BACKENDS=level_zero_v2;level_zero;opencl'
   #   -DSYCL_ENABLE_EXTENSION_JIT=OFF
   #   -DSYCL_ENABLE_MAJOR_RELEASE_PREVIEW_LIB=OFF
   #   -DBUG_REPORT_URL=https://github.com/intel/llvm/issues
-  #   'C:\Repos\llvm-7.1.0\llvm'
+  #   'C:\Repos\llvm-7.2.0\llvm'
   #   --print-cmake-flags
   #  >
   #
@@ -113,7 +113,7 @@ set(DPCPP_EXTRA_ARGS
   -DLLVM_ENABLE_ASSERTIONS=ON
   -DLLVM_TARGETS_TO_BUILD=X86^^SPIRV
   # Note: lld/clang are in-tree LLVM projects, only listed in LLVM_ENABLE_PROJECTS.
-  -DLLVM_EXTERNAL_PROJECTS=sycl^^llvm-spirv^^opencl^^xpti^^xptifw^^compiler-rt^^libdevice
+  -DLLVM_EXTERNAL_PROJECTS=sycl^^llvm-spirv^^opencl^^xpti^^xptifw^^libdevice
   -DLLVM_EXTERNAL_SYCL_SOURCE_DIR=${DPCPP_SOURCE_ROOT}/sycl
   -DLLVM_EXTERNAL_LLVM_SPIRV_SOURCE_DIR=${DPCPP_SOURCE_ROOT}/llvm-spirv
   -DLLVM_EXTERNAL_XPTI_SOURCE_DIR=${DPCPP_SOURCE_ROOT}/xpti
@@ -122,9 +122,9 @@ set(DPCPP_EXTRA_ARGS
   -DLLVM_EXTERNAL_LIBDEVICE_SOURCE_DIR=${DPCPP_SOURCE_ROOT}/libdevice
   # [CHANGED] omitted, sycl-jit not enabled, we do not need it.
   # -DLLVM_EXTERNAL_SYCL_JIT_SOURCE_DIR=...
-  -DLLVM_ENABLE_PROJECTS=clang^^sycl^^llvm-spirv^^opencl^^xpti^^xptifw^^compiler-rt^^libdevice^^lld
+  -DLLVM_ENABLE_PROJECTS=clang^^sycl^^llvm-spirv^^opencl^^xpti^^xptifw^^libdevice^^lld
 
-  -DSYCL_BUILD_PI_HIP_PLATFORM=AMD
+  -DSYCL_BUILD_UR_HIP_PLATFORM=AMD
   -DLLVM_BUILD_TOOLS=ON
   -DLLVM_ENABLE_ZSTD=FORCE_ON
   -DLLVM_USE_STATIC_ZSTD=ON
@@ -194,13 +194,10 @@ ExternalProject_Add(external_dpcpp
       ${PATCH_DIR}/dpcpp_backport_23007.diff &&
     ${PATCH_CMD} -p 1 -d
       ${BUILD_DIR}/dpcpp/src/external_dpcpp <
-      ${PATCH_DIR}/dpcpp_backport_23028.diff &&
-    ${PATCH_CMD} -p 1 -d
-      ${BUILD_DIR}/dpcpp/src/external_dpcpp <
       ${PATCH_DIR}/dpcpp_backport_23012.diff &&
     ${PATCH_CMD} -p 1 -d
       ${BUILD_DIR}/dpcpp/src/external_dpcpp <
-      ${PATCH_DIR}/dpcpp_neo_dependency_adoption.diff
+      ${PATCH_DIR}/dpcpp_backport_23504.diff
 
   INSTALL_DIR ${LIBDIR}/dpcpp
 )

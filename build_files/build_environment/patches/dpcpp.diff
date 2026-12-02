@@ -1,8 +1,8 @@
 diff --git a/libdevice/cmake/modules/SYCLLibdevice.cmake b/libdevice/cmake/modules/SYCLLibdevice.cmake
-index 4f7d06e66..c7b8eef17 100644
+index 648e4da85..46e86179a 100644
 --- a/libdevice/cmake/modules/SYCLLibdevice.cmake
 +++ b/libdevice/cmake/modules/SYCLLibdevice.cmake
-@@ -17,6 +17,10 @@ else()
+@@ -19,6 +19,10 @@ else()
    set(bc_dir "lib${LLVM_LIBDIR_SUFFIX}/dpcpp-${DPCPP_VERSION_MAJOR}/sycl")
    set(install_dest_bc ${bc_dir})
    set(bc_binary_dir "${CMAKE_BINARY_DIR}/${bc_dir}")
@@ -12,8 +12,8 @@ index 4f7d06e66..c7b8eef17 100644
 +  file(MAKE_DIRECTORY ${bc_binary_dir})
  endif()
 
- string(CONCAT sycl_targets_opt
-@@ -74,7 +78,7 @@ if (WIN32)
+ string(CONCAT sycl_pvc_target_opt
+@@ -69,7 +73,7 @@ if (WIN32)
    list(APPEND compile_opts -D_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH)
  endif()
 
@@ -22,7 +22,7 @@ index 4f7d06e66..c7b8eef17 100644
 
  set(filetypes bc)
 
-@@ -149,6 +153,7 @@ function(compile_lib_ext filename)
+@@ -143,6 +147,7 @@ function(compile_lib_ext filename)
 
    add_custom_command(
      OUTPUT ${devicelib-file}
@@ -30,19 +30,19 @@ index 4f7d06e66..c7b8eef17 100644
      COMMAND ${clang_exe} -I ${PROJECT_BINARY_DIR}/include
              ${ARG_OPTS}
              ${CMAKE_CURRENT_SOURCE_DIR}/${ARG_SRC} -o ${devicelib-file}
-@@ -717,6 +722,7 @@ function(add_lib_imf name)
+@@ -651,6 +656,7 @@ function(add_lib_imf name)
 
    add_custom_command(
      OUTPUT ${ARG_DIR}/${name}.${${ARG_FTYPE}-suffix}
 +    COMMAND ${CMAKE_COMMAND} -E make_directory ${ARG_DIR}
      COMMAND ${clang_exe} ${compile_opts} ${ARG_EXTRA_OPTS}
              -I ${CMAKE_CURRENT_SOURCE_DIR}/imf
-             ${imf_${ARG_DTYPE}_fallback_src}
+             ${imf_fallback_src}
 diff --git a/sycl/cmake/modules/BuildUnifiedRuntime.cmake b/sycl/cmake/modules/BuildUnifiedRuntime.cmake
-index 646ca364a..566d4a082 100644
+index 9e4633b6b..e7cb4e9cc 100644
 --- a/sycl/cmake/modules/BuildUnifiedRuntime.cmake
 +++ b/sycl/cmake/modules/BuildUnifiedRuntime.cmake
-@@ -193,6 +193,43 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
+@@ -201,6 +201,43 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
    set(URD_BINARY_DIR ${CMAKE_BINARY_DIR}/unified-runtimed)
    set(URD_INSTALL_DIR ${URD_BINARY_DIR}/install)
 
@@ -86,7 +86,7 @@ index 646ca364a..566d4a082 100644
    # This creates a subbuild which can be used in dependencies with the
    # unified-runtimed target. It invokes the install-unified-runtime-libraries
    # target to install the UR runtime libraries.
-@@ -226,9 +263,29 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
+@@ -236,9 +273,28 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
        -DUMF_BUILD_EXAMPLES:BOOL=${UMF_BUILD_EXAMPLES}
        -DUMF_BUILD_SHARED_LIBRARY:BOOL=${UMF_BUILD_SHARED_LIBRARY}
        -DUMF_LINK_HWLOC_STATICALLY:BOOL=${UMF_LINK_HWLOC_STATICALLY}
@@ -108,7 +108,6 @@ index 646ca364a..566d4a082 100644
 +      -DPYTHON_EXECUTABLE:STRING=${PYTHON_EXECUTABLE}
 +      -DLEVEL_ZERO_LIBRARY:STRING=${LEVEL_ZERO_LIBRARY}
 +      -DLEVEL_ZERO_INCLUDE_DIR:STRING=${LEVEL_ZERO_INCLUDE_DIR}
-+      -DUR_COMPUTE_RUNTIME_FETCH_REPO:BOOL=OFF
 +      -DFETCHCONTENT_SOURCE_DIR_UNIFIED-MEMORY-FRAMEWORK:STRING=${FETCHCONTENT_SOURCE_DIR_UNIFIED-MEMORY-FRAMEWORK}
 +      -DFETCHCONTENT_SOURCE_DIR_HWLOC_TARG:STRING=${FETCHCONTENT_SOURCE_DIR_HWLOC_TARG}
 +      -DCMAKE_PREFIX_PATH:STRING=${CMAKE_PREFIX_PATH}
@@ -118,19 +117,19 @@ index 646ca364a..566d4a082 100644
 
    # Copy the debug UR runtime libraries to <build>/bin & <build>/lib for use in
 diff --git a/unified-runtime/cmake/FetchLevelZero.cmake b/unified-runtime/cmake/FetchLevelZero.cmake
-index b9f747b59..ecfe854ce 100644
+index 093b8c331..f921d9e80 100644
 --- a/unified-runtime/cmake/FetchLevelZero.cmake
 +++ b/unified-runtime/cmake/FetchLevelZero.cmake
-@@ -150,6 +150,7 @@ message(STATUS "Level Zero Adapter: Using Level Zero headers from ${COMPUTE_RUNT
- target_include_directories(ComputeRuntimeLevelZero-Headers
-     INTERFACE "$<BUILD_INTERFACE:${COMPUTE_RUNTIME_LEVEL_ZERO_INCLUDE}>"
-               "$<BUILD_INTERFACE:${COMPUTE_RUNTIME_REPO_PATH}>"
+@@ -118,6 +118,7 @@ target_link_libraries(LevelZeroLoader
+ add_library(LevelZeroLoader-Headers INTERFACE)
+ target_include_directories(LevelZeroLoader-Headers
+     INTERFACE "$<BUILD_INTERFACE:${LEVEL_ZERO_INCLUDE_DIR}>"
 +              "$<BUILD_INTERFACE:${LEVEL_ZERO_INCLUDE_DIR}/..>"
                "$<INSTALL_INTERFACE:${LEVEL_ZERO_TARGET_INCLUDE_DIR}>"
  )
-
+ find_path(L0_COMPUTE_RUNTIME_HEADERS
 diff --git a/xptifw/src/CMakeLists.txt b/xptifw/src/CMakeLists.txt
-index c8a126283..875568091 100644
+index d1f21e03b..86e5e6947 100644
 --- a/xptifw/src/CMakeLists.txt
 +++ b/xptifw/src/CMakeLists.txt
 @@ -69,6 +69,7 @@ function(add_xpti_library LIB_NAME)
@@ -140,4 +139,4 @@ index c8a126283..875568091 100644
 +    $<BUILD_INTERFACE:${XPTIFW_PARALLEL_HASHMAP_HEADERS}/..>
    )
 
-   add_dependencies(${LIB_NAME} xpti)
+   # Suppress deprecation warnings from parallel-hashmap on macOS
