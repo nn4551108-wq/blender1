@@ -872,9 +872,14 @@ static void scene_foreach_embedded_id(ID *id, IDTypeForeachEmbeddedIDFunctionCal
 
   /* Only used in files. When there is a compositing node group, the node tree was written for
    * forward compatibility only and is ignored, see #scene_blend_read_data. Pass a null slot
-   * pointer then, to keep the same slots for all scenes. */
-  fn(scene->compositing_node_group == nullptr ? reinterpret_cast<ID **>(&scene->nodetree) :
-                                                nullptr,
+   * pointer then, to keep the same slots for all scenes.
+   *
+   * Within readfile context, the only case when this pointer should be processed is for versioning
+   * of older blendfiles, i.e. when there is a legacy embedded `nodetree`, but no modern
+   * `compositing_node_group`. */
+  const bool do_embedded_nodetree = (scene->compositing_node_group == nullptr &&
+                                     scene->nodetree != nullptr);
+  fn(do_embedded_nodetree ? reinterpret_cast<ID **>(&scene->nodetree) : nullptr,
      ID_NT,
      "node_tree");
 
