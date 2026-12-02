@@ -237,7 +237,6 @@ SECTIONS = (
         source_code_call_sibling_modules=False,
         source_code_base="intern/",
         source_code_dirs=[
-            ("atomic", "Low level operations lockless concurrent programming."),
             ("clog", "C-logging library."),
             ("cycles", "Cycles rendering engine."),
             ("dbus_dynload", "Dynamic loader for D-Bus (Unix only)."),
@@ -329,6 +328,7 @@ SECTIONS = (
             ("haru", "PDF generation library."),
             ("hiprt", "Ray-tracing for AMD GPU's. Used by Cycles."),
             ("imath", "Library used by OpenEXR image-format."),
+            ("jemalloc", "An improved memory allocator."),
             ("jolt", "Jolt physics library."),
             ("jpeg", "JPEG image-format support."),
             ("level-zero", "OneAPI loader & validation. Used by Cycles oneAPI."),

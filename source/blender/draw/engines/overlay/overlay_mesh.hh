@@ -197,17 +197,13 @@ class Meshes : Overlay {
       pass.init();
       pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_WRITE_DEPTH,
                      state.clipping_plane_count);
-      pass.shader_set(shadeless ? res.shaders->paint_weight.get() :
-                                  res.shaders->paint_weight_fake_shading.get());
+      pass.shader_set(res.shaders->paint_weight.get());
       pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
       pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
-      pass.bind_texture("colorramp", &res.weight_ramp_tx);
+      pass.bind_texture("color_ramp", &res.weight_ramp_tx);
       pass.push_constant("draw_contours", false);
+      pass.push_constant("shadeless", shadeless);
       pass.push_constant("opacity", state.overlay.weight_paint_mode_opacity);
-      if (!shadeless) {
-        /* Arbitrary light to give a hint of the geometry behind the weights. */
-        pass.push_constant("light_dir", math::normalize(float3(0.0f, 0.5f, 0.86602f)));
-      }
     }
     {
       auto &pass = edit_mesh_analysis_ps_;
@@ -675,11 +671,16 @@ class MeshUVs : Overlay {
       pass.init();
       pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL |
                      DRW_STATE_BLEND_ALPHA);
-      pass.shader_set(res.shaders->uv_wireframe.get());
+      gpu::Shader *sh = res.shaders->uv_wireframe.get();
+      pass.specialize_constant(sh, "use_edge_select", false);
+      pass.shader_set(sh);
       pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
       pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
       pass.push_constant("alpha", space_image->uv_edge_opacity);
       pass.push_constant("do_smooth_wire", do_smooth_wire);
+      pass.push_constant("line_style", int(OVERLAY_UV_LINE_STYLE_SHADOW));
+      pass.push_constant("dash_length", 1.0f); /* Not use by this style. */
+      pass.push_constant("use_edge_select", false);
     }
 
     if (show_uv_edit_) {
@@ -764,6 +765,7 @@ class MeshUVs : Overlay {
       pass.push_constant("aspect", state.image_uv_aspect);
       pass.push_constant("stretch_opacity", space_image->stretch_opacity);
       pass.push_constant("total_area_ratio", &total_area_ratio_);
+      pass.bind_texture("weight_tx", &res.default_ramp_tx);
     }
 
     per_mesh_area_3d_.clear();
