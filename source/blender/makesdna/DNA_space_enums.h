@@ -802,6 +802,24 @@ enum eSpaceImage_SubType {
   SI_SUBTYPE_RENDER_VIEWER = 2,
 };
 
+/** #SpaceImage.render_stage */
+enum eSpaceImage_RenderStage : char {
+  /** Output of the compositor. */
+  SI_RENDER_STAGE_COMPOSITE = 0,
+  /** Render layers and passes, before compositing. */
+  SI_RENDER_STAGE_LAYERS = 1,
+  /** Output of the sequencer. */
+  SI_RENDER_STAGE_SEQUENCE = 2,
+};
+
+/** #SpaceImage.render_display_compositor */
+enum eSpaceImage_RenderDisplayCompositor : char {
+  /** Viewer node that is active in the node editor, or the output if there is none. */
+  SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER = 0,
+  /** Output, as written by final renders. */
+  SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT = 1,
+};
+
 /** #SpaceImage.flag */
 enum eSpaceImage_Flag : int {
   /** Render Viewer editor, showing the render result or compositor viewer of the scene. */
@@ -826,8 +844,7 @@ enum eSpaceImage_Flag : int {
   SI_PREVSPACE = (1 << 15),
   SI_FULLWINDOW = (1 << 16),
 
-  /** Show compositor viewer instead of render result, in the Render Viewer. */
-  SI_SHOW_VIEWER = (1 << 17),
+  SI_FLAG_UNUSED_17 = (1 << 17), /* cleared */
   SI_FLAG_UNUSED_18 = (1 << 18),
 
   /**

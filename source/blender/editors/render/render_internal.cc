@@ -605,8 +605,13 @@ static void render_image_restore_scene_and_layer(RenderJob *rj)
             SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
 
             /* Automatically show scene we just rendered. */
-            SET_FLAG_FROM_TEST(
-                sima->iuser.flag, rj->use_sequencer_scene, IMA_SHOW_SEQUENCER_SCENE);
+            if (rj->use_sequencer_scene) {
+              sima->render_stage = SI_RENDER_STAGE_SEQUENCE;
+            }
+            else if (sima->render_stage == SI_RENDER_STAGE_SEQUENCE) {
+              sima->render_stage = SI_RENDER_STAGE_COMPOSITE;
+            }
+            ED_space_image_render_viewer_update(sima);
 
             if (RE_HasSingleLayer(rj->re)) {
               /* For single layer renders keep the active layer

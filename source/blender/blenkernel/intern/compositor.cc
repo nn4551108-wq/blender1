@@ -46,6 +46,7 @@
 #include "BKE_cryptomatte.hh"
 #include "BKE_global.hh"
 #include "BKE_idprop.hh"
+#include "BKE_image.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_node.hh"
@@ -660,7 +661,9 @@ bool is_compositor_viewer_visible(const ScrArea &area)
 
   if (space_link->spacetype == SPACE_IMAGE) {
     const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(space_link);
-    return (space_image->flag & SI_RENDER_VIEWER) && (space_image->flag & SI_SHOW_VIEWER);
+    return (space_image->flag & SI_RENDER_VIEWER) &&
+           BKE_image_space_render_stage(space_image) == SI_RENDER_STAGE_COMPOSITE &&
+           space_image->render_display_compositor != SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;
   }
 
   return false;

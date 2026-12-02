@@ -35,6 +35,10 @@ enum eImageUser_Flag : short {
   IMA_NEED_FRAME_RECALC = 1 << 3,
   IMA_SHOW_STEREO = 1 << 4,
   // IMA_UNUSED_5 = 1 << 5,
+  /** Render result: #ImageUser.layer indexes render layers, excluding the output. */
+  IMA_SHOW_RENDER_LAYERS = 1 << 6,
+  /** Render result: show the composite or sequencer output, ignoring layer and pass. */
+  IMA_SHOW_RENDER_OUTPUT = 1 << 7,
   IMA_USER_FRAME_IN_RANGE = (1 << 10),
 };
 ENUM_OPERATORS(eImageUser_Flag)

@@ -53,6 +53,7 @@ struct Scene;
 struct SpaceImage;
 struct StampData;
 enum eImbFileType : int8_t;
+enum eSpaceImage_RenderStage : char;
 
 #define IMA_MAX_SPACE 64
 #define IMA_UDIM_MAX 2000
@@ -351,6 +352,14 @@ Image *BKE_image_scene_viewer_find(const Scene *scene);
  * Image shown in an image editor.
  */
 Image *BKE_image_space_image_get(const SpaceImage *sima);
+/**
+ * Stage shown in a Render Viewer.
+ */
+eSpaceImage_RenderStage BKE_image_space_render_stage(const SpaceImage *sima);
+/**
+ * Test if a Render Viewer shows a compositor viewer, rather than an output.
+ */
+bool BKE_image_space_shows_viewer(const SpaceImage *sima);
 /**
  * Find the "Render Result" or "Viewer Node" image for the scene of the active window, for
  * Python API backwards compatibility only.

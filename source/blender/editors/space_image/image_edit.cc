@@ -64,7 +64,14 @@ void ED_space_image_set(Main *bmain, SpaceImage *sima, Image *ima, bool automati
       sima->iuser_scene = scene;
     }
     ED_space_image_render_viewer_set(sima, true);
-    SET_FLAG_FROM_TEST(sima->flag, ima->type == IMA_TYPE_COMPOSITE, SI_SHOW_VIEWER);
+    if (ima->type == IMA_TYPE_COMPOSITE) {
+      sima->render_stage = SI_RENDER_STAGE_COMPOSITE;
+      sima->render_display_compositor = SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER;
+    }
+    else if (BKE_image_space_shows_viewer(sima)) {
+      sima->render_display_compositor = SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;
+    }
+    ED_space_image_render_viewer_update(sima);
   }
   else {
     /* Assigning a regular image, switch back to Image Editor. */
@@ -119,7 +126,10 @@ void ED_space_image_render_viewer_set(SpaceImage *sima, const bool render_viewer
     }
 
     /* Run the compositor when the viewer becomes visible, it's not computed while hidden. */
-    if ((sima->flag & SI_SHOW_VIEWER) && sima->iuser_scene) {
+    if (sima->render_stage == SI_RENDER_STAGE_COMPOSITE &&
+        sima->render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER &&
+        sima->iuser_scene)
+    {
       DEG_id_tag_update(&sima->iuser_scene->id, ID_RECALC_COMPOSITOR);
     }
   }
@@ -127,6 +137,21 @@ void ED_space_image_render_viewer_set(SpaceImage *sima, const bool render_viewer
     sima->flag &= ~SI_RENDER_VIEWER;
     sima->mode = sima->mode_prev;
   }
+
+  ED_space_image_render_viewer_update(sima);
+}
+
+void ED_space_image_render_viewer_update(SpaceImage *sima)
+{
+  eImageUser_Flag &flag = sima->iuser.flag;
+  flag &= ~(IMA_SHOW_RENDER_LAYERS | IMA_SHOW_RENDER_OUTPUT);
+  if (!(sima->flag & SI_RENDER_VIEWER)) {
+    return;
+  }
+
+  const eSpaceImage_RenderStage stage = BKE_image_space_render_stage(sima);
+  flag |= (stage == SI_RENDER_STAGE_LAYERS) ? IMA_SHOW_RENDER_LAYERS : IMA_SHOW_RENDER_OUTPUT;
+  SET_FLAG_FROM_TEST(flag, stage == SI_RENDER_STAGE_SEQUENCE, IMA_SHOW_SEQUENCER_SCENE);
 }
 
 void ED_space_image_viewer_activate(Main *bmain)
@@ -137,7 +162,7 @@ void ED_space_image_viewer_activate(Main *bmain)
   }
 
   for (wmWindow &win : wm->windows) {
-    /* Show viewer in one Render Viewer, if none shows it yet. */
+    /* Show the active viewer in one Render Viewer, if none shows it yet. */
     const bScreen *screen = WM_window_get_active_screen(&win);
     SpaceImage *sima_without_viewer = nullptr;
     bool found_sima_with_viewer = false;
@@ -150,7 +175,9 @@ void ED_space_image_viewer_activate(Main *bmain)
       if ((sima->flag & SI_RENDER_VIEWER) == 0) {
         continue;
       }
-      if (sima->flag & SI_SHOW_VIEWER) {
+      if (sima->render_stage == SI_RENDER_STAGE_COMPOSITE &&
+          sima->render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER)
+      {
         found_sima_with_viewer = true;
       }
       else {
@@ -162,7 +189,9 @@ void ED_space_image_viewer_activate(Main *bmain)
       continue;
     }
 
-    sima_without_viewer->flag |= SI_SHOW_VIEWER;
+    sima_without_viewer->render_stage = SI_RENDER_STAGE_COMPOSITE;
+    sima_without_viewer->render_display_compositor = SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER;
+    ED_space_image_render_viewer_update(sima_without_viewer);
     if (sima_without_viewer->iuser_scene == nullptr) {
       sima_without_viewer->iuser_scene = WM_window_get_active_scene(&win);
     }

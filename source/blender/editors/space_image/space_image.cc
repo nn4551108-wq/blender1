@@ -37,6 +37,8 @@
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
 
+#include "RE_pipeline.h"
+
 #include "ED_asset_shelf.hh"
 #include "ED_image.hh"
 #include "ED_mask.hh"
@@ -85,20 +87,26 @@ static void image_scopes_tag_refresh(ScrArea *area)
 
 static void image_user_refresh_scene(const bContext *C, SpaceImage *sima)
 {
-  /* Update the scene of the editor, for the Render Viewer. The compositor viewer is only computed
-   * for the window scene, not the sequencer scene. */
+  /* Update the scene of the editor, for the Render Viewer. The sequence stage shows the sequencer
+   * scene, other stages the window scene as the compositor is only computed for that. A window
+   * scene that uses the sequencer is shown in the sequence stage too, as that is what it renders.
+   */
+  Scene *scene = CTX_data_scene(C);
   Scene *sequencer_scene = CTX_data_sequencer_scene(C);
-  const bool use_sequencer_scene = (sima->iuser.flag & IMA_SHOW_SEQUENCER_SCENE) &&
-                                   (sima->flag & SI_SHOW_VIEWER) == 0 && sequencer_scene;
-  sima->iuser_scene = use_sequencer_scene ? sequencer_scene : CTX_data_scene(C);
+  const bool use_sequencer_scene = (sima->flag & SI_RENDER_VIEWER) &&
+                                   sima->render_stage == SI_RENDER_STAGE_SEQUENCE &&
+                                   sequencer_scene &&
+                                   !(scene && RE_seq_render_active(scene, &scene->r));
+  sima->iuser_scene = use_sequencer_scene ? sequencer_scene : scene;
 
-  if ((sima->flag & SI_RENDER_VIEWER) && (sima->flag & SI_SHOW_VIEWER) == 0) {
+  /* The stage shown depends on the scene. */
+  ED_space_image_render_viewer_update(sima);
+
+  if ((sima->flag & SI_RENDER_VIEWER) && !BKE_image_space_shows_viewer(sima)) {
     /* While rendering, prefer scene that is being rendered. */
     Scene *render_scene = ED_render_job_get_current_scene(C);
     if (render_scene) {
       sima->iuser_scene = render_scene;
-      SET_FLAG_FROM_TEST(
-          sima->iuser.flag, render_scene == CTX_data_sequencer_scene(C), IMA_SHOW_SEQUENCER_SCENE);
     }
   }
 

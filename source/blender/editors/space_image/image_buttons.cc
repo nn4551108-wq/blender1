@@ -118,8 +118,13 @@ static bool ui_imageuser_slot_menu_step(bContext *C, int direction, void *image_
   return true;
 }
 
-static const char *ui_imageuser_layer_fake_name(RenderResult *rr)
+static const char *ui_imageuser_layer_fake_name(RenderResult *rr, const ImageUser *iuser)
 {
+  /* The Render Viewer shows the output in a separate stage. */
+  if (iuser->flag & IMA_SHOW_RENDER_LAYERS) {
+    return nullptr;
+  }
+
   RenderView *rv = RE_RenderViewGetById(rr, 0);
   ImBuf *ibuf = rv->ibuf;
   if (!ibuf) {
@@ -164,7 +169,7 @@ static void ui_imageuser_layer_menu(bContext * /*C*/, ui::Layout *layout, void *
 
   layout->column(false);
 
-  const char *fake_name = ui_imageuser_layer_fake_name(rr);
+  const char *fake_name = ui_imageuser_layer_fake_name(rr, iuser);
   if (fake_name) {
     ui::Button *but = uiDefButV(block,
                                 ui::ButtonType::ButMenu,
@@ -414,7 +419,7 @@ static bool ui_imageuser_layer_menu_step(bContext *C, int direction, void *rnd_p
   else if (direction == 1) {
     int tot = rr->layers.count();
 
-    if (RE_HasCombinedLayer(rr)) {
+    if (RE_HasCombinedLayer(rr) && !(iuser->flag & IMA_SHOW_RENDER_LAYERS)) {
       tot++; /* fake compo/sequencer layer */
     }
 
@@ -454,7 +459,7 @@ static bool ui_imageuser_pass_menu_step(bContext *C, int direction, void *rnd_pt
     return false;
   }
 
-  if (RE_HasCombinedLayer(rr)) {
+  if (RE_HasCombinedLayer(rr) && !(iuser->flag & IMA_SHOW_RENDER_LAYERS)) {
     layer -= 1;
   }
 
@@ -529,7 +534,8 @@ static void uiblock_layer_pass_buttons(ui::Layout &layout,
                                        RenderResult *rr,
                                        ImageUser *iuser,
                                        int w,
-                                       Scene *render_slot_scene)
+                                       Scene *render_slot_scene,
+                                       const bool is_render_viewer = false)
 {
   ImageUI_Data rnd_pt_local, *rnd_pt = nullptr;
   ui::Block *block = layout.block();
@@ -542,9 +548,9 @@ static void uiblock_layer_pass_buttons(ui::Layout &layout,
 
   layout.row(true);
 
-  /* layer menu is 1/3 larger than pass */
+  /* layer menu is 1/3 larger than pass, except in the Render Viewer */
   wmenu1 = (2 * w) / 5;
-  wmenu2 = (3 * w) / 5;
+  wmenu2 = is_render_viewer ? w / 2 : (3 * w) / 5;
   wmenu3 = (3 * w) / 6;
   wmenu4 = (3 * w) / 6;
 
@@ -578,13 +584,17 @@ static void uiblock_layer_pass_buttons(ui::Layout &layout,
     RenderView *rview;
     int rpass_index;
 
+    /* The Render Viewer shows the output without layer and pass. */
+    const bool show_layers = !(iuser->flag & IMA_SHOW_RENDER_OUTPUT);
+
     /* layer */
-    fake_name = ui_imageuser_layer_fake_name(rr);
+    fake_name = ui_imageuser_layer_fake_name(rr, iuser);
     rpass_index = iuser->layer - (fake_name ? 1 : 0);
-    rl = static_cast<RenderLayer *>(BLI_findlink(&rr->layers, rpass_index));
+    rl = show_layers ? static_cast<RenderLayer *>(BLI_findlink(&rr->layers, rpass_index)) :
+                       nullptr;
     rnd_pt_local.rpass_index = rpass_index;
 
-    if (RE_layers_have_name(rr)) {
+    if (show_layers && RE_layers_have_name(rr)) {
       display_name = rl ? rl->name : (fake_name ? fake_name : "");
       rnd_pt = ui_imageuser_data_copy(&rnd_pt_local);
       but = uiDefMenuBut(block,
@@ -605,7 +615,7 @@ static void uiblock_layer_pass_buttons(ui::Layout &layout,
     /* pass */
     rpass = static_cast<RenderPass *>(rl ? BLI_findlink(&rl->passes, iuser->pass) : nullptr);
 
-    if (rl && RE_passes_have_name(rl)) {
+    if (rl && (is_render_viewer || RE_passes_have_name(rl))) {
       display_name = rpass ? rpass->name : "";
       rnd_pt = ui_imageuser_data_copy(&rnd_pt_local);
       but = uiDefMenuBut(block,
@@ -1153,8 +1163,14 @@ void uiTemplateImageLayers(ui::Layout *layout, bContext * /*C*/, Image *ima, Ima
   if (ima && iuser) {
     RenderResult *rr;
     const float dpi_fac = UI_SCALE_FAC;
-    const int menus_width = 160 * dpi_fac;
+    const bool is_render_viewer = iuser->flag & (IMA_SHOW_RENDER_LAYERS | IMA_SHOW_RENDER_OUTPUT);
+    /* This width in the Render Viewer matches compositor stages buttons. */
+    const int menus_width = is_render_viewer ? 13 * UI_UNIT_X : int(160 * dpi_fac);
     const bool is_render_result = (ima->type == IMA_TYPE_R_RESULT);
+
+    /* The Render Viewer shows the slot separately. */
+    const bool show_slot = is_render_result &&
+                           !(iuser->flag & (IMA_SHOW_RENDER_LAYERS | IMA_SHOW_RENDER_OUTPUT));
 
     /* Use BKE_image_acquire_renderresult so we get the correct slot in the menu. */
     rr = BKE_image_acquire_renderresult(ima);
@@ -1163,7 +1179,8 @@ void uiTemplateImageLayers(ui::Layout *layout, bContext * /*C*/, Image *ima, Ima
                                rr,
                                iuser,
                                menus_width,
-                               is_render_result ? BKE_image_owner_scene(ima) : nullptr);
+                               show_slot ? BKE_image_owner_scene(ima) : nullptr,
+                               is_render_viewer);
     BKE_image_release_renderresult(ima, rr);
   }
 }

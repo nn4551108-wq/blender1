@@ -697,7 +697,10 @@ struct SpaceImage {
   eSpaceImage_Gizmo_Flag gizmo_flag = {};
 
   eSpaceImage_GridShapeSource grid_shape_source = SI_GRID_SHAPE_DYNAMIC;
-  char _pad1[6] = {};
+  eSpaceImage_RenderStage render_stage = SI_RENDER_STAGE_COMPOSITE;
+  eSpaceImage_RenderDisplayCompositor render_display_compositor =
+      SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;
+  char _pad1[4] = {};
 
   eSpaceImage_Flag flag = {};
 
