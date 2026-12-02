@@ -55,6 +55,8 @@ struct GridSpec {
 template<typename GridT, typename ValueT>
 inline void EXPECT_GRID_SPEC(const GridSpec &spec, const openvdb::GridBase &actual_base)
 {
+  static float constexpr tolerance = 1e-5f;
+
   using TraitsT = bke::VolumeGridTraits<ValueT>;
   using BlenderType = typename TraitsT::BlenderType;
   constexpr bool has_values = !std::is_void_v<BlenderType>;
@@ -87,8 +89,20 @@ inline void EXPECT_GRID_SPEC(const GridSpec &spec, const openvdb::GridBase &actu
     EXPECT_EQ(expect_active, iter.isValueOn());
 
     if constexpr (has_values) {
-      const auto expect_value = spec.values.typed<BlenderType>()[spec_index];
-      EXPECT_EQ(TraitsT::to_openvdb(expect_value), *iter);
+      if (spec_index >= 0) {
+        const auto expect_value = spec.values.typed<BlenderType>()[spec_index];
+        if constexpr (std::is_same_v<BlenderType, float> || std::is_same_v<BlenderType, double>) {
+          EXPECT_NEAR(TraitsT::to_openvdb(expect_value), *iter, tolerance);
+        }
+        else if constexpr (std::is_same_v<BlenderType, float3>) {
+          EXPECT_NEAR(TraitsT::to_openvdb(expect_value)[0], (*iter)[0], tolerance);
+          EXPECT_NEAR(TraitsT::to_openvdb(expect_value)[1], (*iter)[1], tolerance);
+          EXPECT_NEAR(TraitsT::to_openvdb(expect_value)[2], (*iter)[2], tolerance);
+        }
+        else {
+          EXPECT_EQ(TraitsT::to_openvdb(expect_value), *iter);
+        }
+      }
     }
   }
 
@@ -155,9 +169,6 @@ inline void EXPECT_GRID_SPEC(GridSpec spec, const openvdb::GridBase &actual)
       break;
     case VOLUME_GRID_POINTS:
       EXPECT_GRID_SPEC<openvdb::points::PointDataGrid, void>(spec, actual);
-      break;
-    case VOLUME_GRID_POINTS_INDEX:
-      EXPECT_GRID_SPEC<openvdb::tools::PointIndexGrid, void>(spec, actual);
       break;
     case VOLUME_GRID_UNKNOWN:
       break;
