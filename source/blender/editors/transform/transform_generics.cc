@@ -872,7 +872,7 @@ void restoreTransObjects(TransInfo *t)
     TransData2D *td2d;
     TransDataMirror *tdm;
 
-    for (int i = 0; i < tc->data_len; i++) {
+    for (const int i : IndexRange(tc->data_len)) {
       restoreElement(tc, i);
     }
 
@@ -881,7 +881,7 @@ void restoreTransObjects(TransInfo *t)
     }
 
     if (tc->data_ext) {
-      for (int i = 0; i < tc->data_len; i++) {
+      for (const int i : IndexRange(tc->data_len)) {
         if (tc->data[i].flag & TD_NO_EXT) {
           continue;
         }
