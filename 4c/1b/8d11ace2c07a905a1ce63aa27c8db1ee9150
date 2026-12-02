@@ -4,3 +4,4 @@ Referenced by issue #162135, Anim: node socket versioning code incorrectly deals
 Referenced by issue #162139, Fix #162135: Anim: node socket versioning error with embedded node trees
 Referenced by issue #162025, Blender 5.2 freezes when opening large files created in previous versions
 Referenced by pull request #167527, Fix: Object modifier/constraint rename could corrupt driver bone targets
+Referenced by commit f1f19036fc9a102dc7277a4394ffda47789b4289, Fix: Object modifier/constraint rename could corrupt driver bone targets
