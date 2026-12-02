@@ -1558,18 +1558,11 @@ void curves_ensure(Brush &brush)
   pressure_curve_ensure(brush.curve_rand_value,
                         brush.color_jitter_flag & BRUSH_COLOR_JITTER_USE_VAL_RAND_PRESS);
 
-  pressure_curve_ensure(brush.curve_flow,
-                        brush.paint_flags & BRUSH_PAINT_FLOW_PRESSURE,
-                        brush.paint_flags & BRUSH_PAINT_FLOW_PRESSURE_INVERT);
-  pressure_curve_ensure(brush.curve_wet_mix,
-                        brush.paint_flags & BRUSH_PAINT_WET_MIX_PRESSURE,
-                        brush.paint_flags & BRUSH_PAINT_WET_MIX_PRESSURE_INVERT);
+  pressure_curve_ensure(brush.curve_flow, brush.paint_flags & BRUSH_PAINT_FLOW_PRESSURE);
+  pressure_curve_ensure(brush.curve_wet_mix, brush.paint_flags & BRUSH_PAINT_WET_MIX_PRESSURE);
   pressure_curve_ensure(brush.curve_wet_persistence,
-                        brush.paint_flags & BRUSH_PAINT_WET_PERSISTENCE_PRESSURE,
-                        brush.paint_flags & BRUSH_PAINT_WET_PERSISTENCE_PRESSURE_INVERT);
-  pressure_curve_ensure(brush.curve_density,
-                        brush.paint_flags & BRUSH_PAINT_DENSITY_PRESSURE,
-                        brush.paint_flags & BRUSH_PAINT_DENSITY_PRESSURE_INVERT);
+                        brush.paint_flags & BRUSH_PAINT_WET_PERSISTENCE_PRESSURE);
+  pressure_curve_ensure(brush.curve_density, brush.paint_flags & BRUSH_PAINT_DENSITY_PRESSURE);
 
   pressure_curve_ensure(brush.curve_plane_offset, brush.flag & BRUSH_OFFSET_PRESSURE);
   pressure_curve_ensure(brush.curve_area_radius, brush.flag2 & BRUSH_AREA_RADIUS_PRESSURE);

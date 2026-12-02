@@ -251,6 +251,11 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
                                   BKE_paint_default_curve_inverted() :
                                   BKE_paint_default_curve();
       }
+
+      /* Pressure inversion is now handled by the pressure curves. */
+      brush.paint_flags &= ~(
+          BRUSH_PAINT_FLOW_PRESSURE_INVERT | BRUSH_PAINT_WET_MIX_PRESSURE_INVERT |
+          BRUSH_PAINT_WET_PERSISTENCE_PRESSURE_INVERT | BRUSH_PAINT_DENSITY_PRESSURE_INVERT);
     }
   }
 
