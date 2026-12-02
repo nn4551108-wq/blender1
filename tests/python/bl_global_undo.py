@@ -202,7 +202,7 @@ class TestGlobalUndoFuzzy(TestBlendLibLinkHelper):
         objects = []
         for i in range(COUNT):
             me = bpy.data.meshes.new(f"M{i:03d}")
-            me.from_pydata([(0,0,0),(1,0,0),(0,1,0)], [], [(0,1,2)])
+            me.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [], [(0, 1, 2)])
             objects.append(bpy.data.objects.new(f"O{i:03d}", me))
         for i, ob in enumerate(objects):
             bpy.context.scene.collection.objects.link(ob)
@@ -235,7 +235,7 @@ class TestGlobalUndoFuzzy(TestBlendLibLinkHelper):
                 for con in ob.constraints:
                     expected = None if int(con.name[2:]) < deleted else "O" + con.name[2:]
                     found = ((con.target.name if con.target.bl_rna.identifier == "Object"
-                                              else "TYPE:" + con.target.bl_rna.identifier)
+                              else "TYPE:" + con.target.bl_rna.identifier)
                              if con.target else None)
                     if found != expected:
                         wrong.append(f"{ob.name}.{con.name}: {found} (expected {expected})")
