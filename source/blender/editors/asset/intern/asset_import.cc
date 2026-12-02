@@ -513,6 +513,19 @@ static std::string localize_asset_files(StringRefNull working_directory,
 
       ID *id_iter;
 
+      /* Sync `session_uid` between imported libraries and loaded localized blend file. */
+      FOREACH_MAIN_ID_BEGIN (localized_file->main, id_iter) {
+        ID *id = BKE_libblock_find_name_and_library_filepath(&temp_link_main,
+                                                             id_iter->id_type(),
+                                                             id_iter->name + 2,
+                                                             blendlib_localized_path.c_str());
+
+        if (id) {
+          id_iter->session_uid = id->session_uid;
+        }
+      }
+      FOREACH_MAIN_ID_END;
+
       FOREACH_MAIN_ID_BEGIN (localized_file->main, id_iter) {
         write_buffer.id_add(id_iter,
                             PartialWriteContext::IDAddOptions{
@@ -524,9 +537,13 @@ static std::string localize_asset_files(StringRefNull working_directory,
         BLO_blendfiledata_free(localized_file);
       }
     }
-
+    /* Set Id Library to nullptr to fake a local object. */
+    for (ID *id : deps_map.keys()) {
+      id->lib = nullptr;
+    }
     /* Write new id to localize. */
     for (ID *id : deps_map.keys()) {
+      /* Skip already localized Ids. */
       write_buffer.id_add(id,
                           PartialWriteContext::IDAddOptions{
                               (PartialWriteContext::IDAddOperations::SET_FAKE_USER |
@@ -534,8 +551,15 @@ static std::string localize_asset_files(StringRefNull working_directory,
     }
 
     ReportList bf_reports = {};
-    write_buffer.write(
-        blendlib_localized_path.c_str(), 0, BLO_WRITE_PATH_REMAP_RELATIVE_ALL, bf_reports);
+    BLI_file_ensure_parent_dir_exists(blendlib_localized_path.c_str());
+    write_buffer.write(blendlib_localized_path.c_str(),
+                       G_FILE_NO_UI,
+                       BLO_WRITE_PATH_REMAP_RELATIVE_ALL,
+                       bf_reports);
+    /* Restore Id Library. */
+    for (ID *id : deps_map.keys()) {
+      id->lib = blendlib;
+    }
   }
 
   G.fileflags = fileflags;
