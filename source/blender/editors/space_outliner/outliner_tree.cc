@@ -647,7 +647,19 @@ static void outliner_sort_custom(Main *bmain,
   }
 
   for (TreeElement &te_iter : *lb) {
-    outliner_sort_custom(bmain, scene, &te_iter.subtree, sort_maps);
+    TreeStoreElem *tselem = TREESTORE(&te_iter);
+
+    /* Only view layer collections and Object can contain custom-sortable children.
+     * Skipping everything else immediately blocks:
+     * - TSE_ANIM_DATA
+     * - TSE_POSE_BASE
+     * - ID_AR / ID_ME / ID_GR (ObData and instanced collection pointers) */
+    const bool can_recurse = ELEM(tselem->type, TSE_VIEW_COLLECTION_BASE, TSE_LAYER_COLLECTION) ||
+                             ((tselem->type == TSE_SOME_ID) && (te_iter.idcode == ID_OB));
+
+    if (can_recurse) {
+      outliner_sort_custom(bmain, scene, &te_iter.subtree, sort_maps);
+    }
   }
 }
 
