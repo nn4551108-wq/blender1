@@ -1,1 +1,2 @@
 Referenced by issue #167544, Compositor: Map UV darkens/garbles 1-pixel high (or wide) images when "Adapt To Render Scale" is active (render % != 100, viewport camera view)
+Referenced by pull request #167545, Fix #167544: Compositor: Map UV resamples its image to the pixel size
