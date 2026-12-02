@@ -32,7 +32,7 @@ namespace blender {
 
 struct BMVert;
 struct BMEdge;
-struct BMEditMesh;
+struct EditMesh;
 struct BMFace;
 struct BMLoop;
 
@@ -69,9 +69,9 @@ struct MeshRenderData {
 
   const ToolSettings *toolsettings;
   /** Edit Mesh */
-  BMEditMesh *edit_bmesh;
+  EditMesh *edit_mesh;
   BMesh *bm;
-  bke::EditMeshData *edit_data;
+  bke::MeshWrapperCacheData *bmesh_wrapper_data;
 
   /* For deformed edit-mesh data. */
   /* Use for #ME_WRAPPER_TYPE_BMESH. */
@@ -93,6 +93,10 @@ struct MeshRenderData {
   int freestyle_face_ofs;
   /** Mesh */
   const Mesh *mesh;
+  /* Paint-mode selection flags from the *original* mesh: the evaluated mesh's copy is a CoW
+   * snapshot that can be stale when the flag toggles without a modifier re-eval (see #167215).
+   * The overlay's draw decision (overlay_paint.hh) already reads the original mesh's flag. */
+  eMesh_EditFlag orig_editflag = eMesh_EditFlag(0);
   Span<float3> vert_positions;
   Span<int2> edges;
   OffsetIndices<int> faces;
@@ -135,28 +139,32 @@ inline const Mesh &editmesh_final_or_this(const Object &object, const Mesh &mesh
   return mesh;
 }
 
+/**
+ * Index of the original element an evaluated one came from, or -1 without an original.
+ * Without an original index layer there is no mapping: modifiers like Ocean and Remesh create
+ * new topology without original indices, but keep the edit mesh pointer.
+ */
+inline int orig_index_get(const int *orig_index, const int index)
+{
+  return orig_index ? orig_index[index] : ORIGINDEX_NONE;
+}
+
 BLI_INLINE BMFace *bm_original_face_get(const MeshRenderData &mr, int idx)
 {
-  return ((mr.orig_index_face != nullptr) && (mr.orig_index_face[idx] != ORIGINDEX_NONE) &&
-          mr.bm) ?
-             BM_face_at_index(mr.bm, mr.orig_index_face[idx]) :
-             nullptr;
+  const int orig = orig_index_get(mr.orig_index_face, idx);
+  return orig == ORIGINDEX_NONE ? nullptr : BM_face_at_index(mr.bm, orig);
 }
 
 BLI_INLINE BMEdge *bm_original_edge_get(const MeshRenderData &mr, int idx)
 {
-  return ((mr.orig_index_edge != nullptr) && (mr.orig_index_edge[idx] != ORIGINDEX_NONE) &&
-          mr.bm) ?
-             BM_edge_at_index(mr.bm, mr.orig_index_edge[idx]) :
-             nullptr;
+  const int orig = orig_index_get(mr.orig_index_edge, idx);
+  return orig == ORIGINDEX_NONE ? nullptr : BM_edge_at_index(mr.bm, orig);
 }
 
 BLI_INLINE BMVert *bm_original_vert_get(const MeshRenderData &mr, int idx)
 {
-  return ((mr.orig_index_vert != nullptr) && (mr.orig_index_vert[idx] != ORIGINDEX_NONE) &&
-          mr.bm) ?
-             BM_vert_at_index(mr.bm, mr.orig_index_vert[idx]) :
-             nullptr;
+  const int orig = orig_index_get(mr.orig_index_vert, idx);
+  return orig == ORIGINDEX_NONE ? nullptr : BM_vert_at_index(mr.bm, orig);
 }
 
 BLI_INLINE const float *bm_vert_co_get(const MeshRenderData &mr, const BMVert *eve)
@@ -300,6 +308,16 @@ void loose_data_upload(const MeshRenderData &mr, const Span<T> loose_data, gpu::
 
 /** \} */
 
+/* ---------------------------------------------------------------------- */
+/** \name GPU side attribute compression
+ * \{ */
+
+void mesh_compress_normals(gpu::VertBuf &src, gpu::VertBuf &dst);
+
+/** \} */
+
+const GPUVertFormat &get_fdots_nor_format(bool use_hq);
+
 gpu::VertBufPtr extract_positions(const MeshRenderData &mr, MeshBufferCache &cache);
 gpu::VertBufPtr extract_positions_subdiv(const DRWSubdivCache &subdiv_cache,
                                          const MeshRenderData &mr,
@@ -309,13 +327,21 @@ gpu::VertBufPtr extract_face_dots_position(const MeshRenderData &mr);
 void extract_face_dots_subdiv(const DRWSubdivCache &subdiv_cache,
                               gpu::VertBufPtr &fdots_pos,
                               gpu::VertBufPtr *fdots_nor,
-                              gpu::IndexBufPtr &fdots);
+                              gpu::IndexBufPtr &fdots,
+                              bool use_hq);
 
+void update_loose_normals(const MeshRenderData &mr,
+                          const DRWSubdivCache &subdiv_cache,
+                          gpu::VertBuf &lnor);
 gpu::VertBufPtr extract_normals(const MeshRenderData &mr, MeshBufferCache &cache, bool use_hq);
 gpu::VertBufPtr extract_normals_subdiv(const MeshRenderData &mr,
                                        const DRWSubdivCache &subdiv_cache,
-                                       gpu::VertBuf &pos);
+                                       gpu::VertBuf &pos,
+                                       bool use_hq);
 gpu::VertBufPtr extract_vert_normals(const MeshRenderData &mr, MeshBufferCache &cache);
+gpu::VertBufPtr extract_vert_normals_subdiv(const MeshRenderData &mr,
+                                            const DRWSubdivCache &subdiv_cache,
+                                            gpu::VertBuf &pos);
 gpu::VertBufPtr extract_face_dot_normals(const MeshRenderData &mr, bool use_hq);
 gpu::VertBufPtr extract_edge_factor(const MeshRenderData &mr);
 gpu::VertBufPtr extract_edge_factor_subdiv(const DRWSubdivCache &subdiv_cache,

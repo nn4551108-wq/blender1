@@ -42,6 +42,7 @@ struct Layout;
 struct Block;
 }  // namespace ui
 
+class ResourceScope;
 struct ARegion;
 struct ARegionType;
 struct AssetShelfType;
@@ -96,6 +97,15 @@ struct wmSpaceTypeListenerParams {
   const wmNotifier *notifier;
   const Scene *scene;
   const Main *bmain;
+};
+
+struct ScreenBlendWriteData {
+  BlendWriter *writer;
+  /**
+   * Any allocation of data that's written to DNA has to happen via #scope. This ensures that the
+   * pointers are unique within the scope of the owning ID (the bScreen).
+   */
+  ResourceScope &scope;
 };
 
 struct SpaceType {
@@ -183,7 +193,7 @@ struct SpaceType {
   /**
    * Write all structs that should be saved in a .blend file.
    */
-  void (*blend_write)(BlendWriter *writer, SpaceLink *space_link);
+  void (*blend_write)(ScreenBlendWriteData &screen_writer, SpaceLink *space_link);
 
   /** Region type definitions. */
   ListBaseT<ARegionType> regiontypes;
@@ -682,10 +692,15 @@ struct ARegionRuntime {
   short do_draw = 0;
 
   /** Private, cached notifier events. */
-  short do_draw_paintcursor;
+  short do_draw_cursor_overlay;
 
   /** Tag for IME cursor position refresh on next draw. */
   bool do_ime = false;
+  /**
+   * The cursor from the last draw-time IME refresh, unset when no position was reported.
+   * Used to draw the composition preview over the region, see #ED_region_do_draw.
+   */
+  std::optional<ARegionIMECursor> ime_cursor;
 
   ARegionQuadviewIndex quadview_index = ARegionQuadviewIndex::None;
 
@@ -778,6 +793,10 @@ enum class MenuTypeFlag {
    * Automatically start searching in the menu when pressing a key.
    */
   SearchOnKeyPress = (1 << 1),
+  /**
+   * Don't sort menu items alphabetically when flag is set.
+   */
+  KeepOrder = (1 << 2),
 };
 ENUM_OPERATORS(MenuTypeFlag)
 
@@ -966,6 +985,17 @@ LayoutPanelState *BKE_panel_layout_panel_state_ensure(Panel *panel,
                                                       bool default_closed);
 
 /**
+ * Get the active item state for the given identifier, creating it if it doesn't exist yet.
+ * This marks the state as used, see #uiActiveItemState::last_used.
+ */
+uiActiveItemState *BKE_region_active_item_state_ensure(ARegion *region, StringRef idname);
+/**
+ * Get the active item state for the given identifier, null when it doesn't exist.
+ */
+const uiActiveItemState *BKE_region_active_item_state_find(const ARegion *region,
+                                                           StringRef idname);
+
+/**
  * Find a region of type \a region_type in provided \a regionbase.
  *
  * \note this is useful for versioning where either the #Area or #SpaceLink regionbase are typical
@@ -1088,7 +1118,13 @@ void BKE_screen_header_alignment_reset(bScreen *screen);
 void BKE_screen_view3d_shading_blend_write(BlendWriter *writer, View3DShading *shading);
 void BKE_screen_view3d_shading_blend_read_data(BlendDataReader *reader, View3DShading *shading);
 
-void BKE_screen_area_map_blend_write(BlendWriter *writer, ScrAreaMap *area_map);
+/**
+ * \param scope: Must outlive the writing of the whole owning ID, as pointers allocated in it have
+ * to be unique within that ID (e.g. all global area maps of a window-manager share one scope).
+ */
+void BKE_screen_area_map_blend_write(BlendWriter *writer,
+                                     ResourceScope &scope,
+                                     ScrAreaMap *area_map);
 /**
  * \return false on error.
  */

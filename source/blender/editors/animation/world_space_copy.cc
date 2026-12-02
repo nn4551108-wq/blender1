@@ -524,7 +524,7 @@ static void copy_world_space(Main &bmain,
   DEG_graph_free(depsgraph);
 
   char filepath[FILE_MAX];
-  BLI_path_join(filepath, sizeof(filepath), BKE_tempdir_base(), clipboard_name);
+  BLI_path_join(filepath, BKE_tempdir_base(), clipboard_name);
   BLI_assert(copybuffer.is_valid());
   copybuffer.write_as_copypaste_buffer(filepath, reports);
   if (added_names.size() == transformables.size()) {
@@ -872,7 +872,7 @@ static wmOperatorStatus world_space_copy_exec(bContext *C, wmOperator *op)
     BKE_report(op->reports, RPT_ERROR, "Nothing selected to copy");
     return OPERATOR_CANCELLED;
   }
-  const CopyRange range_mode = CopyRange(RNA_enum_get(op->ptr, "range_mode"));
+  const CopyRange range_mode = RNA_enum_get<CopyRange>(op->ptr, "range_mode");
   Bounds<int> bounds;
   switch (range_mode) {
     case CopyRange::CUSTOM:
@@ -967,7 +967,7 @@ static wmOperatorStatus world_space_paste_exec(bContext *C, wmOperator *op)
   }
 
   char filepath[FILE_MAX];
-  BLI_path_join(filepath, sizeof(filepath), BKE_tempdir_base(), clipboard_name);
+  BLI_path_join(filepath, BKE_tempdir_base(), clipboard_name);
   Main *clipboard_bmain = BKE_copybuffer_read(
       *CTX_data_main(C), filepath, op->reports, FILTER_ID_ALL);
   if (!clipboard_bmain) {
@@ -981,7 +981,7 @@ static wmOperatorStatus world_space_paste_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const AnimationPasteOffset offset = AnimationPasteOffset(RNA_enum_get(op->ptr, "offset"));
+  const AnimationPasteOffset offset = RNA_enum_get<AnimationPasteOffset>(op->ptr, "offset");
   paste_world_space(*CTX_data_main(C),
                     *CTX_data_scene(C),
                     *CTX_data_view_layer(C),

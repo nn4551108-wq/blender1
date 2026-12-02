@@ -118,9 +118,9 @@ void GPU_shader_async_compilation_cancel(AsyncCompilationHandle &handle);
  */
 bool GPU_shader_compiler_has_pending_work();
 /**
- * Reset the per-frame tracking of on-demand pipeline compilation. Should be called once per frame
- * after the frame change handlers have run, so that `GPU_shader_compiler_has_pending_work` reports
- * the pipelines compiled during the last frame.
+ * Reset the tracking of on-demand pipeline compilation. Called at the start of each redraw (after
+ * the frame change handlers have run), so that `GPU_shader_compiler_has_pending_work` reports the
+ * pipelines compiled during the previous redraw.
  */
 void GPU_shader_compiler_reset_frame_pipeline_tracking();
 /**

@@ -246,6 +246,7 @@ IDTypeInfo IDType_ID_WS = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = workspace_blend_write,
     .blend_read_data = workspace_blend_read_data,
@@ -586,21 +587,19 @@ void BKE_workspace_tool_id_replace_table(WorkSpace *workspace,
                                          int replace_table_num)
 {
   const size_t idname_prefix_len = idname_prefix_skip ? strlen(idname_prefix_skip) : 0;
-  const size_t idname_suffix_maxncpy = sizeof(bToolRef::idname) - idname_prefix_len;
 
   for (bToolRef &tref : workspace->tools) {
     if (!(tref.space_type == space_type && tref.mode == mode)) {
       continue;
     }
-    char *idname_suffix = tref.idname;
+    MutableCStr idname_suffix = tref.idname;
     if (idname_prefix_skip) {
-      if (!STRPREFIX(idname_suffix, idname_prefix_skip)) {
+      if (!STRPREFIX(idname_suffix.data(), idname_prefix_skip)) {
         continue;
       }
-      idname_suffix += idname_prefix_len;
+      idname_suffix = idname_suffix.drop_front(idname_prefix_len);
     }
-    BLI_string_replace_table_exact(
-        idname_suffix, idname_suffix_maxncpy, replace_table, replace_table_num);
+    BLI_string_replace_table_exact(idname_suffix, replace_table, replace_table_num);
   }
 }
 
@@ -614,7 +613,7 @@ bool BKE_workspace_owner_id_check(const WorkSpace *workspace, const char *owner_
   return BLI_findstring(&workspace->owner_ids, owner_id, offsetof(wmOwnerID, name)) != nullptr;
 }
 
-void BKE_workspace_id_tag_all_visible(Main *bmain, int tag)
+void BKE_workspace_id_tag_all_visible(Main *bmain, const eID_Tag tag)
 {
   BKE_main_id_tag_listbase(&bmain->workspaces.cast<ID>(), tag, false);
   wmWindowManager *wm = bmain->wm.first();

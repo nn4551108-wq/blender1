@@ -201,19 +201,8 @@ static void transfer_attributes(
     dst_evaluator.evaluate();
     const VArraySpan<int> dst_ids = dst_evaluator.get_evaluated<int>(0);
 
-    Map<int, int> src_index_by_id;
-    for (const int i : IndexRange(src_size)) {
-      const int id = src_ids[i];
-      src_index_by_id.add(id, i);
-    }
     ids.src_by_dst_index.reinitialize(dst_size);
-    threading::parallel_for(IndexRange(dst_size), 2048, [&](const IndexRange range) {
-      for (const int dst_i : range) {
-        const int dst_id = dst_ids[dst_i];
-        const int src_i = src_index_by_id.lookup_default(dst_id, -1);
-        ids.src_by_dst_index[dst_i] = src_i;
-      }
-    });
+    array_utils::map_ids_to_indices(src_ids, dst_ids, ids.src_by_dst_index);
     ids.gather_mask = array_utils::indices_non_negative(
         IndexMask(dst_size), ids.src_by_dst_index, scope.allocator());
     ids.default_mask = ids.gather_mask.complement(IndexMask(dst_size), scope.allocator());
@@ -332,12 +321,14 @@ static void transfer_attributes(
       }
       /* Try writing into an existing attribute buffer. */
       if (has_matching_existing_attribute) {
-        bke::GSpanAttributeWriter dst_attr = dst_attributes.lookup_or_add_for_write_only_span(
-            item.name, item.domain, item.type);
-        BLI_assert(dst_attr);
-        array_utils::gather(*src_attr, ids.src_by_dst_index, dst_attr.span);
-        dst_attr.finish();
-        r_transferred_names.add(item.name);
+        if (bke::GSpanAttributeWriter dst_attr = dst_attributes.lookup_or_add_for_write_only_span(
+                item.name, item.domain, item.type))
+        {
+          BLI_assert(dst_attr);
+          array_utils::gather(*src_attr, ids.src_by_dst_index, dst_attr.span);
+          dst_attr.finish();
+          r_transferred_names.add(item.name);
+        }
         continue;
       }
       /* Create a new array for the attribute. */
@@ -353,12 +344,14 @@ static void transfer_attributes(
 
     /* A subset of the indices are transferred, first try to write them into an existing array. */
     if (has_matching_existing_attribute) {
-      bke::GSpanAttributeWriter dst_attr = dst_attributes.lookup_or_add_for_write_span(
-          item.name, item.domain, item.type);
-      BLI_assert(dst_attr);
-      array_utils::gather(*src_attr, ids.src_by_dst_index, ids.gather_mask, dst_attr.span);
-      dst_attr.finish();
-      r_transferred_names.add(item.name);
+      if (bke::GSpanAttributeWriter dst_attr = dst_attributes.lookup_or_add_for_write_span(
+              item.name, item.domain, item.type))
+      {
+        BLI_assert(dst_attr);
+        array_utils::gather(*src_attr, ids.src_by_dst_index, ids.gather_mask, dst_attr.span);
+        dst_attr.finish();
+        r_transferred_names.add(item.name);
+      }
       continue;
     }
     if (!old_dst_meta) {
@@ -436,7 +429,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     }
   }
 
-  if (patterns.is_empty() && !exclude_names) {
+  if (has_error || (patterns.is_empty() && !exclude_names)) {
     params.set_output("Target"_ustr, std::move(dst_geo));
     params.set_output("Transferred Names"_ustr, GList::from_container(Array<std::string>()));
     return;

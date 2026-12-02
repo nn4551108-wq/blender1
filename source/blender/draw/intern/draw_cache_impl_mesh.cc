@@ -175,13 +175,11 @@ static bool attribute_exists(const Mesh &mesh, const StringRef name)
 static std::optional<bke::AttributeMetaData> lookup_meta_data(const Mesh &mesh,
                                                               const StringRef name)
 {
-  if (mesh.runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
-    if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
-      if (const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name)) {
-        return bke::AttributeMetaData{attr.domain, attr.type};
-      }
-      return std::nullopt;
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+    if (const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name)) {
+      return bke::AttributeMetaData{attr.domain, attr.type};
     }
+    return std::nullopt;
   }
   return mesh.attributes().lookup_meta_data(name);
 }
@@ -1713,6 +1711,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
   if (do_subdivision) {
     DRW_create_subdivision(ob,
                            mesh,
+                           scene,
                            cache,
                            cache.final,
                            ibo_requests[int(BufferList::Final)],

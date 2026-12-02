@@ -249,6 +249,7 @@ IDTypeInfo IDType_ID_TXT = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = text_blend_write,
     .blend_read_data = text_blend_read_data,
@@ -324,7 +325,8 @@ int txt_extended_ascii_as_utf8(char **str)
       memcpy(newstr + mi, (*str) + i, bad_char);
 
       const int mofs = mi + bad_char;
-      BLI_str_utf8_from_unicode((*str)[i + bad_char], newstr + mofs, (length + added) - mofs);
+      BLI_str_utf8_from_unicode((*str)[i + bad_char],
+                                MutableCStr(newstr + mofs, (length + added) - mofs));
       i += bad_char + 1;
       mi += bad_char + 2;
     }
@@ -1381,7 +1383,9 @@ void txt_from_buf_for_undo(Text *text, const char *buf, size_t buf_len)
     TextLine *l = l_src;
     l_src = l_src->next;
     if (l->len != len) {
-      l->line = static_cast<char *>(MEM_realloc_uninitialized(l->line, len + 1));
+      /* The contents are overwritten below, so no need to copy the old line. */
+      MEM_delete(l->line);
+      l->line = MEM_new_array_uninitialized<char>(len + 1, __func__);
       l->len = len;
     }
     MEM_SAFE_DELETE(l->format);
@@ -1899,7 +1903,7 @@ static bool txt_add_char_intern(Text *text, uint add, bool replace_tabs)
 
   txt_delete_sel(text);
 
-  add_len = BLI_str_utf8_from_unicode(add, ch, sizeof(ch));
+  add_len = BLI_str_utf8_from_unicode(add, ch);
 
   tmp = MEM_new_array_uninitialized<char>(size_t(text->curl->len) + add_len + 1,
                                           "textline_string");
@@ -1956,7 +1960,7 @@ bool txt_replace_char(Text *text, uint add)
   del = BLI_str_utf8_as_unicode_step_safe(text->curl->line, text->curl->len, &del_size);
   del_size -= text->curc;
   UNUSED_VARS(del);
-  add_size = BLI_str_utf8_from_unicode(add, ch, sizeof(ch));
+  add_size = BLI_str_utf8_from_unicode(add, ch);
 
   if (add_size > del_size) {
     char *tmp = MEM_new_array_uninitialized<char>(

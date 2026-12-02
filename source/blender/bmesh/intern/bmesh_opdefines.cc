@@ -557,6 +557,11 @@ static BMOpDefine bmo_circularize_def = {
         {"flatten", BMO_OP_SLOT_FLT},
         /* Distributes vertices at constant distances, otherwise preserves original spacing. */
         {"regular", BMO_OP_SLOT_BOOL},
+        /* Influence factor for inner edge loops: spans from 0.0 to 1.0. */
+        {"inner_strength", BMO_OP_SLOT_FLT},
+        /* Falloff curve for inner edge loops based on distance to the center: spans from 0.0
+         * to 1.0. */
+        {"inner_falloff", BMO_OP_SLOT_FLT},
         /* Lock X-axis editing. */
         {"lock_x", BMO_OP_SLOT_BOOL},
         /* Lock Y-axis editing. */
@@ -1006,7 +1011,7 @@ static BMOpDefine bmo_holes_fill_def = {
     {
         /* Input edges. */
         {"edges", BMO_OP_SLOT_ELEMENT_BUF, {BM_EDGE}},
-        /* Maximum number of sides for holes to fill (holes with more edges are skipped). */
+        /* Maximum number of sides for holes to fill, zero fills all holes. */
         {"sides", BMO_OP_SLOT_INT},
         {{'\0'}},
     },
@@ -1095,7 +1100,7 @@ static BMOpDefine bmo_edgenet_fill_def = {
         {"mat_nr", BMO_OP_SLOT_INT},
         /* Smooth state to use. */
         {"use_smooth", BMO_OP_SLOT_BOOL},
-        /* Maximum number of sides for created faces. */
+        /* Maximum number of sides for created faces (currently ignored). */
         {"sides", BMO_OP_SLOT_INT},
         {{'\0'}},
     },
@@ -2268,7 +2273,7 @@ static BMOpDefine bmo_split_edges_def = {
     },
     /*slot_types_out*/
     {
-        /* The original edges that were disconnected. */
+        /* The input edges and the new edges created by splitting them. */
         {"edges.out", BMO_OP_SLOT_ELEMENT_BUF, {BM_EDGE}},
         {{'\0'}},
     },
