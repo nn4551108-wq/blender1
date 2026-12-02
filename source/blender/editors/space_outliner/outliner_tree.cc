@@ -610,7 +610,7 @@ static void outliner_sort_custom(Main *bmain,
 
       std::stable_sort(tear, tear + totelem, treesort_custom_fn);
       int index = 0;
-      for (tTreeSort element : tear_vec) {
+      for (const tTreeSort element : tear_vec) {
         if (element.idcode == ID_OB) {
           Object *ob = reinterpret_cast<Object *>(element.id);
           CollectionObject *cob = sort_maps.collection_and_object_to_cob_map.lookup_default(
@@ -628,6 +628,18 @@ static void outliner_sort_custom(Main *bmain,
           }
         }
         else {
+          /* Skips if parent is an collection instance */
+          TreeElement *parent = element.te->parent;
+          if (parent != nullptr) {
+            TreeStoreElem *parent_tselem = TREESTORE(parent);
+
+            if (parent_tselem->type == TSE_SOME_ID && parent->idcode == ID_OB) {
+              Object *ob = id_cast<Object *>(parent_tselem->id);
+              if (ob != nullptr && ob->instance_collection != nullptr) {
+                continue;
+              }
+            }
+          }
           Collection *child_col = outliner_collection_from_tree_element(element.te);
           if (child_col != nullptr) {
             CollectionChild *cc = collection_child_map.lookup_default(child_col, nullptr);
@@ -647,16 +659,6 @@ static void outliner_sort_custom(Main *bmain,
   }
 
   for (TreeElement &te_iter : *lb) {
-    TreeStoreElem *tselem = TREESTORE(&te_iter);
-
-    if (tselem->type == TSE_SOME_ID && te_iter.idcode == ID_OB) {
-      Object *ob = id_cast<Object *>(tselem->id);
-
-      if (ob != nullptr && ob->instance_collection != nullptr) {
-        continue;
-      }
-    }
-
     outliner_sort_custom(bmain, scene, &te_iter.subtree, sort_maps);
   }
 }
