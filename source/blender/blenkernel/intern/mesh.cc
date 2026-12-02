@@ -2226,11 +2226,23 @@ void BKE_mesh_mselect_active_set(Mesh *mesh, int index, eMSelect_Type type)
 
 void BKE_mesh_count_selected_items(const Mesh *mesh, int r_count[3])
 {
+  using namespace blender::bke;
   r_count[0] = r_count[1] = r_count[2] = 0;
-  if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
-    r_count[0] = bm->totvertsel;
-    r_count[1] = bm->totedgesel;
-    r_count[2] = bm->totfacesel;
+  if (mesh->runtime->edit_mesh.get()) {
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
+      r_count[0] = bm->totvertsel;
+      r_count[1] = bm->totedgesel;
+      r_count[2] = bm->totfacesel;
+    }
+    else {
+      const AttributeAccessor attributes = mesh->attributes();
+      const VArray<bool> select_vert = *attributes.lookup<bool>(".select_vert", AttrDomain::Point);
+      const VArray<bool> select_edge = *attributes.lookup<bool>(".select_edge", AttrDomain::Edge);
+      const VArray<bool> select_poly = *attributes.lookup<bool>(".select_poly", AttrDomain::Face);
+      r_count[0] = int(array_utils::count_booleans(select_vert));
+      r_count[1] = int(array_utils::count_booleans(select_edge));
+      r_count[2] = int(array_utils::count_booleans(select_poly));
+    }
   }
   /* We could support faces in paint modes. */
 }

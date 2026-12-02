@@ -238,15 +238,22 @@ static void stats_object(Object *ob,
 static void stats_object_edit(Object *obedit, SceneStats *stats)
 {
   if (obedit->type == OB_MESH) {
-    const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
-
-    stats->totvert += bm->totvert;
-    stats->totedge += bm->totedge;
-    stats->totface += bm->totface;
-    stats->tottri += poly_to_tri_count(bm->totface, bm->totloop);
+    const Mesh &mesh = *id_cast<const Mesh *>(obedit->data);
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+      stats->totvert += bm->totvert;
+      stats->totedge += bm->totedge;
+      stats->totface += bm->totface;
+      stats->tottri += poly_to_tri_count(bm->totface, bm->totloop);
+    }
+    else {
+      stats->totvert += mesh.verts_num;
+      stats->totedge += mesh.edges_num;
+      stats->totface += mesh.faces_num;
+      stats->tottri += poly_to_tri_count(mesh.faces_num, mesh.corners_num);
+    }
 
     int selected[3];
-    BKE_mesh_count_selected_items(id_cast<const Mesh *>(obedit->data), selected);
+    BKE_mesh_count_selected_items(&mesh, selected);
     stats->totvertsel += selected[0];
     stats->totedgesel += selected[1];
     stats->totfacesel += selected[2];

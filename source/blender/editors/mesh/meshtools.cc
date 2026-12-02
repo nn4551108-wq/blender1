@@ -908,15 +908,16 @@ void EDBM_mesh_stats_multi(const Span<Object *> objects, int totelem[3], int tot
   }
 
   for (Object *obedit : objects) {
-    const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
+    const Mesh *mesh = id_cast<const Mesh *>(obedit->data);
+    const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
     if (totelem) {
-      totelem[0] += bm->totvert;
-      totelem[1] += bm->totedge;
-      totelem[2] += bm->totface;
+      totelem[0] += bm ? bm->totvert : mesh->verts_num;
+      totelem[1] += bm ? bm->totedge : mesh->edges_num;
+      totelem[2] += bm ? bm->totface : mesh->faces_num;
     }
     if (totelem_sel) {
       int selected_num[3];
-      BKE_mesh_count_selected_items(id_cast<const Mesh *>(obedit->data), selected_num);
+      BKE_mesh_count_selected_items(mesh, selected_num);
       totelem_sel[0] += selected_num[0];
       totelem_sel[1] += selected_num[1];
       totelem_sel[2] += selected_num[2];
