@@ -24,6 +24,7 @@ set(SRC
   anim_draw.cc
   anim_filter.cc
   anim_ipo_utils.cc
+  anim_iter.cc
   anim_markers.cc
   anim_motion_paths.cc
   anim_ops.cc
