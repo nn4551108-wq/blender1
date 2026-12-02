@@ -818,6 +818,12 @@ static wmOperatorStatus workspace_drag_invoke(bContext *C,
   return OPERATOR_PASS_THROUGH;
 }
 
+static bool workspace_drag_poll(bContext *C)
+{
+  const ID *id = ui::context_active_but_get_tab_ID(C);
+  return (id && GS(id->name) == ID_WS);
+}
+
 static void WORKSPACE_OT_drag(wmOperatorType *ot)
 {
   /* identifiers */
@@ -827,7 +833,7 @@ static void WORKSPACE_OT_drag(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->invoke = workspace_drag_invoke;
-  ot->poll = ED_operator_screenactive;
+  ot->poll = workspace_drag_poll;
 
   ot->flag = 0;
 }
