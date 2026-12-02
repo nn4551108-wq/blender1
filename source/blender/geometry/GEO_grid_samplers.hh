@@ -454,6 +454,8 @@ template<typename KernelT> struct SamplerWithKernel {
     using ValueT = AccessorT::ValueType;
     BLI_STATIC_ASSERT(details::is_openvdb_vector_type<ValueT>::value,
                       "Staggered sampling requires vector value type");
+    /* TODO This could be optimized by fetching data once with a 1-cell margin, then combine
+     * appropriate subsets of values for the 3 dimensions. */
     ValueT result_x, result_y, result_z;
     const bool active_x = grid_sampling::sample_tree<KernelT>(
         accessor, coord + openvdb::Vec3R(0.5f, 0.0f, 0.0f), result_x);
