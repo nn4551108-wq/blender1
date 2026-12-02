@@ -279,7 +279,7 @@ class ActionGroupChannelAPI : public AbstractChannelAPI {
   {
     for (bActionGroup *group : channelbag_.channel_groups()) {
       const bool is_active = (group == &group_);
-      flag_update(group_.flag, AGRP_ACTIVE, is_active);
+      flag_update(group->flag, AGRP_ACTIVE, is_active);
 
       if (do_sync_to_secondary && pose_bone_ptr_.has_data()) {
         set_pose_bone_active(pose_bone_ptr_, is_active);
@@ -548,6 +548,8 @@ static KeyframeExtremeSummary combine_extreme_types(const KeyframeExtremeSummary
 
 void KeyPoint::merge(const KeyPoint &other)
 {
+  /* This is merged even for KeyPoints that have a higher frame number because they have an effect
+   * in the time until the KeyPoint. */
   has_motion |= other.has_motion;
   interpolation = combine_interpolation(interpolation, other.interpolation);
 
