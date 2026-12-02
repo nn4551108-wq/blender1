@@ -521,9 +521,9 @@ AUD_Sound compressormodifier_recreator(Strip * /*strip*/,
   }
   CompressorModifierData *cmd = (CompressorModifierData *)smd;
 
-  const float threshold_ratio = std::pow(10.0f, cmd->threshold / 20.0f);
-  const float makeup_gain_ratio = std::pow(10.0f, cmd->makeup_gain / 20.0f);
-  const float knee_ratio = std::pow(10.0f, cmd->knee / 20.0f);
+  const float threshold_ratio = BKE_sound_db_to_amplitude(cmd->threshold);
+  const float makeup_gain_ratio = BKE_sound_db_to_amplitude(cmd->makeup_gain);
+  const float knee_ratio = BKE_sound_db_to_amplitude(cmd->knee);
 
   AUD_Sound sidechain = AUD_Sound(new aud::PeakDetector(sound_in));
   AUD_Sound sound_out = AUD_Sound(new aud::Compressor(sound_in,
