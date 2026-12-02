@@ -500,30 +500,30 @@ static void shape_attributes_to_curves(bke::CurvesGeometry &curves,
 
   const float radius = shape.stroke_width * path_width_scale;
 
-  for (const int i : shape.paths.index_range()) {
-    const SubPath &path = shape.paths[i];
-    const int curve_index = curves_range[i];
+  for (const int shape_i : shape.paths.index_range()) {
+    const SubPath &path = shape.paths[shape_i];
+    const int curve_index = curves_range[shape_i];
     const IndexRange points = points_by_curve[curve_index];
     BLI_assert(points.size() == path.points.size());
 
     cyclic[curve_index] = path.cyclic;
 
-    for (const int point_i : path.points.index_range()) {
-      const CurvePoint &point = path.points[point_i];
-      const int point_index = points[point_i];
+    for (const int i : path.points.index_range()) {
+      const CurvePoint &point = path.points[i];
+      const int point_i = points[i];
 
-      positions[point_index] = math::transform_point(transform, float3(point.position, 0.0f));
-      handle_positions_left[point_index] = math::transform_point(transform,
-                                                                 float3(point.handle_left, 0.0f));
-      handle_positions_right[point_index] = math::transform_point(
-          transform, float3(point.handle_right, 0.0f));
-      handle_types_left[point_index] = point.handle_type_left;
-      handle_types_right[point_index] = point.handle_type_right;
+      positions[point_i] = math::transform_point(transform, float3(point.position, 0.0f));
+      handle_positions_left[point_i] = math::transform_point(transform,
+                                                             float3(point.handle_left, 0.0f));
+      handle_positions_right[point_i] = math::transform_point(transform,
+                                                              float3(point.handle_right, 0.0f));
+      handle_types_left[point_i] = point.handle_type_left;
+      handle_types_right[point_i] = point.handle_type_right;
 
-      radii.span[point_index] = radius;
+      radii.span[point_i] = radius;
 
-      vertex_colors.span[point_index] = shape.stroke_color;
-      point_opacities.span[point_index] = shape.stroke_color.a;
+      vertex_colors.span[point_i] = shape.stroke_color;
+      point_opacities.span[point_i] = shape.stroke_color.a;
     }
   }
 
