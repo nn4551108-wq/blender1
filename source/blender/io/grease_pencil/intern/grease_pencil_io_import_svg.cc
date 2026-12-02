@@ -209,10 +209,10 @@ static float accumulated_opacity(const tvg::Paint &paint)
 static ColorGeometry4f convert_svg_color(
     const uint8_t r, const uint8_t g, const uint8_t b, const uint8_t a, const float opacity)
 {
-  const float4 rgb_f = {
+  const float4 rgba_f = {
       float(r) / 255.0f, float(g) / 255.0f, float(b) / 255.0f, float(a) / 255.0f * opacity};
   ColorGeometry4f color;
-  srgb_to_linearrgb_v4(color, rgb_f);
+  srgb_to_linearrgb_v4(color, rgba_f);
   return color;
 }
 
