@@ -150,6 +150,7 @@ struct USDExportParams {
 
   bool generate_preview_surface = true;
   bool generate_materialx_network = true;
+  bool generate_cycles_network = false;
   bool export_textures = false;
   bool overwrite_textures = true;
   bool relative_paths = true;

@@ -16,6 +16,7 @@
 
 namespace blender {
 
+struct Image;
 struct Main;
 struct Material;
 struct bNode;
@@ -23,6 +24,8 @@ struct bNodeTree;
 struct ReportList;
 
 namespace io::usd {
+
+struct ImportSettings;
 
 using ShaderToNodeMap = Map<std::string, bNode *>;
 
@@ -114,15 +117,27 @@ struct ExtraLinkInfo {
 class USDMaterialReader {
  private:
   const USDImportParams &params_;
+  const ImportSettings &settings_;
   Main &bmain_;
 
  public:
-  USDMaterialReader(const USDImportParams &params, Main &bmain);
+  USDMaterialReader(const USDImportParams &params, const ImportSettings &settings, Main &bmain);
+
+  const ImportSettings &settings() const
+  {
+    return settings_;
+  }
 
   Material *add_material(const pxr::UsdShadeMaterial &usd_material,
                          bool read_usd_preview = true) const;
 
   void import_usd_preview(Material *mtl, const pxr::UsdShadeMaterial &usd_material) const;
+
+  /**
+   * Load the image given by the asset path value of a shader input. This resolves UDIM paths
+   * and copies or packs images stored in a USDZ package, according to the import options.
+   */
+  Image *load_image(const pxr::UsdShadeInput &file_input) const;
 
   /** Get the wmJobWorkerStatus-provided `reports` list pointer, to use with the BKE_report API. */
   ReportList *reports() const;

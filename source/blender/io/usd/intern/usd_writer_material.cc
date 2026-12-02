@@ -8,6 +8,7 @@
 #include "usd_exporter_context.hh"
 #include "usd_hook.hh"
 #include "usd_utils.hh"
+#include "usd_writer_material_cycles.hh"
 
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
@@ -1756,6 +1757,10 @@ pxr::UsdShadeMaterial create_usd_material(const USDExporterContext &usd_export_c
         usd_export_context, usd_path, material, active_uvmap_name, usd_material);
   }
 #endif
+
+  if (usd_export_context.export_params.generate_cycles_network) {
+    create_usd_cycles_material(usd_export_context, material, usd_material);
+  }
 
   call_material_export_hooks(
       usd_export_context.stage, material, usd_material, usd_export_context.export_params, reports);

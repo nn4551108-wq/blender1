@@ -64,6 +64,7 @@ set(SRC
   intern/usd_blend_shape_utils.cc
   intern/usd_capi_export.cc
   intern/usd_capi_import.cc
+  intern/usd_cycles_nodes.cc
   intern/usd_colorspace_utils.cc
   intern/usd_hierarchy_iterator.cc
   intern/usd_hook.cc
@@ -79,6 +80,7 @@ set(SRC
   intern/usd_writer_hair.cc
   intern/usd_writer_light.cc
   intern/usd_writer_material.cc
+  intern/usd_writer_material_cycles.cc
   intern/usd_writer_mesh.cc
   intern/usd_writer_metaball.cc
   intern/usd_writer_pointinstancer.cc
@@ -94,6 +96,7 @@ set(SRC
   intern/usd_reader_instance.cc
   intern/usd_reader_light.cc
   intern/usd_reader_material.cc
+  intern/usd_reader_material_cycles.cc
   intern/usd_reader_mesh.cc
   intern/usd_reader_nurbs.cc
   intern/usd_reader_particlefield.cc
@@ -119,6 +122,7 @@ set(SRC
   intern/usd_attribute_utils.hh
   intern/usd_blend_shape_utils.hh
   intern/usd_colorspace_utils.hh
+  intern/usd_cycles_nodes.hh
   intern/usd_exporter_context.hh
   intern/usd_hierarchy_iterator.hh
   intern/usd_hook.hh
@@ -135,6 +139,7 @@ set(SRC
   intern/usd_writer_hair.hh
   intern/usd_writer_light.hh
   intern/usd_writer_material.hh
+  intern/usd_writer_material_cycles.hh
   intern/usd_writer_mesh.hh
   intern/usd_writer_metaball.hh
   intern/usd_writer_pointinstancer.hh
@@ -150,6 +155,7 @@ set(SRC
   intern/usd_reader_instance.hh
   intern/usd_reader_light.hh
   intern/usd_reader_material.hh
+  intern/usd_reader_material_cycles.hh
   intern/usd_reader_mesh.hh
   intern/usd_reader_nurbs.hh
   intern/usd_reader_particlefield.hh

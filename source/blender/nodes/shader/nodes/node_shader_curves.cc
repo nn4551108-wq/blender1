@@ -13,10 +13,187 @@
 #include "BLI_math_vector_c.hh"
 
 #include "NOD_multi_function.hh"
+#include "NOD_shader_cycles.hh"
 
 #include "node_util.hh"
 
 namespace blender {
+
+namespace nodes::node_shader_curves_cc {
+
+/* -------------------------------------------------------------------- */
+/** \name Cycles Node
+ *
+ * Cycles renders a table of values, over the range of all the curves. The curve points are kept
+ * next to it.
+ * \{ */
+
+/** The Float Curve has one curve, the Vector Curves three, and the RGB Curves one more. */
+static int curves_num(const bNode &node)
+{
+  return node.type_legacy == SH_NODE_CURVE_FLOAT ? 1 :
+         node.type_legacy == SH_NODE_CURVE_RGB   ? 4 :
+                                                   3;
+}
+
+static std::string points_name(const int curve)
+{
+  return "mapping:points_" + std::to_string(curve);
+}
+
+static std::string handle_types_name(const int curve)
+{
+  return "mapping:handle_types_" + std::to_string(curve);
+}
+
+/** The identifier of #CurveMapPoint.handle_type in RNA. */
+static std::string handle_type_get(const CurveMapPoint &point)
+{
+  return (point.flag & CUMA_HANDLE_VECTOR)    ? "VECTOR" :
+         (point.flag & CUMA_HANDLE_AUTO_ANIM) ? "AUTO_CLAMPED" :
+                                                "AUTO";
+}
+
+static void handle_type_set(CurveMapPoint &point, const StringRef handle_type)
+{
+  point.flag &= ~(CUMA_HANDLE_VECTOR | CUMA_HANDLE_AUTO_ANIM);
+  if (handle_type == "VECTOR") {
+    point.flag |= CUMA_HANDLE_VECTOR;
+  }
+  else if (handle_type == "AUTO_CLAMPED") {
+    point.flag |= CUMA_HANDLE_AUTO_ANIM;
+  }
+}
+
+static void node_cycles_export(const bNode &node, CyclesNodeWriter &writer)
+{
+  CurveMapping &mapping = *static_cast<CurveMapping *>(node.storage);
+  const Span<CurveMap> curves(mapping.cm, curves_num(node));
+
+  float min_x = FLT_MAX;
+  float max_x = -FLT_MAX;
+  for (const CurveMap &curve : curves) {
+    for (const CurveMapPoint &point : Span(curve.curve, curve.totpoint)) {
+      min_x = std::min(min_x, point.x);
+      max_x = std::max(max_x, point.x);
+    }
+  }
+  BKE_curvemapping_changed_all(&mapping);
+  BKE_curvemapping_init(&mapping);
+  const auto evaluate = [&](const int curve, const float x) {
+    return BKE_curvemap_evaluateF(&mapping, &mapping.cm[curve], x);
+  };
+
+  Array<float> values(CYCLES_TABLE_SIZE + 1);
+  Array<float3> vectors(CYCLES_TABLE_SIZE + 1);
+  for (const int i : values.index_range()) {
+    const float x = min_x + float(i) / CYCLES_TABLE_SIZE * (max_x - min_x);
+    /* The last curve of the RGB Curves applies to all the channels first. */
+    const float x_rgb = curves.size() == 4 ? evaluate(3, x) : x;
+    values[i] = evaluate(0, x);
+    if (curves.size() > 1) {
+      vectors[i] = float3(evaluate(0, x_rgb), evaluate(1, x_rgb), evaluate(2, x_rgb));
+    }
+  }
+  if (curves.size() == 1) {
+    writer.set_input_array("curve", values.as_span());
+  }
+  else {
+    writer.set_input_array("curves", vectors.as_span());
+  }
+  const bool extrapolate = mapping.flag & CUMA_EXTEND_EXTRAPOLATE;
+  writer.set_input("min_x", &min_x);
+  writer.set_input("max_x", &max_x);
+  writer.set_input("extrapolate", &extrapolate);
+
+  for (const int curve : curves.index_range()) {
+    const Span<CurveMapPoint> points(curves[curve].curve, curves[curve].totpoint);
+    Array<float2> locations(points.size());
+    Array<std::string> handle_types(points.size());
+    for (const int i : points.index_range()) {
+      locations[i] = float2(points[i].x, points[i].y);
+      handle_types[i] = handle_type_get(points[i]);
+    }
+    writer.set_blender_array(points_name(curve), locations.as_span());
+    writer.set_blender_array(handle_types_name(curve), handle_types.as_span());
+  }
+  writer.set_blender_properties("mapping");
+}
+
+static void curve_points_set(CurveMap &curve,
+                             const Span<float2> locations,
+                             const Span<std::string> handle_types)
+{
+  MEM_delete(curve.curve);
+  curve.curve = MEM_new_array<CurveMapPoint>(locations.size(), __func__);
+  curve.totpoint = locations.size();
+  for (const int i : locations.index_range()) {
+    curve.curve[i].x = locations[i].x;
+    curve.curve[i].y = locations[i].y;
+    handle_type_set(curve.curve[i],
+                    handle_types.index_range().contains(i) ? handle_types[i] : "VECTOR");
+  }
+}
+
+/**
+ * Use the curve points when there are some. Otherwise make one point per sample of the table of
+ * values, which is all that Cycles has.
+ */
+static void node_cycles_import(bNode &node, CyclesNodeReader &reader)
+{
+  CurveMapping &mapping = *static_cast<CurveMapping *>(node.storage);
+  const int num = curves_num(node);
+  const GArray<> table = (num == 1) ? reader.get_input_array("curve", CPPType::get<float>()) :
+                                      reader.get_input_array("curves", CPPType::get<float3>());
+  float min_x = 0.0f;
+  float max_x = 1.0f;
+  bool extrapolate = false;
+  reader.get_input("min_x", &min_x);
+  reader.get_input("max_x", &max_x);
+  reader.get_input("extrapolate", &extrapolate);
+
+  bool has_points = false;
+  for (const int curve : IndexRange(num)) {
+    const GArray<> locations = reader.get_blender_array(points_name(curve),
+                                                        CPPType::get<float2>());
+    const GArray<> handle_types = reader.get_blender_array(handle_types_name(curve),
+                                                           CPPType::get<std::string>());
+    if (!locations.is_empty()) {
+      curve_points_set(mapping.cm[curve],
+                       locations.as_span().typed<float2>(),
+                       handle_types.as_span().typed<std::string>());
+      has_points = true;
+    }
+  }
+  if (has_points) {
+    reader.get_blender_properties("mapping");
+    BKE_curvemapping_changed_all(&mapping);
+    return;
+  }
+  if (table.size() < 2) {
+    return;
+  }
+
+  for (const int curve : IndexRange(std::min(num, 3))) {
+    Array<float2> locations(table.size());
+    for (const int i : locations.index_range()) {
+      const float x = min_x + float(i) / float(table.size() - 1) * (max_x - min_x);
+      const float y = (num == 1) ? table.as_span().typed<float>()[i] :
+                                   table.as_span().typed<float3>()[i][curve];
+      locations[i] = float2(x, y);
+    }
+    curve_points_set(mapping.cm[curve], locations, {});
+  }
+  SET_FLAG_FROM_TEST(mapping.flag, extrapolate, CUMA_EXTEND_EXTRAPOLATE);
+  /* The points are where the table puts them, clipping would move them. */
+  mapping.flag &= ~CUMA_DO_CLIP;
+  BKE_curvemapping_changed_all(&mapping);
+  reader.warn("The curves are rebuilt from a table of values, they may differ");
+}
+
+/** \} */
+
+}  // namespace nodes::node_shader_curves_cc
 
 namespace nodes::node_shader_curves_cc::vec {
 
@@ -160,6 +337,8 @@ void register_node_type_sh_curve_vec()
   ntype.gpu_fn = file_ns::gpu_shader_curve_vec;
   ntype.build_multi_function = file_ns::sh_node_curve_vec_build_multi_function;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.cycles_export_fn = nodes::node_shader_curves_cc::node_cycles_export;
+  ntype.cycles_import_fn = nodes::node_shader_curves_cc::node_cycles_import;
 
   bke::node_register_type(ntype);
 }
@@ -336,6 +515,8 @@ void register_node_type_sh_curve_rgb()
   ntype.gpu_fn = file_ns::gpu_shader_curve_rgb;
   ntype.build_multi_function = file_ns::sh_node_curve_rgb_build_multi_function;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.cycles_export_fn = nodes::node_shader_curves_cc::node_cycles_export;
+  ntype.cycles_import_fn = nodes::node_shader_curves_cc::node_cycles_import;
 
   bke::node_register_type(ntype);
 }
@@ -482,6 +663,8 @@ void register_node_type_sh_curve_float()
   ntype.gpu_fn = file_ns::gpu_shader_curve_float;
   ntype.build_multi_function = file_ns::sh_node_curve_float_build_multi_function;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.cycles_export_fn = nodes::node_shader_curves_cc::node_cycles_export;
+  ntype.cycles_import_fn = nodes::node_shader_curves_cc::node_cycles_import;
 
   bke::node_register_type(ntype);
 }

@@ -5,6 +5,7 @@
 #include "usd_reader_material.hh"
 #include "usd_asset_utils.hh"
 #include "usd_colorspace_utils.hh"
+#include "usd_reader_material_cycles.hh"
 #include "usd_reader_utils.hh"
 
 #include "BKE_image.hh"
@@ -435,8 +436,10 @@ void NodePlacementContext::cache_node(const pxr::UsdShadeShader &usd_shader,
   node_cache_.add_new(get_key(usd_shader, tag), node);
 }
 
-USDMaterialReader::USDMaterialReader(const USDImportParams &params, Main &bmain)
-    : params_(params), bmain_(bmain)
+USDMaterialReader::USDMaterialReader(const USDImportParams &params,
+                                     const ImportSettings &settings,
+                                     Main &bmain)
+    : params_(params), settings_(settings), bmain_(bmain)
 {
 }
 
@@ -474,14 +477,20 @@ void USDMaterialReader::import_usd_preview(Material *mtl,
   /* Get the UsdPreviewSurface shader source for the material,
    * if there is one. */
   pxr::UsdShadeShader usd_preview;
-  if (get_usd_preview_surface(usd_material, usd_preview)) {
-
+  const bool has_usd_preview = get_usd_preview_surface(usd_material, usd_preview);
+  if (has_usd_preview) {
     set_viewport_material_props(mtl, usd_preview);
+  }
 
-    /* Optionally, create shader nodes to represent a UsdPreviewSurface. */
-    if (params_.import_usd_preview) {
-      import_usd_preview_nodes(mtl, usd_material, usd_preview);
-    }
+  /* A Cycles node network describes the material exactly, prefer it to the nodes
+   * converted from the UsdPreviewSurface. */
+  if (import_cycles_nodes(*this, bmain_, mtl, usd_material)) {
+    return;
+  }
+
+  /* Optionally, create shader nodes to represent a UsdPreviewSurface. */
+  if (has_usd_preview && params_.import_usd_preview) {
+    import_usd_preview_nodes(mtl, usd_material, usd_preview);
   }
 }
 
@@ -1320,12 +1329,27 @@ void USDMaterialReader::load_tex_image(const pxr::UsdShadeShader &usd_shader,
     }
   }
 
+  Image *image = load_image(file_input);
+  if (!image) {
+    return;
+  }
+
+  tex_image->id = &image->id;
+
+  colorspace_to_image_texture(usd_shader, file_input, !extra.is_color_corrected, image);
+
+  NodeTexImage *storage = static_cast<NodeTexImage *>(tex_image->storage);
+  storage->extension = get_image_extension(usd_shader, storage->extension);
+}
+
+Image *USDMaterialReader::load_image(const pxr::UsdShadeInput &file_input) const
+{
   pxr::VtValue file_val;
   if (!file_input.Get(&file_val) || !file_val.IsHolding<pxr::SdfAssetPath>()) {
     CLOG_WARN(&LOG,
               "Couldn't get file input value for USD shader %s",
-              usd_shader.GetPath().GetAsString().c_str());
-    return;
+              file_input.GetPrim().GetPath().GetAsString().c_str());
+    return nullptr;
   }
 
   const pxr::SdfAssetPath &asset_path = file_val.UncheckedGet<pxr::SdfAssetPath>();
@@ -1351,7 +1375,7 @@ void USDMaterialReader::load_tex_image(const pxr::UsdShadeShader &usd_shader,
     CLOG_WARN(&LOG,
               "Couldn't resolve image asset '%s' for Texture Image node",
               asset_path.GetAssetPath().c_str());
-    return;
+    return nullptr;
   }
 
   /* Optionally copy the asset if it's inside a USDZ package. */
@@ -1394,19 +1418,12 @@ void USDMaterialReader::load_tex_image(const pxr::UsdShadeShader &usd_shader,
   Image *image = BKE_image_load_exists(&bmain_, im_file, check_open);
   if (!image) {
     CLOG_WARN(&LOG, "Couldn't open image file '%s' for Texture Image node", im_file);
-    return;
+    return nullptr;
   }
 
   if (!udim_tiles.is_empty()) {
     add_udim_tiles(image, udim_tiles);
   }
-
-  tex_image->id = &image->id;
-
-  colorspace_to_image_texture(usd_shader, file_input, !extra.is_color_corrected, image);
-
-  NodeTexImage *storage = static_cast<NodeTexImage *>(tex_image->storage);
-  storage->extension = get_image_extension(usd_shader, storage->extension);
 
   if (import_textures && imported_file_source_path != file_path) {
     ensure_usd_source_path_prop(imported_file_source_path, &image->id);
@@ -1420,6 +1437,8 @@ void USDMaterialReader::load_tex_image(const pxr::UsdShadeShader &usd_shader,
       BLI_delete(temp_textures_dir(), true, true);
     }
   }
+
+  return image;
 }
 
 void USDMaterialReader::convert_usd_primvar_reader_float2(const pxr::UsdShadeShader &usd_shader,

@@ -65,6 +65,8 @@ class NodeMultiFunctionBuilder;
 class GeoNodeExecParams;
 class NodeDeclaration;
 class NodeDeclarationBuilder;
+class CyclesNodeReader;
+class CyclesNodeWriter;
 class GatherAddNodeSearchParams;
 class GatherLinkSearchOpParams;
 class InferenceValue;
@@ -265,6 +267,8 @@ using NodeExecFunction = void (*)(
 using NodeGPUExecFunction = int (*)(
     GPUMaterial *mat, bNode *node, bNodeExecData *execdata, GPUNodeStack *in, GPUNodeStack *out);
 using NodeMaterialXFunction = void (*)(void *data, bNode *node, bNodeSocket *out);
+using NodeCyclesExportFunction = void (*)(const bNode &node, nodes::CyclesNodeWriter &writer);
+using NodeCyclesImportFunction = void (*)(bNode &node, nodes::CyclesNodeReader &reader);
 
 struct NodeInsertLinkParams {
   bNodeTree &ntree;
@@ -406,6 +410,9 @@ struct bNodeType {
   NodeGPUExecFunction gpu_fn = nullptr;
   /* MaterialX */
   NodeMaterialXFunction materialx_fn = nullptr;
+  /* Cycles node data that has no matching input or property, see NOD_shader_cycles.hh. */
+  NodeCyclesExportFunction cycles_export_fn = nullptr;
+  NodeCyclesImportFunction cycles_import_fn = nullptr;
 
   /* Get an instance of this node's compositor operation. Freeing the instance is the
    * responsibility of the caller. */

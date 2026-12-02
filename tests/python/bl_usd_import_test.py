@@ -589,6 +589,85 @@ class USDImportTest(AbstractUSDTest):
         mat = bpy.data.materials["Material"]
         self.assert_all_nodes_present(mat, ["Principled BSDF", "Image Texture", "UV Map", "Material Output"])
 
+    def test_import_material_cycles_nodes(self):
+        """Test importing a Cycles node network as the same shader nodes."""
+
+        testfile = str(self.testdir / "usd_materials_cycles_nodes.usda")
+        res = bpy.ops.wm.usd_import(filepath=testfile)
+        self.assertEqual({'FINISHED'}, res, f"Unable to import USD file {testfile}")
+
+        mat = bpy.data.materials["mat"]
+        nodes = mat.node_tree.nodes
+        # One node per shader, and the material output.
+        self.assertEqual(len(nodes), 13)
+        self.assertEqual(len(mat.node_tree.links), 13)
+
+        def source(node_name, identifier):
+            socket = next(s for s in nodes[node_name].inputs if s.identifier == identifier)
+            self.assertEqual(len(socket.links), 1, f"{node_name}.{identifier} is not linked")
+            return socket.links[0].from_node.name, socket.links[0].from_socket.identifier
+
+        # The same node name, sockets and enum items as in Cycles.
+        principled = nodes["principled"]
+        self.assertEqual(principled.bl_idname, "ShaderNodeBsdfPrincipled")
+        self.assertEqual(principled.distribution, 'GGX')
+        self.assertAlmostEqual(principled.inputs["Metallic"].default_value, 0.5)
+        # A value set on the material.
+        self.assertAlmostEqual(principled.inputs["Roughness"].default_value, 0.25)
+        self.assertEqual(source("principled", "Base Color"), ("mix", "Result_Color"))
+
+        image = nodes["image"]
+        self.assertEqual(image.image.name, "test_single.png")
+        self.assertEqual(image.image.colorspace_settings.name, "Non-Color")
+        self.assertEqual(image.image.alpha_mode, 'CHANNEL_PACKED')
+        self.assertEqual(image.extension, 'EXTEND')
+        self.assertEqual(image.interpolation, 'Closest')
+        self.assertEqual(source("image", "Vector"), ("mapping", "Vector"))
+        self.assertEqual(nodes["udim_image"].image.source, 'TILED')
+        self.assertEqual(len(nodes["udim_image"].image.tiles), 2)
+
+        # Sockets, properties and node variants named differently in Blender.
+        mix = nodes["mix"]
+        self.assertEqual(mix.bl_idname, "ShaderNodeMix")
+        self.assertEqual(mix.data_type, 'RGBA')
+        self.assertEqual(mix.blend_type, 'MULTIPLY')
+        self.assertTrue(mix.clamp_result)
+        self.assertAlmostEqual(mix.inputs["Factor"].default_value, 0.75)
+        self.assertEqual(source("mix", "A_Color"), ("image", "Color"))
+        self.assertEqual(source("mix", "B_Color"), ("udim_image", "Color"))
+
+        self.assertEqual(nodes["mapping"].vector_type, 'TEXTURE')
+        self.assertEqual(nodes["mapping"].inputs["Scale"].default_value[:], (2.0, 3.0, 4.0))
+        self.assertEqual(nodes["attribute"].attribute_name, "st")
+        self.assertEqual(source("mapping", "Vector"), ("attribute", "Vector"))
+
+        self.assertEqual(nodes["mix_shader"].bl_idname, "ShaderNodeMixShader")
+        self.assertEqual(source("mix_shader", "Shader"), ("principled", "BSDF"))
+        self.assertEqual(source("mix_shader", "Shader_001"), ("emission", "Emission"))
+        self.assertEqual(source("mix_shader", "Fac"), ("math", "Value"))
+        self.assertEqual(nodes["emission"].inputs["Color"].default_value[:], (1.0, 0.5, 0.25, 1.0))
+        self.assertAlmostEqual(nodes["value"].outputs["Value"].default_value, 3.0)
+        self.assertEqual(source("emission", "Strength"), ("value", "Value"))
+
+        # An enum item given as a number, and the other id prefix.
+        math = nodes["math"]
+        self.assertEqual(math.operation, 'MULTIPLY')
+        self.assertTrue(math.use_clamp)
+        self.assertAlmostEqual(math.inputs[1].default_value, 0.5)
+        self.assertEqual(source("math", "Value"), ("voronoi", "Distance"))
+
+        voronoi = nodes["voronoi"]
+        self.assertEqual(voronoi.voronoi_dimensions, '4D')
+        self.assertEqual(voronoi.distance, 'MANHATTAN')
+        self.assertEqual(voronoi.feature, 'F2')
+        self.assertAlmostEqual(voronoi.inputs["Scale"].default_value, 12.0)
+
+        output = next(n for n in nodes if n.bl_idname == "ShaderNodeOutputMaterial")
+        self.assertEqual(output.inputs["Surface"].links[0].from_node.name, "mix_shader")
+        self.assertEqual(output.inputs["Displacement"].links[0].from_node.name, "displacement")
+        self.assertEqual(mat.displacement_method, 'BOTH')
+        self.assertEqual(source("displacement", "Height"), ("math", "Value"))
+
     def check_mat_data(self, mat_name, expected_users, expected_color, ob_names):
         if expected_users < 0:
             self.assertEqual(bpy.data.materials.find(mat_name), -1)

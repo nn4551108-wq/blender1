@@ -42,8 +42,8 @@ class AbstractUSDTest(unittest.TestCase):
         else:
             print_message(self._testMethodName, 'SUCCESS', 'PASSED')
 
-    def export_and_validate(self, **kwargs):
-        """Export and validate the resulting USD file."""
+    def export_and_validate(self, skip_validators=(), **kwargs):
+        """Export and validate the resulting USD file, ignoring the failures of `skip_validators`."""
 
         export_path = kwargs["filepath"]
 
@@ -66,7 +66,8 @@ class AbstractUSDTest(unittest.TestCase):
         failures = validation_ctx.Validate(stage)
         failure_msgs = []
         for failure in failures:
-            failure_msgs.append(f"{failure.GetIdentifier()} : {failure.GetMessage()}")
+            if not str(failure.GetIdentifier()).startswith(tuple(skip_validators)):
+                failure_msgs.append(f"{failure.GetIdentifier()} : {failure.GetMessage()}")
 
         stage = None
         self.assertEqual(len(failure_msgs), 0, failure_msgs)
@@ -1448,6 +1449,176 @@ class USDExportTest(AbstractUSDTest):
 
         shader_id = shader.GetIdAttr().Get()
         self.assertEqual(shader_id, "ND_open_pbr_surface_surfaceshader", "Shader is not an OpenPBR Surface")
+
+    def test_cycles_network(self):
+        """Test that the shader nodes are written as a Cycles node network, and come back the same."""
+        bpy.ops.wm.open_mainfile(filepath=str(self.testdir / "usd_materials_export.blend"))
+        export_path = self.tempdir / "cycles_network.usda"
+
+        # Node names are not compared: the export renames the nodes when it resolves node groups.
+        def node_tree():
+            tree = bpy.data.materials["Material"].node_tree
+            return (sorted(n.bl_idname for n in tree.nodes if n.bl_idname.startswith("ShaderNode")),
+                    sorted((l.from_node.bl_idname, l.from_socket.identifier,
+                            l.to_node.bl_idname, l.to_socket.identifier) for l in tree.links))
+
+        # A color ramp and a curve, which Cycles holds as tables: their stops and points are written too.
+        tree = bpy.data.materials["Material"].node_tree
+        ramp = tree.nodes.new("ShaderNodeValToRGB")
+        ramp.color_ramp.interpolation = 'EASE'
+        ramp.color_ramp.elements.new(0.25).color = (1.0, 0.5, 0.0, 1.0)
+        curve = tree.nodes.new("ShaderNodeFloatCurve")
+        curve.mapping.curves[0].points.new(0.75, 0.25)
+        curve.mapping.update()
+        # Only the nodes that the output uses are written.
+        noise = tree.nodes.new("ShaderNodeTexNoise")
+        principled = next(n for n in tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+        tree.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+        tree.links.new(noise.outputs["Fac"], curve.inputs["Value"])
+        tree.links.new(ramp.outputs["Color"], principled.inputs["Emission Color"])
+        tree.links.new(curve.outputs["Value"], principled.inputs["Coat Weight"])
+
+        def ramp_and_curve():
+            nodes = bpy.data.materials["Material"].node_tree.nodes
+            color_ramp = next(n for n in nodes if n.bl_idname == "ShaderNodeValToRGB").color_ramp
+            mapping = next(n for n in nodes if n.bl_idname == "ShaderNodeFloatCurve").mapping
+            return (color_ramp.interpolation,
+                    [(round(e.position, 4), [round(c, 4) for c in e.color]) for e in color_ramp.elements],
+                    [(round(p.location[0], 4), round(p.location[1], 4), p.handle_type)
+                     for p in mapping.curves[0].points])
+
+        expected = node_tree()
+        expected_ramp_and_curve = ramp_and_curve()
+
+        # Cycles nodes are only in the shader registry when the Cycles Hydra render delegate is loaded.
+        self.export_and_validate(
+            skip_validators=["usdShadeValidators:ShaderSdrCompliance"],
+            filepath=str(export_path),
+            export_materials=True,
+            generate_cycles_network=True,
+            evaluation_mode="RENDER",
+        )
+
+        stage = Usd.Stage.Open(str(export_path))
+        material = UsdShade.Material(stage.GetPrimAtPath("/root/_materials/Material"))
+        self.assertTrue(material, "Could not find Material prim")
+
+        # The surface output of the `cycles` render context is connected to a Cycles node.
+        sources = material.GetSurfaceOutput("cycles").GetValueProducingAttributes()
+        self.assertEqual(len(sources), 1, "Could not find the source of the cycles output")
+        shader = UsdShade.Shader(sources[0].GetPrim())
+        self.assertEqual(shader.GetIdAttr().Get(), "cycles_principled_bsdf")
+        # Inputs are named like the sockets of the Cycles node.
+        self.assertTrue(shader.GetInput("base_color"))
+        self.assertTrue(shader.GetInput("subsurface_method"))
+        # The tables that Cycles renders.
+        shaders = {UsdShade.Shader(prim).GetIdAttr().Get(): UsdShade.Shader(prim)
+                   for prim in material.GetPrim().GetChildren() if prim.IsA(UsdShade.Shader)}
+        self.assertEqual(len(shaders["cycles_rgb_ramp"].GetInput("ramp").Get()), 257)
+        self.assertEqual(len(shaders["cycles_float_curve"].GetInput("curve").Get()), 257)
+
+        # Importing the file gives the same nodes and links.
+        bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)
+        res = bpy.ops.wm.usd_import(filepath=str(export_path))
+        self.assertEqual({'FINISHED'}, res, f"Unable to import USD file {export_path}")
+        self.assertEqual(node_tree(), expected)
+        self.assertEqual(ramp_and_curve(), expected_ramp_and_curve)
+
+    def test_cycles_network_node_group(self):
+        """Test that a node group used twice and by two materials is written once, and read as one."""
+        bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)
+
+        group = bpy.data.node_groups.new("group", "ShaderNodeTree")
+        group.interface.new_socket("Value", in_out='INPUT', socket_type='NodeSocketFloat')
+        group.interface.new_socket("Value", in_out='OUTPUT', socket_type='NodeSocketFloat')
+        group_input = group.nodes.new("NodeGroupInput")
+        group_output = group.nodes.new("NodeGroupOutput")
+        math = group.nodes.new("ShaderNodeMath")
+        math.operation = 'MULTIPLY'
+        math.inputs[1].default_value = 3.0
+        group.links.new(group_input.outputs[0], math.inputs[0])
+        group.links.new(math.outputs[0], group_output.inputs[0])
+
+        mat = bpy.data.materials.new("mat")
+        if mat.node_tree is None:
+            mat.use_nodes = True
+        tree = mat.node_tree
+        tree.nodes.clear()
+        group_node = tree.nodes.new("ShaderNodeGroup")
+        group_node.node_tree = group
+        # The group is used twice.
+        second_group_node = tree.nodes.new("ShaderNodeGroup")
+        second_group_node.node_tree = group
+        noise = tree.nodes.new("ShaderNodeTexNoise")
+        emission = tree.nodes.new("ShaderNodeEmission")
+        output = tree.nodes.new("ShaderNodeOutputMaterial")
+        tree.links.new(noise.outputs["Fac"], group_node.inputs[0])
+        tree.links.new(group_node.outputs[0], second_group_node.inputs[0])
+        tree.links.new(second_group_node.outputs[0], emission.inputs["Strength"])
+        tree.links.new(emission.outputs[0], output.inputs["Surface"])
+        # A second material uses the group too.
+        for material in (mat, mat.copy()):
+            mesh = bpy.data.meshes.new(material.name)
+            mesh.materials.append(material)
+            bpy.context.scene.collection.objects.link(bpy.data.objects.new(material.name, mesh))
+
+        export_path = self.tempdir / "cycles_network_node_group.usda"
+        self.export_and_validate(
+            skip_validators=["usdShadeValidators:ShaderSdrCompliance"],
+            filepath=str(export_path),
+            generate_cycles_network=True,
+        )
+
+        stage = Usd.Stage.Open(str(export_path))
+        shaders = [UsdShade.Shader(prim) for prim in stage.Traverse() if prim.IsA(UsdShade.Shader)]
+        # One node per use of the group.
+        math_shaders = [s for s in shaders if s.GetIdAttr().Get() == "cycles_math"]
+        self.assertEqual(len(math_shaders), 4)
+        for math_shader in math_shaders:
+            self.assertEqual(math_shader.GetInput("math_type").Get(), "multiply")
+            self.assertAlmostEqual(math_shader.GetInput("value2").Get(), 3.0)
+
+        # Each group node is a node graph, and both reference the node graph of the group.
+        graphs = [UsdShade.NodeGraph(s.GetPrim().GetParent()) for s in math_shaders]
+        references = set()
+        for graph in graphs:
+            self.assertTrue(graph)
+            self.assertEqual([i.GetAttr().GetDisplayName() for i in graph.GetInputs()], ["Value"])
+            arcs = Usd.PrimCompositionQuery.GetDirectReferences(graph.GetPrim()).GetCompositionArcs()
+            references.add(arcs[0].GetTargetPrimPath())
+        self.assertEqual(len(references), 1)
+
+        # The links go through the node graphs.
+        emission_shader = next(s for s in shaders if s.GetIdAttr().Get() == "cycles_emission")
+        last_math = emission_shader.GetInput("strength").GetValueProducingAttributes()[0].GetPrim()
+        first_math = UsdShade.Shader(last_math).GetInput("value1").GetValueProducingAttributes()[0].GetPrim()
+        self.assertEqual(UsdShade.Shader(first_math).GetIdAttr().Get(), "cycles_math")
+        self.assertNotEqual(first_math, last_math)
+        noise_prim = UsdShade.Shader(first_math).GetInput("value1").GetValueProducingAttributes()[0].GetPrim()
+        self.assertEqual(UsdShade.Shader(noise_prim).GetIdAttr().Get(), "cycles_noise_texture")
+
+        # Importing the file gives one node group again, used by two group nodes.
+        bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)
+        res = bpy.ops.wm.usd_import(filepath=str(export_path))
+        self.assertEqual({'FINISHED'}, res, f"Unable to import USD file {export_path}")
+        self.assertEqual([g.name for g in bpy.data.node_groups], ["group"])
+        for material in bpy.data.materials:
+            group_nodes = [n for n in material.node_tree.nodes if n.type == 'GROUP']
+            self.assertEqual({n.node_tree.name for n in group_nodes}, {"group"})
+        nodes = bpy.data.materials["mat"].node_tree.nodes
+        group_nodes = [n for n in nodes if n.bl_idname == "ShaderNodeGroup"]
+        self.assertEqual(len(group_nodes), 2)
+        self.assertEqual(group_nodes[0].node_tree, group_nodes[1].node_tree)
+        first = next(n for n in group_nodes if n.inputs[0].links[0].from_node.bl_idname == "ShaderNodeTexNoise")
+        second = first.outputs[0].links[0].to_node
+        self.assertEqual(second.bl_idname, "ShaderNodeGroup")
+        self.assertEqual([s.name for s in first.inputs], ["Value"])
+        self.assertEqual(second.outputs[0].links[0].to_node.bl_idname, "ShaderNodeEmission")
+        math = next(n for n in first.node_tree.nodes if n.bl_idname == "ShaderNodeMath")
+        self.assertEqual(math.operation, 'MULTIPLY')
+        self.assertAlmostEqual(math.inputs[1].default_value, 3.0)
+        self.assertEqual(math.inputs[0].links[0].from_node.bl_idname, "NodeGroupInput")
+        self.assertEqual(math.outputs[0].links[0].to_node.bl_idname, "NodeGroupOutput")
 
     def test_get_prim_map_export_xform_not_merged_animated(self):
         bpy.ops.wm.open_mainfile(filepath=str(self.testdir / "usd_anim_test.blend"))

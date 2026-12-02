@@ -13,6 +13,7 @@
 #include "BLI_color_types.hh"
 
 #include "NOD_multi_function.hh"
+#include "NOD_shader_cycles.hh"
 
 #include "node_shader_util.hh"
 #include "node_util.hh"
@@ -166,6 +167,85 @@ NODE_SHADER_MATERIALX_BEGIN
 #endif
 NODE_SHADER_MATERIALX_END
 
+/** Cycles renders a table of colors. The color stops are kept next to it. */
+static void node_cycles_export(const bNode &node, CyclesNodeWriter &writer)
+{
+  const ColorBand &ramp = *static_cast<const ColorBand *>(node.storage);
+  Array<float3> colors(CYCLES_TABLE_SIZE + 1);
+  Array<float> alphas(CYCLES_TABLE_SIZE + 1);
+  for (const int i : colors.index_range()) {
+    float4 color;
+    BKE_colorband_evaluate(&ramp, float(i) / CYCLES_TABLE_SIZE, color);
+    colors[i] = color.xyz();
+    alphas[i] = color.w;
+  }
+  const bool interpolate = ramp.ipotype != COLBAND_INTERP_CONSTANT;
+  writer.set_input_array("ramp", colors.as_span());
+  writer.set_input_array("ramp_alpha", alphas.as_span());
+  writer.set_input("interpolate", &interpolate);
+
+  const Span<CBData> stops(ramp.data, ramp.tot);
+  Array<float> positions(stops.size());
+  Array<ColorGeometry4f> stop_colors(stops.size());
+  for (const int i : stops.index_range()) {
+    positions[i] = stops[i].pos;
+    stop_colors[i] = ColorGeometry4f(stops[i].r, stops[i].g, stops[i].b, stops[i].a);
+  }
+  writer.set_blender_array("color_ramp:positions", positions.as_span());
+  writer.set_blender_array("color_ramp:colors", stop_colors.as_span());
+  writer.set_blender_properties("color_ramp");
+}
+
+/**
+ * Use the color stops when there are some. Otherwise build stops from the table of colors, which
+ * is all that Cycles has: the ramp is then close, but not the same.
+ */
+static void node_cycles_import(bNode &node, CyclesNodeReader &reader)
+{
+  ColorBand &ramp = *static_cast<ColorBand *>(node.storage);
+  const GArray<> table = reader.get_input_array("ramp", CPPType::get<float3>());
+  const GArray<> table_alphas = reader.get_input_array("ramp_alpha", CPPType::get<float>());
+  bool interpolate = true;
+  reader.get_input("interpolate", &interpolate);
+
+  const GArray<> positions = reader.get_blender_array("color_ramp:positions",
+                                                      CPPType::get<float>());
+  const GArray<> stop_colors = reader.get_blender_array("color_ramp:colors",
+                                                        CPPType::get<ColorGeometry4f>());
+  if (!positions.is_empty() && positions.size() == stop_colors.size()) {
+    ramp.tot = std::min<int>(positions.size(), MAXCOLORBAND);
+    for (const int i : IndexRange(ramp.tot)) {
+      const ColorGeometry4f color = stop_colors.as_span().typed<ColorGeometry4f>()[i];
+      ramp.data[i].pos = positions.as_span().typed<float>()[i];
+      ramp.data[i].r = color.r;
+      ramp.data[i].g = color.g;
+      ramp.data[i].b = color.b;
+      ramp.data[i].a = color.a;
+    }
+    reader.get_blender_properties("color_ramp");
+    return;
+  }
+  if (table.is_empty()) {
+    return;
+  }
+
+  /* As many evenly spaced stops as a ramp can have. */
+  const Span<float3> colors = table.as_span().typed<float3>();
+  const Span<float> alphas = table_alphas.as_span().typed<float>();
+  ramp.tot = MAXCOLORBAND;
+  for (const int i : IndexRange(ramp.tot)) {
+    const float position = float(i) / float(ramp.tot - 1);
+    const int sample = std::round(position * (colors.size() - 1));
+    ramp.data[i].pos = position;
+    ramp.data[i].r = colors[sample].x;
+    ramp.data[i].g = colors[sample].y;
+    ramp.data[i].b = colors[sample].z;
+    ramp.data[i].a = alphas.index_range().contains(sample) ? alphas[sample] : 1.0f;
+  }
+  ramp.ipotype = interpolate ? COLBAND_INTERP_LINEAR : COLBAND_INTERP_CONSTANT;
+  reader.warn("The color ramp is rebuilt from a table of colors, it may differ");
+}
+
 }  // namespace nodes::node_shader_color_ramp_cc
 
 void register_node_type_sh_valtorgb()
@@ -189,6 +269,8 @@ void register_node_type_sh_valtorgb()
   ntype.gpu_fn = file_ns::gpu_shader_valtorgb;
   ntype.build_multi_function = file_ns::sh_node_valtorgb_build_multi_function;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.cycles_export_fn = file_ns::node_cycles_export;
+  ntype.cycles_import_fn = file_ns::node_cycles_import;
 
   bke::node_register_type(ntype);
 }

@@ -321,6 +321,7 @@ static wmOperatorStatus wm_usd_export_exec(bContext *C, wmOperator *op)
 
   params.generate_preview_surface = RNA_boolean_get(op->ptr, "generate_preview_surface");
   params.generate_materialx_network = RNA_boolean_get(op->ptr, "generate_materialx_network");
+  params.generate_cycles_network = RNA_boolean_get(op->ptr, "generate_cycles_network");
   params.overwrite_textures = RNA_boolean_get(op->ptr, "overwrite_textures");
   params.relative_paths = RNA_boolean_get(op->ptr, "relative_paths");
   params.export_textures = export_textures;
@@ -462,6 +463,7 @@ static void wm_usd_export_draw(bContext *C, wmOperator *op)
       ui::Layout *col = &panel.body->column(false);
       col->prop(ptr, "generate_preview_surface", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       col->prop(ptr, "generate_materialx_network", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      col->prop(ptr, "generate_cycles_network", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
       col = &panel.body->column(true);
       col->use_property_split_set(true);
@@ -659,6 +661,13 @@ void WM_OT_usd_export(wmOperatorType *ot)
                   false,
                   "MaterialX Network",
                   "Generate a MaterialX network representation of the materials");
+
+  RNA_def_boolean(ot->srna,
+                  "generate_cycles_network",
+                  false,
+                  "Cycles Network",
+                  "Write the shader nodes of the materials as a Cycles node network, for "
+                  "applications that render with Cycles");
 
   RNA_def_boolean(
       ot->srna,

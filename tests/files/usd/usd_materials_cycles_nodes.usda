@@ -1,0 +1,130 @@
+#usda 1.0
+(
+    defaultPrim = "mesh"
+)
+
+def Mesh "mesh" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </mat>
+}
+
+def Material "mat"
+{
+    # A value set on the material, read through the connection of the input that uses it.
+    float inputs:roughness = 0.25
+    token outputs:cycles:surface.connect = </mat/mix_shader.outputs:closure>
+    token outputs:cycles:displacement.connect = </mat/displacement.outputs:displacement>
+
+    # The same node name, sockets and enum items as in Cycles.
+    def Shader "principled"
+    {
+        uniform token info:id = "cycles_principled_bsdf"
+        color3f inputs:base_color.connect = </mat/mix.outputs:result>
+        float inputs:roughness.connect = </mat.inputs:roughness>
+        float inputs:metallic = 0.5
+        token inputs:distribution = "ggx"
+        token outputs:bsdf
+    }
+
+    def Shader "image"
+    {
+        uniform token info:id = "cycles_image_texture"
+        asset inputs:filename = @./textures/test_single.png@
+        token inputs:colorspace = "data"
+        token inputs:alpha_type = "channel_packed"
+        token inputs:extension = "clamp"
+        token inputs:interpolation = "closest"
+        float3 inputs:vector.connect = </mat/mapping.outputs:vector>
+        color3f outputs:color
+    }
+
+    def Shader "udim_image"
+    {
+        uniform token info:id = "cycles_image_texture"
+        asset inputs:filename = @./textures/test_grid_<UDIM>.png@
+        color3f outputs:color
+    }
+
+    # Sockets, properties and node variants named differently in Blender.
+    def Shader "mix"
+    {
+        uniform token info:id = "cycles_mix_color"
+        token inputs:blend_type = "multiply"
+        float inputs:fac = 0.75
+        color3f inputs:a.connect = </mat/image.outputs:color>
+        color3f inputs:b.connect = </mat/udim_image.outputs:color>
+        bool inputs:use_clamp_result = 1
+        color3f outputs:result
+    }
+
+    def Shader "mapping"
+    {
+        uniform token info:id = "cycles_mapping"
+        token inputs:mapping_type = "texture"
+        float3 inputs:scale = (2, 3, 4)
+        float3 inputs:vector.connect = </mat/attribute.outputs:vector>
+        float3 outputs:vector
+    }
+
+    def Shader "attribute"
+    {
+        uniform token info:id = "cycles_attribute"
+        string inputs:attribute = "st"
+        float3 outputs:vector
+    }
+
+    def Shader "mix_shader"
+    {
+        uniform token info:id = "cycles_mix_closure"
+        float inputs:fac.connect = </mat/math.outputs:value>
+        token inputs:closure1.connect = </mat/principled.outputs:bsdf>
+        token inputs:closure2.connect = </mat/emission.outputs:emission>
+        token outputs:closure
+    }
+
+    def Shader "emission"
+    {
+        uniform token info:id = "cycles_emission"
+        color3f inputs:color = (1, 0.5, 0.25)
+        float inputs:strength.connect = </mat/value.outputs:value>
+        token outputs:emission
+    }
+
+    def Shader "value"
+    {
+        uniform token info:id = "cycles_value"
+        float inputs:value = 3
+        float outputs:value
+    }
+
+    # An enum item given as a number, and the other id prefix.
+    def Shader "math"
+    {
+        uniform token info:id = "cycles:math"
+        int inputs:math_type = 2
+        float inputs:value1.connect = </mat/voronoi.outputs:distance>
+        float inputs:value2 = 0.5
+        bool inputs:use_clamp = 1
+        float outputs:value
+    }
+
+    def Shader "voronoi"
+    {
+        uniform token info:id = "cycles_voronoi_texture"
+        token inputs:dimensions = "4D"
+        token inputs:metric = "manhattan"
+        token inputs:feature = "f2"
+        float inputs:scale = 12
+        float outputs:distance
+    }
+
+    def Shader "displacement"
+    {
+        uniform token info:id = "cycles_displacement"
+        float inputs:height.connect = </mat/math.outputs:value>
+        float inputs:scale = 0.1
+        float3 outputs:displacement
+    }
+}

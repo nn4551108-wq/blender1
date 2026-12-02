@@ -16,6 +16,7 @@
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
 
+#include <memory>
 #include <string>
 
 namespace blender {
@@ -25,8 +26,17 @@ struct Main;
 struct Material;
 struct Object;
 struct ReportList;
+struct bNodeTree;
 
 namespace io::usd {
+
+/** The node group imported for a node graph of a Cycles material, see #import_cycles_nodes. */
+struct ImportedNodeGroup {
+  bNodeTree *tree = nullptr;
+  /** The socket identifier for each input and output of the node graph. */
+  Map<std::string, std::string> inputs;
+  Map<std::string, std::string> outputs;
+};
 
 struct ImportSettings {
   bool blender_stage_version_prior_44 = false;
@@ -58,6 +68,9 @@ struct ImportSettings {
    * 'on_material_import' USD hook. For efficiency this set should
    * be populated prior to stage traversal. */
   mutable Set<pxr::SdfPath> mat_import_hook_sources{};
+  /* Map a USD node graph that the node graphs of Cycles materials reference to the node group
+   * imported for it, so that the materials share it. */
+  mutable Map<pxr::SdfPath, std::unique_ptr<ImportedNodeGroup>> usd_path_to_node_group{};
 
   /* We use the stage metersPerUnit to convert camera properties from USD scene units to the
    * correct millimeter scale that Blender uses for camera parameters. */
