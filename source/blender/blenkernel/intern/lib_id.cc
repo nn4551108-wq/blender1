@@ -1090,7 +1090,13 @@ static void id_embedded_swap(Main *bmain,
         bmain, *embedded_id_a, *embedded_id_b, do_full_id, false, remapper_id_a, remapper_id_b, 0);
     /* Manual 'remap' of owning embedded pointer in owner ID. */
     std::swap(*embedded_id_a, *embedded_id_b);
-    /* Manual 'remap' of owner pointer in embedded ID. */
+    /* Manual 'remap' of owner pointer in embedded ID.
+     *
+     * NOTE: This is done unconditionally here, because this 'owner' pointer in embedded IDs is
+     * closer to a 'private internal pointer' than a regular ID pointer. E.g. in readfile code it
+     * will be set directly to the real address of the owner in direct link code (see
+     * `direct_link_id_embedded_id_owner()`), and is therfore not processed by regular lib linking
+     * process later on. */
     const IDTypeInfo *idtype = BKE_idtype_get_info_from_id(*embedded_id_a);
     BLI_assert(idtype->owner_pointer_get != nullptr);
     ID **owner_id_a_p = idtype->owner_pointer_get(*embedded_id_a, false);
