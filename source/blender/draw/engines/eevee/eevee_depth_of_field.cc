@@ -627,6 +627,8 @@ void DepthOfField::render(View &view,
       data_.panoramic_tan_bias = (float2(winmat[2][0], winmat[2][1]) - 1.0f) / tan_scale;
       data_.panoramic_bokeh_axis = math::normalize(
           math::transform_direction(view.viewmat(), cam_data.shading_viewinv.x_axis()));
+      /* Cycles mirror ball camera space has inverted handedness (see `blender_camera_matrix`). */
+      data_.panoramic_bokeh_is_flipped = cam_data.type == CAMERA_PANO_MIRROR;
 
       /* Largest CoC in pixels at the subview corners (without overscan) plus the filter margin. */
       const float owned_extent = 1.0f / (winmat[0][0] * cam_data.panoramic_view_overscan) +

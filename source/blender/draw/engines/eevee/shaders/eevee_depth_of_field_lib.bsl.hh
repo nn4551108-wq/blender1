@@ -152,6 +152,9 @@ float2x2 dof_bokeh_to_pixel_matrix(DepthOfFieldData dof_data, float2 fullres_co)
   }
   axis_x = normalize(axis_x);
   float3 axis_y = cross(dir, axis_x);
+  if (dof_data.panoramic_bokeh_is_flipped) {
+    axis_y = -axis_y;
+  }
 
   /* Derivative of the projection per radian. */
   float inv_depth = 1.0f / -dir.z;

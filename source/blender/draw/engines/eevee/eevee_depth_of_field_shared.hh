@@ -67,8 +67,8 @@ struct DepthOfFieldData {
 
   /** Bokeh shape X axis in view space of the panoramic subview. */
   packed_float3 panoramic_bokeh_axis;
-
-  int _pad2;
+  /** True if the bokeh shape Y axis is flipped (mirror ball). */
+  bool32_t panoramic_bokeh_is_flipped;
 };
 
 struct ScatterRect {
