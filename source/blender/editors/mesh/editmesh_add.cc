@@ -328,7 +328,8 @@ void MESH_OT_primitive_cube_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_int(ot->srna, "subdivisions", 0, 0, 1000, "Subdivisions", "", 0, 64);
+  PropertyRNA *prop = RNA_def_int(ot->srna, "subdivisions", 0, 0, 1000, "Subdivisions", "", 0, 64);
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
   ed::object::add_unit_props_size(ot);
   ed::object::add_mesh_props(ot);
@@ -428,9 +429,13 @@ void MESH_OT_primitive_cylinder_add(wmOperatorType *ot)
       ot->srna, "depth", 2.0f, 0.0, OBJECT_ADD_SIZE_MAXF, "Depth", "", 0.001, 100.00);
   RNA_def_enum(ot->srna, "end_fill_type", fill_type_items, 1, "Cap Fill Type", "");
 
-  RNA_def_int(ot->srna, "rings", 1, 1, MESH_CYLINDER_CONE_LOOP_MAXI, "Rings", "", 1, 64);
-  RNA_def_int(
+  PropertyRNA *prop = RNA_def_int(
+      ot->srna, "rings", 1, 1, MESH_CYLINDER_CONE_LOOP_MAXI, "Rings", "", 1, 64);
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  prop = RNA_def_int(
       ot->srna, "fill_segments", 1, 1, MESH_CYLINDER_CONE_LOOP_MAXI, "Fill Segments", "", 1, 64);
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
   ed::object::add_mesh_props(ot);
   ed::object::add_generic_props(ot, true);
@@ -486,9 +491,13 @@ void MESH_OT_primitive_cone_add(wmOperatorType *ot)
       ot->srna, "depth", 2.0f, 0.0, OBJECT_ADD_SIZE_MAXF, "Depth", "", 0.001, 100.00);
   RNA_def_enum(ot->srna, "end_fill_type", fill_type_items, 1, "Base Fill Type", "");
 
-  RNA_def_int(ot->srna, "rings", 1, 1, MESH_CYLINDER_CONE_LOOP_MAXI, "Rings", "", 1, 64);
-  RNA_def_int(
+  PropertyRNA *prop = RNA_def_int(
+      ot->srna, "rings", 1, 1, MESH_CYLINDER_CONE_LOOP_MAXI, "Rings", "", 1, 64);
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  prop = RNA_def_int(
       ot->srna, "fill_segments", 1, 1, MESH_CYLINDER_CONE_LOOP_MAXI, "Fill Segments", "", 1, 64);
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
   ed::object::add_mesh_props(ot);
   ed::object::add_generic_props(ot, true);
