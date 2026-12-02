@@ -987,6 +987,24 @@ class IMAGE_HT_header(Header):
         if ima:
             row.template_image_layers(ima, iuser)
 
+        if stage == 'COMPOSITOR':
+            # Settings for interactive compositing. The output is from the final render, while
+            # viewers are computed interactively at the proxy scale.
+            rd = render_scene.render if render_scene else None
+            if not (ima and ima.type == 'COMPOSITING'):
+                text = iface_("Final")
+            elif rd and rd.compositor_proxy_use_preview_scale:
+                text = iface_("Preview {:d}%").format(rd.compositor_proxy_preview_scale)
+            else:
+                text = iface_("Preview")
+            # As wide as the pass menu, including the gap before it.
+            sub = row.row()
+            sub.ui_units_x = 6.5
+            sub.alignment = 'RIGHT'
+            sub = sub.row()
+            sub.ui_units_x = 6
+            sub.popover(panel="IMAGE_PT_render_quality", text=text, icon='PERFORMANCE')
+
         if ima and ima.is_stereo_3d:
             layout.prop(sima, "show_stereo_3d", text="")
 
@@ -1647,6 +1665,36 @@ class IMAGE_PT_gizmo_display(Panel):
             colsub.prop(view, "show_gizmo_active_node")
 
 
+class IMAGE_PT_render_quality(Panel):
+    bl_space_type = 'IMAGE_EDITOR'
+    bl_region_type = 'HEADER'
+    bl_label = "Quality"
+    bl_ui_units_x = 13
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+
+        sima = context.space_data
+        scene = sima.render_scene or context.scene
+        rd = scene.render
+
+        layout.label(text="Interactive Compositing")
+
+        col = layout.column(heading="Proxy", align=True)
+        row = col.row(align=True)
+        row.prop(rd, "compositor_proxy_use_preview_scale", text="")
+        sub = row.row(align=True)
+        sub.active = rd.compositor_proxy_use_preview_scale
+        sub.prop(rd, "compositor_proxy_preview_scale", text="")
+
+        col = layout.column()
+        if rd.compositor_device == 'GPU':
+            col.prop(rd, "compositor_precision", text="Precision")
+        col.prop(rd, "compositor_denoise_preview_quality", text="Denoise")
+
+
 class IMAGE_PT_overlay(Panel):
     bl_space_type = 'IMAGE_EDITOR'
     bl_region_type = 'HEADER'
@@ -1932,6 +1980,7 @@ classes = (
     IMAGE_PT_uv_cursor,
     IMAGE_PT_annotation,
     IMAGE_PT_gizmo_display,
+    IMAGE_PT_render_quality,
     IMAGE_PT_overlay,
     IMAGE_PT_overlay_guides,
     IMAGE_PT_overlay_uv_stretch,
