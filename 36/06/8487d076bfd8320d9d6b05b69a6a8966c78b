@@ -1,2 +1,3 @@
 Referenced by commit cf61be61900, Cleanup: Use new IDProperty creation API for geometry ndoes modifier
 Referenced by issue #92306, AssetBrowser: Add IDProperties to Asset Indexer.
+Referenced by pull request #167563, Fix: Core: Out of bounds read serializing ID property array of groups
