@@ -226,7 +226,7 @@ static bool motionpaths_calc_bake_target(const MPathTarget &mpt,
   copy_v3_v3(mpv.co, calculated_point);
 
   /* Tag if it's a keyframe. */
-  if (ED_keylist_find_exact(mpt.keylist, cframe)) {
+  if (mpt.key_positions.contains(cframe)) {
     mpv.flag |= MOTIONPATH_VERT_KEY;
   }
   else {
@@ -300,9 +300,10 @@ void animviz_motionpath_compute_range(Object *ob, Scene *scene)
   ED_keylist_free(keylist);
 }
 
-static void build_keylist_for_target(MPathTarget &target, AnimKeylist &keylist)
+static Vector<FCurve *> build_keylist_for_target(MPathTarget &target)
 {
   /* For object level motion paths this is a nullptr in which case the filtering is ignored. */
+  Vector<FCurve *> fcurves;
   bPoseChannel *pose_bone = target.pchan;
   for (FCurve *fcu : animrig::fcurves_for_assigned_action(target.ob->adt)) {
     if (pose_bone &&
@@ -310,10 +311,9 @@ static void build_keylist_for_target(MPathTarget &target, AnimKeylist &keylist)
     {
       continue;
     }
-    /* When only updating a subset of the motion path we could pass a range here to improve
-     * performance. */
-    fcurve_to_keylist(target.ob->adt, fcu, &keylist, 0, {-FLT_MAX, FLT_MAX}, true);
+    fcurves.append(fcu);
   }
+  return fcurves;
 }
 
 static bool any_range_contains(const Span<Bounds<int>> ranges, const int frame)
@@ -386,15 +386,13 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
   for (MPathTarget &mpt : targets) {
     AnimData *adt = BKE_animdata_from_id(&mpt.ob->id);
 
-    /* Build list of all keyframes in active action for object or pchan. */
-    mpt.keylist = ED_keylist_create();
-
     if (adt && adt->action) {
       /* Get pointer to animviz settings for each target. */
       bAnimVizSettings *avs = animviz_target_settings_get(mpt);
 
       /* For bones it is likely that all FCurves belong to a group named after the bone. Only
        * checking FCurves of a given group can improve performance when building the keylist. */
+      Vector<FCurve *> fcurves;
       if ((mpt.pchan) && (avs->path_viewflag & MOTIONPATH_VIEW_KFACT) == 0) {
         Action &action = adt->action->wrap();
         bActionGroup *agrp = nullptr;
@@ -402,14 +400,21 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
         agrp = cbag ? cbag->channel_group_find(mpt.pchan->name) : nullptr;
 
         if (agrp) {
-          action_group_to_keylist(adt, agrp, mpt.keylist, 0, {-FLT_MAX, FLT_MAX});
+          animrig::Channelbag &channelbag = agrp->channelbag->wrap();
+          fcurves = channelbag.fcurves().slice(agrp->fcurve_range_start,
+                                               agrp->fcurve_range_length);
         }
       }
       else {
-        build_keylist_for_target(mpt, *mpt.keylist);
+        fcurves = build_keylist_for_target(mpt);
+      }
+      KeyframeIterator key_iter(fcurves,
+                                {float(mpt.mpath->start_frame), float(mpt.mpath->end_frame)});
+      while (key_iter.can_advance()) {
+        mpt.key_positions.add(int(key_iter.get_frame()));
+        key_iter.advance();
       }
     }
-    ED_keylist_prepare_for_direct_access(mpt.keylist);
   }
 
   Vector<Bounds<int>> evaluated_ranges;
@@ -499,9 +504,6 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
 
     /* Clear the flag requesting recalculation of targets. */
     avs->recalc &= ~ANIMVIZ_RECALC_PATHS;
-
-    /* Clean temp data. */
-    ED_keylist_free(mpt.keylist);
 
     /* Free previous batches to force update. */
     GPU_VERTBUF_DISCARD_SAFE(mpath->points_vbo);

@@ -13,6 +13,7 @@
 #include "BKE_action.hh"
 #include "BLI_bounds_types.hh"
 #include "BLI_enum_flags.hh"
+#include "BLI_set.hh"
 #include "BLI_sys_types.hh"
 
 #include "DNA_listBase.h"
@@ -84,7 +85,9 @@ struct EvaluationTarget;
 struct MPathTarget {
   bMotionPath *mpath = nullptr; /* Motion path in question. */
 
-  AnimKeylist *keylist = nullptr; /* Temp, to know where the keyframes are. */
+  /* To know where the keyframes are. While keys can be on subframes, the motionpath only deals in
+   * full frames so we can use `int` here. */
+  Set<int> key_positions;
 
   /* Original (Source Objects) */
   Object *ob = nullptr;          /* Source Object */
