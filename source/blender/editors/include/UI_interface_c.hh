@@ -762,7 +762,7 @@ Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
 
 /**
  * Callbacks.
- * 
+ *
  * - #block_func_handle_set sets general block button callback.
  *
  * - #button_func_complete_set is for tab completion.
