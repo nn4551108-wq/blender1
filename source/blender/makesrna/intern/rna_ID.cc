@@ -2668,9 +2668,10 @@ static void rna_def_ID(BlenderRNA *brna)
   func = RNA_def_function(srna, "copy", "rna_ID_copy");
   RNA_def_function_ui_description(
       func,
-      "Create a copy of this data-block (not supported for all data-blocks). "
+      "Create a copy of this data-block (not supported for all data-blocks, such as WindowManager). "
       "The result is added to the Blend-File Data (Main database), with all references to other "
-      "data-blocks ensured to be from within the same Blend-File Data.");
+      "data-blocks ensured to be from within the same Blend-File Data."
+      " Returns None if copying is not supported for this data-block." );
   RNA_def_function_flag(func, FUNC_USE_MAIN);
   parm = RNA_def_pointer(func, "id", "ID", "", "New copy of the ID");
   RNA_def_function_return(func, parm);
