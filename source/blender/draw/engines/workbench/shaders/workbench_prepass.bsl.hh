@@ -48,7 +48,36 @@ uint decode_gs_id_truncated(uint i)
 
 float alpha_threshold(float3 P, uint primitive_id)
 {
-  return random::pcg(random::pcg(P) + uintBitsToFloat(primitive_id));
+  /* Find the discretized derivatives of our coordinates. */
+  float max_deriv = max(length(gpu_dfdx(P)), length(gpu_dfdy(P)));
+  float pix_scale = 1.0f / (0.1f * max_deriv);
+  /* Find two nearest log-discretized noise scales. */
+  float pix_scale_log = log2(pix_scale);
+  float2 pix_scales;
+  pix_scales.x = exp2(floor(pix_scale_log));
+  pix_scales.y = exp2(ceil(pix_scale_log));
+  /* Compute alpha thresholds at our two noise scales. */
+  float2 alpha;
+  alpha.x = random::pcg(floor(pix_scales.x * P));
+  alpha.y = random::pcg(floor(pix_scales.y * P));
+  /* Factor to interpolate lerp with. */
+  float fac = fract(log2(pix_scale));
+  /* Interpolate alpha threshold from noise at two scales. */
+  float x = mix(alpha.x, alpha.y, fac);
+  /* Pass into CDF to compute uniformly distributed threshold. */
+  float a = min(fac, 1.0f - fac);
+  float one_a = 1.0f - a;
+  float denom = 1.0f / (2 * a * one_a);
+  float one_x = (1 - x);
+  float3 cases = float3((x * x) * denom, (x - 0.5f * a) / one_a, 1.0f - (one_x * one_x * denom));
+  /* Find our final, uniformly distributed alpha threshold. */
+  float threshold = (x < one_a) ? ((x < a) ? cases.x : cases.y) : cases.z;
+  /* Jitter the threshold for TAA accumulation. */
+  threshold = fract(threshold + primitive_id);
+  /* Avoids threshold == 0. */
+  threshold = clamp(threshold, 1.0e-6f, 1.0f);
+  return threshold;
+  // return random::pcg(random::pcg(P) + uintBitsToFloat(primitive_id));
 }
 
 }  // namespace detail
@@ -439,7 +468,6 @@ struct OpaqueOut {
     /* For gsplats, we do a dithered discard instead of proper transparency. */
     float alpha = draw::gsplat::evaluate_gaussian(v_out.uv, v_out.alpha);
     alpha = saturate(alpha * (256.0f / 255.0f));
-
     const uint gs_id = detail::decode_gs_id_truncated(v_out.object_id);
     const float threshold = detail::alpha_threshold(v_out_gs.P, gs_id);
     if (alpha <= threshold) {
