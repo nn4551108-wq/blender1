@@ -128,7 +128,12 @@ struct SoundRuntimeGeneration {
   AUD_Sound handle;
   bSoundFrequencySamplerMap samplers;
   std::shared_ptr<SoundReaderCache> reader_cache;
+
+  std::mutex info_mutex;
+  std::optional<SoundInfo> info;
 };
+
+SoundInfo sound_runtime_info_get(const std::shared_ptr<SoundRuntimeGeneration> &generation);
 #endif
 
 struct SoundRuntime {
@@ -1556,7 +1561,15 @@ char **BKE_sound_get_device_names()
 bool BKE_sound_info_get(Main *main, bSound *sound, SoundInfo *sound_info)
 {
   if (sound->runtime->playback_handle != nullptr) {
-    *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
+    const std::shared_ptr<bke::SoundRuntimeGeneration> generation = sound_runtime_generation_get(
+        *sound);
+
+    if (generation) {
+      *sound_info = bke::sound_runtime_info_get(generation);
+    }
+    else {
+      *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
+    }
     return true;
   }
   /* TODO(sergey): Make it fully independent audio handle. */
@@ -1565,7 +1578,15 @@ bool BKE_sound_info_get(Main *main, bSound *sound, SoundInfo *sound_info)
   sound_load_audio(main, sound, false);
   const bool result = sound->runtime->playback_handle != nullptr;
   if (result) {
-    *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
+    const std::shared_ptr<bke::SoundRuntimeGeneration> generation = sound_runtime_generation_get(
+        *sound);
+
+    if (generation) {
+      *sound_info = bke::sound_runtime_info_get(generation);
+    }
+    else {
+      *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
+    }
   }
   sound_free_audio(sound);
   return result;
@@ -2186,6 +2207,17 @@ const Vector<float> *BKE_sound_runtime_get_waveform(const bSound *sound)
 }
 
 namespace bke {
+
+SoundInfo sound_runtime_info_get(const std::shared_ptr<SoundRuntimeGeneration> &generation)
+{
+  std::lock_guard lock{generation->info_mutex};
+
+  if (!generation->info.has_value()) {
+    generation->info = sound_info_get(generation->handle);
+  }
+
+  return *generation->info;
+}
 
 std::shared_ptr<const bSoundFrequencySampler> bSoundFrequencySampler::get_cached(
     const bSound &sound, const Key &key)
