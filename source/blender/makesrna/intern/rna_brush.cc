@@ -3242,7 +3242,7 @@ static void rna_def_brush(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Brush_curves_update");
 
   prop = RNA_def_property(srna, "invert_flow_pressure", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "paint_flags", BRUSH_PAINT_FLOW_PRESSURE_INVERT);
+  RNA_def_property_boolean_sdna(prop, nullptr, "paint_flags", BRUSH_PAINT_UNUSED_3);
   RNA_def_property_ui_icon(prop, ICON_ARROW_LEFTRIGHT, 0);
   RNA_def_property_ui_text(
       prop, "Invert Pressure for Flow", "Invert the modulation of pressure in flow");
@@ -3258,7 +3258,7 @@ static void rna_def_brush(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Brush_curves_update");
 
   prop = RNA_def_property(srna, "invert_wet_mix_pressure", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "paint_flags", BRUSH_PAINT_WET_MIX_PRESSURE_INVERT);
+  RNA_def_property_boolean_sdna(prop, nullptr, "paint_flags", BRUSH_PAINT_UNUSED_4);
   RNA_def_property_ui_icon(prop, ICON_ARROW_LEFTRIGHT, 0);
   RNA_def_property_ui_text(
       prop, "Invert Pressure for Wet Mix", "Invert the modulation of pressure in wet mix");
@@ -3277,7 +3277,7 @@ static void rna_def_brush(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "invert_wet_persistence_pressure", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(
-      prop, nullptr, "paint_flags", BRUSH_PAINT_WET_PERSISTENCE_PRESSURE_INVERT);
+      prop, nullptr, "paint_flags", BRUSH_PAINT_UNUSED_5);
   RNA_def_property_ui_icon(prop, ICON_ARROW_LEFTRIGHT, 0);
   RNA_def_property_ui_text(prop,
                            "Invert Pressure for Wet Persistence",
@@ -3294,7 +3294,7 @@ static void rna_def_brush(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Brush_curves_update");
 
   prop = RNA_def_property(srna, "invert_density_pressure", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "paint_flags", BRUSH_PAINT_DENSITY_PRESSURE_INVERT);
+  RNA_def_property_boolean_sdna(prop, nullptr, "paint_flags", BRUSH_PAINT_UNUSED_6);
   RNA_def_property_ui_icon(prop, ICON_ARROW_LEFTRIGHT, 0);
   RNA_def_property_ui_text(
       prop, "Invert Pressure for Density", "Invert the modulation of pressure in density");

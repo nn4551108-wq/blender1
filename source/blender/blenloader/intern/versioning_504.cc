@@ -231,31 +231,29 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
         brush.curve_area_radius = BKE_paint_default_curve();
       }
       if (!brush.curve_flow) {
-        brush.curve_flow = brush.paint_flags & BRUSH_PAINT_FLOW_PRESSURE_INVERT ?
+        brush.curve_flow = brush.paint_flags & BRUSH_PAINT_UNUSED_3 ?
                                BKE_paint_default_curve_inverted() :
                                BKE_paint_default_curve();
       }
       if (!brush.curve_wet_mix) {
-        brush.curve_wet_mix = brush.paint_flags & BRUSH_PAINT_WET_MIX_PRESSURE_INVERT ?
+        brush.curve_wet_mix = brush.paint_flags & BRUSH_PAINT_UNUSED_4 ?
                                   BKE_paint_default_curve_inverted() :
                                   BKE_paint_default_curve();
       }
       if (!brush.curve_wet_persistence) {
-        brush.curve_wet_persistence = brush.paint_flags &
-                                              BRUSH_PAINT_WET_PERSISTENCE_PRESSURE_INVERT ?
+        brush.curve_wet_persistence = brush.paint_flags & BRUSH_PAINT_UNUSED_5 ?
                                           BKE_paint_default_curve_inverted() :
                                           BKE_paint_default_curve();
       }
       if (!brush.curve_density) {
-        brush.curve_density = brush.paint_flags & BRUSH_PAINT_DENSITY_PRESSURE_INVERT ?
+        brush.curve_density = brush.paint_flags & BRUSH_PAINT_UNUSED_6 ?
                                   BKE_paint_default_curve_inverted() :
                                   BKE_paint_default_curve();
       }
 
       /* Pressure inversion is now handled by the pressure curves. */
-      brush.paint_flags &= ~(
-          BRUSH_PAINT_FLOW_PRESSURE_INVERT | BRUSH_PAINT_WET_MIX_PRESSURE_INVERT |
-          BRUSH_PAINT_WET_PERSISTENCE_PRESSURE_INVERT | BRUSH_PAINT_DENSITY_PRESSURE_INVERT);
+      brush.paint_flags &= ~(BRUSH_PAINT_UNUSED_3 | BRUSH_PAINT_UNUSED_4 | BRUSH_PAINT_UNUSED_5 |
+                             BRUSH_PAINT_UNUSED_6);
     }
   }
 
