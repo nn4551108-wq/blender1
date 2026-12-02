@@ -1,1 +1,2 @@
 Referenced by issue #167493, Persistent Data: relations update tags every object for re-sync (OptiX rebuilds all BLAS on world swap)
+Referenced by pull request #167545, Fix #167544: Compositor: Map UV resamples its image to the pixel size
