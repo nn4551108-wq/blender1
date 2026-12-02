@@ -117,6 +117,8 @@ MappedPointDataGrid points_to_point_data_grid(const VArray<float3> positions,
 struct PointRasterizeAttributeInfo {
   StringRef name;
   PointRasterizeType type;
+  /* Output to staggered grid locations, if the output is a vector grid. */
+  bool staggered;
 };
 
 /**

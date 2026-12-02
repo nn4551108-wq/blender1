@@ -450,6 +450,7 @@ struct KernelTransferBase : public openvdb::points::TransformTransfer,
 
   KernelType kernel_type_;
   int kernel_range_;
+  bool staggered_;
 
   /* Point attribute name for input values. */
   StringRef value_attribute_;
@@ -459,6 +460,7 @@ struct KernelTransferBase : public openvdb::points::TransformTransfer,
   std::optional<openvdb::points::AttributeHandle<AttributeType>> value_handle_;
 
   KernelTransferBase(const KernelType kernel_type,
+                     const bool staggered,
                      const openvdb::points::PointDataGrid &source,
                      const StringRef value_attribute,
                      GridType &dest)
@@ -466,6 +468,7 @@ struct KernelTransferBase : public openvdb::points::TransformTransfer,
         openvdb::points::VolumeTransfer<TreeType>(dest.tree()),
         kernel_type_(kernel_type),
         kernel_range_(kernel_functions::kernel_range(kernel_type)),
+        staggered_(staggered),
         value_attribute_(value_attribute)
   {
   }
@@ -475,6 +478,7 @@ struct KernelTransferBase : public openvdb::points::TransformTransfer,
         openvdb::points::VolumeTransfer<TreeType>(other),
         kernel_type_(other.kernel_type_),
         kernel_range_(other.kernel_range_),
+        staggered_(other.staggered_),
         value_attribute_(other.value_attribute_)
   {
   }
@@ -488,6 +492,11 @@ struct KernelTransferBase : public openvdb::points::TransformTransfer,
   openvdb::Int32 range(const openvdb::Coord & /*leaf_origin*/, size_t /*leaf_idx*/) const
   {
     return kernel_range_;
+  }
+
+  bool staggered() const
+  {
+    return staggered_;
   }
 
   AttributeType get_value(const openvdb::Index point_index)
@@ -603,7 +612,8 @@ template<typename GridType>
 static typename GridType::Ptr prepare_destination_grid(
     const openvdb::points::PointDataGrid &point_data_grid,
     const float4x4 &transform,
-    const KernelType kernel_type)
+    const KernelType kernel_type,
+    const bool staggered)
 {
   typename std::shared_ptr<GridType> dst_grid = GridType::create();
   dst_grid->transform() = BKE_volume_transform_to_openvdb(transform);
@@ -619,7 +629,7 @@ static typename GridType::Ptr prepare_destination_grid(
     SCOPED_TIMER("      dilateActiveValues");
 #  endif
     /* Dilate to ensure all voxels within range of a particle are active. */
-    const int max_offset = kernel_functions::kernel_range(kernel_type);
+    const int max_offset = kernel_functions::kernel_range(kernel_type) + (staggered ? 1 : 0);
     openvdb::tools::dilateActiveValues(dst_grid->tree(),
                                        max_offset,
                                        openvdb::tools::NN_FACE_EDGE_VERTEX,
@@ -641,7 +651,7 @@ template<typename AttributeT, typename GridValueT, typename TransferT>
 static bke::GVolumeGrid points_rasterize_with_static_type(
     const openvdb::points::PointDataGrid &point_data_grid,
     const StringRef value_attribute,
-    const PointRasterizeAttributeInfo & /*attribute_info*/,
+    const PointRasterizeAttributeInfo &attribute_info,
     const float4x4 &transform,
     const KernelType kernel_type)
 {
@@ -651,11 +661,14 @@ static bke::GVolumeGrid points_rasterize_with_static_type(
 
   typename std::shared_ptr<GridType> dst_grid;
 
+  const bool staggered = std::is_same_v<GridValueT, float3> ? attribute_info.staggered : false;
+
   {
 #  ifdef DEBUG_TIME
     SCOPED_TIMER("    prepare_destination_grid");
 #  endif
-    dst_grid = prepare_destination_grid<GridType>(point_data_grid, transform, kernel_type);
+    dst_grid = prepare_destination_grid<GridType>(
+        point_data_grid, transform, kernel_type, staggered);
   }
 
   {
@@ -663,7 +676,7 @@ static bke::GVolumeGrid points_rasterize_with_static_type(
     SCOPED_TIMER("    rasterize");
 #  endif
     BLI_assert(!value_attribute.is_empty());
-    TransferT transfer(kernel_type, point_data_grid, value_attribute, *dst_grid);
+    TransferT transfer(kernel_type, staggered, point_data_grid, value_attribute, *dst_grid);
     openvdb::points::rasterize(point_data_grid, transfer);
   }
 
@@ -671,7 +684,8 @@ static bke::GVolumeGrid points_rasterize_with_static_type(
 #  ifdef DEBUG_TIME
     SCOPED_TIMER("    finalize_grid");
 #  endif
-    dst_grid->setGridClass(openvdb::GridClass::GRID_FOG_VOLUME);
+    dst_grid->setGridClass(staggered ? openvdb::GridClass::GRID_STAGGERED :
+                                       openvdb::GridClass::GRID_UNKNOWN);
   }
 
   if (dst_grid) {
