@@ -28,11 +28,13 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
+#include "ED_anim_api.hh"
 #include "ED_anim_transformable.hh"
 #include "ED_screen.hh"
 
 #include "ANIM_action.hh"
 #include "ANIM_animdata.hh"
+#include "ANIM_fcurve.hh"
 #include "ANIM_rna.hh"
 
 #include "anim_intern.hh"
@@ -97,15 +99,56 @@ struct TransformFCurves {
   /* The channelbag that houses those FCurves. */
   blender::animrig::Channelbag *channelbag;
   eRotationModes rotation_mode;
-  Array<PasteFCurve, 3> location;
-  Array<PasteFCurve, 4> rotation;
-  Array<PasteFCurve, 3> scale;
+  /* All transform FCurves in a single array. */
+  Array<PasteFCurve, 10> curves;
+
+  /* All frames on which keys should be pasted. This can be subframes if pasting to
+   * existing keys. */
+  Vector<float> paste_frames;
 
   TransformFCurves()
   {
-    location.reinitialize(3);
-    rotation.reinitialize(4);
-    scale.reinitialize(3);
+    curves.reinitialize(10);
+  }
+
+  void init(blender::animrig::Channelbag &c_bag, const eRotationModes rot_mode)
+  {
+    channelbag = &c_bag;
+    rotation_mode = rot_mode;
+
+    if (rotation_mode >= ROT_MODE_EUL) {
+      curves.reinitialize(9);
+    }
+    else {
+      curves.reinitialize(10);
+    }
+  }
+
+  MutableSpan<PasteFCurve> get_location_curves()
+  {
+    return curves.as_mutable_span().slice(0, 3);
+  }
+
+  MutableSpan<PasteFCurve> get_rotation_curves()
+  {
+    /* Rotation FCurves are last in the array to simplify the fact that their length can vary. */
+    return curves.as_mutable_span().drop_front(6);
+  }
+  MutableSpan<PasteFCurve> get_scale_curves()
+  {
+    return curves.as_mutable_span().slice(3, 3);
+  }
+
+  /** Returns all valid FCurves of this Transform. That is non-null and with BezTriple keys. */
+  Vector<FCurve *> get_fcurves() const
+  {
+    Vector<FCurve *> fcurves;
+    for (const PasteFCurve &paste_fcu : curves) {
+      if (paste_fcu.fcurve && paste_fcu.fcurve->bezt) {
+        fcurves.append(paste_fcu.fcurve);
+      }
+    }
+    return fcurves;
   }
 };
 
@@ -132,8 +175,9 @@ static void matrix_to_fcurves(const float4x4 &matrix,
   }
 }
 
-static float4x4 fcurves_to_matrix(const Span<const FCurve *> fcurves, const int key_index)
+static float4x4 fcurves_to_matrix(const Span<const FCurve *> fcurves, int key_index)
 {
+  key_index = clamp_i(key_index, 0, fcurves[0]->totvert - 1);
   float4x4 mat = float4x4::identity();
   for (const int y : IndexRange(3)) {
     for (const int x : IndexRange(4)) {
@@ -269,18 +313,66 @@ static Vector<AnimTransformable *> depsgraph_sorted_transformables(
 }
 
 /**
- * \param range: inclusive/exclusive.
+ * Makes sure all FCurves have keys on the same frames. Inserts keys where needed.
  */
-static void ensure_baked_fcurves(Main &bmain,
-                                 const AnimTransformable &transformable,
-                                 MutableSpan<PasteFCurve> fcus,
-                                 blender::animrig::Channelbag &channelbag,
-                                 const StringRefNull rna_path,
-                                 const Bounds<int> range)
+static void ensure_key_stacks(Span<FCurve *> fcurves)
 {
   namespace ar = blender::animrig;
 
-  bool has_key_on_frame = false;
+  Vector<float> key_positions;
+  {
+    KeyframeIterator key_iter(fcurves, {-FLT_MAX, FLT_MAX});
+    while (key_iter.can_advance()) {
+      key_positions.append(key_iter.get_frame());
+      key_iter.advance();
+    }
+  }
+
+  Array<BezTriple> keys(key_positions.size());
+  const ar::KeyframeSettings settings = ar::get_keyframe_settings(true);
+  for (const int i : IndexRange(key_positions.size())) {
+    BezTriple &key = keys[i];
+    const float2 key_position(key_positions[i], 0.0f);
+    initialize_bezt(&key, key_position, settings, eFCurve_Flags(fcurves[0]->flag));
+  }
+
+  int merged_size;
+  for (FCurve *fcurve : fcurves) {
+    for (const int i : IndexRange(key_positions.size())) {
+      keys[i].vec[1][1] = evaluate_fcurve_only_curve(fcurve, key_positions[i]);
+    }
+
+    BezTriple *merged_bezt = BKE_bezier_array_merge(
+        fcurve->bezt, fcurve->totvert, keys.data(), keys.size(), &merged_size);
+
+    if (fcurve->bezt != nullptr) {
+      MEM_delete(fcurve->bezt);
+    }
+    fcurve->bezt = merged_bezt;
+    fcurve->totvert = merged_size;
+    BKE_fcurve_handles_recalc(*fcurve);
+  }
+}
+
+static void bake_fcurves(Span<FCurve *> fcurves, const Bounds<int> range)
+{
+  namespace ar = blender::animrig;
+  for (FCurve *fcurve : fcurves) {
+    if (!fcurve->bezt) {
+      continue;
+    }
+    ar::bake_fcurve(fcurve, {range.min, range.max - 1}, 1, ar::BakeCurveRemove::IN_RANGE);
+  }
+}
+
+static void ensure_fcurves(Main &bmain,
+                           const AnimTransformable &transformable,
+                           MutableSpan<PasteFCurve> fcus,
+                           blender::animrig::Channelbag &channelbag,
+                           const StringRefNull rna_path)
+{
+  namespace ar = blender::animrig;
+
   const StringRefNull group_name = transformable.fcurve_group_name();
   /* Ensuring all FCurves exist. */
   for (const int i : fcus.index_range()) {
@@ -295,11 +387,6 @@ static void ensure_baked_fcurves(Main &bmain,
       /* Avoid crashes with sampled FCurves. */
       continue;
     }
-    ar::bake_fcurve(
-        paste_fcu.fcurve, {range.min, range.max - 1}, 1, ar::BakeCurveRemove::IN_RANGE);
-    paste_fcu.paste_start_index = BKE_fcurve_bezt_binarysearch_index(
-        paste_fcu.fcurve->bezt, range.min, paste_fcu.fcurve->totvert, &has_key_on_frame);
-    BLI_assert(has_key_on_frame);
   }
 }
 
@@ -397,8 +484,9 @@ static Rotation set_keys_to_transform(TransformFCurves &t_fcus,
   const Rotation rotation = rotation_quat.converted_to_mode(t_fcus.rotation_mode,
                                                             &reference_rotation);
 
-  for (const int i : t_fcus.location.index_range()) {
-    PasteFCurve &pfcu = t_fcus.location[i];
+  MutableSpan<PasteFCurve> location_curves = t_fcus.get_location_curves();
+  for (const int i : location_curves.index_range()) {
+    PasteFCurve &pfcu = location_curves[i];
     BLI_assert(pfcu.paste_start_index + paste_index < pfcu.fcurve->totvert);
     if (!pfcu.fcurve->bezt) {
       continue;
@@ -408,8 +496,9 @@ static Rotation set_keys_to_transform(TransformFCurves &t_fcus,
     BKE_fcurve_keyframe_move_value_with_handles(&key, location[i]);
   }
 
-  for (const int i : t_fcus.rotation.index_range()) {
-    PasteFCurve &pfcu = t_fcus.rotation[i];
+  MutableSpan<PasteFCurve> rotation_curves = t_fcus.get_rotation_curves();
+  for (const int i : rotation_curves.index_range()) {
+    PasteFCurve &pfcu = rotation_curves[i];
     BLI_assert(pfcu.paste_start_index + paste_index < pfcu.fcurve->totvert);
     if (!pfcu.fcurve->bezt) {
       continue;
@@ -419,8 +508,9 @@ static Rotation set_keys_to_transform(TransformFCurves &t_fcus,
     BKE_fcurve_keyframe_move_value_with_handles(&key, rotation.values[i]);
   }
 
-  for (const int i : t_fcus.scale.index_range()) {
-    PasteFCurve &pfcu = t_fcus.scale[i];
+  MutableSpan<PasteFCurve> scale_curves = t_fcus.get_scale_curves();
+  for (const int i : scale_curves.index_range()) {
+    PasteFCurve &pfcu = scale_curves[i];
     BLI_assert(pfcu.paste_start_index + paste_index < pfcu.fcurve->totvert);
     if (!pfcu.fcurve->bezt) {
       continue;
@@ -578,7 +668,10 @@ static PasteMap generate_paste_mapping(const MutableSpan<AnimTransformable> tran
  * The returned array will have the same length as the given `transformables`.
  */
 static Array<TransformFCurves> build_fcurves_for_paste(
-    Main &bmain, const Span<AnimTransformable *> transformables, const Bounds<int> range)
+    Main &bmain,
+    const Span<AnimTransformable *> transformables,
+    const Bounds<int> range,
+    const bool bake)
 {
   namespace ar = blender::animrig;
   Array<TransformFCurves> fcurve_buffer(transformables.size());
@@ -599,14 +692,7 @@ static Array<TransformFCurves> build_fcurves_for_paste(
     ar::assert_baklava_phase_1_invariants(paste_dna_action->wrap());
     ar::Channelbag &channelbag = ar::action_channelbag_ensure(*paste_dna_action, *owner_id);
     TransformFCurves &transform_fcurves = fcurve_buffer[i];
-    transform_fcurves.channelbag = &channelbag;
-    transform_fcurves.rotation_mode = transformable->get_rotation_mode();
-    if (transform_fcurves.rotation_mode >= ROT_MODE_EUL) {
-      transform_fcurves.rotation.reinitialize(3);
-    }
-    else {
-      transform_fcurves.rotation.reinitialize(4);
-    }
+    transform_fcurves.init(channelbag, transformable->get_rotation_mode());
     const std::string loc_path = transformable->rna_path_to_property(
         AnimTransformable::PropertyType::LOCATION);
     const std::string rot_path = transformable->rna_path_to_property(
@@ -620,13 +706,13 @@ static Array<TransformFCurves> build_fcurves_for_paste(
     for (FCurve *fcurve : channelbag.fcurves()) {
       StringRefNull fcurve_path(fcurve->rna_path());
       if (fcurve_path == loc_path) {
-        transform_fcurves.location[fcurve->array_index].fcurve = fcurve;
+        transform_fcurves.get_location_curves()[fcurve->array_index].fcurve = fcurve;
       }
       else if (fcurve_path == rot_path) {
-        transform_fcurves.rotation[fcurve->array_index].fcurve = fcurve;
+        transform_fcurves.get_rotation_curves()[fcurve->array_index].fcurve = fcurve;
       }
       else if (fcurve_path == scale_path) {
-        transform_fcurves.scale[fcurve->array_index].fcurve = fcurve;
+        transform_fcurves.get_scale_curves()[fcurve->array_index].fcurve = fcurve;
       }
       else if (fcurve_path == rotation_mode_path) {
         BLI_assert(rotation_mode_fcurve == nullptr);
@@ -635,12 +721,42 @@ static Array<TransformFCurves> build_fcurves_for_paste(
     }
 
     /* Ensuring all FCurves exist. */
-    ensure_baked_fcurves(
-        bmain, *transformable, transform_fcurves.location, channelbag, loc_path, range);
-    ensure_baked_fcurves(
-        bmain, *transformable, transform_fcurves.rotation, channelbag, rot_path, range);
-    ensure_baked_fcurves(
-        bmain, *transformable, transform_fcurves.scale, channelbag, scale_path, range);
+    ensure_fcurves(
+        bmain, *transformable, transform_fcurves.get_location_curves(), channelbag, loc_path);
+    ensure_fcurves(
+        bmain, *transformable, transform_fcurves.get_rotation_curves(), channelbag, rot_path);
+    ensure_fcurves(
+        bmain, *transformable, transform_fcurves.get_scale_curves(), channelbag, scale_path);
+
+    Vector<FCurve *> fcurves = transform_fcurves.get_fcurves();
+    if (bake) {
+      bake_fcurves(fcurves, range);
+    }
+    else {
+      ensure_key_stacks(fcurves);
+    }
+
+    /* We can use fcurves[0] here because we just ensured all FCurves have keys on the same
+     * frames. */
+    for (int key_index = 0; key_index < fcurves[0]->totvert; key_index++) {
+      const BezTriple &bezt = fcurves[0]->bezt[key_index];
+      const float frame = bezt.vec[1][0];
+      if (frame >= range.max) {
+        break;
+      }
+      if (frame < range.min) {
+        continue;
+      }
+      transform_fcurves.paste_frames.append(frame);
+    }
+
+    bool has_key_on_frame;
+    for (PasteFCurve &paste_fcu : transform_fcurves.curves) {
+      /* TODO validate this works. */
+      paste_fcu.paste_start_index = BKE_fcurve_bezt_binarysearch_index(
+          paste_fcu.fcurve->bezt, range.min, paste_fcu.fcurve->totvert, &has_key_on_frame);
+    }
+
     if (rotation_mode_fcurve && rotation_mode_fcurve->bezt) {
       /* We have to ensure the whole range uses the same rotation mode, otherwise it wouldn't be
        * guaranteed that the rotation FCurves will be used over the full range. Changing euler to
@@ -689,7 +805,8 @@ static void paste_world_space(Main &bmain,
                               ReportList &reports,
                               bAction &clipboard_dna_action,
                               const MutableSpan<AnimTransformable> transformables,
-                              const AnimationPasteOffset offset)
+                              const AnimationPasteOffset offset,
+                              const bool bake)
 {
   namespace ar = blender::animrig;
 
@@ -753,7 +870,7 @@ static void paste_world_space(Main &bmain,
   /* Building the FCurves with all their required keys beforehand to avoid constantly inserting
    * keys into the bezt array. */
   Array<TransformFCurves> fcurve_buffer = build_fcurves_for_paste(
-      bmain, sorted_transformables, range);
+      bmain, sorted_transformables, range, bake);
   BLI_assert(fcurve_buffer.size() == sorted_transformables.size());
 
   /* Since we potentially added FCurves, we have to rebuild the depsgraph relations. */
@@ -766,18 +883,22 @@ static void paste_world_space(Main &bmain,
     /* This could be optimized by batching together transformables that don't have a relation to
      * avoid a few depsgraph evaluations. */
     Rotation previous_rotation = transformable->get_rotation();
-    for (int frame = range.min; frame < range.max; frame++) {
+    for (const int frame_index : transform_fcurves.paste_frames.index_range()) {
+      const float frame = transform_fcurves.paste_frames[frame_index];
+      BLI_assert(frame >= range.min && frame < range.max);
       DEG_evaluate_on_framechange(depsgraph, frame);
-      /* Assuming that all FCurves have the range baked on 1s. */
-      const int key_index = frame - range.min;
+      const int key_index = int(frame) - range.min;
+
       const StringRefNull clipboard_name = paste_map.lookup(transformable);
       const Array<FCurve *> *fcurves = clipboard_data.lookup_ptr(clipboard_name);
       BLI_assert_msg(fcurves != nullptr,
                      "Only transformables with matching matrix data should iterated here");
+
+      /* TODO interpolate matrix to correctly support subframes. */
       const float4x4 world_matrix = fcurves_to_matrix(*fcurves, key_index);
       const float4x4 local_matrix = transformable->world_to_local(*depsgraph, world_matrix);
       previous_rotation = set_keys_to_transform(
-          transform_fcurves, local_matrix, previous_rotation, key_index);
+          transform_fcurves, local_matrix, previous_rotation, frame_index);
     }
     /* Action will have been created in `build_fcurves_for_paste`. */
     bAction *paste_dna_action = BKE_animdata_from_id(transformable->owner_id())->action;
@@ -791,19 +912,18 @@ static void paste_world_space(Main &bmain,
     TransformFCurves &transform_fcurves = fcurve_buffer[i];
     clean_baked_fcurves(transformable,
                         AnimTransformable::PropertyType::LOCATION,
-                        transform_fcurves.location,
+                        transform_fcurves.get_location_curves(),
                         *transform_fcurves.channelbag);
     clean_baked_fcurves(transformable,
                         AnimTransformable::PropertyType::ROTATION,
-                        transform_fcurves.rotation,
+                        transform_fcurves.get_rotation_curves(),
                         *transform_fcurves.channelbag);
     clean_baked_fcurves(transformable,
                         AnimTransformable::PropertyType::SCALE,
-                        transform_fcurves.scale,
+                        transform_fcurves.get_scale_curves(),
                         *transform_fcurves.channelbag);
-    recalculate_handles(transform_fcurves.location);
-    recalculate_handles(transform_fcurves.rotation);
-    recalculate_handles(transform_fcurves.scale);
+
+    recalculate_handles(transform_fcurves.curves);
   }
 
   const char *transformable_type_name = transformables[0].type() ==
@@ -981,6 +1101,7 @@ static wmOperatorStatus world_space_paste_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
+  const bool bake = RNA_boolean_get(op->ptr, "bake");
   const AnimationPasteOffset offset = RNA_enum_get<AnimationPasteOffset>(op->ptr, "offset");
   paste_world_space(*CTX_data_main(C),
                     *CTX_data_scene(C),
@@ -988,7 +1109,8 @@ static wmOperatorStatus world_space_paste_exec(bContext *C, wmOperator *op)
                     *op->reports,
                     *clipboard_dna_action,
                     transformables,
-                    offset);
+                    offset,
+                    bake);
 
   for (AnimTransformable &transformable : transformables) {
     DEG_id_tag_update(transformable.owner_id(), ID_RECALC_ANIMATION);
@@ -1035,6 +1157,13 @@ void ANIM_OT_world_space_paste(wmOperatorType *ot)
                int(AnimationPasteOffset::NONE),
                "Frame Offset",
                "Paste time offset of keys");
+
+  RNA_def_boolean(ot->srna,
+                  "bake",
+                  true,
+                  "Bake",
+                  "Pastes the animation to every frame so the animation is perfectly pasted. If "
+                  "disabled, only pastes on frames where keys already exist");
 }
 
 /** \} */
