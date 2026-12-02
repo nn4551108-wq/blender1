@@ -1,2 +1,3 @@
 Referenced by pull request #167558, Fix: Render result display tearing while render engine writes results
 Referenced by issue #167565, Displaying the grid when Wireframe is disabled
+Referenced by issue #167568, GPU Subdivision - On Cage shows control cage when deform modifier and Generated coords are used
