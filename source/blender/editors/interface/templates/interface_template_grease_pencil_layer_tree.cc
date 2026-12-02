@@ -69,9 +69,9 @@ class LayerNodeDropTarget : public TreeViewItemDropTarget {
 
     const wmDragGreasePencilLayer *drag_grease_pencil =
         static_cast<const wmDragGreasePencilLayer *>(drag.poin);
-    GreasePencil &grease_pencil_drag = *drag_grease_pencil->grease_pencil;
+    const GreasePencil *grease_pencil_drag = drag_grease_pencil->grease_pencil;
 
-    if (&grease_pencil_drag != &grease_pencil_) {
+    if (grease_pencil_drag != &grease_pencil_) {
       *r_disabled_hint = "Cannot drag & drop Grease Pencil Layers between different objects.";
       return false;
     }
