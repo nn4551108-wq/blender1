@@ -358,7 +358,6 @@ std::unique_ptr<AbstractChannelAPI> create_channel_api(const AnimationChannel &c
   if (ptr.type == RNA_FCurve) {
     animrig::Channelbag *channelbag = channel.tags().data_of_first_tag<animrig::Channelbag>(
         ChannelTagType::ACTION_CHANNELBAG);
-    BLI_assert(channelbag);
     return std::make_unique<FCurveChannelAPI>(*ptr.data_as<FCurve>(), channelbag);
   }
   if (ptr.type == RNA_GreasePencilLayer) {
