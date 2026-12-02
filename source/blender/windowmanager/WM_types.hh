@@ -136,8 +136,9 @@ struct wmOperatorTypeMacro;
 struct wmWindowManager;
 
 namespace asset_system {
+class AssetLibrary;
 class AssetRepresentation;
-}
+}  // namespace asset_system
 
 namespace ui {
 struct View2DEdgePanData;
@@ -146,10 +147,9 @@ struct View2DEdgePanData;
 using wmGenericUserDataFreeFn = void (*)(void *data);
 
 struct wmGenericUserData {
-  void *data;
-  /** When NULL, use #MEM_delete_void. */
-  wmGenericUserDataFreeFn free_fn;
-  bool use_free;
+  void *data = nullptr;
+  /** When set, #data is owned and freed with this function. */
+  wmGenericUserDataFreeFn free_fn = nullptr;
 };
 
 using wmGenericCallbackFn = void (*)(bContext *C, void *user_data);
@@ -1341,6 +1341,8 @@ struct wmDragAsset {
 
 struct wmDragAssetCatalog {
   bUUID drag_catalog_id;
+  /** The asset library the catalog belongs to. Catalogs can only be dropped into this library. */
+  const asset_system::AssetLibrary *drag_library;
 };
 
 /**

@@ -1392,7 +1392,7 @@ struct SamplePlaneData {
 static float sample_plane_get_normal_radius(const SculptSession &ss, const Brush &brush)
 {
   float test_radius = ss.cache ? ss.cache->radius : ss.cursor_radius;
-  if (brush.ob_mode == OB_MODE_SCULPT) {
+  if (brush.ob_mode & OB_MODE_SCULPT) {
     test_radius *= brush.normal_radius_factor;
   }
   return test_radius;
@@ -1401,7 +1401,7 @@ static float sample_plane_get_normal_radius(const SculptSession &ss, const Brush
 static float sample_plane_get_position_radius(const SculptSession &ss, const Brush &brush)
 {
   float test_radius = ss.cache ? ss.cache->radius : ss.cursor_radius;
-  if (brush.ob_mode == OB_MODE_SCULPT) {
+  if (brush.ob_mode & OB_MODE_SCULPT) {
     /* Layer brush produces artifacts with normal and area radius */
     if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_PLANE && brush.area_radius_factor > 0.0f) {
       test_radius *= brush.area_radius_factor;
@@ -3355,14 +3355,6 @@ static void do_brush_action(const Depsgraph &depsgraph,
   }
 
   update_brush_local_mat(sd, ob);
-
-  /* Cube tipped brushes cannot run on the first brush step due to needing the screen delta to
-   * calculate tip alignment. */
-  if (BKE_brush_has_cube_tip(&brush, PaintMode::Sculpt) &&
-      stroke_is_first_brush_step_of_symmetry_pass(*ss.cache))
-  {
-    return;
-  }
 
   if (brush.deform_target == BRUSH_DEFORM_TARGET_CLOTH_SIM) {
     if (!ss.cache->cloth_sim) {

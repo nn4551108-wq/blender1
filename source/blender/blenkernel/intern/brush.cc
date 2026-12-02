@@ -365,88 +365,55 @@ static void brush_blend_read_data(BlendDataReader *reader, ID *id)
   if (brush->curve_distance_falloff) {
     BKE_curvemapping_blend_read(reader, brush->curve_distance_falloff);
   }
-  else {
-    BKE_brush_curve_preset(brush, CURVE_PRESET_SHARP);
-  }
 
   BLO_read_struct(reader, CurveMapping, &brush->automasking_cavity_curve);
   if (brush->automasking_cavity_curve) {
     BKE_curvemapping_blend_read(reader, brush->automasking_cavity_curve);
-  }
-  else {
-    brush->automasking_cavity_curve = BKE_sculpt_default_cavity_curve();
   }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_rand_hue);
   if (brush->curve_rand_hue) {
     BKE_curvemapping_blend_read(reader, brush->curve_rand_hue);
   }
-  else {
-    brush->curve_rand_hue = BKE_paint_default_curve();
-  }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_rand_saturation);
   if (brush->curve_rand_saturation) {
     BKE_curvemapping_blend_read(reader, brush->curve_rand_saturation);
-  }
-  else {
-    brush->curve_rand_saturation = BKE_paint_default_curve();
   }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_rand_value);
   if (brush->curve_rand_value) {
     BKE_curvemapping_blend_read(reader, brush->curve_rand_value);
   }
-  else {
-    brush->curve_rand_value = BKE_paint_default_curve();
-  }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_size);
   if (brush->curve_size) {
     BKE_curvemapping_blend_read(reader, brush->curve_size);
-  }
-  else {
-    brush->curve_size = BKE_paint_default_curve();
   }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_strength);
   if (brush->curve_strength) {
     BKE_curvemapping_blend_read(reader, brush->curve_strength);
   }
-  else {
-    brush->curve_strength = BKE_paint_default_curve();
-  }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_jitter);
   if (brush->curve_jitter) {
     BKE_curvemapping_blend_read(reader, brush->curve_jitter);
-  }
-  else {
-    brush->curve_jitter = BKE_paint_default_curve();
   }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_hardness);
   if (brush->curve_hardness) {
     BKE_curvemapping_blend_read(reader, brush->curve_hardness);
   }
-  else {
-    brush->curve_hardness = BKE_paint_default_curve();
-  }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_auto_smooth);
   if (brush->curve_auto_smooth) {
     BKE_curvemapping_blend_read(reader, brush->curve_auto_smooth);
   }
-  else {
-    brush->curve_auto_smooth = BKE_paint_default_curve_inverted();
-  }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_spacing);
   if (brush->curve_spacing) {
     BKE_curvemapping_blend_read(reader, brush->curve_spacing);
-  }
-  else {
-    brush->curve_spacing = BKE_paint_default_curve();
   }
 
   /* grease pencil */
@@ -701,22 +668,16 @@ Brush *BKE_brush_add(Main *bmain, const char *name, const eObjectMode ob_mode)
 
   brush->ob_mode = ob_mode;
 
-  if (ob_mode == OB_MODE_SCULPT_CURVES) {
+  if (ob_mode & OB_MODE_SCULPT_CURVES) {
     BKE_brush_init_curves_sculpt_settings(brush);
   }
-  else if (ELEM(ob_mode,
-                OB_MODE_PAINT_GREASE_PENCIL,
-                OB_MODE_SCULPT_GREASE_PENCIL,
-                OB_MODE_WEIGHT_GREASE_PENCIL,
-                OB_MODE_VERTEX_GREASE_PENCIL))
+  if (ob_mode & (OB_MODE_PAINT_GREASE_PENCIL | OB_MODE_SCULPT_GREASE_PENCIL |
+                 OB_MODE_WEIGHT_GREASE_PENCIL | OB_MODE_VERTEX_GREASE_PENCIL))
   {
     BKE_brush_init_gpencil_settings(brush);
   }
-  else if (ELEM(ob_mode,
-                OB_MODE_SCULPT,
-                OB_MODE_WEIGHT_PAINT,
-                OB_MODE_VERTEX_PAINT,
-                OB_MODE_TEXTURE_PAINT))
+  if (ob_mode &
+      (OB_MODE_SCULPT | OB_MODE_WEIGHT_PAINT | OB_MODE_VERTEX_PAINT | OB_MODE_TEXTURE_PAINT))
   {
     BKE_brush_init_mesh_automasking_settings(brush);
   }
@@ -1491,6 +1452,41 @@ void BKE_brush_randomize_texture_coords(Paint *paint, bool mask)
 }
 
 namespace bke::brush {
+static void pressure_curve_ensure(CurveMapping *&curve,
+                                  const bool enabled,
+                                  const bool inverted = false)
+{
+  if (enabled && (curve == nullptr)) {
+    curve = inverted ? BKE_paint_default_curve_inverted() : BKE_paint_default_curve();
+  }
+}
+
+void curves_ensure(Brush &brush)
+{
+  /* The distance falloff curve is always enabled. */
+  if (brush.curve_distance_falloff == nullptr) {
+    const bool has_unsaved_changes = brush.has_unsaved_changes;
+    BKE_brush_curve_preset(&brush, CURVE_PRESET_SMOOTH);
+    brush.has_unsaved_changes = has_unsaved_changes;
+  }
+
+  /* Curves are only allocated when they are needed, make sure that they exist when the
+   * corresponding pressure option is enabled. */
+  pressure_curve_ensure(brush.curve_size, brush.flag & BRUSH_SIZE_PRESSURE);
+  pressure_curve_ensure(brush.curve_strength, brush.flag & BRUSH_ALPHA_PRESSURE);
+  pressure_curve_ensure(brush.curve_jitter, brush.flag & BRUSH_JITTER_PRESSURE);
+  pressure_curve_ensure(brush.curve_hardness, brush.flag & BRUSH_HARDNESS_PRESSURE);
+  pressure_curve_ensure(brush.curve_auto_smooth, brush.flag & BRUSH_SMOOTH_PRESSURE, true);
+  pressure_curve_ensure(brush.curve_spacing, brush.flag & BRUSH_SPACING_PRESSURE);
+
+  pressure_curve_ensure(brush.curve_rand_hue,
+                        brush.color_jitter_flag & BRUSH_COLOR_JITTER_USE_HUE_RAND_PRESS);
+  pressure_curve_ensure(brush.curve_rand_saturation,
+                        brush.color_jitter_flag & BRUSH_COLOR_JITTER_USE_SAT_RAND_PRESS);
+  pressure_curve_ensure(brush.curve_rand_value,
+                        brush.color_jitter_flag & BRUSH_COLOR_JITTER_USE_VAL_RAND_PRESS);
+}
+
 void common_pressure_curves_init(Brush &brush)
 {
   BKE_curvemapping_init(brush.curve_size);
