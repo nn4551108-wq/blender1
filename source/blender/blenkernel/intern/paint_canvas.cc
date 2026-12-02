@@ -19,6 +19,7 @@
 #include "BKE_material.hh"
 #include "BKE_mesh.hh"
 #include "BKE_paint.hh"
+#include "DNA_node_types.h"
 
 #include "IMB_imbuf_types.hh"
 
@@ -56,13 +57,15 @@ std::optional<CanvasImageData> BKE_paint_canvas_image_get(const ImagePaintSettin
     if (slot == nullptr || slot->ima == nullptr) {
       return std::nullopt;
     }
-    return std::make_optional<CanvasImageData>({slot->ima, slot->image_user});
+    return std::make_optional<CanvasImageData>(
+        CanvasImageData{slot->ima, slot->image_user, eNodeInterp_Image(slot->interp)});
   }
   if (settings.mode == PAINT_CANVAS_SOURCE_IMAGE) {
     if (settings.canvas == nullptr) {
       return std::nullopt;
     }
-    return std::make_optional<CanvasImageData>({settings.canvas, ImageUser{}});
+    return std::make_optional<CanvasImageData>(
+        CanvasImageData{settings.canvas, ImageUser{}, eNodeInterp_Image(settings.interp)});
   }
   return std::nullopt;
 }
@@ -130,13 +133,13 @@ std::string BKE_paint_canvas_key_get(ImagePaintSettings &settings, Object *ob)
   else if (std::optional<CanvasImageData> canvas_image_data = BKE_paint_canvas_image_get(settings,
                                                                                          *ob))
   {
-    image = canvas_image_data->first;
+    image = canvas_image_data->image;
 
-    if (std::holds_alternative<ImageUser *>(canvas_image_data->second)) {
-      tile_user = *std::get<ImageUser *>(canvas_image_data->second);
+    if (std::holds_alternative<ImageUser *>(canvas_image_data->image_user)) {
+      tile_user = *std::get<ImageUser *>(canvas_image_data->image_user);
     }
     else {
-      tile_user = std::get<ImageUser>(canvas_image_data->second);
+      tile_user = std::get<ImageUser>(canvas_image_data->image_user);
     }
   }
 

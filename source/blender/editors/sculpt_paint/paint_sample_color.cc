@@ -292,7 +292,7 @@ static std::optional<float3> sample_texture_paint_color(ViewContext &vc,
   float3 bary_coord;
   int face_index;
   const bool is_hit = imapaint_pick_face(
-                          &vc, mval, &tri_index, &face_index, &bary_coord, *mesh_eval) &&
+                          &vc, mval, &tri_index, &face_index, &bary_coord, mesh_eval) &&
                       !hide_poly[face_index];
 
   if (!is_hit) {
@@ -304,7 +304,7 @@ static std::optional<float3> sample_texture_paint_color(ViewContext &vc,
   BKE_imageuser_default(&iuser);
   iuser.framenr = image->lastframe;
 
-  const Span<int3> tris = mesh_eval->corner_tris();
+  const Span<int3> tris = mesh_eval.corner_tris();
   float2 uv = bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
       bary_coord, tris[tri_index], uv_map);
 
@@ -707,7 +707,7 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
 
   const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
   const bke::AttributeAccessor attributes_eval = mesh_eval->attributes();
-  const VArray<bool> hide_poly = *attributes_eval.lookup_or_default<bool>(
+  const VArraySpan<bool> hide_poly = *attributes_eval.lookup_or_default<bool>(
       ".hide_poly", bke::AttrDomain::Face, false);
 
   const StringRef active_uv_name = mesh.active_uv_map_name();
@@ -715,6 +715,22 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
   const VArraySpan uv_map = *attributes.lookup<float2>(active_uv_name, bke::AttrDomain::Corner);
 
   const ImagePaintSettings &image_paint_settings = scene.toolsettings->imapaint;
+  const std::optional<CanvasImageData> image_data = BKE_paint_canvas_image_get(
+      image_paint_settings, object);
+  if (!image_data) {
+    return OPERATOR_CANCELLED;
+  }
+
+  ImageUser source_user;
+  if (std::holds_alternative<ImageUser *>(image_data->image_user)) {
+    source_user = *std::get<ImageUser *>(image_data->image_user);
+  }
+  else {
+    source_user = std::get<ImageUser>(image_data->image_user);
+  }
+
+  ImBuf *source_imbuf = BKE_image_acquire_ibuf(image_data->image, &source_user, nullptr);
+  BLI_SCOPED_DEFER([&]() { BKE_image_release_ibuf(image_data->image, source_imbuf, nullptr); });
 
   const float2 center = float2(event->mval);
   const int sample_width = image_paint_settings.paint.unified_paint_settings.size;
@@ -725,17 +741,17 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
 
   /* Assumes square texture */
   ImageUser default_user;
-  ImBuf *imbuf = BKE_image_acquire_ibuf(&dest, &default_user, nullptr);
-  BLI_SCOPED_DEFER([&]() { BKE_image_release_ibuf(&dest, imbuf, nullptr); });
+  ImBuf *dest_imbuf = BKE_image_acquire_ibuf(&dest, &default_user, nullptr);
+  BLI_SCOPED_DEFER([&]() { BKE_image_release_ibuf(&dest, dest_imbuf, nullptr); });
 
-  if (!BKE_image_buffer_format_writable(imbuf)) {
+  if (!BKE_image_buffer_format_writable(dest_imbuf)) {
     return OPERATOR_CANCELLED;
   }
 
   refresh_all_material_slots(depsgraph, scene, object);
 
-  const int width = imbuf->x;
-  const int height = imbuf->y;
+  const int width = dest_imbuf->x;
+  const int height = dest_imbuf->y;
 
   BLI_assert(width == height);
 
@@ -747,15 +763,23 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
 
   {
     PRF_scope_with_name("sample_to_texture", ProfileCategory::Editor);
-    MutableSpan<float4> float_buffer(reinterpret_cast<float4 *>(imbuf->float_data_for_write()),
-                                     IMB_get_pixel_count(imbuf));
+    MutableSpan<float4> float_buffer(
+        reinterpret_cast<float4 *>(dest_imbuf->float_data_for_write()),
+        IMB_get_pixel_count(dest_imbuf));
     threading::parallel_for(IndexRange(height), 1, [&](const IndexRange y_range) {
       for (const int y : y_range) {
         threading::parallel_for(IndexRange(width), 256, [&](const IndexRange x_range) {
           for (const int x : x_range) {
             const float2 sample_position = sample_region.min + float2(x * dx, y * dy);
             const std::optional<float3> sampled_color = sample_texture_paint_color(
-                vc, mesh_eval, hide_poly, uv_map, sample_position);
+                vc,
+                *mesh_eval,
+                hide_poly,
+                uv_map,
+                image_data->image,
+                source_imbuf,
+                image_data->interp,
+                sample_position);
             if (sampled_color) {
               float_buffer[y * width + x] = float4(sampled_color.value(), 1.0f);
             }
@@ -778,8 +802,8 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
   printf("Sampled %d of %d pixels\n", sampled_count, height * width);
   */
 
-  IMB_partial_update_mark_full(imbuf);
-  IMB_mark_dirty(imbuf);
+  IMB_partial_update_mark_full(dest_imbuf);
+  IMB_mark_dirty(dest_imbuf);
   WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, &dest);
 
   DEG_id_tag_update(&dest.id, ID_RECALC_SYNC_TO_EVAL);

@@ -85,8 +85,8 @@ std::unique_ptr<ImageData> ImageData::init_active_image(Object &ob, ImagePaintSe
   }
 
   std::unique_ptr<ImageData> image_data = std::make_unique<ImageData>();
-  image_data->image = canvas_image_data->first;
-  image_data->image_user = canvas_image_data->second;
+  image_data->image = canvas_image_data->image;
+  image_data->image_user = canvas_image_data->image_user;
 
   BLI_assert(image_data->image);
 
