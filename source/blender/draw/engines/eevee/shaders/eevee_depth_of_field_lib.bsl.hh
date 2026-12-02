@@ -136,6 +136,41 @@ float2 dof_panoramic_tan_from_pixel(DepthOfFieldData dof_data, float2 fullres_co
   return fullres_co * dof_data.panoramic_tan_scale + dof_data.panoramic_tan_bias;
 }
 
+/** Bokeh shape axes on the plane perpendicular to the unit direction \a dir. */
+void dof_panoramic_bokeh_axes(DepthOfFieldData dof_data,
+                              float3 dir,
+                              float3 &axis_x,
+                              float3 &axis_y)
+{
+  axis_x = dof_data.panoramic_bokeh_axis - dot(dof_data.panoramic_bokeh_axis, dir) * dir;
+  if (length_squared(axis_x) < 1e-12f) {
+    /* Ray is aligned with axis. Any orientation is valid. */
+    axis_x = orthogonal(dir);
+  }
+  axis_x = normalize(axis_x);
+  axis_y = cross(dir, axis_x);
+  if (dof_data.panoramic_bokeh_is_flipped) {
+    axis_y = -axis_y;
+  }
+}
+
+/** Return the matrix that transforms `float3(bokeh_co, 1)` to view space. */
+float3x3 dof_panoramic_bokeh_plane(DepthOfFieldData dof_data, float2 fullres_co)
+{
+  float3 dir = normalize(float3(dof_panoramic_tan_from_pixel(dof_data, fullres_co), -1.0f));
+  float3 axis_x, axis_y;
+  dof_panoramic_bokeh_axes(dof_data, dir, axis_x, axis_y);
+  float pixel_size = 2.0f * dof_data.panoramic_tan_scale.x;
+  return float3x3(axis_x * pixel_size, axis_y * pixel_size, dir);
+}
+
+float2 dof_panoramic_halfres_pixel_from_view(DepthOfFieldData dof_data, float3 P)
+{
+  /* Avoid division by zero. */
+  float2 tan_co = P.xy / max(-P.z, 1e-6f);
+  return (tan_co - dof_data.panoramic_tan_bias) / (2.0f * dof_data.panoramic_tan_scale);
+}
+
 /** Stretch of the bokeh shape at \a fullres_co. Identity for non-panoramic cameras. */
 float2x2 dof_bokeh_to_pixel_matrix(DepthOfFieldData dof_data, float2 fullres_co)
 {
@@ -144,17 +179,8 @@ float2x2 dof_bokeh_to_pixel_matrix(DepthOfFieldData dof_data, float2 fullres_co)
   }
   float2 tan_co = dof_panoramic_tan_from_pixel(dof_data, fullres_co);
   float3 dir = normalize(float3(tan_co, -1.0f));
-
-  float3 axis_x = dof_data.panoramic_bokeh_axis - dot(dof_data.panoramic_bokeh_axis, dir) * dir;
-  if (length_squared(axis_x) < 1e-12f) {
-    /* Ray is aligned with axis. Any orientation is valid. */
-    axis_x = orthogonal(dir);
-  }
-  axis_x = normalize(axis_x);
-  float3 axis_y = cross(dir, axis_x);
-  if (dof_data.panoramic_bokeh_is_flipped) {
-    axis_y = -axis_y;
-  }
+  float3 axis_x, axis_y;
+  dof_panoramic_bokeh_axes(dof_data, dir, axis_x, axis_y);
 
   /* Derivative of the projection per radian. */
   float inv_depth = 1.0f / -dir.z;

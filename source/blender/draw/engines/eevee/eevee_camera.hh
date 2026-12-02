@@ -99,7 +99,7 @@ inline bool operator!=(const CameraData &a, const CameraData &b)
  * \{ */
 
 /** Overscan factor of panoramic camera subviews without film overscan or DoF blur. */
-constexpr float panoramic_view_overscan_min = 1.05f;
+static constexpr float panoramic_view_overscan_min = 1.05f;
 
 /**
  * Point of view in the scene. Can be init from viewport or camera object.

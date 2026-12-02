@@ -266,14 +266,10 @@ void Camera::init()
   }
   else if (inst_.drw_view) {
     data.type = inst_.drw_view->is_persp() ? CAMERA_PERSP : CAMERA_ORTHO;
-    panoramic_front_face_extent_ = 1.0f;
-    panoramic_uv_per_radian_ = float2(0.0f);
   }
   else {
     /* Light-probe baking. */
     data.type = CAMERA_PERSP;
-    panoramic_front_face_extent_ = 1.0f;
-    panoramic_uv_per_radian_ = float2(0.0f);
   }
 
   float overscan = 0.0f;

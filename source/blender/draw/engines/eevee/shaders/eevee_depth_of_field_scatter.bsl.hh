@@ -30,10 +30,10 @@ struct VertOut {
   /** Scaling factor for the bokeh distance. */
   [[flat]] float distance_scale;
   /** Sprite pixel position with origin at sprite center. In pixels. */
-  [[no_perspective]] float2 rect_uv1;
-  [[no_perspective]] float2 rect_uv2;
-  [[no_perspective]] float2 rect_uv3;
-  [[no_perspective]] float2 rect_uv4;
+  [[smooth]] float2 rect_uv1;
+  [[smooth]] float2 rect_uv2;
+  [[smooth]] float2 rect_uv3;
+  [[smooth]] float2 rect_uv4;
 };
 
 struct Resources {
@@ -80,9 +80,19 @@ void vert_main([[resource_table]] Resources &srt,
   float2 uv = float2(vert_id & 1, vert_id >> 1) * 2.0f - 1.0f;
   uv = uv * rect.half_extent;
 
-  out_position = float4(bokeh_to_pixel * uv + rect.offset, 0.0f, 1.0f);
-  /* NDC range [-1..1]. */
-  out_position.xy = (out_position.xy / float2(textureSize(srt.occlusion_tx, 0).xy)) * 2.0f - 1.0f;
+  float2 extent = float2(textureSize(srt.occlusion_tx, 0).xy);
+  if (is_panoramic(srt.dof_buf.camera_type)) {
+    /* Project the sprite corners from the bokeh plane to get the bokeh shape. */
+    float3 P = dof_panoramic_bokeh_plane(srt.dof_buf, rect.offset * 2.0f) * float3(uv, 1.0f);
+    float w = -P.z;
+    float2 ndc_scale = 1.0f / (srt.dof_buf.panoramic_tan_scale * extent);
+    out_position = float4((P.xy - srt.dof_buf.panoramic_tan_bias * w) * ndc_scale - w, 0.0f, w);
+  }
+  else {
+    out_position = float4(uv + rect.offset, 0.0f, 1.0f);
+    /* NDC range [-1..1]. */
+    out_position.xy = (out_position.xy / extent) * 2.0f - 1.0f;
+  }
 
   float2 quad_offset1 = pixel_to_bokeh * quad_offsets[0];
   float2 quad_offset2 = pixel_to_bokeh * quad_offsets[1];

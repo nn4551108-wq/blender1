@@ -411,6 +411,7 @@ struct Accumulator {
                        float2 noise,
                        float2x2 bokeh_to_pixel,
                        float2 &center_co,
+                       float3x3 &bokeh_plane,
                        float &lod,
                        float &intersection_multiplier)
   {
@@ -420,6 +421,9 @@ struct Accumulator {
       jitter_ofs *= dof_buf.bokeh_anisotropic_scale;
     }
     center_co = frag_coord + bokeh_to_pixel * (jitter_ofs * base_radius * unit_sample_radius);
+    if (is_panoramic(dof_buf.camera_type)) {
+      bokeh_plane = dof_panoramic_bokeh_plane(dof_buf, center_co * 2.0f);
+    }
 
     float pixel_scale = sqrt(abs(determinant(bokeh_to_pixel)));
     /* TODO(fclem) Seems like the default lod selection is too big. Bias to avoid blocky moving out
@@ -469,8 +473,15 @@ struct Accumulator {
 
     float lod, isect_mul;
     float2 center_co;
-    dof_gather_init(
-        frag_coord + 0.5f, base_radius, noise, bokeh_to_pixel, center_co, lod, isect_mul);
+    float3x3 bokeh_plane = float3x3(1.0f);
+    dof_gather_init(frag_coord + 0.5f,
+                    base_radius,
+                    noise,
+                    bokeh_to_pixel,
+                    center_co,
+                    bokeh_plane,
+                    lod,
+                    isect_mul);
 
     bool first_ring = true;
 
@@ -504,7 +515,12 @@ struct Accumulator {
             offset_co *= (consts.is_foreground) ? -dof_buf.bokeh_anisotropic_scale :
                                                   dof_buf.bokeh_anisotropic_scale;
           }
-          float2 sample_co = center_co + bokeh_to_pixel * (offset_co * ring_radius);
+          float2 sample_co = center_co + offset_co * ring_radius;
+          if (is_panoramic(dof_buf.camera_type)) {
+            /* Project the sample from the bokeh plane to get the bokeh shape. */
+            sample_co = dof_panoramic_halfres_pixel_from_view(
+                dof_buf, bokeh_plane * float3(offset_co * ring_radius, 1.0f));
+          }
           float2 sample_uv = sample_co * dof_buf.gather_uv_fac;
           if (do_fast_gather) {
             pair_data[i].color = textureLod(color_bilinear_tx, sample_uv, lod);
@@ -559,8 +575,14 @@ struct Accumulator {
             dof_gather_amend_weight(accum_data, outer_rings_weight);
           }
           /* Re-init kernel position & sampling parameters. */
-          dof_gather_init(
-              frag_coord + 0.5f, base_radius, noise, bokeh_to_pixel, center_co, lod, isect_mul);
+          dof_gather_init(frag_coord + 0.5f,
+                          base_radius,
+                          noise,
+                          bokeh_to_pixel,
+                          center_co,
+                          bokeh_plane,
+                          lod,
+                          isect_mul);
           density_change++;
         }
       }

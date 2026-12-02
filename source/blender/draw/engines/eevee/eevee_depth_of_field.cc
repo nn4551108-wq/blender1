@@ -513,24 +513,45 @@ static constexpr float panoramic_filter_margin = 2.0f;
 /* Error introduced by gather center jittering. */
 static constexpr float gather_error_multiplier = 1.0f + 1.0f / (DOF_GATHER_RING_COUNT + 0.5f);
 
-/** Max distance the stretched CoC reach outside the film region, per pixel of CoC. */
-static float panoramic_coc_reach_get(float owned_extent)
+/** Return the sine of the angle between the Y axis and the subview corner direction. */
+static float panoramic_corner_sin_get(float owned_extent)
 {
-  const float s = math::sqrt(1.0f + 2.0f * math::square(owned_extent));
-  const float c = math::square(owned_extent) / (s + 1.0f);
-  return s * math::length(float2(1.0f + c, c)) * gather_error_multiplier;
+  const float e2 = math::square(owned_extent);
+  return math::sqrt((1.0f + e2) / (1.0f + 2.0f * e2));
+}
+
+/**
+ * Return the subview extent containing the gather samples of the pixels inside \a owned_extent.
+ * \a coc is the largest CoC radius at unit distance from camera.
+ */
+static float panoramic_gather_extent_get(float owned_extent, float coc)
+{
+  const float sample_angle = math::atan(coc * gather_error_multiplier);
+  const float sin_rotation = math::sin(sample_angle) / panoramic_corner_sin_get(owned_extent);
+  const float angle = math::atan(owned_extent) + math::asin(math::min(sin_rotation, 1.0f));
+  return (angle < float(M_PI_2)) ? math::tan(angle) : FLT_MAX;
+}
+
+/** Inverse of panoramic_gather_extent_get(). */
+static float panoramic_gather_coc_max_get(float owned_extent, float extent)
+{
+  const float angle = math::atan(extent) - math::atan(owned_extent);
+  if (angle <= 0.0f) {
+    return 0.0f;
+  }
+  const float sin_angle = math::sin(angle) * panoramic_corner_sin_get(owned_extent);
+  return math::tan(math::asin(sin_angle)) / gather_error_multiplier;
 }
 
 /** Max CoC that fits inside subview overscan. Each subview is blurred independently. */
 static float panoramic_coc_max_get(const float4x4 &winmat, float overscan, int extent)
 {
-  const float render_extent = 1.0f / winmat[0][0];
-  const float owned_extent = render_extent / overscan;
+  const float subview_extent = 1.0f / winmat[0][0];
+  const float owned_extent = subview_extent / overscan;
 
   const float pixel_per_tan = 0.5f * float(extent) * winmat[0][0];
-  const float margin = (render_extent - owned_extent) * pixel_per_tan;
-  return math::max(0.0f,
-                   (margin - panoramic_filter_margin) / panoramic_coc_reach_get(owned_extent));
+  const float sample_extent = subview_extent - panoramic_filter_margin / pixel_per_tan;
+  return panoramic_gather_coc_max_get(owned_extent, sample_extent) * pixel_per_tan;
 }
 
 float DepthOfField::panoramic_max_size_tan_get() const
@@ -551,11 +572,11 @@ float DepthOfField::panoramic_overscan_get(float face_extent) const
   const float pixel_per_tan = 0.5f * face_extent / panoramic_view_overscan_min;
   /* Narrow fisheye only render the front subview which is denser. */
   const float owned_extent = inst_.camera.panoramic_front_face_extent();
-  const float coc_max = math::min(panoramic_coc_max_tan_, panoramic_max_size_tan_get()) *
-                        pixel_per_tan / owned_extent;
+  const float coc_max = math::min(panoramic_coc_max_tan_, panoramic_max_size_tan_get());
   /* Inverse of panoramic_coc_max_get(). */
-  const float margin = coc_max * panoramic_coc_reach_get(owned_extent) + panoramic_filter_margin;
-  float overscan = margin / pixel_per_tan - (panoramic_view_overscan_min - 1.0f);
+  const float subview_extent = panoramic_gather_extent_get(owned_extent, coc_max) +
+                               panoramic_filter_margin * owned_extent / pixel_per_tan;
+  float overscan = subview_extent / owned_extent - panoramic_view_overscan_min;
   if (inst_.is_viewport()) {
     /* Avoid reallocating render buffers for small changes when tweaking settings. */
     constexpr float overscan_step = 1.0f / 32.0f;
@@ -633,7 +654,10 @@ void DepthOfField::render(View &view,
       /* Largest CoC in pixels at the subview corners (without overscan) plus the filter margin. */
       const float owned_extent = 1.0f / (winmat[0][0] * cam_data.panoramic_view_overscan) +
                                  panoramic_filter_margin / pixel_per_tan;
-      max_coc_pixel = data_.coc_abs_max * (1.0f + 2.0f * math::square(owned_extent));
+      const float corner = float(M_SQRT2) * owned_extent;
+      const float angle = math::atan(corner) + math::atan(data_.coc_abs_max / pixel_per_tan);
+      const float far_tan = (angle < float(M_PI_2)) ? math::tan(angle) : FLT_MAX;
+      max_coc_pixel = math::min((far_tan - corner) * pixel_per_tan, math::length(float2(extent_)));
     }
 
     update_sample_table();
