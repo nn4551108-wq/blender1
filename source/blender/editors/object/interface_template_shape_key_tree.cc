@@ -92,7 +92,7 @@ class ShapeKeyDragController : public ui::AbstractViewItemDragController {
 
     /* Allocate one extra element, to use it as null-delimiter. */
     ShapeKey *selected_keys_ = MEM_new_array_zeroed<ShapeKey>(selected_count + 1,
-                                                                 "Selected Key Blocks");
+                                                              "Selected Key Blocks");
 
     selected_count = 0;
     for (const auto [index, kb] : drag_key_.key->block.enumerate()) {
@@ -127,7 +127,10 @@ class ShapeKeyDropTarget : public ui::TreeViewItemDropTarget {
                      Object &object,
                      KeyBlock &drop_kb,
                      int index)
-      : TreeViewItemDropTarget(item, behavior), object_(object), drop_kb_(drop_kb), drop_index_(index)
+      : TreeViewItemDropTarget(item, behavior),
+        object_(object),
+        drop_kb_(drop_kb),
+        drop_index_(index)
   {
   }
 
