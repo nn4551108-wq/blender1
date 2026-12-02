@@ -347,10 +347,13 @@ SimpleOperation *RealizeOnDomainOperation::construct_if_needed(
                                     InputRealizationMode::OperationDomain;
   const Domain target_domain = use_operation_domain ? operation_domain : input_result.domain();
 
+  const bool keep_pixel_size = input_descriptor.realization_mode ==
+                               InputRealizationMode::TransformsExceptPixelSize;
   const bool should_realize_translation = input_descriptor.realization_mode ==
-                                          InputRealizationMode::Transforms;
+                                              InputRealizationMode::Transforms ||
+                                          keep_pixel_size;
   const Domain realized_target_domain = target_domain.realize_transformation(
-      should_realize_translation);
+      should_realize_translation, keep_pixel_size);
 
   /* The input have an almost identical domain to the realized target domain, so no need to realize
    * it and the operation is not needed. */

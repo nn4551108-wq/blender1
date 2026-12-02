@@ -56,20 +56,33 @@ bool Domain::is_equal(const Domain &a, const Domain &b, const float epsilon)
          math::is_equal(a.transformation, b.transformation, epsilon);
 }
 
-Domain Domain::realize_transformation(const bool realize_translation) const
+Domain Domain::realize_transformation(const bool realize_translation,
+                                      const bool keep_pixel_size) const
 {
+  /* The part of the transformation that is kept unrealized. That is, the translation if it is not
+   * realized, and the pixel size scale if it is kept. */
+  const float3x3 pixel_size_scale = keep_pixel_size ?
+                                        math::from_scale<float3x3>(this->pixel_size) :
+                                        float3x3::identity();
+  const float3x3 translation = math::from_location<float3x3>(this->transformation.location());
+  const float3x3 kept_transformation = realize_translation ? pixel_size_scale :
+                                                             translation * pixel_size_scale;
+
+  /* The rotation and scale to realize, excluding the pixel size scale if it is kept. */
+  const float2x2 realized_rotation_and_scale = float2x2(this->transformation) *
+                                               float2x2(math::invert(pixel_size_scale));
+
   /* If the domain is only infinitesimally rotated or scaled, only realize the translation if
    * needed, otherwise, return as is. */
-  const float3x3 translation = math::from_location<float3x3>(this->transformation.location());
-  if (math::is_equal(float2x2(this->transformation), float2x2::identity(), 10e-6f)) {
+  if (math::is_equal(realized_rotation_and_scale, float2x2::identity(), 10e-6f)) {
     Domain realized_domain = *this;
-    realized_domain.transformation = realize_translation ? float3x3::identity() : translation;
+    realized_domain.transformation = kept_transformation;
     return realized_domain;
   }
 
   /* Eliminate the translation component of the transformation. Translation is ignored since it has
    * no effect on the size of the domain and will be restored later if needed. */
-  const float3x3 transformation = float3x3(float2x2(this->transformation));
+  const float3x3 transformation = float3x3(realized_rotation_and_scale);
 
   /* Translate the input such that it is centered in the virtual compositing space. */
   const float2 center_translation = -float2(this->display_size) / 2.0f;
@@ -94,7 +107,7 @@ Domain Domain::realize_transformation(const bool realize_translation) const
   realized_domain.display_size = math::max(int2(1), new_integer_display_window.size());
   realized_domain.data_size = math::max(int2(1), new_integer_data_window.size());
   realized_domain.data_offset = new_integer_data_window.min - new_integer_display_window.min;
-  realized_domain.transformation = realize_translation ? float3x3::identity() : translation;
+  realized_domain.transformation = kept_transformation;
   return realized_domain;
 }
 

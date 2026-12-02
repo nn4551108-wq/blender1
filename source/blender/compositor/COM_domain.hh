@@ -199,8 +199,11 @@ class Domain {
    * transformation. For instance, if the domain is rotated, the returned domain will have zero
    * rotation but expanded size to account for the bounding box of the domain after rotation.
    * Similarly, if the realize_translation argument is true, translation will be set to zero,
-   * though this will not affect the size of the domain in any way. */
-  Domain realize_transformation(const bool realize_translation = false) const;
+   * though this will not affect the size of the domain in any way. If the keep_pixel_size argument
+   * is true, the scale that represents the pixel size is not realized, the size of the domain is
+   * computed without it and it is kept in the transformation of the returned domain. */
+  Domain realize_transformation(const bool realize_translation = false,
+                                const bool keep_pixel_size = false) const;
 
   /* Returns a domain of size 1x1 and an identity transformation. */
   static Domain identity();

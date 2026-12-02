@@ -48,6 +48,7 @@ class PanelDeclaration;
 enum class CompositorInputRealizationMode : int8_t {
   None,
   Transforms,
+  TransformsExceptPixelSize,
   OperationDomain,
 };
 

@@ -33,7 +33,9 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .hide_value()
-      .compositor_realization_mode(CompositorInputRealizationMode::Transforms)
+      /* The image is sampled in normalized coordinates, so its pixel size is irrelevant and
+       * realizing it would needlessly resample the image. */
+      .compositor_realization_mode(CompositorInputRealizationMode::TransformsExceptPixelSize)
       .structure_type(StructureType::Dynamic);
   b.add_output<decl::Color>("Image"_ustr)
       .structure_type(StructureType::Dynamic)

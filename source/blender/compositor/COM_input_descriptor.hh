@@ -21,6 +21,11 @@ enum class InputRealizationMode : uint8_t {
   None,
   /* The rotation and scale transforms of the input should be realized. */
   Transforms,
+  /* Same as Transforms, but the scale that represents the pixel size of the input is not realized
+   * and is kept as a transformation, so the input is not resampled to its pixel size. Useful for
+   * inputs that are sampled in normalized coordinates, like the image of the Map UV node. See the
+   * pixel_size member of the Domain class. */
+  TransformsExceptPixelSize,
   /* The input should be realized on the operation domain, noting that the operation domain have
    * its transforms realized. */
   OperationDomain,
