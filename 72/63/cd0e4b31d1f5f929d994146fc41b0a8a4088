@@ -2,4 +2,4 @@ Referenced by commit c9654f54410, Fix: Draw: Ensure types without handle ranges 
 Referenced by issue #166475, Fix: Draw: Ensure types without handle ranges support are created as single object refs
 Referenced by issue #166401, Crashes displaying UV editor on instanced object
 Referenced by issue #166257, UV editor redraws when navigating in camera view in 3D viewport
-Referenced by pull request #167044, Fix #166401: Crashes displaying UV editor on instanced object
+Referenced by pull request #167044, [5.3]: Fix #166401: Crashes displaying UV editor on instanced object
