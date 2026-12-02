@@ -26,6 +26,7 @@
 #include "BKE_fcurve.hh"
 #include "BKE_global.hh"
 #include "BKE_grease_pencil.hh"
+#include "BKE_key.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_library.hh"
@@ -342,6 +343,56 @@ class PoseBoneChannelAPI : public AbstractChannelAPI {
   }
 };
 
+class ShapeKeyChannelAPI : public AbstractChannelAPI {
+  PointerRNA shape_key_ptr_;
+
+ public:
+  ShapeKeyChannelAPI(const PointerRNA &shape_key_ptr) : shape_key_ptr_(shape_key_ptr)
+  {
+    BLI_assert(shape_key_ptr.has_owner_id());
+    BLI_assert(shape_key_ptr.has_data());
+    BLI_assert(shape_key_ptr.type == RNA_ShapeKey);
+  }
+
+  void set_selected(const bContext & /*C*/,
+                    const bool is_selected,
+                    const bool /* do_sync_to_secondary */) override
+  {
+    KeyBlock *shape_key = this->shape_key_ptr_.data_as<KeyBlock>();
+    flag_update(shape_key->flag, KeyBlockFlag::KEYBLOCK_SEL, is_selected);
+    WM_main_add_notifier(NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+  }
+  bool is_selected() const override
+  {
+    const KeyBlock *shape_key = this->shape_key_ptr_.data_as<KeyBlock>();
+    return flag_is_set(shape_key->flag, KeyBlockFlag::KEYBLOCK_SEL);
+  }
+  void set_active(const bContext &C, bool /* do_sync_to_secondary */) override
+  {
+    /* The active shape key index is stored on the object for some crazy reason,
+     * so we have to find the right object.
+     *
+     * For now, we just check the active object, and if it's not a match we bail.
+     * In practice this is fine, because changing the active shape key is only
+     * meaningful when working on the active object anyway. */
+    Object *active_object = CTX_data_active_object(&C);
+    if (active_object == nullptr) {
+      return;
+    }
+
+    /* Double-check that the active object uses the `Key` that has this shape key. */
+    Key *key = BKE_key_from_object(active_object);
+    if (key == nullptr || &key->id != this->shape_key_ptr_.owner_id) {
+      return;
+    }
+
+    KeyBlock *shape_key = this->shape_key_ptr_.data_as<KeyBlock>();
+    active_object->shapenr = BLI_findindex(&key->block, shape_key) + 1;
+
+    WM_main_add_notifier(NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+  }
+};
+
 void AbstractChannelAPI::set_active(const bContext & /*C*/, bool /*do_sync_to_secondary*/) {}
 
 std::unique_ptr<AbstractChannelAPI> create_channel_api(const AnimationChannel &channel)
@@ -382,6 +433,9 @@ std::unique_ptr<AbstractChannelAPI> create_channel_api(const AnimationChannel &c
   }
   if (ptr.type == RNA_PoseBone) {
     return std::make_unique<PoseBoneChannelAPI>(ptr);
+  }
+  if (ptr.type == RNA_ShapeKey) {
+    return std::make_unique<ShapeKeyChannelAPI>(ptr);
   }
 
   /* Keep last. Most generic channel API. */
@@ -1042,6 +1096,21 @@ void SummaryChannel::finalize_after_grouping(const bool collapse_leaf_summaries)
   }
 
   this->is_default_collapsed_ = all_children_are_datachannel && collapse_leaf_summaries;
+}
+
+void SummaryChannel::scrub_sentinel_children()
+{
+  for (int64_t i = 0; i < this->children_.size();) {
+    AnimationChannel *child = this->children_[i];
+    if (child->type() == AnimationChannelType::DATA &&
+        static_cast<DataChannel *>(child)->data_type() == DataChannelType::SENTINEL)
+    {
+      this->children_.remove_and_reorder(i);
+      continue;
+    }
+
+    i++;
+  }
 }
 
 void SummaryChannel::sort_children()
