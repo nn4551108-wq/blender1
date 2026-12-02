@@ -661,7 +661,7 @@ static bool vfont_char_is_combining(const char32_t charcode, const float char_wi
 static char32_t vfont_char_apply_smallcaps(char32_t charcode, const bool is_smallcaps)
 {
   if (is_smallcaps) [[unlikely]] {
-    return towupper(charcode);
+    return toupper(charcode);
   }
   return charcode;
 }
@@ -1364,13 +1364,8 @@ static void vfont_char_ref_build(const Curve &cu,
 {
   const bool is_smallcaps = char_ref.is_smallcaps;
   if (char_ref.shape == nullptr) {
-    float2 offset = ct.offset;
-    if (ct.mark_offset_y != 0.0f) {
-      const float shear_x = cu.shear * ct.mark_offset_y;
-      offset += float2(math::cos(ct.rotate), -math::sin(ct.rotate)) * shear_x;
-    }
     vfont_char_build_impl(
-        cu, nubase, char_ref.vchar, info, is_smallcaps, offset, ct.rotate, charidx, fsize);
+        cu, nubase, char_ref.vchar, info, is_smallcaps, ct.offset, ct.rotate, charidx, fsize);
     return;
   }
 
@@ -1728,13 +1723,15 @@ static bool vfont_to_curve(Object *ob,
   while (i <= slen) {
     /* Characters in the list. */
     info = &custrinfo[i];
-    const char32_t charcode = vfont_char_apply_smallcaps(mem[i],
-                                                         (info->flag & CU_CHINFO_SMALLCAPS) != 0);
-    if (mem[i] != charcode) {
-      BLI_assert(ct == &chartransdata[i]);
-      ct->is_smallcaps = true;
+    char32_t charcode = mem[i];
+    if (info->flag & CU_CHINFO_SMALLCAPS) {
+      charcode = towupper(charcode);
+      if (mem[i] != charcode) {
+        BLI_assert(ct == &chartransdata[i]);
+        ct->is_smallcaps = true;
+      }
     }
-    /* From now on `ct->is_smallcaps` gives the code-point, see #vfont_char_apply_smallcaps. */
+    /* The #vfont_char_apply_smallcaps function can be used from now on. */
 
     vfont_info_context_update(&vfinfo_ctx, cu, info);
 
@@ -1901,7 +1898,6 @@ static bool vfont_to_curve(Object *ob,
         const float base_center = (offset_x_base + offset.x) * 0.5f;
         ct->offset.x = base_center - BLI_rctf_cent_x(&char_ref.vchar->bounds);
         ct->offset.y = offset.y;
-        ct->mark_offset_y = 0.0f;
 
         /* Vertical: reposition above/below marks (follows HarfBuzz `position_mark`). */
         if (che_base) {
@@ -1924,7 +1920,6 @@ static bool vfont_to_curve(Object *ob,
               offset_y += correction;
             }
             base_ymax_accum += mark_height;
-            ct->mark_offset_y = offset_y;
             ct->offset.y += offset_y;
           }
           else {
@@ -1937,7 +1932,6 @@ static bool vfont_to_curve(Object *ob,
               offset_y = 0.0f;
             }
             base_ymin_accum -= mark_height;
-            ct->mark_offset_y = offset_y;
             ct->offset.y += offset_y;
           }
         }
@@ -2039,25 +2033,31 @@ static bool vfont_to_curve(Object *ob,
       }
     }
     else if ((cu.spacemode == CU_ALIGN_X_JUSTIFY) && use_textbox) {
-      /* Only lines ending in a wrap are justified, by widening their spaces:
-       * each character moves right by the slack of the spaces before it. */
-      int line_start = 0;
-      for (int line = 0; line < lnr; line++) {
-        const TempLineInfo &li = lineinfo[line];
-        const int line_end = line_start + li.char_nr;
-        if ((mem[line_end] != '\n') && (chartransdata[line_end].do_break != 0) &&
-            (li.wspace_nr > 0))
+      float curofs = 0.0f;
+      for (i = 0; i <= slen; i++) {
+        for (j = i; (mem[j]) && (mem[j] != '\n') && (chartransdata[j].do_break == 0) && (j < slen);
+             j++)
         {
-          const float slack = ((li.x_max - li.x_min) + cu_offset_scale.x) / float(li.wspace_nr);
-          float curofs = 0.0f;
-          for (i = line_start; i <= line_end; i++) {
-            if ((mem[i] == ' ') && (i < line_end)) {
-              curofs += slack;
-            }
-            chartransdata[i].offset.x += curofs;
-          }
+          /* Pass. */
         }
-        line_start = line_end + 1;
+
+        if ((mem[j] != '\n') && (chartransdata[j].do_break != 0)) {
+          /* Skip terminator spaces (those that became the wrap break point):
+           * they were removed from `wspace_nr` so they don't receive slack
+           * and dividing by `wspace_nr` here would be a divide-by-zero on
+           * lines whose only space was consumed by the wrap. */
+          if (mem[i] == ' ' && chartransdata[i].do_break == 0) {
+            TempLineInfo *li;
+
+            li = &lineinfo[ct->linenr];
+            curofs += ((li->x_max - li->x_min) + cu_offset_scale.x) / float(li->wspace_nr);
+          }
+          ct->offset.x += curofs;
+        }
+        if (mem[i] == '\n' || chartransdata[i].do_break) {
+          curofs = 0;
+        }
+        ct++;
       }
     }
   }

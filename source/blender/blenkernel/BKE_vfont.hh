@@ -25,10 +25,6 @@ struct Nurb;
 struct CharTrans {
   float2 offset;
   float rotate;
-  /**
-   * How far an unshaped combining mark is raised (or lowered) over its base.
-   */
-  float mark_offset_y;
   short linenr, charnr, wordnr;
 
   uint do_break : 1;

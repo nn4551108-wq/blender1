@@ -40,7 +40,7 @@ void BKE_vfontdata_metrics_get_defaults(VFontData_Metrics *metrics)
 
 VFontData *BKE_vfontdata_from_freetypefont(PackedFile *pf)
 {
-  int fontid = BLF_load_mem_unique("FTVFont", static_cast<const uchar *>(pf->data), pf->size);
+  int fontid = BLF_load_mem("FTVFont", static_cast<const uchar *>(pf->data), pf->size);
   if (fontid == -1) {
     return nullptr;
   }
@@ -110,7 +110,7 @@ static int vfont_blf_load(VFont *vfont)
   if (data.is_empty()) {
     return -1;
   }
-  return BLF_load_mem_unique(vfont->data->name, data.data(), int(data.size()));
+  return BLF_load_mem(vfont->data->name, data.data(), int(data.size()));
 }
 
 /**
@@ -147,6 +147,14 @@ VChar *BKE_vfontdata_char_from_freetypefont(VFont *vfont, uint character)
   if (!vfont) {
     return nullptr;
   }
+
+  /* If the default font is selected (usually because nothing has been selected)
+   * then allow use of the fallback font stack when characters are not found in it.
+   * This allows a nice first experience, for testing, and allows the translation of the initial
+   * "Text" string. However, when a different specific font then do not use fallback,
+   * only allow characters that are included in that font.
+   * Do this for predictable control of what is shown when selecting specific fonts,
+   * also for consistent output when the UI fonts are changed or updated. */
   const bool use_fallback = BKE_vfont_is_builtin(vfont);
 
   return vfont_vchar_load(vfont, vfont->data->characters, character, [&](int font_id, VChar *che) {
