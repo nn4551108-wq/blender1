@@ -394,9 +394,8 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
         agrp = cbag ? cbag->channel_group_find(mpt.pchan->name) : nullptr;
 
         if (agrp) {
-          animrig::Channelbag &channelbag = agrp->channelbag->wrap();
-          fcurves = channelbag.fcurves().slice(agrp->fcurve_range_start,
-                                               agrp->fcurve_range_length);
+          animrig::ChannelGroup &channel_group = agrp->wrap();
+          fcurves = channel_group.fcurves();
         }
       }
       else {
