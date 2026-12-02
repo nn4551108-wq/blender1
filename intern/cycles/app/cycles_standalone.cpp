@@ -39,6 +39,7 @@ CCL_NAMESPACE_BEGIN
 
 struct RestirOptions {
   int use_restir = -1;
+  int restir_gi = -1;
   int use_initial_resampling = -1;
   int use_spatial_resampling = -1;
   int use_temporal = -1;
@@ -155,6 +156,9 @@ static void scene_apply_options()
 
   if (restir.use_restir >= 0) {
     integrator->set_use_restir(restir.use_restir != 0);
+  }
+  if (restir.restir_gi >= 0) {
+    integrator->set_restir_gi(restir.restir_gi != 0);
   }
   if (restir.use_initial_resampling >= 0) {
     integrator->set_use_initial_resampling(restir.use_initial_resampling != 0);
@@ -515,6 +519,9 @@ static void options_parse(const int argc, const char **argv)
   ap.arg("--restir %d:BOOL").help("Enable ReSTIR - Spatiotemporal reservoir resampling").action([&](auto argv) {
     parse_int(argv, &options.restir.use_restir);
   });
+  ap.arg("--restir-gi %d:BOOL").help("Enable ReSTIR GI").action([&](auto argv) {
+    parse_int(argv, &options.restir.restir_gi);
+  });
   ap.arg("--restir-initial %d:BOOL").help("Enable initial resampling").action([&](auto argv) {
     parse_int(argv, &options.restir.use_initial_resampling);
   });
@@ -597,6 +604,7 @@ static void options_parse(const int argc, const char **argv)
 
   const int boolean_options[] = {
       restir.use_restir,
+      restir.restir_gi,
       restir.use_initial_resampling,
       restir.use_spatial_resampling,
       restir.use_temporal,

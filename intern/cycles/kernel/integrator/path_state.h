@@ -467,7 +467,7 @@ ccl_device_forceinline bool light_is_direct_illumination(IntegratorState state)
 }
 
 // TODO(Tri): Rename or what?
-ccl_device_forceinline bool path_use_restir(KernelGlobals kg, IntegratorState state)
+ccl_device_forceinline bool path_use_restir(KernelGlobals kg, IntegratorState state) // TODO(Tri): Remove?
 {
 // ccl_debug_printf("path_use_restir() use_initial_resampling=%d\n\n", kernel_data.integrator.use_initial_resampling);
 
@@ -475,6 +475,19 @@ ccl_device_forceinline bool path_use_restir(KernelGlobals kg, IntegratorState st
          kernel_data.integrator.use_restir &&
         //  kernel_data.integrator.use_initial_resampling &&
          kernel_data.integrator.use_direct_light;
+}
+
+/* ReSTIR GI is on: indirect light found after the primary scatter is gathered in the pixel's GI
+ * sample. With it off, everything but the DI candidates takes the plain Cycles route. */
+ccl_device_forceinline bool restir_gi_enabled(KernelGlobals kg)
+{
+  return kernel_data.integrator.use_restir && kernel_data.integrator.restir_gi &&
+         kernel_data.integrator.use_direct_light;
+}
+
+ccl_device_forceinline bool path_use_restir_gi(KernelGlobals kg, IntegratorState state)
+{
+  return INTEGRATOR_STATE(state, path, bounce) >= 1 && restir_gi_enabled(kg);
 }
 
 CCL_NAMESPACE_END

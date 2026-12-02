@@ -559,6 +559,12 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         default=True,
     )
 
+    restir_gi: BoolProperty(
+        name="ReSTIR GI",
+        description="Resample indirect light with ReSTIR GI.",
+        default=True,
+    )
+
     use_initial_resampling: BoolProperty(
         name="Initial Resampling",
         description="Process several light or BSDF samples using Resampled Importance Sampling",

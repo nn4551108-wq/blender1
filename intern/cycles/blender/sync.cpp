@@ -443,6 +443,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
  * and power_heuristic() / light_sample_mis_weight_nee() / light_sample_mis_weight_forward() on the legacy. */
 	/* ReSTIR. */
   const bool use_restir = get_boolean(cscene, "use_restir");
+  bool restir_gi = get_boolean(cscene, "restir_gi");
 
   bool use_initial_resampling  = get_boolean(cscene, "use_initial_resampling");
   bool use_spatial_resampling  = get_boolean(cscene, "use_spatial_resampling");
@@ -469,7 +470,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   }
 
   if (!use_restir) {
-    use_initial_resampling = use_spatial_resampling = use_temporal = false;
+    restir_gi = use_initial_resampling = use_spatial_resampling = use_temporal = false;
   }
 
   if (!use_initial_resampling) {
@@ -488,6 +489,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   /* TODO(weizhen): add proper flags if necessary. */
   integrator->set_use_restir(use_initial_resampling + (use_spatial_resampling << 1) +
                              /*(pairwise_mis << 2) + */(use_temporal << 3));
+  integrator->set_restir_gi(restir_gi);
   integrator->set_use_initial_resampling(use_initial_resampling);
   integrator->set_use_temporal(use_temporal);
   integrator->set_use_spatial_resampling(use_spatial_resampling);

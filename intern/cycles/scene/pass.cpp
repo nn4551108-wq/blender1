@@ -442,7 +442,7 @@ PassInfo Pass::get_info(const PassType type,
     /*
      * 0–2	  x2 position
      * 3	    x2 normal, octahedral 12+12 bits
-     * 4–6	  Lo, float3
+     * 4–6	  gather_radiance, float3
      * 7	    total_weight
      * 8	    M + (age << 12), an exact integer
      * 9	    path_flag
@@ -452,7 +452,6 @@ PassInfo Pass::get_info(const PassType type,
       pass_info.num_components = 14;
       break;
     case PASS_RESTIR_PT_RESERVOIR:
-      /* Would be 6 without RGBE compression. */
       pass_info.num_components = 14;
       break;
 	  case PASS_SURFACE_DATA:

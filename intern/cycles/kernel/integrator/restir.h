@@ -1260,8 +1260,15 @@ ccl_debug_printf("integrator_evaluate_final_samples() FINAL stage=1 px=%u\n", pi
     if (const ccl_global float *vrec = restir_volume_record(kg, pixel_index, render_buffer)) {
       integrator_final_volume(kg, state, render_buffer, vrec); // bool
     }
-    integrator_path_next(state, DEVICE_KERNEL_INTEGRATOR_FINAL_EVALUATION,
-                         DEVICE_KERNEL_INTEGRATOR_RESTIR_PT_EVALUATION);
+
+    /* Send the path to RESTIR_PT_EVALUATION only when the switch is on. */
+    if (restir_gi_enabled(kg)) {
+      integrator_path_next(state, DEVICE_KERNEL_INTEGRATOR_FINAL_EVALUATION,
+                           DEVICE_KERNEL_INTEGRATOR_RESTIR_PT_EVALUATION);
+    }
+    else {
+      integrator_path_terminate(kg, state, render_buffer, DEVICE_KERNEL_INTEGRATOR_FINAL_EVALUATION);
+    }
     return;
   }
 
@@ -1358,7 +1365,10 @@ ccl_debug_printf("FINAL px=%u thr=(%f,%f,%f) rad=(%f,%f,%f)\n", pixel_index,
 
 // TODO(Tri): Mark this & restir_unpack_neighbor() as ccl_device_noinline to avoid stackoverflow?
 // !!!: still compares only object/type, so exit and non-exit pixels can mix
-/* GI/PT spatial neighbor-combine step. */
+/* GI/PT spatial neighbor-combine step.
+ * A reused sample keeps the radiance it had towards its original pixel; it is not re-evaluated
+ * for the receiver's direction. That is exact for a diffuse gather point & BIASED for a glossy
+ * one. Accepted for now; Fixed in Enhanced-ReSTIR? */
 ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
                                             IntegratorState state,
                                             const ccl_private SpatialResampling *resampling,
@@ -1600,8 +1610,11 @@ ccl_device_noinline bool integrator_restir_surface(KernelGlobals kg,
   GlobalReservoir current_pt;
   global_reservoir_init(kg, &current_pt);
 
-  streaming_pt_samples(
-      kg, state, &spatial_resampling, &current_pt, &rng_state, samples, render_buffer);
+  /* GI spatial dispatch. */
+  if (restir_gi_enabled(kg)) {
+    streaming_pt_samples(
+        kg, state, &spatial_resampling, &current_pt, &rng_state, samples, render_buffer);
+  }
 
   const bool write_prev = (INTEGRATOR_STATE(state, path, spatial_iteration) + 1) % 2; // !!!: Read uses const bool read_prev = spatial_iteration % 2;
 // !!!: Does film_add_reservoir_pt() execute against the same buffer that the subsequent spatial iteration expects to read? Yes

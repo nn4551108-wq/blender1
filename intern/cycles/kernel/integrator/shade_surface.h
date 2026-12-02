@@ -195,30 +195,29 @@ ccl_device_forceinline void integrate_surface_emission(KernelGlobals kg,
 
   guiding_record_surface_emission(kg, state, L, mis_weight);
 
-  if (path_use_restir(kg, state)) {
+  const bool use_di = path_use_restir(kg, state) && INTEGRATOR_STATE(state, path, bounce) == 1 &&
+                      !INTEGRATOR_STATE(state, path, restir_di_disabled);
+  const bool use_gi = !use_di && path_use_restir_gi(kg, state);
+
+  if (use_di) {
     /* Evaluate the pdf to sample this light from the previous shading point. */
     LightSample ls ccl_optional_struct_init;
     LightSampleReference ref = light_reference_empty(); // !!!: triangle_light_sample_from_intersection() should fully populate the ref
 
     triangle_light_sample_from_intersection(kg, state, sd, &ls, &ref);
-
     // !!!(Tri): Weizhen explicitly assigned: ls.pdf = nee_pdf
     ls.pdf = light_sample_pdf_surface(kg, state, path_visibility, path_flag, sd);
-
-    if (INTEGRATOR_STATE(state, path, bounce) == 1 &&
-        !INTEGRATOR_STATE(state, path, restir_di_disabled)) {
-      // !!!(Tri): Ensure Correctness;
-      film_add_reservoir_di(kg, state, L, ls, ref, rng_state, render_buffer);
-    }
-    else {
-      // !!!: Compare against the GI
-      // !!!: ReSTIR PT lifecycle must be active, otherwise, dark multipass shadings will occur
-      const Spectrum contribution = INTEGRATOR_STATE(state, path, throughput) * L * mis_weight;
-      ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
-
-      film_add_reservoir_pt(kg, path_flag, contribution, rng_state, buffer); // ???: GI or basically for emitters?
-    }
+    film_add_reservoir_di(kg, state, L, ls, ref, rng_state, render_buffer);
   }
+  else if (use_gi) {
+    // !!!: Compare against the GI
+    // !!!: ReSTIR PT lifecycle must be active, otherwise, dark multipass shadings will occur
+    const Spectrum contribution = INTEGRATOR_STATE(state, path, throughput) * L * mis_weight;
+    ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
+
+    film_add_reservoir_pt(kg, path_flag, contribution, rng_state, buffer); // ???: GI or basically for emitters?
+  }
+  /* Legacy non-ReSTIR block. */
   else {
     film_write_surface_emission( // ???: GI or basically for emitters? 
         kg, state, L, mis_weight, render_buffer, object_lightgroup(kg, sd->object));
@@ -1219,7 +1218,7 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
 
   /* ReSTIR GI: remember the primary scatter so the sample can later be expressed as the radiance (would probably be removed in upcoming stages...)
    * leaving x2. Specular & transmission lobes get no gather sample & fall back to the plain estimator. */
-  if (kernel_data.integrator.use_restir && INTEGRATOR_STATE(state, path, bounce) == 0 &&
+  if (restir_gi_enabled(kg) && INTEGRATOR_STATE(state, path, bounce) == 0 &&
       !(label & (LABEL_TRANSPARENT | LABEL_SINGULAR | LABEL_TRANSMIT)))
   {
     film_write_gi_primary(
@@ -1467,7 +1466,7 @@ ccl_debug_printf("integrate_surface() px=%u is_sss_exit_primary=%u\n",
 
       /* ReSTIR GI: the surface shaded at bounce 1 is the gather point x2. Every forward hit
        * recorded later on this path is radiance leaving it. */
-      if (kernel_data.integrator.use_restir && INTEGRATOR_STATE(state, path, bounce) == 1) {
+      if (restir_gi_enabled(kg) && INTEGRATOR_STATE(state, path, bounce) == 1) {
         film_write_gi_x2(kg, state, render_buffer, sd.P, sd.N);
       }
 

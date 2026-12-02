@@ -85,15 +85,18 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
 
   guiding_record_surface_emission(kg, state, eval, mis_weight);
 
+  const bool use_di = INTEGRATOR_STATE(state, path, bounce) == 1 &&
+                      !INTEGRATOR_STATE(state, path, restir_di_disabled);
+  const bool use_gi = !use_di && path_use_restir_gi(kg, state);
+
   /* Write to render buffer. */
-  if (path_use_restir(kg, state)) {
+  if (use_di || use_gi) {
     /* Load random number state. */
     RNGState rng_state;
     path_state_rng_load(state, &rng_state);
 
-    /* TODO(weizhen): this has artifacts when `num_hits > 1` due to transparent lights. */
-    if (INTEGRATOR_STATE(state, path, bounce) == 1 &&
-        !INTEGRATOR_STATE(state, path, restir_di_disabled)) {
+    /* TODO(Weizhen): TODO(Tri): this has artifacts when `num_hits > 1` due to transparent lights. */
+    if (use_di) { // ???: A mirror lobe is a delta, so its evaluation is zero and the candidate contributes nothing.
       /* Reconstruct both LightSample and the ReSTIR reference */
       LightSample ls ccl_optional_struct_init;
       LightSampleReference ref = light_reference_empty();
@@ -110,9 +113,9 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
         film_add_reservoir_di(kg, state, eval, ls, ref, &rng_state, render_buffer);
       }
     }
-    /* film_add_reservoir_pt() handles the path → ray → emissive-geometry here.
-     * path → ray → miss → World/background is contained inside integrate_background(). */
-    else {
+    /* GI: film_add_reservoir_pt() handles the path->ray->emissive-geometry here.
+     * path->ray->miss->World/background is contained inside integrate_background(). */
+    else if (use_gi) {
 // ccl_debug_printf("integrate_light_forward: ABOUT TO PT INSERT, bounce=%d\n",
 //        INTEGRATOR_STATE(state, path, bounce));
 
@@ -131,11 +134,11 @@ ccl_debug_printf("integrate_light_forward: PT INSERT pixel=%u buffer=%p ptr not 
        INTEGRATOR_STATE(state, path, render_pixel_index), buffer);
     }
   }
-  /* None-ReSTIR Path. */
+  /* Legacy non-ReSTIR path. */
   else {
     const ccl_global KernelLight *klight = &kernel_data_fetch(lights, isect.prim);
 
-    film_write_surface_emission(
+    film_write_surface_emission( 
         kg, state, eval, mis_weight, render_buffer, object_lightgroup(kg, klight->object_id));
   }
 
