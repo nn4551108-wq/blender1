@@ -223,6 +223,26 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     }
   }
 
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
+    for (bScreen &screen : bmain->screens) {
+      for (ScrArea &area : screen.areabase) {
+        for (SpaceLink &space : area.spacedata) {
+          if (space.spacetype != SPACE_SEQ) {
+            continue;
+          }
+          ListBaseT<ARegion> *regionbase = (&space == area.spacedata.first_) ? &area.regionbase :
+                                                                               &space.regionbase;
+          if (ARegion *audio_meter = do_versions_add_region_if_not_found(
+                  regionbase, RGN_TYPE_AUDIO_METER, "audio meter", RGN_TYPE_UI))
+          {
+            audio_meter->alignment = RGN_ALIGN_RIGHT | RGN_SPLIT_SCALE_PREV;
+            audio_meter->flag = RGN_FLAG_NO_USER_RESIZE;
+          }
+        }
+      }
+    }
+  }
+
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
    * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.

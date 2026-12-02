@@ -3281,6 +3281,9 @@ static void SCREEN_OT_area_split(wmOperatorType *ot)
 struct RegionMoveData {
   AZone *az;
   ARegion *region;
+  /** XXX TODO(john): This might be hacky, have to iterate on region code here.
+   * Region with #RGN_SPLIT_SCALE_PREV whose edge started the drag, if any. */
+  ARegion *scale_prev;
   ScrArea *area;
   wmWindow *win;
   void *draw_callback;
@@ -3333,6 +3336,11 @@ static wmOperatorStatus region_scale_invoke(bContext *C, wmOperator *op, const w
     op->customdata = rmd;
 
     rmd->az = az;
+    if ((az->region->alignment & RGN_SPLIT_SCALE_PREV) &&
+        !(az->region->alignment & RGN_ALIGN_HIDE_WITH_PREV))
+    {
+      rmd->scale_prev = az->region;
+    }
     /* special case for region within region - this allows the scale of
      * the parent region if the azone edge is not the edge splitting
      * both regions */
@@ -3342,7 +3350,9 @@ static wmOperatorStatus region_scale_invoke(bContext *C, wmOperator *op, const w
       rmd->region = az->region->prev;
     }
     /* Flag to always forward scaling to the previous region. */
-    else if (az->region->prev && (az->region->alignment & RGN_SPLIT_SCALE_PREV)) {
+    else if (az->region->prev && (az->region->alignment & RGN_SPLIT_SCALE_PREV) &&
+             !(az->region->flag & RGN_FLAG_HIDDEN))
+    {
       rmd->region = az->region->prev;
     }
     else {
@@ -3446,7 +3456,8 @@ static void region_scale_apply_stack(RegionMoveData *rmd,
                                      const int size_no_snap,
                                      const float aspect)
 {
-  if (!(rmd->region->alignment & RGN_STACK_ON_PREV) && rmd->region->next &&
+  ARegion *scale_prev = rmd->scale_prev;
+  if (!scale_prev && !(rmd->region->alignment & RGN_STACK_ON_PREV) && rmd->region->next &&
       !(rmd->region->next->alignment & RGN_STACK_ON_PREV))
   {
     return;
@@ -3462,13 +3473,29 @@ static void region_scale_apply_stack(RegionMoveData *rmd,
   {
     target = rmd->region->next;
   }
-  else if ((rmd->region->flag & RGN_FLAG_HIDDEN) && (rmd->region->alignment & RGN_STACK_ON_PREV)) {
+  else if ((rmd->region->flag & RGN_FLAG_HIDDEN) && (rmd->region->alignment & RGN_STACK_ON_PREV) &&
+           size_no_snap < 0)
+  {
     target = rmd->region->prev;
+  }
+  else if (rmd->region == scale_prev && !(rmd->region->flag & RGN_FLAG_HIDDEN) &&
+           size_no_snap > prefsize)
+  {
+    /* XXX TODO(john) Fully pulled out, keep going by resizing the previous region. */
+    target = scale_prev->prev;
+  }
+  else if (scale_prev && rmd->region == scale_prev->prev &&
+           (rmd->region->flag & RGN_FLAG_HIDDEN) && size_no_snap < 0)
+  {
+    target = scale_prev;
   }
 
   if (target) {
     rmd->region = target;
     copy_v2_v2_int(rmd->orig_xy, event->xy);
+    if (target->flag & RGN_FLAG_HIDDEN) {
+      (axis_x ? target->sizex : target->sizey) = 0;
+    }
     rmd->origval = axis_x ? target->sizex : target->sizey;
   }
 }
@@ -6484,7 +6511,7 @@ static bool match_region_with_redraws(const ScrArea *area,
         break;
     }
   }
-  else if (regiontype == RGN_TYPE_SCRUBBING) {
+  else if (ELEM(regiontype, RGN_TYPE_SCRUBBING, RGN_TYPE_AUDIO_METER)) {
     return true;
   }
 

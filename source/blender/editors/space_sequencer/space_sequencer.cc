@@ -113,6 +113,13 @@ static SpaceLink *sequencer_create(const ScrArea * /*area*/, const Scene *scene)
   region->alignment = RGN_ALIGN_RIGHT;
   region->flag = RGN_FLAG_HIDDEN;
 
+  /* Audio meter. */
+  region = BKE_area_region_new();
+  BLI_addtail(&sseq->regionbase, static_cast<void *>(region));
+  region->regiontype = RGN_TYPE_AUDIO_METER;
+  region->alignment = RGN_ALIGN_RIGHT | RGN_SPLIT_SCALE_PREV;
+  region->flag = RGN_FLAG_NO_USER_RESIZE;
+
   /* Toolbar. */
   region = BKE_area_region_new();
 
@@ -1161,6 +1168,19 @@ static void sequencer_channel_region_draw(const bContext *C, ARegion *region)
   draw_channels(C, region);
 }
 
+static void sequencer_audio_meter_region_init(wmWindowManager * /*wm*/, ARegion *region)
+{
+  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_HEADER, region->winx, region->winy);
+}
+
+static void sequencer_audio_meter_region_listener(const wmRegionListenerParams *params)
+{
+  const wmNotifier *wmn = params->notifier;
+  if (wmn->category == NC_SCENE || (wmn->category == NC_SCREEN && wmn->data == ND_ANIMPLAY)) {
+    ED_region_tag_redraw(params->region);
+  }
+}
+
 static void sequencer_space_blend_read_data(BlendDataReader * /*reader*/, SpaceLink *sl)
 {
   SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(sl);
@@ -1338,6 +1358,17 @@ void ED_spacetype_sequencer()
   art->init = sequencer_channel_region_init;
   art->draw = sequencer_channel_region_draw;
   art->listener = sequencer_main_region_listener;
+  BLI_addhead(&st->regiontypes, art);
+
+  /* Audio meter. */
+  art = MEM_new_zeroed<ARegionType>("spacetype sequencer audio meter");
+  art->regionid = RGN_TYPE_AUDIO_METER;
+  art->prefsizex = 76;
+  art->keymapflag = ED_KEYMAP_UI;
+  art->poll = sequencer_channel_region_poll;
+  art->init = sequencer_audio_meter_region_init;
+  art->draw = sequencer_audio_meter_region_draw;
+  art->listener = sequencer_audio_meter_region_listener;
   BLI_addhead(&st->regiontypes, art);
 
   /* Tool header. */

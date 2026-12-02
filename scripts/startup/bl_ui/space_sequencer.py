@@ -443,6 +443,7 @@ class SEQUENCER_MT_view(Menu):
             layout.prop(st, "show_region_hud")
         if is_sequencer_only:
             layout.prop(st, "show_region_channels")
+            layout.prop(st, "show_region_audio_meter")
         layout.prop(st, "show_region_footer", text="Playback Controls")
         col = layout.column()
         col.prop(st, "show_scrubbing_region", text="Scrubbing")

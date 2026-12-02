@@ -8,6 +8,7 @@
  * \ingroup bke
  */
 
+#include <cmath>
 #include <mutex>
 #include <string>
 
@@ -314,6 +315,30 @@ void BKE_sound_stop_scene(Scene *scene);
 void BKE_sound_seek_scene(Main *bmain, Scene *scene);
 
 double BKE_sound_sync_scene(Scene *scene);
+
+/** Audio meter level data of a single output channel.
+ * Units are linear amplitude (e.g. 1.0 is 0 dB). */
+struct SoundLevel {
+  /** Highest amplitude from the current sample buffer. */
+  float peak = 0.0f;
+  /** Highest peak within the last few seconds (see #hold_seconds in #SoundMeterReader::read). */
+  float hold = 0.0f;
+  /** Highest amplitude since playback started. */
+  float max = 0.0f;
+};
+
+inline float BKE_sound_db_to_amplitude(const float db)
+{
+  return std::pow(10.0f, db / 20.0f);
+}
+
+inline float BKE_sound_amplitude_to_db(const float amplitude)
+{
+  return 20.0f * std::log10(amplitude);
+}
+
+SoundLevel BKE_sound_scene_level(const Scene *scene, int channel);
+bool BKE_sound_is_scene_playing(const Scene *scene);
 
 void BKE_sound_read_waveform(Main *bmain, bSound *sound, bool *stop);
 

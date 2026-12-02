@@ -724,8 +724,9 @@ enum eRegion_Type : short {
   RGN_TYPE_ASSET_SHELF = 14,
   RGN_TYPE_ASSET_SHELF_HEADER = 15,
   RGN_TYPE_SCRUBBING = 16,
+  RGN_TYPE_AUDIO_METER = 17,
 
-#define RGN_TYPE_NUM (RGN_TYPE_SCRUBBING + 1)
+#define RGN_TYPE_NUM (RGN_TYPE_AUDIO_METER + 1)
 };
 
 /** Use for function args. */

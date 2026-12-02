@@ -55,6 +55,7 @@ class SequencerRuntime {
 };
 
 /* Audio runtime data. */
+struct SoundMeter;
 struct SoundAnimationUse;
 struct SoundRecording;
 
@@ -94,6 +95,7 @@ struct SceneAudioRuntime {
   /* Held by readers of the audio animation that don't lock the audio device, see
    * #BKE_sound_audio_animation_use. */
   std::weak_ptr<SoundAnimationUse> animation_use;
+  std::shared_ptr<SoundMeter> meter;
 };
 
 class SceneRuntime : NonCopyable, NonMovable {

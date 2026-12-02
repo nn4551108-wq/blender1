@@ -1393,6 +1393,12 @@ static bool region_azone_edge_poll(const ScrArea *area,
   if (is_hidden && is_fullscreen) {
     return false;
   }
+  /* The tab of the previous region pulls out both, so don't draw two tabs on top of each other. */
+  if (is_hidden && (region->alignment & RGN_SPLIT_SCALE_PREV) && region->prev &&
+      (region->prev->flag & RGN_FLAG_HIDDEN))
+  {
+    return false;
+  }
   if (!is_hidden && ELEM(region->regiontype, RGN_TYPE_HEADER, RGN_TYPE_TOOL_HEADER)) {
     return false;
   }

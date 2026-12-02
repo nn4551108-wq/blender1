@@ -75,6 +75,7 @@
 #  include <file/FileWriter.h>
 #  include <fx/Accumulator.h>
 #  include <fx/AnimateableTimeStretchPitchScale.h>
+#  include <fx/EffectReader.h>
 #  include <fx/Envelope.h>
 #  include <fx/Highpass.h>
 #  include <fx/Limiter.h>
@@ -2011,7 +2012,6 @@ struct SoundListener {
 /* State of a Sequence that is read when mixing, apart from values of single frames. Values that
  * were not set since the recording started are unset. */
 struct SoundSequenceState {
-  std::optional<bool> muted;
   std::optional<SoundListener> listener;
   std::optional<float> fps;
 
@@ -2209,9 +2209,6 @@ static void sound_entry_state_apply(const AUD_Sequence &sequence,
 static void sound_sequence_state_apply(aud::Sequence &sequence,
                                        const bke::SoundSequenceState &state)
 {
-  if (state.muted && sequence.isMuted() != *state.muted) {
-    sequence.mute(*state.muted);
-  }
   if (state.fps && sequence.getFPS() != *state.fps) {
     sequence.setFPS(*state.fps);
   }
@@ -3185,6 +3182,82 @@ struct GlobalState {
 GlobalState g_state;
 }  // namespace
 
+/**
+ * Stored levels measured by #SoundMeterReader.
+ * Needs atomics as it is written by the audio thread and read by the UI.
+ *
+ * See #SoundLevel for info on peak/hold/max.
+ */
+struct bke::SoundMeter {
+  struct Channel {
+    std::atomic<float> peak = 0.0f;
+    std::atomic<float> hold = 0.0f;
+    std::atomic<float> max = 0.0f;
+    /** How long the current hold has lasted for. */
+    float hold_time = 0.0f;
+  };
+  std::array<Channel, SOUND_CHANNELS_SURROUND71> channels;
+  std::atomic<bool> muted = false;
+};
+
+namespace {
+
+class SoundMeterReader : public aud::EffectReader {
+  std::shared_ptr<bke::SoundMeter> meter_;
+
+ public:
+  SoundMeterReader(std::shared_ptr<aud::IReader> reader, std::shared_ptr<bke::SoundMeter> meter)
+      : aud::EffectReader(std::move(reader)), meter_(std::move(meter))
+  {
+  }
+
+  /**
+   * Fills #SoundMeter with measurements for each channel of this buffer's mixed scene audio.
+   * Silence the buffer afterwards if muted; this ensures that even if no sound is playing, we can
+   * still visualize what _would_ be playing, and just gray it out in the UI.
+   *
+   * Parameters are the same as those expected by #aud::IReader::read, see Audaspace doc comments.
+   */
+  void read(int &length, bool &eos, aud::sample_t *buffer) override
+  {
+    /* How fast the visualized bars should shorten (e.g. during silence right after a signal). */
+    constexpr float db_fall_per_sec = 20.0f;
+    /* How long to display the peak dB as a horizontal marker on each meter channel. */
+    constexpr float hold_seconds = 1.5f;
+
+    this->m_reader->read(length, eos, buffer);
+
+    const aud::Specs specs = this->m_reader->getSpecs();
+    const float seconds = length / float(specs.rate);
+    const float fall = BKE_sound_db_to_amplitude(-db_fall_per_sec * seconds);
+    const int channels_num = std::min(int(specs.channels), int(this->meter_->channels.size()));
+    for (const int i : IndexRange(channels_num)) {
+      bke::SoundMeter::Channel &channel = this->meter_->channels[i];
+      float buffer_peak = 0.0f;
+      for (const int sample : IndexRange(length)) {
+        buffer_peak = std::max(buffer_peak, std::abs(buffer[sample * specs.channels + i]));
+      }
+      channel.peak = std::max(buffer_peak, channel.peak * fall);
+      channel.max = std::max(buffer_peak, channel.max.load());
+      if (buffer_peak >= channel.hold) {
+        channel.hold = buffer_peak;
+        channel.hold_time = 0.0f;
+      }
+      else {
+        channel.hold_time += seconds;
+        if (channel.hold_time > hold_seconds) {
+          channel.hold = channel.peak.load();
+        }
+      }
+    }
+    if (this->meter_->muted) {
+      std::fill_n(buffer, length * specs.channels, 0.0f);
+    }
+  }
+};
+
+}  // namespace
+
 static void sound_device_close_no_lock()
 {
   if (g_state.sound_device) {
@@ -3621,8 +3694,12 @@ void BKE_sound_create_scene(Scene *scene)
   aud::Specs specs;
   specs.channels = aud::CHANNELS_STEREO;
   specs.rate = aud::RATE_48000;
-  audio.sound_scene = std::make_shared<aud::Sequence>(
-      specs, scene->frames_per_second(), scene->audio.flag & AUDIO_MUTE);
+
+  /* Never mute Audaspace's data, as a helpful sound meter should always visualize it. The meter
+   * itself will take care of muting audio if necessary once it has finished processing it. */
+  audio.sound_scene = std::make_shared<aud::Sequence>(specs, scene->frames_per_second(), false);
+  audio.meter = std::make_shared<bke::SoundMeter>();
+  audio.meter->muted = scene->audio.flag & AUDIO_MUTE;
   audio.sound_scene->setSpeedOfSound(scene->audio.speed_of_sound);
   audio.sound_scene->setDopplerFactor(scene->audio.doppler_factor);
   audio.sound_scene->setDistanceModel(aud::DistanceModel(scene->audio.distance_model));
@@ -3681,8 +3758,8 @@ void BKE_sound_reset_scene_specs(Scene *scene)
 void BKE_sound_mute_scene(Scene *scene, bool muted)
 {
   sound_verify_evaluated_id(&scene->id);
-  if (scene->runtime->audio.sound_scene) {
-    sound_sequence_update(scene, [&](bke::SoundSequenceState &state) { state.muted = muted; });
+  if (scene->runtime->audio.meter) {
+    scene->runtime->audio.meter->muted = muted;
   }
 }
 
@@ -3993,7 +4070,13 @@ static void sound_start_play_scene(Scene *scene)
 
   BKE_sound_reset_scene_specs(scene);
 
-  audio.playback_handle = bke::sound_device_play(g_state.sound_device, audio.sound_scene);
+  try {
+    audio.playback_handle = g_state.sound_device->play(
+        std::make_shared<SoundMeterReader>(audio.sound_scene->createReader(), audio.meter), true);
+  }
+  catch (aud::Exception &) {
+    audio.playback_handle = nullptr;
+  }
   if (audio.playback_handle) {
     audio.playback_handle->setLoopCount(-1);
   }
@@ -4033,6 +4116,9 @@ void BKE_sound_play_scene(Scene *scene)
   }
 
   if (status != aud::STATUS_PLAYING) {
+    for (bke::SoundMeter::Channel &channel : audio.meter->channels) {
+      channel.max = 0.0f;
+    }
     /* Seeking the synchronizer will also seek the playback handle.
      * Even if we don't have A/V sync on, keep the synchronizer and handle seek time in sync. */
     aud::DeviceManager::getDevice()->seekSynchronizer(cur_time);
@@ -4143,6 +4229,22 @@ double BKE_sound_sync_scene(Scene *scene)
     return scene->runtime->audio.playback_handle->getPosition();
   }
   return NAN_FLT;
+}
+
+SoundLevel BKE_sound_scene_level(const Scene *scene, const int channel)
+{
+  const bke::SceneAudioRuntime &audio = scene->runtime->audio;
+  if (!audio.meter || channel >= int(audio.meter->channels.size())) {
+    return {};
+  }
+  const bke::SoundMeter::Channel &meter_channel = audio.meter->channels[channel];
+  return {meter_channel.peak, meter_channel.hold, meter_channel.max};
+}
+
+bool BKE_sound_is_scene_playing(const Scene *scene)
+{
+  const AUD_Handle &handle = scene->runtime->audio.playback_handle;
+  return handle && handle->getStatus() == aud::STATUS_PLAYING;
 }
 
 static int sound_read(
@@ -4861,6 +4963,14 @@ void BKE_sound_seek_scene(Main * /*bmain*/, Scene * /*scene*/) {}
 double BKE_sound_sync_scene(Scene * /*scene*/)
 {
   return NAN_FLT;
+}
+SoundLevel BKE_sound_scene_level(const Scene * /*scene*/, int /*channel*/)
+{
+  return {};
+}
+bool BKE_sound_is_scene_playing(const Scene * /*scene*/)
+{
+  return false;
 }
 void BKE_sound_read_waveform(Main *bmain,
                              bSound *sound,

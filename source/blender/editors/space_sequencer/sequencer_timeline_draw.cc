@@ -36,10 +36,13 @@
 #include "BKE_screen.hh"
 #include "BKE_sound.hh"
 
+#include "DEG_depsgraph_query.hh"
+
 #include "ED_anim_api.hh"
 #include "ED_gizmo_utils.hh"
 #include "ED_markers.hh"
 #include "ED_mask.hh"
+#include "ED_screen.hh"
 #include "ED_sequencer.hh"
 #include "ED_space_api.hh"
 #include "ED_time_scrub_ui.hh"
@@ -2505,6 +2508,156 @@ void sequencer_blade_handlers_add(ARegion *region)
                           nullptr,
                           nullptr,
                           eWM_EventHandlerFlag(0));
+}
+
+void sequencer_audio_meter_region_draw(const bContext *C, ARegion *region)
+{
+  wmWindowManager *wm = CTX_wm_manager(C);
+  bScreen *screen = CTX_wm_screen(C);
+  Scene *scene = CTX_data_sequencer_scene(C);
+  /* Clear the region even if there is no more sequencer scene to avoid leftover pixels. */
+  ui::theme::frame_buffer_clear(TH_BACK);
+  if (scene == nullptr) {
+    return;
+  }
+  ViewLayer *view_layer = BKE_view_layer_default_render(scene);
+  Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
+  const Scene *scene_eval = depsgraph ? DEG_get_evaluated_scene(depsgraph) : nullptr;
+
+  const uiFontStyle *fstyle = UI_FSTYLE_WIDGET;
+  const float text_height = fstyle->points * UI_SCALE_FAC;
+  const float text_offset = 0.38f * text_height;
+  const float margin = 0.2f * UI_UNIT_X;
+  const float tab_space = 0.5f * UI_UNIT_X;
+  const float button_y = region->winy - (UI_TIME_SCRUB_MARGIN_Y + UI_UNIT_Y) / 2;
+  const float readout_y = tab_space + text_height / 2;
+  const float bottom = readout_y + text_height;
+  const float top = region->winy - UI_TIME_SCRUB_MARGIN_Y - margin - text_offset;
+  const float label_right = region->winx - tab_space;
+  const float bar_step = (label_right - 2.0f * margin -
+                          ui::fontstyle_string_width(fstyle, "-50")) /
+                         U.audiochannels;
+
+  auto db_to_y = [&](const float db) {
+    return bottom + (top - bottom) * std::pow(std::clamp(1.0f + db / 50.0f, 0.0f, 1.0f), 1.5f);
+  };
+  auto amplitude_to_y = [&](const float amplitude) {
+    return amplitude > 0.0f ? db_to_y(BKE_sound_amplitude_to_db(amplitude)) : bottom;
+  };
+
+  const float yellow_y = db_to_y(-18.0f);
+  const float red_y = db_to_y(-6.0f);
+  const struct {
+    int color;
+    float bottom, top;
+  } zones[] = {
+      {TH_SUCCESS, bottom, yellow_y}, {TH_WARNING, yellow_y, red_y}, {TH_ERROR, red_y, top}};
+
+  const bool muted = scene->audio.flag & AUDIO_MUTE;
+  /* Only show levels while sound actually plays: not for reverse playback or silent scrubbing.
+   * CHECKME */
+  const bool audible = (ED_screen_animation_playing(wm) && scene_eval &&
+                        BKE_sound_is_scene_playing(scene_eval)) ||
+                       (screen && screen->scrubbing && (scene->audio.flag & AUDIO_SCRUB));
+  const float radius = 3.0f * UI_SCALE_FAC;
+  const float track_right = margin + U.audiochannels * bar_step - U.pixelsize;
+  float track_color[4];
+  ui::theme::get_color_shade_4fv(TH_BACK, -10, track_color);
+  const rctf track = {margin, track_right, bottom, top};
+  ui::draw_roundbox_corner_set(ui::CNR_ALL);
+  ui::draw_roundbox_4fv(&track, true, radius, track_color);
+
+  uchar text_color[4];
+  ui::theme::get_color_4ubv(TH_TEXT, text_color);
+  uchar clip_color[4];
+  ui::theme::get_color_4ubv(TH_ERROR, clip_color);
+  uiFontStyle readout_style = *fstyle;
+  readout_style.points *= 0.85f;
+
+  for (const int channel : IndexRange(U.audiochannels)) {
+    const SoundLevel level = scene_eval ? BKE_sound_scene_level(scene_eval, channel) :
+                                          SoundLevel();
+    const float peak_y = audible ? amplitude_to_y(level.peak) : bottom;
+    const float hold_y = audible ? amplitude_to_y(level.hold) : bottom;
+    const float x_min = margin + channel * bar_step;
+    const float x_max = x_min + bar_step - U.pixelsize;
+
+    for (const auto &zone : zones) {
+      float color[4];
+      ui::theme::get_color_4fv(zone.color, color);
+      color[3] = muted ? 0.3f : 1.0f;
+      ui::draw_roundbox_corner_set(
+          zone.bottom == bottom ? ui::CNR_BOTTOM_LEFT | ui::CNR_BOTTOM_RIGHT : ui::CNR_NONE);
+      if (peak_y > zone.bottom) {
+        const rctf fill = {x_min, x_max, zone.bottom, std::min(peak_y, zone.top)};
+        ui::draw_roundbox_4fv(&fill, true, radius, color);
+      }
+      if (hold_y > zone.bottom && hold_y <= zone.top) {
+        ui::draw_roundbox_corner_set(ui::CNR_NONE);
+        const rctf hold = {x_min, x_max, hold_y - 2.0f * U.pixelsize, hold_y};
+        ui::draw_roundbox_4fv(&hold, true, 0.0f, color);
+      }
+    }
+
+    const std::string readout = fmt::format("{:+.0f}", BKE_sound_amplitude_to_db(level.max));
+    const float readout_width = ui::fontstyle_string_width(&readout_style, readout.c_str());
+    if (level.max > 0.0f && readout_width < bar_step) {
+      ui::fontstyle_draw_simple(&readout_style,
+                                (x_min + x_max - readout_width) / 2,
+                                readout_y - text_offset,
+                                readout.c_str(),
+                                level.max > 1.0f ? clip_color : text_color);
+    }
+  }
+
+  const uint pos = GPU_vertformat_attr_add(
+      immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPU_blend(GPU_BLEND_ALPHA);
+  immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
+  immUniformColor4f(0.0f, 0.0f, 0.0f, 0.2f);
+  for (float y = bottom + 4.0f * UI_SCALE_FAC; y < top; y += 4.0f * UI_SCALE_FAC) {
+    immRectf(pos, margin, y, track_right, y + U.pixelsize);
+  }
+  immUniformThemeColor(TH_BACK);
+  for (const int channel : IndexRange(1, U.audiochannels - 1)) {
+    const float x = margin + channel * bar_step;
+    immRectf(pos, x - U.pixelsize, bottom, x, top);
+  }
+  immUnbindProgram();
+  GPU_blend(GPU_BLEND_NONE);
+
+  float last_label_y = FLT_MAX;
+  for (const int db : {0, -5, -10, -15, -20, -30, -40, -50}) {
+    const float y = db_to_y(db);
+    if (y > last_label_y - text_height) {
+      continue;
+    }
+    const std::string label = fmt::format("{}", db);
+    ui::fontstyle_draw_simple(fstyle,
+                              label_right - ui::fontstyle_string_width(fstyle, label.c_str()),
+                              y - text_offset,
+                              label.c_str(),
+                              text_color);
+    last_label_y = y;
+  }
+
+  PointerRNA scene_ptr = RNA_id_pointer_create(&scene->id);
+  ui::Block *block = ui::block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  ui::uiDefIconButR(block,
+                    ui::ButtonType::Toggle,
+                    ICON_PLAY_SOUND,
+                    (region->winx - UI_UNIT_X) / 2,
+                    button_y,
+                    UI_UNIT_X,
+                    UI_UNIT_Y,
+                    &scene_ptr,
+                    "use_audio",
+                    0,
+                    0.0f,
+                    0.0f,
+                    std::nullopt);
+  ui::block_end(C, block);
+  ui::block_draw(C, block);
 }
 
 }  // namespace blender::ed::vse

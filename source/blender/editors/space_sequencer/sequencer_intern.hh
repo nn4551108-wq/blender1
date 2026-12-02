@@ -144,6 +144,7 @@ float strip_handle_draw_size_get(const Scene *scene, const Strip *strip, float p
 bool strip_is_too_small_for_retiming(const Scene *scene, const View2D *v2d, const Strip *strip);
 void draw_timeline_seq(const bContext *C, const ARegion *region);
 void sequencer_scrubbing_region_draw(const bContext *C, ARegion *region);
+void sequencer_audio_meter_region_draw(const bContext *C, ARegion *region);
 void draw_timeline_seq_display(const bContext *C, ARegion *region);
 void sequencer_blade_handlers_add(ARegion *region);
 void sequencer_blade_tooltip_show(bContext *C);
