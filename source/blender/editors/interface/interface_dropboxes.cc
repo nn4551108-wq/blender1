@@ -185,8 +185,9 @@ static void workspace_draw_drop_overlay(bContext *C,
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-  const uchar color[4] = {255, 255, 255, 255};
-  immUniformColor4ubv(color);
+  float color[4];
+  ui::theme::get_color_blend_4f(TH_TEXT, TH_BACK, 0.4f, color);
+  immUniformColor4fv(color);
   immBegin(GPU_PRIM_LINES, 2);
   immVertex2f(pos_id, x, rect.ymin + BLI_rcti_size_y(&rect) / 7);
   immVertex2f(pos_id, x, rect.ymax - BLI_rcti_size_y(&rect) / 7);
