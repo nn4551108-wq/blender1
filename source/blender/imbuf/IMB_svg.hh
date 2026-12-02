@@ -34,7 +34,7 @@ class SVGImage : NonCopyable {
 
   SVGImage(tvg::Picture *picture, const float2 &size);
 
-  static std::optional<SVGImage> from_data(const char *data, size_t size);
+  static std::optional<SVGImage> from_data(Span<char> data);
 
  public:
   SVGImage(SVGImage &&other) noexcept;

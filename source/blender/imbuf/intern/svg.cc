@@ -29,9 +29,9 @@ void imb_svg_exit()
   tvg::Initializer::term();
 }
 
-std::optional<SVGImage> SVGImage::from_data(const char *data, const size_t size)
+std::optional<SVGImage> SVGImage::from_data(const Span<char> data)
 {
-  if (size == 0) {
+  if (data.is_empty()) {
     return std::nullopt;
   }
 
@@ -40,7 +40,9 @@ std::optional<SVGImage> SVGImage::from_data(const char *data, const size_t size)
     return std::nullopt;
   }
 
-  if (picture->load(data, uint32_t(size), "svg", nullptr, true) != tvg::Result::Success) {
+  if (picture->load(data.data(), uint32_t(data.size()), "svg", nullptr, true) !=
+      tvg::Result::Success)
+  {
     tvg::Paint::rel(picture);
     return std::nullopt;
   }
@@ -76,7 +78,7 @@ SVGImage::~SVGImage()
 
 std::optional<SVGImage> SVGImage::from_memory(const StringRef source)
 {
-  return SVGImage::from_data(source.data(), size_t(source.size()));
+  return SVGImage::from_data(source);
 }
 
 std::optional<SVGImage> SVGImage::from_file(const StringRefNull filepath)
@@ -88,7 +90,7 @@ std::optional<SVGImage> SVGImage::from_file(const StringRefNull filepath)
   if (data == nullptr) {
     return std::nullopt;
   }
-  return SVGImage::from_data(data, size);
+  return SVGImage::from_data({data, int64_t(size)});
 }
 
 bool SVGImage::rasterize(MutableSpan<uint8_t> dst,
