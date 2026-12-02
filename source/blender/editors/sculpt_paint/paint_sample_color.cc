@@ -279,9 +279,8 @@ static std::optional<float3> sample_texture_paint_color(
   return rgba_f.xyz();
 }
 
-static std::optional<float3> sample_texture_paint_color(const Depsgraph &depsgraph,
-                                                        ViewContext &vc,
-                                                        Object *object,
+static std::optional<float3> sample_texture_paint_color(ViewContext &vc,
+                                                        const Mesh &mesh_eval,
                                                         const Span<bool> hide_poly,
                                                         const Span<float2> uv_map,
                                                         const Image *image,
@@ -289,14 +288,6 @@ static std::optional<float3> sample_texture_paint_color(const Depsgraph &depsgra
                                                         eNodeInterp_Image interp,
                                                         const float2 mval)
 {
-  if (!object) {
-    return std::nullopt;
-  }
-
-  Object *ob_eval = DEG_get_evaluated(&depsgraph, object);
-
-  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
-
   int tri_index;
   float3 bary_coord;
   int face_index;
@@ -710,6 +701,19 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
   ViewLayer *view_layer = CTX_data_view_layer(C);
   BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
   Object &object = *BKE_view_layer_active_object_get(view_layer);
+  const Mesh &mesh = *id_cast<const Mesh *>(object.data);
+
+  Object *ob_eval = DEG_get_evaluated(&depsgraph, &object);
+
+  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
+  const bke::AttributeAccessor attributes_eval = mesh_eval->attributes();
+  const VArray<bool> hide_poly = *attributes_eval.lookup_or_default<bool>(
+      ".hide_poly", bke::AttrDomain::Face, false);
+
+  const StringRef active_uv_name = mesh.active_uv_map_name();
+  const bke::AttributeAccessor attributes = mesh.attributes();
+  const VArraySpan uv_map = *attributes.lookup<float2>(active_uv_name, bke::AttrDomain::Corner);
+
   const ImagePaintSettings &image_paint_settings = scene.toolsettings->imapaint;
 
   const float2 center = float2(event->mval);
@@ -751,7 +755,7 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
           for (const int x : x_range) {
             const float2 sample_position = sample_region.min + float2(x * dx, y * dy);
             const std::optional<float3> sampled_color = sample_texture_paint_color(
-                depsgraph, scene, vc, &object, sample_position);
+                vc, mesh_eval, hide_poly, uv_map, sample_position);
             if (sampled_color) {
               float_buffer[y * width + x] = float4(sampled_color.value(), 1.0f);
             }
