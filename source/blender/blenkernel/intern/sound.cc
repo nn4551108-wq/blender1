@@ -132,8 +132,6 @@ struct SoundRuntimeGeneration {
   std::mutex info_mutex;
   std::optional<SoundInfo> info;
 };
-
-SoundInfo sound_runtime_info_get(const std::shared_ptr<SoundRuntimeGeneration> &generation);
 #endif
 
 struct SoundRuntime {
@@ -784,6 +782,7 @@ static void sound_load_audio(Main *bmain, bSound *sound, bool free_waveform)
   auto generation = std::make_shared<bke::SoundRuntimeGeneration>();
   generation->handle = runtime->handle;
   generation->reader_cache = std::make_shared<bke::SoundReaderCache>(generation->handle);
+  generation->info = bke::sound_info_get(generation->handle);
   sound_runtime_generation_replace(sound, std::move(generation));
 }
 
@@ -1561,15 +1560,7 @@ char **BKE_sound_get_device_names()
 bool BKE_sound_info_get(Main *main, bSound *sound, SoundInfo *sound_info)
 {
   if (sound->runtime->playback_handle != nullptr) {
-    const std::shared_ptr<bke::SoundRuntimeGeneration> generation = sound_runtime_generation_get(
-        *sound);
-
-    if (generation) {
-      *sound_info = bke::sound_runtime_info_get(generation);
-    }
-    else {
-      *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
-    }
+    *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
     return true;
   }
   /* TODO(sergey): Make it fully independent audio handle. */
@@ -1578,15 +1569,7 @@ bool BKE_sound_info_get(Main *main, bSound *sound, SoundInfo *sound_info)
   sound_load_audio(main, sound, false);
   const bool result = sound->runtime->playback_handle != nullptr;
   if (result) {
-    const std::shared_ptr<bke::SoundRuntimeGeneration> generation = sound_runtime_generation_get(
-        *sound);
-
-    if (generation) {
-      *sound_info = bke::sound_runtime_info_get(generation);
-    }
-    else {
-      *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
-    }
+    *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
   }
   sound_free_audio(sound);
   return result;
@@ -2208,15 +2191,20 @@ const Vector<float> *BKE_sound_runtime_get_waveform(const bSound *sound)
 
 namespace bke {
 
-SoundInfo sound_runtime_info_get(const std::shared_ptr<SoundRuntimeGeneration> &generation)
+std::optional<SoundInfo> sound_info_get_cached(const bSound &sound)
 {
-  std::lock_guard lock{generation->info_mutex};
-
-  if (!generation->info.has_value()) {
-    generation->info = sound_info_get(generation->handle);
+#ifdef WITH_AUDASPACE
+  const std::shared_ptr<SoundRuntimeGeneration> generation = sound_runtime_generation_get(sound);
+  if (!generation) {
+    return std::nullopt;
   }
 
-  return *generation->info;
+  std::lock_guard lock(generation->info_mutex);
+  return generation->info;
+#else
+  UNUSED_VARS(sound);
+  return std::nullopt;
+#endif
 }
 
 std::shared_ptr<const bSoundFrequencySampler> bSoundFrequencySampler::get_cached(

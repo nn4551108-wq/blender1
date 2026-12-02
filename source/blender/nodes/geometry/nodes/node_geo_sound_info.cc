@@ -28,16 +28,17 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
 
-  SoundInfo sound_info;
-  const bool success = BKE_sound_info_get(params.bmain(), sound, &sound_info);
+  const std::optional<SoundInfo> sound_info = bke::sound_info_get_cached(*sound);
 
-  if (!success) {
+  if (!sound_info) {
     params.set_default_remaining_outputs();
     return;
   }
 
-  params.set_output("Duration"_ustr, sound_info.length);
-  params.set_output("Sample Rate"_ustr, sound_info.specs.samplerate);
+  const float duration = sound_info->length < 0.0f ? 0.0f : sound_info->length;
+
+  params.set_output("Duration"_ustr, duration);
+  params.set_output("Sample Rate"_ustr, sound_info->specs.samplerate);
 }
 
 static void node_register()
