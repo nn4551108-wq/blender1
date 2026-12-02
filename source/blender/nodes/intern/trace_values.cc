@@ -57,11 +57,8 @@ static bool use_link_for_tracing(const bNodeLink &link)
   return true;
 }
 
-static bool is_closure_input_with_signature(const nodes::SocketInContext &socket)
+static bool is_closure_socket_with_builtin_signature(const nodes::SocketInContext &socket)
 {
-  if (!socket->is_input()) {
-    return false;
-  }
   const auto *socket_decl = dynamic_cast<const decl::Closure *>(socket->runtime->declaration);
   if (!socket_decl) {
     return false;
@@ -72,12 +69,20 @@ static bool is_closure_input_with_signature(const nodes::SocketInContext &socket
   return true;
 }
 
-static bool is_unlinked_closure_input_with_signature(const nodes::SocketInContext &socket)
+static bool is_closure_input_with_signature(const nodes::SocketInContext &socket)
 {
-  if (socket->is_logically_linked()) {
+  if (!socket->is_input()) {
     return false;
   }
-  return is_closure_input_with_signature(socket);
+  return is_closure_socket_with_builtin_signature(socket);
+}
+
+static bool is_closure_origin_with_signature(const nodes::SocketInContext &socket)
+{
+  if (socket->is_input() && socket->is_logically_linked()) {
+    return false;
+  }
+  return is_closure_socket_with_builtin_signature(socket);
 }
 
 static Vector<SocketInContext> find_origin_sockets_through_contexts(
@@ -759,7 +764,7 @@ LinkedClosureSignatures gather_linked_origin_closure_signatures(
                                socket});
           return true;
         }
-        if (is_unlinked_closure_input_with_signature(socket)) {
+        if (is_closure_origin_with_signature(socket)) {
           const auto &closure_decl = dynamic_cast<const decl::Closure &>(
               *socket->runtime->declaration);
           result.items.append(
