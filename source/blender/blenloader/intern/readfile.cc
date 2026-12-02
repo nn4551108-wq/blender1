@@ -3547,7 +3547,11 @@ static void read_libblock_undo_restore_at_old_address(FileData *fd, Main *main, 
   BLO_readfile_id_runtime_tags_for_write(*id_old).needs_linking = true;
 
   /* Embedded IDs were swapped too, so swap non-owning pointers to them in both IDs. E.g. the first
-   * #LayerCollection::collection pointing to the scene master collection. */
+   * #LayerCollection::collection pointing to the scene master collection.
+   *
+   * NOTE: Current remapping code below assumes that there are only non-owning pointers to embedded
+   * IDs in the owner ID itself (i.e. that embedded IDs of a same owner never hold references to
+   * each other). */
   Map<ID *, ID *> embedded_swap;
   BKE_idtype_id_foreach_embedded_id_pair(id, id_old, [&](ID **embedded_a, ID **embedded_b) {
     if (embedded_a && embedded_b && *embedded_a && *embedded_b) {
