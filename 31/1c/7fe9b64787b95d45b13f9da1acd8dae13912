@@ -4,3 +4,4 @@ Referenced by issue #154798, Crash cancelling .blend registration on Linux
 Referenced by issue #154606, Viewport: Playback performance regression between 5.0 and 5.1
 Referenced by pull request #167474, Linux: Switch from TBB malloc back to jemalloc
 Referenced by pull request #155100, Revert "Linux: replace JEMALLOC with TBB_MALLOC_PROXY"
+Referenced by commit 3041379fe73b10f1c152a544f1a8ce12d01790f8, Linux: Switch from TBB malloc back to jemalloc
