@@ -1028,7 +1028,7 @@ static void id_swap(Main *bmain,
      * NOTE: This is done unconditionally here, because this 'owner' pointer in embedded IDs is
      * closer to a 'private internal pointer' than a regular ID pointer. E.g. in readfile code it
      * will be set directly to the real address of the owner in direct link code (see
-     * `direct_link_id_embedded_id_owner()`), and is therfore not processed by regular lib linking
+     * `direct_link_id_embedded_id_owner()`), and is therefore not processed by regular lib linking
      * process later on.
      *
      * NOTE: This is done here, and not in `id_embedded_swap`, to ensure that even if embedded ID

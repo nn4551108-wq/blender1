@@ -3519,7 +3519,8 @@ static void read_libblock_undo_restore_at_old_address(FileData *fd, Main *main, 
   BLI_remlink(new_lb, id);
 
   /* Remapping of internal pointers to the ID itself cannot be done here, as not all ID pointers
-   * have been updated yet to their current, 'newly read' value (lib linkind has not be done yet).
+   * have been updated yet to their current, 'newly read' value (lib-linking has not been done
+   * yet).
    *
    * This can in fairly specific cases create 'address space' collisions between the old addresses
    * (of data when the mem blendfile was written) and new addresses (of data as re-read here). E.g.
@@ -3553,7 +3554,7 @@ static void read_libblock_undo_restore_at_old_address(FileData *fd, Main *main, 
   /* NOTE: Current remapping code below assumes that there are only non-owning pointers to embedded
    * IDs in the owner ID (so not in any embedded ID).
    */
-  /* Remapper contains remappings form old to new embedded pointers for the newly read data (i.e.
+  /* Remapper contains remappings from old to new embedded pointers for the newly read data (i.e.
    * data in `id_old`). Remapping old data (in `id`) needs to be inverted (from new to old).
    */
   bke::id::IDRemapper embedded_remapper;
