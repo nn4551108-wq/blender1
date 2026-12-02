@@ -59,6 +59,8 @@ class SVGImage : NonCopyable {
    *
    * \note ThorVG paints cannot be shared between canvases, so the parsed document is consumed by
    * #rasterize and an instance can only be rasterized once.
+   *
+   * \return True on success, false if the document could not be rasterized.
    */
   bool rasterize(MutableSpan<uint8_t> dst,
                  const int2 &dst_size,
