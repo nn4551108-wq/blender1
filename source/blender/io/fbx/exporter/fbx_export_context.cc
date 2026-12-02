@@ -46,7 +46,10 @@ FbxExportContext::FbxExportContext(Main *bmain,
 
   /* Blender units to file units. Unlike the global scale, it is always baked into data,
    * so that root nodes do not get a scale. */
-  const float unit_scale = float(scene->unit.scale_length / this->meters_per_unit);
+  const double scene_unit_meters = scene->unit.system == USER_UNIT_NONE ?
+                                       1.0 :
+                                       double(scene->unit.scale_length);
+  const float unit_scale = float(scene_unit_meters / this->meters_per_unit);
   this->length_scale = params.global_scale * unit_scale;
 
   this->axis_rotation = export_axis_rotation(params);
