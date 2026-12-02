@@ -110,12 +110,6 @@ ccl_device_inline void path_state_init_integrator(KernelGlobals kg,
   /* Final evaluation may need two shadow paths per pixel (surface, then volume scatter);
    * stage 1 means the surface part is done and only the volume part remains. */
   INTEGRATOR_STATE_WRITE(state, path, restir_final_stage) = 0;
-
-  // TODO(Tri):
-  /* TODO(weizhen): if has kernel features. */
-  if (true) {
-    INTEGRATOR_STATE_WRITE(state, path, last_bounce_is_rough) = false;
-  }
 }
 
 ccl_device_inline void path_state_next(KernelGlobals kg,

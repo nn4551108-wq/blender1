@@ -58,21 +58,12 @@ CCL_NAMESPACE_BEGIN
 #define INTEGRATOR_SHADOW_ISECT_SIZE_CPU 1024U
 #define INTEGRATOR_SHADOW_ISECT_SIZE_GPU 4U
 
-/* Reconnection only happens if the roughness of consecutive vertices are larger than this
- * threshold. */
-#define RESTIR_ROUGHNESS_THRESH_SQ 0.04f
-
 #define RESTIR_REPROJECTION_SURFACE_STRIDE 7
 #define RESTIR_RESERVOIR_STRIDE 9
 #define RESTIR_PREV_SURFACE_DATA_STRIDE 8
 
 #define RESTIR_VOLUME_RECORD_STRIDE 38
 #define RESTIR_VOLUME_RESERVOIR_STRIDE 10
-
-/* Reconnection only happens if the ray length from the reconnection vertex to the previous vertex
- * is longer than this threshold. */
-/* TODO(weizhen): this can be adaptive to scene size or spatial reuse radius. */
-#define RESTIR_RAY_LENGTH_THRESH 0.1f
 
 #ifdef __KERNEL_GPU__
 #  define INTEGRATOR_SHADOW_ISECT_SIZE INTEGRATOR_SHADOW_ISECT_SIZE_GPU

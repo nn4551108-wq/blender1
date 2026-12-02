@@ -72,7 +72,8 @@ KERNEL_STRUCT_MEMBER(path, PackedSpectrum, denoising_feature_throughput, KERNEL_
 /* TODO: compress as uint16? or leave out entirely and recompute key in sorting code? */
 KERNEL_STRUCT_MEMBER(path, uint32_t, shader_sort_key, KERNEL_FEATURE_PATH_TRACING)
 /* ReSTIR state. */
-KERNEL_STRUCT_MEMBER(path, int, last_bounce_is_rough, KERNEL_FEATURE_PATH_TRACING)
+/* The path's first connection is not a surface that may feed the pixel's DI reservoir
+ * (It went  through a volume scatter or a non-primary SSS exit). GI is unaffected. */
 KERNEL_STRUCT_MEMBER(path, bool, restir_di_disabled, KERNEL_FEATURE_PATH_TRACING)
 
 KERNEL_STRUCT_MEMBER(path, int, spatial_iteration, KERNEL_FEATURE_PATH_TRACING) // !!! KERNEL_FEATURE_RESTIR is (1U << 32U) which isn't supported on a 32bit design

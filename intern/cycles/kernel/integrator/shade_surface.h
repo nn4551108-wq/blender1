@@ -1253,8 +1253,6 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
 
   path_state_next(kg, state, label, sd->flag);
 
-  film_write_reconnection_vertex(kg, state, bsdf_sampled_roughness, sd->ray_length, render_buffer);
-
   guiding_record_surface_bounce(kg,
                                 state,
                                 bsdf_weight,
