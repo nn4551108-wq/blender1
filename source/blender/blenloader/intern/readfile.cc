@@ -3533,85 +3533,43 @@ static void read_libblock_undo_restore_at_old_address(FileData *fd, Main *main, 
   BLI_remlink(old_lb, id_old);
   BLI_remlink(new_lb, id);
 
-  /* Remapping of internal pointers to the ID itself cannot be done here, as not all ID pointers
-   * have been updated yet to their current, 'newly read' value (lib-linking has not been done
-   * yet).
+  /* Swap without self-remap. Most ID pointers are not lib-linked yet and still hold file
+   * addresses. No remap is needed for them: lib-linking resolves pointers to this ID to `id_old`.
    *
-   * This can in fairly specific cases create 'address space' collisions between the old addresses
-   * (of data when the mem blendfile was written) and new addresses (of data as re-read here). E.g.
-   * when IDs are freed and other are re-allocated at the exact same address, see #167406 and
-   * #165855.
+   * Remapping them would also be wrong: the newly read `id` may be allocated at an address that
+   * another ID had when the undo step was written. Pointers to that other ID would then be
+   * redirected to `id_old` (#167406, #165855).
    *
-   * NOTE: The old data (swapped into `id`) will never be remapped for self pointers, so a
-   * potential pointer to self in `id` will keep pointing to `old_id` instead of `id`. This is not
-   * expected to be an issue though, as `id` is moved into the old main, where it won't be used
-   * anymore (and freeing of a whole main never follows ID pointers). */
+   * Only pointers resolved while reading (the ones #lib_link_cb skips) hold real addresses and
+   * must follow the swap: embedded ID owner pointers (handled by the swap) and non-owning
+   * pointers to embedded IDs (below). */
   BKE_lib_id_swap_full(nullptr, id, id_old, false, 0);
   BLO_readfile_id_runtime_tags_for_write(*id_old).needs_linking = true;
 
-  /* From readfile code PoV, embedded IDs are handled like other internal sub-data of their owner
-   * ID. Embedded IDs _never_ end up in `FileData::libmap`, and are never processed in lib-linking
-   * step.
-   *
-   * But due to depsgraph handling embedded IDs kinda like real ones (they have their own nodes
-   * e.g.), `BKE_lib_id_swap_full()` also swap the embedded IDs. It does always update known basic
-   * pointers between the embedded IDs and their owner.
-   *
-   * But since we do not allow it to do general 'self remap', other (non-owning) references from
-   * the owner ID to its embedded data (e.g. the first `LayerCollection::collection`, which points
-   * to the scene master collection) are _not_ remapped, and will _not_ be handled either by later
-   * lib-linking.
-   *
-   * So manual basic remapping of these is needed here. Note that raw, fully out-of-main remapping
-   * is fine here, all related 'invariant' updates etc. will happen anyway as part of regular
-   * readfile process.
-   */
-  /* NOTE: Current remapping code below assumes that there are only non-owning pointers to embedded
-   * IDs in the owner ID (so not in any embedded ID).
-   */
-  /* Remapper contains remappings from old to new embedded pointers for the newly read data (i.e.
-   * data in `id_old`). Remapping old data (in `id`) needs to be inverted (from new to old).
-   */
-  bke::id::IDRemapper embedded_remapper;
-  BKE_idtype_id_foreach_embedded_id_pair(
-      id, id_old, [&embedded_remapper](ID **embedded_id_p, ID **embedded_id_old_p) -> void {
-        if (embedded_id_p && embedded_id_old_p && *embedded_id_p && *embedded_id_old_p) {
-          embedded_remapper.add(*embedded_id_p, *embedded_id_old_p);
-        }
-      });
-  auto non_owning_embedded_pointers_remap = [&id_old, &id](ID *old_id, ID *new_id) -> void {
-    bool do_invert = false;
-    auto non_owning_embedded_pointers_remap_apply =
-        [old_id, new_id, &do_invert](LibraryIDLinkCallbackData *cb_data) -> int {
-      if ((cb_data->cb_flag & IDWALK_CB_EMBEDDED_NOT_OWNING) == 0) {
-        return IDWALK_RET_NOP;
-      }
-      if (do_invert) {
-        if (*(cb_data->id_pointer) == new_id) {
-          *(cb_data->id_pointer) = old_id;
-        }
-      }
-      else {
-        if (*(cb_data->id_pointer) == old_id) {
-          *(cb_data->id_pointer) = new_id;
-        }
-      }
-      return IDWALK_RET_NOP;
-    };
-    BKE_library_foreach_ID_link(nullptr,
-                                id_old,
-                                non_owning_embedded_pointers_remap_apply,
-                                nullptr,
-                                (IDWALK_NO_ORIG_POINTERS_ACCESS | IDWALK_IGNORE_EMBEDDED_ID));
-    do_invert = true;
-    BKE_library_foreach_ID_link(nullptr,
-                                id,
-                                non_owning_embedded_pointers_remap_apply,
-                                nullptr,
-                                (IDWALK_NO_ORIG_POINTERS_ACCESS | IDWALK_IGNORE_EMBEDDED_ID));
-  };
-  if (!embedded_remapper.is_empty()) {
-    embedded_remapper.iter(non_owning_embedded_pointers_remap);
+  /* Embedded IDs were swapped too, so swap non-owning pointers to them in both IDs. E.g. the first
+   * #LayerCollection::collection pointing to the scene master collection. */
+  Map<ID *, ID *> embedded_swap;
+  BKE_idtype_id_foreach_embedded_id_pair(id, id_old, [&](ID **embedded_a, ID **embedded_b) {
+    if (embedded_a && embedded_b && *embedded_a && *embedded_b) {
+      embedded_swap.add(*embedded_a, *embedded_b);
+      embedded_swap.add(*embedded_b, *embedded_a);
+    }
+  });
+  if (!embedded_swap.is_empty()) {
+    for (ID *owner_id : {id, id_old}) {
+      BKE_library_foreach_ID_link(
+          nullptr,
+          owner_id,
+          [&](LibraryIDLinkCallbackData *cb_data) {
+            if (cb_data->cb_flag & IDWALK_CB_EMBEDDED_NOT_OWNING) {
+              ID *&id_ptr = *cb_data->id_pointer;
+              id_ptr = embedded_swap.lookup_default(id_ptr, id_ptr);
+            }
+            return IDWALK_RET_NOP;
+          },
+          nullptr,
+          IDWALK_NO_ORIG_POINTERS_ACCESS | IDWALK_IGNORE_EMBEDDED_ID);
+    }
   }
 
   /* Special temporary usage of this pointer, necessary for the `undo_preserve` call after
