@@ -403,13 +403,13 @@ static std::optional<TextLayout> get_text_layout(GeoNodeExecParams &params)
 
 struct CharInstanceKey {
   char32_t char_code = 0;
-  /** Null when the character isn't shaped, it's then built from its code-point. */
-  VFont *vfont = nullptr;
+  bool is_shaped = false;
+  /** The shaped glyphs (empty when unshaped or merged into the previous character). */
   Span<VFontGlyph> glyphs;
 
   uint64_t hash() const
   {
-    uint64_t hash = get_default_hash(uint32_t(char_code), vfont);
+    uint64_t hash = get_default_hash(uint32_t(char_code), is_shaped);
     for (const VFontGlyph &glyph : glyphs) {
       hash = get_default_hash(hash, glyph.glyph_index, glyph.offset.x, glyph.offset.y);
     }
@@ -418,7 +418,7 @@ struct CharInstanceKey {
 
   friend bool operator==(const CharInstanceKey &a, const CharInstanceKey &b)
   {
-    if ((a.char_code != b.char_code) || (a.vfont != b.vfont) ||
+    if ((a.char_code != b.char_code) || (a.is_shaped != b.is_shaped) ||
         (a.glyphs.size() != b.glyphs.size()))
     {
       return false;
@@ -441,7 +441,7 @@ static CharInstanceKey char_instance_key(const TextLayout &layout, const int ind
   BLI_assert(index < layout.text_glyphs.chars.size());
   const VFontTextGlyphs::Char &char_glyphs = layout.text_glyphs.chars[index];
   if (char_glyphs.vfont) {
-    key.vfont = char_glyphs.vfont;
+    key.is_shaped = true;
     key.glyphs = layout.text_glyphs.glyphs.as_span().slice(char_glyphs.glyphs);
   }
   return key;
@@ -470,9 +470,9 @@ static Array<int> create_curve_instances(GeoNodeExecParams &params,
     charinfo.mat_nr = 1;
 
     const float2 char_offset = {0, 0};
-    if (key.vfont) {
+    if (key.is_shaped) {
       BKE_vfont_glyphs_build(
-          cu, &cu.nurb, key.vfont, key.glyphs, &charinfo, false, char_offset, 0, i, 1);
+          cu, &cu.nurb, vfont, key.glyphs, &charinfo, false, char_offset, 0, i, 1);
     }
     else {
       BKE_vfont_char_build(
