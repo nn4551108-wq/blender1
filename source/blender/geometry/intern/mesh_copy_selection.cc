@@ -11,6 +11,8 @@
 #include "BLI_enumerable_thread_specific.hh"
 #include "BLI_index_mask.hh"
 #include "BLI_listbase.hh"
+#include "BLI_ranked_bit_span.hh"
+
 #include "PRF_profile.hh"
 
 #include "BKE_attribute.hh"
@@ -34,7 +36,7 @@ static void remap_verts(const OffsetIndices<int> src_faces,
                         MutableSpan<int> dst_corner_verts)
 {
   IndexMaskMemory memory;
-  const IndexMaskLookup map = IndexMaskLookup::from_mask(vert_mask, src_verts_num, memory);
+  const RankedBitSpan map = RankedBitSpan::from_mask(vert_mask, src_verts_num, memory);
   threading::parallel_invoke(
       vert_mask.size() > 1024,
       [&]() {
@@ -67,7 +69,7 @@ static void remap_edges(const OffsetIndices<int> src_faces,
                         MutableSpan<int> dst_corner_edges)
 {
   IndexMaskMemory memory;
-  const IndexMaskLookup map = IndexMaskLookup::from_mask(edge_mask, src_edges_num, memory);
+  const RankedBitSpan map = RankedBitSpan::from_mask(edge_mask, src_edges_num, memory);
   face_mask.foreach_index(
       [&](const int64_t src_i, const int64_t dst_i) {
         const IndexRange src_face = src_faces[src_i];

@@ -4,6 +4,7 @@
 
 #include "BLI_delaunay_2d.hh"
 #include "BLI_index_mask.hh"
+#include "BLI_ranked_bit_span.hh"
 
 #include "BKE_attribute_math.hh"
 #include "BKE_curves.hh"
@@ -353,13 +354,13 @@ static void calc_group_triangulation(const Mesh *mesh,
 
   /* Map from original point indices to their destination indices in the CDT vertex array,
    * for remapping edge and face constraints. */
-  IndexMaskLookup mesh_vert_to_dst;
+  RankedBitSpan mesh_vert_to_dst;
   if (mesh && (!group.mesh_loose_edges.is_empty() || !group.mesh_faces.is_empty())) {
-    mesh_vert_to_dst = IndexMaskLookup::from_mask(group.mesh_verts, mesh->verts_num, memory);
+    mesh_vert_to_dst = RankedBitSpan::from_mask(group.mesh_verts, mesh->verts_num, memory);
   }
-  IndexMaskLookup curve_point_to_dst;
+  RankedBitSpan curve_point_to_dst;
   if (curves && (!edges_by_curve.is_empty() || !face_curves.is_empty())) {
-    curve_point_to_dst = IndexMaskLookup::from_mask(
+    curve_point_to_dst = RankedBitSpan::from_mask(
         group.curve_points, curves->evaluated_points_num(), memory);
   }
 

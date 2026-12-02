@@ -26,6 +26,7 @@
 #include "BLI_math_vector_c.hh"
 #include "BLI_offset_indices.hh"
 #include "BLI_ordered_edge.hh"
+#include "BLI_ranked_bit_span.hh"
 #include "BLI_span.hh"
 #include "BLI_vector.hh"
 
@@ -7426,9 +7427,9 @@ static std::optional<Mesh *> build_output_mesh(const BevelState &state,
                                           .complement(IndexMask(src_mesh.faces_num), memory);
 
   /* Old->new index maps for surviving original elements. */
-  const IndexMaskLookup src_vert_map = IndexMaskLookup::from_mask(
+  const RankedBitSpan src_vert_map = RankedBitSpan::from_mask(
       src_survive_verts, src_mesh.verts_num, memory);
-  const IndexMaskLookup src_edge_map = IndexMaskLookup::from_mask(
+  const RankedBitSpan src_edge_map = RankedBitSpan::from_mask(
       src_survive_edges, src_mesh.edges_num, memory);
 
   /* Count surviving corners: only corners in surviving original faces are kept. */
@@ -7704,7 +7705,7 @@ static std::optional<Mesh *> build_output_mesh(const BevelState &state,
     {
       /* Outer edges are surviving original edges, identified via src_edge_map. */
       for (const int se : state.outer_edge_src_indices) {
-        const int64_t dst_e = src_edge_map.index_of_try(se);
+        const int dst_e = src_edge_map.index_of_try(se);
         if (dst_e >= 0) {
           writer.span[dst_e] = true;
         }

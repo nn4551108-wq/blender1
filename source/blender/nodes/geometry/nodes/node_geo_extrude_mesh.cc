@@ -5,6 +5,7 @@
 #include "BLI_array_utils.hh"
 #include "BLI_generic_array.hh"
 #include "BLI_listbase.hh"
+#include "BLI_ranked_bit_span.hh"
 #include "BLI_task.hh"
 #include "BLI_vector_set.hh"
 
@@ -657,7 +658,7 @@ static void extrude_mesh_edges(Mesh &mesh,
       [&](const int src, const int dst) { connect_edges[dst] = int2(src, new_vert_range[dst]); },
       exec_mode::grain_size(4096));
 
-  const IndexMaskLookup vert_to_new_vert = IndexMaskLookup::from_mask(
+  const RankedBitSpan vert_to_new_vert = RankedBitSpan::from_mask(
       new_verts, orig_vert_size, memory);
   edge_selection.foreach_index_optimized<int>(
       [&](const int orig_edge_index, const int i) {

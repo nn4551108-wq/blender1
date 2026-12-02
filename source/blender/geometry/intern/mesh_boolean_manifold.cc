@@ -21,6 +21,7 @@
 #  include "BLI_math_vector.hh"
 #  include "BLI_math_vector_types.hh"
 #  include "BLI_offset_indices.hh"
+#  include "BLI_ranked_bit_span.hh"
 #  include "BLI_span.hh"
 #  include "BLI_task.hh"
 #  include "BLI_vector.hh"
@@ -1371,7 +1372,7 @@ static bool dissolve_valence2_verts(MeshAssembly &ma)
   IndexMask keep = IndexMask::from_bools_inverse(
       dissolve.index_range(), dissolve.as_span(), memory);
   const int new_vnum = keep.size();
-  const IndexMaskLookup old_to_new_vert_map = IndexMaskLookup::from_mask(keep, vnum, memory);
+  const RankedBitSpan old_to_new_vert_map = RankedBitSpan::from_mask(keep, vnum, memory);
 
   /* Compress `vertpos` in place. Is there a parallel way to do this? */
   float *vpos_data = ma.vertpos.data();

@@ -6,6 +6,7 @@
 #include "BLI_array_utils.hh"
 #include "BLI_atomic_disjoint_set.hh"
 #include "BLI_math_matrix.hh"
+#include "BLI_ranked_bit_span.hh"
 #include "BLI_task.hh"
 #include "BLI_virtual_array.hh"
 
@@ -253,7 +254,7 @@ static int face_to_vert_islands(const Mesh &mesh,
                                 MutableSpan<int> vert_island_indices)
 {
   IndexMaskMemory memory;
-  const IndexMaskLookup verts_pos = IndexMaskLookup::from_mask(vert_mask, mesh.verts_num, memory);
+  const RankedBitSpan verts_pos = RankedBitSpan::from_mask(vert_mask, mesh.verts_num, memory);
 
   AtomicDisjointSet disjoint_set(vert_mask.size());
   const GroupedSpan<int> face_verts(mesh.faces(), mesh.corner_verts());
@@ -327,7 +328,7 @@ static int edge_to_vert_islands(const Mesh &mesh,
                                 MutableSpan<int> vert_island_indices)
 {
   IndexMaskMemory memory;
-  const IndexMaskLookup verts_pos = IndexMaskLookup::from_mask(vert_mask, mesh.verts_num, memory);
+  const RankedBitSpan verts_pos = RankedBitSpan::from_mask(vert_mask, mesh.verts_num, memory);
 
   AtomicDisjointSet disjoint_set(vert_mask.size());
   const Span<int2> edges = mesh.edges();
