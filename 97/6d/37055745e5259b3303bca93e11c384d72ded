@@ -1,1 +1,2 @@
 Referenced by pull request #167572, Mesh: Don't require BMesh for element count info display
+Referenced by pull request #167576, Cleanup: Mesh: Read shape key index directly from EditMesh
