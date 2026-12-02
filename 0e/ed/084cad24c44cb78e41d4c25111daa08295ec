@@ -9,3 +9,4 @@ Referenced by issue #140045, Fix: Value property in shape key tree rows
 Referenced by issue #139942, ASAN heap-use-after-free crash when replacing an area by dragging an area from another window
 Referenced by issue #139943, Fix: Build warning due to unnecessary default constructor
 Referenced by issue #136838, Shape Keys: multi-select & copy to selected
+Referenced by commit 8be92ef32e302c9fe1b3b3c7caba629070404f71, Fix #167373: Rearranging shape keys causes shape-key being overwritten
