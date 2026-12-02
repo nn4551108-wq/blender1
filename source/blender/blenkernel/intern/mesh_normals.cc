@@ -1649,6 +1649,14 @@ void normals_corner_custom_set_from_verts(const Span<float3> vert_positions,
                                  r_clnors_data);
 }
 
+/**
+ * Set the custom normals from normals in float3 free normal format.
+ * The function always *creates* normals in the <short2> tangent space
+ * format. Existing custom normals are converted to tangent space and
+ * merged with the incoming custom normals, where the existing custom
+ * normals are used everywhere the incoming normals are (approximately)
+ * zero.
+ */
 static void mesh_set_custom_normals(Mesh &mesh,
                                     MutableSpan<float3> r_custom_nors,
                                     const bool use_vertices)
@@ -1658,11 +1666,7 @@ static void mesh_set_custom_normals(Mesh &mesh,
   const std::optional<AttributeMetaData> custom = attributes.lookup_meta_data("custom_normal");
 
   if (custom.has_value() && custom->data_type == AttrType::Float3) {
-    /* This function currently can't handle merging new
-     * custom normals with existing free normals.
-     */
-    BLI_assert_unreachable();
-    return;
+    mesh_custom_normals_to_tangent_space(mesh);
   }
 
   SpanAttributeWriter custom_normals = attributes.ensure_for_write_span<short2>(
