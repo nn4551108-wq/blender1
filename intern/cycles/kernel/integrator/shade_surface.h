@@ -196,7 +196,7 @@ ccl_device_forceinline void integrate_surface_emission(KernelGlobals kg,
   guiding_record_surface_emission(kg, state, L, mis_weight);
 
   const bool use_di = path_use_restir(kg, state) && INTEGRATOR_STATE(state, path, bounce) == 1 &&
-                      !INTEGRATOR_STATE(state, path, restir_di_disabled);
+                      !INTEGRATOR_STATE(state, path, restir_path_diverted);
   const bool use_gi = !use_di && path_use_restir_gi(kg, state);
 
   if (use_di) {
@@ -758,7 +758,7 @@ ccl_device_forceinline ShaderEvalResult integrate_surface_nee_write_restir_di(
 //     render_pixel_index, (double)reservoir->total_weight, (double)reservoir->luminance, reservoir->M);
 // }
 
-  // INTEGRATOR_STATE_WRITE(state, path, restir_di_disabled) = true; // TODO(Tri): Clear on exit?
+  // INTEGRATOR_STATE_WRITE(state, path, restir_path_diverted) = true; // TODO(Tri): Clear on exit?
 // !!!: to write the fresh initial-candidates reservoir, unconditionally clobbering whichever slot is "current" for this iteration parity.
 // !!!: Nothing about this write path checks or preserves what was there from the previous sample
 // !!!: not designed to survive across samples, only across spatial iterations within one sample.
@@ -885,10 +885,6 @@ restir_dbg_nee(state, 1);
     return integrate_surface_nee_legacy(kg, state, sd, rng_state, render_buffer);
   }
 
-  // if (is_sss_exit) {
-  //   INTEGRATOR_STATE_WRITE(state, path, restir_di_disabled) = true;
-  // }
-
   const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
   const uint bounce = INTEGRATOR_STATE(state, path, bounce);
 
@@ -911,7 +907,7 @@ restir_dbg_nee(state, 1);
 #endif
 
   const bool use_restir_di = is_direct_light && !will_enter_sss &&
-                            !INTEGRATOR_STATE(state, path, restir_di_disabled) &&
+                            !INTEGRATOR_STATE(state, path, restir_path_diverted) &&
                             (!is_sss_exit || is_sss_exit_primary);
 
   if (will_enter_sss) {
@@ -1507,7 +1503,7 @@ ccl_debug_printf("integrate_surface() px=%u is_sss_exit_primary=%u\n",
     const bool is_sss_exit = (path_flag & PATH_RAY_SUBSURFACE) != 0;
     /* Simply means "this path is past an SSS exit". */
     if (is_sss_exit && !is_sss_exit_primary) {
-      INTEGRATOR_STATE_WRITE(state, path, restir_di_disabled) = true;
+      INTEGRATOR_STATE_WRITE(state, path, restir_path_diverted) = true;
     }
 
     const ShaderEvalResult result = integrate_surface_nee<node_feature_mask>(

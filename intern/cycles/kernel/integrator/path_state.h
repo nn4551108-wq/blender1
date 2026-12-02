@@ -106,7 +106,7 @@ ccl_device_inline void path_state_init_integrator(KernelGlobals kg,
   }
 #endif
 
-  INTEGRATOR_STATE_WRITE(state, path, restir_di_disabled) = false;
+  INTEGRATOR_STATE_WRITE(state, path, restir_path_diverted) = false;
   /* Final evaluation may need two shadow paths per pixel (surface, then volume scatter);
    * stage 1 means the surface part is done and only the volume part remains. */
   INTEGRATOR_STATE_WRITE(state, path, restir_final_stage) = 0;

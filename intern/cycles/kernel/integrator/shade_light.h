@@ -86,7 +86,7 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
   guiding_record_surface_emission(kg, state, eval, mis_weight);
 
   const bool use_di = INTEGRATOR_STATE(state, path, bounce) == 1 &&
-                      !INTEGRATOR_STATE(state, path, restir_di_disabled);
+                      !INTEGRATOR_STATE(state, path, restir_path_diverted);
   const bool use_gi = !use_di && path_use_restir_gi(kg, state);
 
   /* Write to render buffer. */

@@ -3259,7 +3259,7 @@ ccl_device_forceinline bool integrate_volume_phase_scatter(
     // ???(Tri): What about bounce 0?
     /* This path's primary vertex is a volume scatter, not a surface, so forward hits at
      * bounce 1 must not be merged into the surface DI reservoir. */
-    INTEGRATOR_STATE_WRITE(state, path, restir_di_disabled) = true;
+    INTEGRATOR_STATE_WRITE(state, path, restir_path_diverted) = true;
   }
 
   path_state_next(kg, state, label, sd->flag);
