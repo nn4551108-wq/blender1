@@ -321,9 +321,10 @@ static void shear_status(TransInfo *t)
   status.item(IFACE_("Swap Axes"), ICON_MOUSE_MMB);
 
   status.modal_keymap(IFACE_("Snap"), keymap, TFM_MODAL_SNAP_TOGGLE, t->modifiers & MOD_SNAP);
-  // status.modal_keymap(
-  //    IFACE_("Snap Invert"), keymap, TFM_MODAL_SNAP_INV_ON, t->modifiers & MOD_SNAP_INVERT);
-  status.modal_keymap(IFACE_(transform_snap_invert_label(t)), keymap, TFM_MODAL_SNAP_INV_ON, t->modifiers & MOD_SNAP_INVERT);
+  status.modal_keymap(IFACE_(transform_snap_invert_label(t)),
+                      keymap,
+                      TFM_MODAL_SNAP_INV_ON,
+                      t->modifiers & MOD_SNAP_INVERT);
   status.modal_keymap(
       IFACE_("Precision"), keymap, TFM_MODAL_PRECISION, t->modifiers & MOD_PRECISION);
 

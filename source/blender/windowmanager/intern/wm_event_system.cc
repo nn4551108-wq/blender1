@@ -7076,8 +7076,8 @@ bool WM_window_modal_keymap_status_draw(bContext *C, wmWindow *win, ui::Layout &
       continue;
     }
 
-    // const int num_items_used = template_status_bar_modal_item(&row, op, keymap, items + i);
-    const char *name = keymap->modal_item_name ? keymap->modal_item_name(op, items[i].value) : nullptr;
+    const char *name = keymap->modal_item_name ? keymap->modal_item_name(op, items[i].value) :
+                                                 nullptr;
 
     if (name == nullptr) {
       name = items[i].name;
