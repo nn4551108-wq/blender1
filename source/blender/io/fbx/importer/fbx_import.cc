@@ -334,7 +334,8 @@ void importer_main(Main *bmain, Scene *scene, ViewLayer *view_layer, const FBXIm
   opts.geometry_transform_handling = UFBX_GEOMETRY_TRANSFORM_HANDLING_MODIFY_GEOMETRY;
   opts.pivot_handling = UFBX_PIVOT_HANDLING_ADJUST_TO_ROTATION_PIVOT;
 
-  opts.space_conversion = UFBX_SPACE_CONVERSION_ADJUST_TRANSFORMS;
+  opts.space_conversion = params.bake_space_transform ? UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY :
+                                                        UFBX_SPACE_CONVERSION_ADJUST_TRANSFORMS;
   opts.target_axes.right = UFBX_COORDINATE_AXIS_POSITIVE_X;
   opts.target_axes.up = UFBX_COORDINATE_AXIS_POSITIVE_Z;
   opts.target_axes.front = UFBX_COORDINATE_AXIS_NEGATIVE_Y;

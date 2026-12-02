@@ -67,6 +67,7 @@ static wmOperatorStatus wm_fbx_import_exec(bContext *C, wmOperator *op)
 {
   FBXImportParams params;
   params.global_scale = RNA_float_get(op->ptr, "global_scale");
+  params.bake_space_transform = RNA_boolean_get(op->ptr, "bake_space_transform");
   params.use_custom_normals = RNA_boolean_get(op->ptr, "use_custom_normals");
   params.use_custom_props = RNA_boolean_get(op->ptr, "use_custom_props");
   params.props_enum_as_string = RNA_boolean_get(op->ptr, "use_custom_props_enum_as_string");
@@ -115,6 +116,7 @@ static void ui_fbx_import_settings(const bContext *C, ui::Layout &layout, Pointe
   if (ui::Layout *panel = layout.panel(C, "FBX_import_general", false, IFACE_("General"))) {
     ui::Layout &col = panel->column(false);
     col.prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "bake_space_transform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "use_custom_props", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     ui::Layout &subcol = col.column(false);
     subcol.active_set(RNA_boolean_get(ptr, "use_custom_props"));
@@ -182,6 +184,11 @@ void WM_OT_fbx_import(wmOperatorType *ot)
                                  FILE_SORT_DEFAULT);
 
   RNA_def_float(ot->srna, "global_scale", 1.0f, 1e-6f, 1e6f, "Scale", "", 0.001f, 1000.0f);
+  RNA_def_boolean(ot->srna,
+                  "bake_space_transform",
+                  false,
+                  "Bake Space Transform",
+                  "Apply unit conversion and scale to geometry, instead of root scale");
 
   RNA_def_enum(
       ot->srna,

@@ -38,6 +38,7 @@ enum class eFBXVertexColorMode {
 struct FBXImportParams {
   char filepath[FILE_MAX] = "";
   float global_scale = 1.0f;
+  bool bake_space_transform = false;
   eFBXMtlNameCollisionMode mtl_name_collision_mode = eFBXMtlNameCollisionMode::MakeUnique;
   eFBXVertexColorMode vertex_colors = eFBXVertexColorMode::sRGB;
   bool validate_meshes = true;
