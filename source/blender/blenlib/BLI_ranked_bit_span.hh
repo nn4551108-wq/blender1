@@ -106,18 +106,19 @@ inline RankedBitSpan RankedBitSpan::from_predicate(const int64_t universe_size,
 {
   const MutableSpan<bits::BitInt> ints = allocator.allocate_array<bits::BitInt>(
       (universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift);
-  return build(ints.data(), universe_size, allocator, [&](const IndexRange ints_range) {
-    for (const int64_t int_i : ints_range) {
-      const IndexRange range = IndexRange::from_begin_end(
-          int_i * bits::BitsPerInt, std::min((int_i + 1) * bits::BitsPerInt, universe_size));
-      /* Accumulate in a register to avoid read-modify-write for every bit. */
-      bits::BitInt value = 0;
-      for (const int64_t i : range.index_range()) {
-        value |= bits::BitInt(predicate(range[i])) << i;
-      }
-      ints[int_i] = value;
-    }
-  });
+  return RankedBitSpan::build(
+      ints.data(), universe_size, allocator, [&](const IndexRange ints_range) {
+        for (const int64_t int_i : ints_range) {
+          const IndexRange range = IndexRange::from_begin_end(
+              int_i * bits::BitsPerInt, std::min((int_i + 1) * bits::BitsPerInt, universe_size));
+          /* Accumulate in a register to avoid read-modify-write for every bit. */
+          bits::BitInt value = 0;
+          for (const int64_t i : range.index_range()) {
+            value |= bits::BitInt(predicate(range[i])) << i;
+          }
+          ints[int_i] = value;
+        }
+      });
 }
 
 inline int RankedBitSpan::rank_in_int(const int int_i,

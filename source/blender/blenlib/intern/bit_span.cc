@@ -154,7 +154,7 @@ RankedBitSpan RankedBitSpan::build(const bits::BitInt *bits,
 RankedBitSpan RankedBitSpan::from_bits(const BoundedBitSpan bits, LinearAllocator<> &allocator)
 {
   BLI_assert(bits.offset() == 0);
-  return build(bits.data(), bits.size(), allocator, nullptr);
+  return RankedBitSpan::build(bits.data(), bits.size(), allocator, nullptr);
 }
 
 RankedBitSpan RankedBitSpan::from_mask(const IndexMask &mask,
@@ -164,14 +164,15 @@ RankedBitSpan RankedBitSpan::from_mask(const IndexMask &mask,
   BLI_assert(mask.min_array_size() <= universe_size);
   const MutableSpan<bits::BitInt> ints = allocator.allocate_array<bits::BitInt>(
       (universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift);
-  return build(ints.data(), universe_size, allocator, [&](const IndexRange ints_range) {
-    ints.slice(ints_range).fill(0);
-    const IndexRange bit_range = IndexRange::from_begin_end(
-        ints_range.start() * bits::BitsPerInt,
-        std::min(ints_range.one_after_last() * bits::BitsPerInt, universe_size));
-    mask.slice_content(bit_range).set_bits(MutableBitSpan(ints.data(), bit_range),
-                                           -bit_range.start());
-  });
+  return RankedBitSpan::build(
+      ints.data(), universe_size, allocator, [&](const IndexRange ints_range) {
+        ints.slice(ints_range).fill(0);
+        const IndexRange bit_range = IndexRange::from_begin_end(
+            ints_range.start() * bits::BitsPerInt,
+            std::min(ints_range.one_after_last() * bits::BitsPerInt, universe_size));
+        mask.slice_content(bit_range).set_bits(MutableBitSpan(ints.data(), bit_range),
+                                               -bit_range.start());
+      });
 }
 
 }  // namespace blender
