@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-string(REPLACE "-DCMAKE_CXX_STANDARD=20" " " DPCPP_CMAKE_FLAGS "${DEFAULT_CMAKE_FLAGS}")
+set(DPCPP_CMAKE_FLAGS ${DEFAULT_CMAKE_FLAGS})
+list(REMOVE_ITEM DPCPP_CMAKE_FLAGS -DCMAKE_CXX_STANDARD=20)
 
 # DPCPP already generates debug libs, there isn't much point in compiling it in debug mode itself.
 string(REPLACE "-DCMAKE_BUILD_TYPE=Debug" "-DCMAKE_BUILD_TYPE=Release" DPCPP_CMAKE_FLAGS "${DPCPP_CMAKE_FLAGS}")
@@ -13,16 +14,6 @@ else()
   set(LLVM_GENERATOR "Unix Makefiles")
 endif()
 
-set(DPCPP_CONFIGURE_ARGS
-  # When external deps dpcpp needs are not found it will automatically
-  # download them during the configure stage using FetchContent. Given
-  # we need to keep an archive of all source used during build for compliance
-  # reasons it CANNOT download anything we do not know about. By setting
-  # this property to ON, all downloads are disabled, and we will have to
-  # provide the missing deps some other way, a build error beats a compliance
-  # violation
-  --cmake-opt FETCHCONTENT_FULLY_DISCONNECTED=ON
-)
 set(DPCPP_SOURCE_ROOT ${BUILD_DIR}/dpcpp/src/external_dpcpp/)
 set(DPCPP_EXTRA_ARGS
   # When external deps dpcpp needs are not found it will automatically
@@ -53,11 +44,6 @@ set(DPCPP_EXTRA_ARGS
   -DFETCHCONTENT_SOURCE_DIR_UNIFIED-MEMORY-FRAMEWORK=${BUILD_DIR}/unifiedmemoryframework/src/external_unifiedmemoryframework/
   -DUMF_LINK_HWLOC_STATICALLY=ON
   -DUMF_BUILD_SHARED_LIBRARY=OFF
-  # These two options are from configure.py, but they are left here for now for the better
-  # readability of the changes - they would be moved downward in the future refactoring.
-  -DSYCL_ENABLE_XPTI_TRACING=ON
-  # [CHANGED] We do not need to build tests for our purposes
-  -DSYCL_INCLUDE_TESTS=OFF
   # sycl/CMakeLists.txt calls add_subdirectory(test-e2e) unconditionally, i.e.
   # it is NOT gated by SYCL_INCLUDE_TESTS. test-e2e/CMakeLists.txt then runs
   # find_package(CUDAToolkit), which would pick up a CUDA toolkit from the host
@@ -134,21 +120,27 @@ set(DPCPP_EXTRA_ARGS
   -DXPTI_SOURCE_DIR=${DPCPP_SOURCE_ROOT}/xpti
   -DLLVM_EXTERNAL_XPTIFW_SOURCE_DIR=${DPCPP_SOURCE_ROOT}/xptifw
   -DLLVM_EXTERNAL_LIBDEVICE_SOURCE_DIR=${DPCPP_SOURCE_ROOT}/libdevice
-  -DLLVM_EXTERNAL_SYCL_JIT_SOURCE_DIR=${DPCPP_SOURCE_ROOT}/sycl-jit
+  # [CHANGED] omitted, sycl-jit not enabled, we do not need it.
+  # -DLLVM_EXTERNAL_SYCL_JIT_SOURCE_DIR=...
   -DLLVM_ENABLE_PROJECTS=clang^^sycl^^llvm-spirv^^opencl^^xpti^^xptifw^^compiler-rt^^libdevice^^lld
 
   -DSYCL_BUILD_PI_HIP_PLATFORM=AMD
   -DLLVM_BUILD_TOOLS=ON
+  -DLLVM_ENABLE_ZSTD=FORCE_ON
+  -DLLVM_USE_STATIC_ZSTD=ON
   -DSYCL_ENABLE_WERROR=OFF
   # -DCMAKE_INSTALL_PREFIX=...              # set by ExternalProject_Add
-  # [CHANGED] Tests disabled (configure.py default: ON) and handled above.
+  # [CHANGED] We do not need to build tests (configure.py default: ON) for our purposes.
+  -DSYCL_INCLUDE_TESTS=OFF
   -DLLVM_ENABLE_DOXYGEN=OFF
   -DLLVM_ENABLE_SPHINX=OFF
   -DBUILD_SHARED_LIBS=OFF
+  -DSYCL_ENABLE_XPTI_TRACING=ON
   -DLLVM_ENABLE_LLD=OFF
   -DLLVM_SPIRV_ENABLE_LIBSPIRV_DIS=OFF
   -DXPTI_ENABLE_WERROR=OFF
-  -DSYCL_CLANG_EXTRA_FLAGS=
+  # [CHANGED] omitted, not used in this configuration.
+  # -DSYCL_CLANG_EXTRA_FLAGS=
   # [CHANGED] Removed opencl backend; we only target Level Zero.
   # configure.py default: opencl;level_zero_v2;level_zero
   # Previously this option was called SYCL_ENABLE_PLUGINS in DPC++ 6.x
@@ -163,10 +155,6 @@ set(DPCPP_EXTRA_ARGS
   -DPython3_EXECUTABLE=${PYTHON_BINARY}
   -DPYTHON_EXECUTABLE=${PYTHON_BINARY}
   -DLLVM_ENABLE_ZLIB=OFF
-  # The following two are from configure.py, but left here for now for better
-  # readability of the changes - they will be moved upward in future refactoring.
-  -DLLVM_ENABLE_ZSTD=FORCE_ON
-  -DLLVM_USE_STATIC_ZSTD=ON
   -Dzstd_INCLUDE_DIR=${LIBDIR}/zstd/include
 )
 
@@ -195,11 +183,6 @@ ExternalProject_Add(external_dpcpp
     ${DPCPP_CMAKE_FLAGS}
     ${DPCPP_EXTRA_ARGS}
 
-  # CONFIGURE_COMMAND
-  #   ${PYTHON_BINARY}
-  #   ${BUILD_DIR}/dpcpp/src/external_dpcpp/buildbot/configure.py ${DPCPP_CONFIGURE_ARGS}
-  # BUILD_COMMAND
-  #   echo "." # ${PYTHON_BINARY} ${BUILD_DIR}/dpcpp/src/external_dpcpp/buildbot/compile.py
   INSTALL_COMMAND ${CMAKE_COMMAND} --build . -- deploy-sycl-toolchain
 
   PATCH_COMMAND
