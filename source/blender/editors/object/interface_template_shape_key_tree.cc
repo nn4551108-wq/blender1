@@ -109,7 +109,7 @@ class ShapeKeyDragController : public ui::AbstractViewItemDragController {
         selected_count++;
       }
     }
-    BLI_assert_msg(selected_keys_[selected_count] == nullptr,
+    BLI_assert_msg(selected_keys_[selected_count].kb == nullptr,
                    "Expected last element to be null (null-delimiter)");
     return selected_keys_;
   }
