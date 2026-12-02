@@ -12,6 +12,7 @@ set(OPENVDB_EXTRA_ARGS
   # for each individual library below.
   -DBLOSC_USE_STATIC_LIBS=ON
   -DTBB_USE_STATIC_LIBS=OFF
+  -DUSE_ZSTD=OFF
   -DZLIB_LIBRARY=${LIBDIR}/zlib/lib/${ZLIB_LIBRARY}
   -DZLIB_INCLUDE_DIR=${LIBDIR}/zlib/include/
   -DBlosc_INCLUDE_DIR=${LIBDIR}/blosc/include/
@@ -34,8 +35,6 @@ set(OPENVDB_EXTRA_ARGS
   -Dnanobind_DIR=${LIBDIR}/nanobind/nanobind/cmake/
   # Needed to still build with VS2019
   -DDISABLE_DEPENDENCY_VERSION_CHECKS=ON
-  # Not used by Blender (see e4f9c50), and removes the Boost dependency.
-  -DOPENVDB_USE_DELAYED_LOADING=OFF
 
   # OPENVDB_AX Disabled for now as it adds ~25MB distribution wise
   # with no blender code depending on it, seems wasteful.
@@ -48,7 +47,7 @@ set(OPENVDB_EXTRA_ARGS
 set(OPENVDB_PATCH
   ${PATCH_CMD} -p 1 -d
     ${BUILD_DIR}/openvdb/src/external_openvdb <
-    ${PATCH_DIR}/openvdb.diff
+    ${PATCH_DIR}/openvdb.diff 
 )
 
 ExternalProject_Add(external_openvdb

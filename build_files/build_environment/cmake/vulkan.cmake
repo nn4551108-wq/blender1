@@ -117,6 +117,12 @@ if(WIN32)
         ${HARVEST_TARGET}/vulkan_loader
       DEPENDEES install
     )
+    ExternalProject_Add_Step(external_vulkan_memory_allocator after_install
+      COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${LIBDIR}/vulkan_memory_allocator/
+        ${HARVEST_TARGET}/vulkan_memory_allocator
+      DEPENDEES install
+    )
     ExternalProject_Add_Step(external_vulkan_utility_libraries after_install
       COMMAND ${CMAKE_COMMAND} -E copy_directory
         ${LIBDIR}/vulkan_utility_libraries/
@@ -126,6 +132,11 @@ if(WIN32)
   endif()
 else()
   harvest(external_vulkan_loader vulkan_headers vulkan "*")
+  harvest(external_vulkan_loader vulkan_utility_libraries/lib/cmake/VulkanUtilityLibraries vulkan/lib/cmake/VulkanUtilityLibraries "*")
+  harvest(external_vulkan_loader vulkan_utility_libraries/lib/ vulkan/lib/ "*.a")
+  harvest(external_vulkan_loader vulkan_headers/share/cmake/VulkanHeaders vulkan/share/cmake/VulkanHeaders "*")
+  harvest(external_vulkan_loader vulkan_memory_allocator/share/cmake/VulkanMemoryAllocator vulkan/share/cmake/VulkanMemoryAllocator "*")
+  harvest(external_vulkan_loader vulkan_memory_allocator/include vulkan/include "*")
   harvest_rpath_lib(external_vulkan_loader vulkan_loader/lib vulkan/lib "*${SHAREDLIBEXT}*")
   if(APPLE)
     harvest(external_vulkan_loader vulkan_loader/loader vulkan/loader "*")
