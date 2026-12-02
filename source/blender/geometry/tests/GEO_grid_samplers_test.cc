@@ -4,7 +4,6 @@
 
 #include "BLI_math_matrix.hh"
 
-#include "BKE_gtest_base.hh"
 #include "BKE_volume_grid.hh"
 #include "BKE_volume_openvdb.hh"
 
@@ -12,22 +11,9 @@
 
 #include "testing/testing.h"
 
-namespace blender::bke::tests {
+namespace blender::tests {
 
 #ifdef WITH_OPENVDB
-
-template<typename U>
-inline void EXPECT_NEAR_SPAN_V3(const blender::Span<float3> expected,
-                                const blender::Span<float3> actual,
-                                const U tolerance)
-{
-  EXPECT_EQ(expected.size(), actual.size());
-  if (expected.size() == actual.size()) {
-    for (const int64_t i : expected.index_range()) {
-      EXPECT_V3_NEAR(expected[i], actual[i], tolerance);
-    }
-  }
-}
 
 template<typename T>
 bke::VolumeGrid<T> create_grid(const bool staggered,
@@ -65,7 +51,7 @@ static void test_case(const Span<float3> coords,
   constexpr float tolerance = 1e-5f;
   const ValueT grid_value = ValueT{1};
 
-  const VolumeGrid<ValueT> grid = create_grid<ValueT>(
+  const bke::VolumeGrid<ValueT> grid = create_grid<ValueT>(
       staggered, grid_transform, filled_voxel, grid_value);
   bke::VolumeTreeAccessToken tree_token;
   const GridT &vdb_grid = grid.grid(tree_token);
@@ -313,4 +299,4 @@ TEST(grid_samplers, cubic)
 
 #endif
 
-}  // namespace blender::bke::tests
+}  // namespace blender::tests
