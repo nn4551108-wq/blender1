@@ -624,14 +624,14 @@ bool SVGImporter::read(StringRefNull filepath)
   bool has_color_gradient = false;
 
   std::string prv_id = "*";
-  int prefix = 0;
+  int suffix = 0;
   int shape_index = 0;
   for (const SVGShape &shape : shapes) {
-    std::string layer_id = shape.layer_name.empty() ? fmt::format("Layer_{:03d}", prefix) :
+    std::string layer_id = shape.layer_name.empty() ? fmt::format("Layer_{:03d}", suffix) :
                                                       shape.layer_name;
     if (prv_id != layer_id) {
-      prefix++;
-      layer_id = shape.layer_name.empty() ? fmt::format("Layer_{:03d}", prefix) : shape.layer_name;
+      suffix++;
+      layer_id = shape.layer_name.empty() ? fmt::format("Layer_{:03d}", suffix) : shape.layer_name;
       prv_id = layer_id;
     }
 
