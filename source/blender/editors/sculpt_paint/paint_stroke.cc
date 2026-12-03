@@ -369,7 +369,7 @@ bool PaintStroke::update(bContext *C,
     }
   }
 
-  if (brush.tip_settings.flags & BRUSH_TIP_RANDOM) {
+  if (brush.tip_settings.flags & BRUSH_TIP_RANDOM_ANGLE) {
     if (!rng_) {
       /* Lazy initialization. */
       rng_ = RandomNumberGenerator::from_random_seed();

@@ -349,7 +349,7 @@ struct MTex {
   float twistfac = 1.0f;
 
   /* Rotation of the stencil texture, in radians. */
-  float stencil_angle = 0;
+  float stencil_angle = 0.0f;
   char _pad3[4] = {};
 };
 

@@ -259,9 +259,7 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 14)) {
-    /* Brush-level rake is enabled by default, and the random angle defaults to a full turn. The
-     * brush tip angle is now stored on the brush instead of the texture slots. Stencil mapping
-     * keeps using a rotation stored on the texture slot, which is now a separate property. */
+    /* The brush tip angle is now stored on the brush instead of the texture slots. */
     if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
       for (Brush &brush : bmain->brushes) {
         brush.tip_settings.flags |= BRUSH_TIP_RAKE;
@@ -279,9 +277,6 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
         }
         brush.tip_settings.angle = tip_angle;
 
-        /* Stencil mapping used the texture slot rotation directly, so carry it over to the new
-         * property. Other mapping modes used it as a brush tip angle, which is now handled above.
-         */
         if (brush.mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) {
           brush.mtex.stencil_angle = brush.mtex.rot_legacy;
         }
@@ -290,13 +285,14 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
         }
       }
     }
-
-    /**
-     * Always bump subversion in BKE_blender_version.h when adding versioning
-     * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.
-     *
-     * \note Keep this message at the bottom of the function.
-     */
   }
+
+  /**
+   * Always bump subversion in BKE_blender_version.h when adding versioning
+   * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.
+   *
+   * \note Keep this message at the bottom of the function.
+   */
+}
 
 }  // namespace blender

@@ -431,7 +431,7 @@ ENUM_OPERATORS(eBrushUnifiedPaintFlags)
 /** #BrushTipSettings.flags */
 enum eBrushTipFlags : char {
   BRUSH_TIP_RAKE = (1 << 0),
-  BRUSH_TIP_RANDOM = (1 << 1),
+  BRUSH_TIP_RANDOM_ANGLE = (1 << 1),
 };
 ENUM_OPERATORS(eBrushTipFlags)
 

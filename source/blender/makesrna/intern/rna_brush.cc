@@ -1294,7 +1294,7 @@ static void rna_def_brush_tip_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_BrushTipSettings_update");
 
   prop = RNA_def_property(srna, "use_random", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "flags", BRUSH_TIP_RANDOM);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flags", BRUSH_TIP_RANDOM_ANGLE);
   RNA_def_property_ui_text(prop, "Random", "Randomly rotate the brush tip while painting");
   RNA_def_property_update(prop, 0, "rna_BrushTipSettings_update");
 
