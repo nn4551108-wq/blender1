@@ -1,1 +1,2 @@
 Referenced by commit e20075909e7, Fix: Metal draws stale geometry after copying index buffer ranges
+Referenced by commit 742157febc1692b9624b56c777d612beca7a90cc, Fix: Vulkan: Index buffer copy records invalid command on failed allocation
