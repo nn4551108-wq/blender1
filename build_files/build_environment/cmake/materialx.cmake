@@ -12,10 +12,7 @@ set(MATERIALX_EXTRA_ARGS
   -DMATERIALX_BUILD_TESTS=OFF
   -DCMAKE_DEBUG_POSTFIX=_d
   -DMATERIALX_INSTALL_RESOURCES=OFF
-  # This policy makes pybind11_ROOT work.
-  -DCMAKE_POLICY_DEFAULT_CMP0074=NEW
   -Dpybind11_ROOT=${LIBDIR}/pybind11
-  -DPython_EXECUTABLE=${PYTHON_BINARY}
 )
 
 if(WIN32)
@@ -39,6 +36,10 @@ ExternalProject_Add(external_materialx
   URL_HASH ${MATERIALX_HASH_TYPE}=${MATERIALX_HASH}
   PREFIX ${BUILD_DIR}/materialx
   CMAKE_GENERATOR ${PLATFORM_ALT_GENERATOR}
+
+  PATCH_COMMAND ${PATCH_CMD} -p 1 -d
+    ${BUILD_DIR}/materialx/src/external_materialx <
+    ${PATCH_DIR}/materialx_no_x11.diff
   
   CMAKE_ARGS
     -DCMAKE_INSTALL_PREFIX=${LIBDIR}/materialx

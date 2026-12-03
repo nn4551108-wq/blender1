@@ -21,6 +21,8 @@ set(FFMPEG_CFLAGS "\
 -I${temp_LIBDIR}/x264/include \
 -I${temp_LIBDIR}/zlib/include \
 -I${temp_LIBDIR}/aom/include \
+-I${temp_LIBDIR}/dav1d/include \
+-I${temp_LIBDIR}/svtav1/include/svt-av1 \
 -I${temp_LIBDIR}/x265/include \
 -I${temp_LIBDIR}/vulkan_headers/include \
 -I${temp_LIBDIR}/ffnvcodec/include"
@@ -36,7 +38,9 @@ ${LIBDIR_FLAG}${temp_LIBDIR}/vpx/lib \
 ${LIBDIR_FLAG}${temp_LIBDIR}/x264/lib \
 ${LIBDIR_FLAG}${temp_LIBDIR}/x265/lib \
 ${LIBDIR_FLAG}${temp_LIBDIR}/zlib/lib \
-${LIBDIR_FLAG}${temp_LIBDIR}/aom/lib"
+${LIBDIR_FLAG}${temp_LIBDIR}/aom/lib \
+${LIBDIR_FLAG}${temp_LIBDIR}/dav1d/lib \
+${LIBDIR_FLAG}${temp_LIBDIR}/svtav1/lib"
 )
 
 set(FFMPEG_PATCH_FILE "")
@@ -87,6 +91,8 @@ ${temp_LIBDIR}/theora/lib/pkgconfig:\
 ${temp_LIBDIR}/openjpeg/lib/pkgconfig:\
 ${temp_LIBDIR}/opus/lib/pkgconfig:\
 ${temp_LIBDIR}/aom/lib/pkgconfig:\
+${temp_LIBDIR}/dav1d/lib/pkgconfig:\
+${temp_LIBDIR}/svtav1/lib/pkgconfig:\
 ${temp_LIBDIR}/x265/lib/pkgconfig:\
 ${temp_LIBDIR}/ffnvcodec/lib/pkgconfig:"
   )
@@ -163,19 +169,17 @@ elseif(WIN32)
     --enable-d3d11va
     --disable-videotoolbox
     --enable-vulkan
+    --enable-nvenc
+    --enable-nvdec
   )
   if(BLENDER_PLATFORM_WINDOWS_ARM)
     set(FFMPEG_EXTRA_FLAGS
       ${FFMPEG_EXTRA_FLAGS}
-      --disable-nvenc
-      --disable-nvdec
       --disable-amf
     )
   else()
     set(FFMPEG_EXTRA_FLAGS
       ${FFMPEG_EXTRA_FLAGS}
-      --enable-nvenc
-      --enable-nvdec
       --enable-amf
     )
   endif()
@@ -226,6 +230,9 @@ ExternalProject_Add(external_ffmpeg
       --enable-libx264
       --enable-libx265
       --enable-libaom
+      --disable-decoder=libaom_av1
+      --enable-libdav1d
+      --enable-libsvtav1
       --disable-libopencore-amrnb
       --disable-libopencore-amrwb
       --disable-libdc1394
@@ -280,6 +287,8 @@ add_dependencies(
   external_ogg
   external_lame
   external_aom
+  external_dav1d
+  external_svtav1
   external_sndfile
   external_flac
   external_vulkan_headers
@@ -305,7 +314,7 @@ if(UNIX)
     external_openjpeg
   )
 endif()
-if(NOT APPLE AND NOT BLENDER_PLATFORM_WINDOWS_ARM)
+if(NOT APPLE)
   add_dependencies(
     external_ffmpeg
     external_ffnvcodec
