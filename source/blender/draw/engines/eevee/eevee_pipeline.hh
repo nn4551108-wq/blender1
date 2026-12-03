@@ -165,8 +165,6 @@ class Prepass {
   Texture dummy_raycast_id_tx_{"prepass.dummy_raycast_id_tx_"};
   Texture dummy_raycast_normal_tx_{"prepass.dummy_raycast_normal_tx_"};
 
-  gpu::Texture *fb_depth_tx_;
-
  public:
   Prepass(Instance &inst) : inst_(inst) {};
 
@@ -813,6 +811,16 @@ class UtilityTexture : public Texture {
     {
       Layer &layer = data[UTIL_LTC_MAT_OREN_NAYAR_LAYER];
       memcpy(layer.data, lut::ltc_mat_oren_nayar, sizeof(layer));
+    }
+    {
+      Layer &layer = data[UTIL_LTC_SHEEN_LAYER];
+      for (auto x : IndexRange(UTIL_SHEEN_TEX_SIZE)) {
+        for (auto y : IndexRange(UTIL_SHEEN_TEX_SIZE)) {
+          layer.data[y][x][0] = lut::ltc_sheen[y][x][0];
+          layer.data[y][x][1] = lut::ltc_sheen[y][x][1];
+          layer.data[y][x][2] = lut::ltc_sheen[y][x][2];
+        }
+      }
     }
     {
       Layer &layer = data[UTIL_BRDF_LAYER];

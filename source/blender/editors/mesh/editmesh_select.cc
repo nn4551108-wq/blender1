@@ -239,101 +239,6 @@ void EDBM_select_mirrored(
   *r_totfail = totfail;
 }
 
-static bool UNUSED_FUNCTION(EDBM_select_mirrored_extend_all)(Object *obedit, EditMesh *em)
-{
-  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-  int selectmode = em->selectmode;
-  bool changed = false;
-
-  if (bm->totfacesel == 0) {
-    selectmode &= ~SCE_SELECT_FACE;
-  }
-  if (bm->totedgesel == 0) {
-    selectmode &= ~SCE_SELECT_EDGE;
-  }
-  if (bm->totvertsel == 0) {
-    selectmode &= ~SCE_SELECT_VERTEX;
-  }
-
-  if (selectmode == 0) {
-    return changed;
-  }
-
-  char symmetry_htype = 0;
-  if (selectmode & SCE_SELECT_FACE) {
-    symmetry_htype |= BM_FACE;
-  }
-  if (selectmode & SCE_SELECT_EDGE) {
-    symmetry_htype |= BM_EDGE;
-  }
-  if (selectmode & SCE_SELECT_VERTEX) {
-    symmetry_htype |= BM_VERT;
-  }
-  if (std::optional<EditMeshSymmetryHelper> symmetry_helper =
-          EditMeshSymmetryHelper::create_if_needed(obedit, symmetry_htype))
-  {
-    const char hflag = BM_ELEM_SELECT;
-    BMIter iter;
-
-    if (selectmode & SCE_SELECT_FACE) {
-      Vector<BMFace *> source_faces;
-      source_faces.reserve(bm->totfacesel);
-      BMFace *f;
-      BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
-        if (BM_elem_flag_test(f, hflag)) {
-          source_faces.append(f);
-        }
-      }
-      const int totfacesel_prev = bm->totfacesel;
-      for (BMFace *f_orig : source_faces) {
-        symmetry_helper->set_hflag_on_mirror_faces(f_orig, hflag, true);
-      }
-      if (bm->totfacesel != totfacesel_prev) {
-        changed = true;
-      }
-    }
-    if (selectmode & SCE_SELECT_EDGE) {
-      Vector<BMEdge *> source_edges;
-      source_edges.reserve(bm->totedgesel);
-      BMEdge *e;
-      BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
-        if (BM_elem_flag_test(e, hflag)) {
-          source_edges.append(e);
-        }
-      }
-      const int totedgesel_prev = bm->totedgesel;
-      for (BMEdge *e_orig : source_edges) {
-        symmetry_helper->set_hflag_on_mirror_edges(e_orig, hflag, true);
-      }
-      if (bm->totedgesel != totedgesel_prev) {
-        changed = true;
-      }
-    }
-    if (selectmode & SCE_SELECT_VERTEX) {
-      Vector<BMVert *> source_verts;
-      source_verts.reserve(bm->totvertsel);
-      BMVert *v;
-      BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
-        if (BM_elem_flag_test(v, hflag)) {
-          source_verts.append(v);
-        }
-      }
-      const int totvertsel_prev = bm->totvertsel;
-      for (BMVert *v_orig : source_verts) {
-        symmetry_helper->set_hflag_on_mirror_verts(v_orig, hflag, true);
-      }
-      if (bm->totvertsel != totvertsel_prev) {
-        changed = true;
-      }
-    }
-    if (changed) {
-      EDBM_selectmode_flush(bm, selectmode);
-    }
-  }
-
-  return changed;
-}
-
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -1487,7 +1392,7 @@ static wmOperatorStatus edbm_select_similar_region_exec(bContext *C, wmOperator 
   bool changed = false;
 
   /* Group variables. */
-  int (*group_index)[2];
+  Vector<int2> group_index;
   int group_tot;
   int i;
 
@@ -1497,8 +1402,9 @@ static wmOperatorStatus edbm_select_similar_region_exec(bContext *C, wmOperator 
   }
 
   int *groups_array = MEM_new_array_uninitialized<int>(bm->totfacesel, __func__);
-  group_tot = BM_mesh_calc_face_groups(
-      bm, groups_array, &group_index, nullptr, nullptr, nullptr, BM_ELEM_SELECT, BM_VERT);
+  group_index = BM_mesh_calc_face_groups(
+      bm, groups_array, nullptr, nullptr, nullptr, BM_ELEM_SELECT, BM_VERT);
+  group_tot = int(group_index.size());
 
   BM_mesh_elem_table_ensure(bm, BM_FACE);
 
@@ -1534,7 +1440,6 @@ static wmOperatorStatus edbm_select_similar_region_exec(bContext *C, wmOperator 
   }
 
   MEM_delete(groups_array);
-  MEM_delete(group_index);
 
   if (changed) {
     EDBM_uvselect_clear(bm);
@@ -1759,7 +1664,7 @@ static bool walker_select(BMesh *bm,
 
 static wmOperatorStatus edbm_edge_loop_multiselect_exec(bContext *C, wmOperator *op)
 {
-  const BMWDelimitFlag delimit = BMWDelimitFlag(RNA_enum_get(op->ptr, "delimit_edge_loop"));
+  const BMWDelimitFlag delimit = RNA_enum_get<BMWDelimitFlag>(op->ptr, "delimit_edge_loop");
   const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
@@ -1832,7 +1737,7 @@ static wmOperatorStatus edbm_edge_loop_multiselect_exec(bContext *C, wmOperator 
 
 static wmOperatorStatus edbm_edge_ring_multiselect_exec(bContext *C, wmOperator *op)
 {
-  const BMWDelimitFlag delimit = BMWDelimitFlag(RNA_enum_get(op->ptr, "delimit_edge_ring"));
+  const BMWDelimitFlag delimit = RNA_enum_get<BMWDelimitFlag>(op->ptr, "delimit_edge_ring");
   const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
@@ -1934,7 +1839,7 @@ static wmOperatorStatus edbm_boundary_loop_multiselect_exec(bContext *C, wmOpera
   }
 
   const bool extend = RNA_boolean_get(op->ptr, "extend");
-  const BMWDelimitFlag delimit = BMWDelimitFlag(RNA_enum_get(op->ptr, "delimit_edge_loop"));
+  const BMWDelimitFlag delimit = RNA_enum_get<BMWDelimitFlag>(op->ptr, "delimit_edge_loop");
   bool changed_multi = false;
 
   for (const int ob_index : objects.index_range()) {
@@ -2523,7 +2428,7 @@ static wmOperatorStatus edbm_select_loop_exec(bContext *C, wmOperator *op)
   const char *delimit_prop = (em->selectmode & SCE_SELECT_FACE) ? "delimit_face_loop" :
                                                                   "delimit_edge_loop";
   return edbm_select_loop_or_ring_exec_impl(
-      C, op, false, BMWDelimitFlag(RNA_enum_get(op->ptr, delimit_prop)));
+      C, op, false, RNA_enum_get<BMWDelimitFlag>(op->ptr, delimit_prop));
 }
 
 static wmOperatorStatus edbm_select_loop_invoke(bContext *C, wmOperator *op, const wmEvent *event)
@@ -2538,7 +2443,7 @@ static wmOperatorStatus edbm_select_ring_exec(bContext *C, wmOperator *op)
   const char *delimit_prop = (em->selectmode & SCE_SELECT_FACE) ? "delimit_face_loop" :
                                                                   "delimit_edge_ring";
   return edbm_select_loop_or_ring_exec_impl(
-      C, op, true, BMWDelimitFlag(RNA_enum_get(op->ptr, delimit_prop)));
+      C, op, true, RNA_enum_get<BMWDelimitFlag>(op->ptr, delimit_prop));
 }
 
 static wmOperatorStatus edbm_select_ring_invoke(bContext *C, wmOperator *op, const wmEvent *event)
@@ -3821,12 +3726,13 @@ bool EDBM_select_interior_faces(BMesh *bm)
   }
 
   /* Group variables. */
-  int (*fgroup_index)[2];
+  Vector<int2> fgroup_index;
   int fgroup_len;
 
   int *fgroup_array = MEM_new_array_uninitialized<int>(bm->totface, __func__);
-  fgroup_len = BM_mesh_calc_face_groups(
-      bm, fgroup_array, &fgroup_index, bm_interior_loop_filter_fn, nullptr, nullptr, 0, BM_EDGE);
+  fgroup_index = BM_mesh_calc_face_groups(
+      bm, fgroup_array, bm_interior_loop_filter_fn, nullptr, nullptr, 0, BM_EDGE);
+  fgroup_len = int(fgroup_index.size());
 
   int *fgroup_recalc_stack = MEM_new_array_uninitialized<int>(fgroup_len, __func__);
   STACK_DECLARE(fgroup_recalc_stack);
@@ -3862,7 +3768,6 @@ bool EDBM_select_interior_faces(BMesh *bm)
   }
 
   MEM_delete(fgroup_array);
-  MEM_delete(fgroup_index);
 
   Heap *fgroup_heap = BLI_heap_new_ex(fgroup_len);
   HeapNode **fgroup_table = MEM_new_array_uninitialized<HeapNode *>(fgroup_len, __func__);
@@ -4692,7 +4597,7 @@ static wmOperatorStatus edbm_select_by_pole_count_exec(bContext *C, wmOperator *
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   const bool exclude_nonmanifold = RNA_boolean_get(op->ptr, "exclude_nonmanifold");
   const int pole_count = RNA_int_get(op->ptr, "pole_count");
-  const eElemCountType type = eElemCountType(RNA_enum_get(op->ptr, "type"));
+  const eElemCountType type = RNA_enum_get<eElemCountType>(op->ptr, "type");
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
@@ -4823,7 +4728,7 @@ static wmOperatorStatus edbm_select_face_by_sides_exec(bContext *C, wmOperator *
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   const int numverts = RNA_int_get(op->ptr, "number");
-  const eElemCountType type = eElemCountType(RNA_enum_get(op->ptr, "type"));
+  const eElemCountType type = RNA_enum_get<eElemCountType>(op->ptr, "type");
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 

@@ -546,6 +546,7 @@ static void wm_init_userdef(Main *bmain)
   const int64_t cache_limit = int64_t(U.memcachelimit) * 1024 * 1024;
   MEM_CacheLimiter_set_maximum(cache_limit);
   memory_cache::set_approximate_size_limit(cache_limit);
+  IMB_pixel_pool_set_limit(size_t(cache_limit / 6));
 
   BKE_sound_init(bmain);
 
@@ -707,6 +708,10 @@ static void wm_file_read_post(bContext *C,
   bool addons_loaded = false;
 
   if (use_data) {
+    /* At this point old file and any ImBufs from that is already cleared;
+     * we can clear the ImBuf pixel pool storage. */
+    IMB_pixel_pool_clear();
+
     if (!G.background) {
       /* Remove windows which failed to be added via #WM_check. */
       wm_window_ghostwindows_remove_invalid(C, wm);
@@ -4451,7 +4456,7 @@ static wmOperatorStatus wm_clear_recent_files_invoke(bContext *C,
 
 static wmOperatorStatus wm_clear_recent_files_exec(bContext * /*C*/, wmOperator *op)
 {
-  ClearRecentInclude include = static_cast<ClearRecentInclude>(RNA_enum_get(op->ptr, "remove"));
+  ClearRecentInclude include = RNA_enum_get<ClearRecentInclude>(op->ptr, "remove");
 
   if (include == CLEAR_RECENT_ALL) {
     wm_history_files_free();
@@ -4508,7 +4513,7 @@ static wmOperatorStatus wm_clear_recent_projects_invoke(bContext *C,
 
 static wmOperatorStatus wm_clear_recent_projects_exec(bContext * /*C*/, wmOperator *op)
 {
-  const ClearRecentInclude include = ClearRecentInclude(RNA_enum_get(op->ptr, "remove"));
+  const ClearRecentInclude include = RNA_enum_get<ClearRecentInclude>(op->ptr, "remove");
   BKE_blender_project_recent_clear(include == CLEAR_RECENT_MISSING);
   return OPERATOR_FINISHED;
 }

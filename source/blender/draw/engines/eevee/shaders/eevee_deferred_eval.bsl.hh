@@ -225,7 +225,7 @@ void light_eval_frag([[resource_table]] LightEval &srt,
     for (uint i = 0u; i < 3; i++) [[unroll]] {
       if (lrt.constants.light_closure_eval_count_reflect > i) [[static_branch]] {
         if (i < closure_count) {
-          float3 indirect_light = lightprobes.eval(samp, gbuf.layer[i], P, V, thickness);
+          float3 indirect_light = lightprobes.eval(util_tx, samp, gbuf.layer[i], P, V, thickness);
           float3 direct_light = ctx.stack.cl[i].light_shadowed;
           if (srt.use_split_indirect) {
             srt.write_radiance_indirect(bin_indices[i], texel, indirect_light);
@@ -300,6 +300,7 @@ void sphere_eval_frag([[resource_table]] LightEvalIterator &lights,
         case CLOSURE_BSDF_DIFFUSE_ID:
         case CLOSURE_BSDF_OREN_NAYAR_ID:
         case CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID:
+        case CLOSURE_BSDF_SHEEN_ID:
           albedo_front += cl.color;
           break;
         case CLOSURE_BSDF_TRANSLUCENT_ID:
@@ -406,17 +407,17 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
 
   BsdfClosure cl_reflect;
   cl_reflect.type = CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID;
-  cl_reflect.color = float3(0.0);
-  cl_reflect.N = float3(0.0);
-  cl_reflect.data = float4(0.0);
-  float reflect_weight = 0.0;
+  cl_reflect.color = float3(0.0f);
+  cl_reflect.N = float3(0.0f);
+  cl_reflect.data = float4(0.0f);
+  float reflect_weight = 0.0f;
 
   BsdfClosure cl_refract;
   cl_refract.type = CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID;
-  cl_refract.color = float3(0.0);
-  cl_refract.N = float3(0.0);
-  cl_refract.data = float4(0.0);
-  float refract_weight = 0.0;
+  cl_refract.color = float3(0.0f);
+  cl_refract.N = float3(0.0f);
+  cl_refract.data = float4(0.0f);
+  float refract_weight = 0.0f;
 
   /* Unroll needed for gbuf.layer access. */
   for (int i = 0; i < 3; i++) [[unroll]] {
@@ -435,6 +436,7 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
         case CLOSURE_BSSRDF_BURLEY_ID:
         case CLOSURE_BSDF_DIFFUSE_ID:
         case CLOSURE_BSDF_OREN_NAYAR_ID:
+        case CLOSURE_BSDF_SHEEN_ID:
           albedo_front += cl.color;
           break;
         case CLOSURE_BSDF_TRANSLUCENT_ID:
@@ -466,7 +468,7 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
   }
 
   {
-    if (reflect_weight > 1e-6) {
+    if (reflect_weight > 1e-6f) {
       float inv_weight = 1.0f / reflect_weight;
       cl_reflect.N *= inv_weight;
       cl_reflect.data *= inv_weight;
@@ -478,7 +480,7 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
     }
   }
   {
-    if (refract_weight > 1e-6) {
+    if (refract_weight > 1e-6f) {
       float inv_weight = 1.0f / refract_weight;
       cl_refract.N *= inv_weight;
       cl_refract.data *= inv_weight;
@@ -546,8 +548,8 @@ void planar_eval_frag([[resource_table]] PlanarProbeEval & /*srt*/,
 
   radiance_front += sh.evaluate_lambert(Ng).rgb;
   radiance_back += sh.evaluate_lambert(-Ng).rgb;
-  radiance_reflect += lightprobes.eval(samp, cl_reflect, P, V, thickness);
-  radiance_refract += lightprobes.eval(samp, cl_refract, P, V, thickness);
+  radiance_reflect += lightprobes.eval(util_tx, samp, cl_reflect, P, V, thickness);
+  radiance_refract += lightprobes.eval(util_tx, samp, cl_refract, P, V, thickness);
 
   /* Note: planar probes use transmittance and not alpha for transparency. */
   frag_out.radiance = float4(0.0f);

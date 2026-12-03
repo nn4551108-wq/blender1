@@ -118,6 +118,7 @@ set(SRC
   nodes/node_geo_grease_pencil_draw_time.cc
   nodes/node_geo_grease_pencil_fill_id.cc
   nodes/node_geo_grease_pencil_opacity.cc
+  nodes/node_geo_grease_pencil_material_info.cc
   nodes/node_geo_grease_pencil_stroke_softness.cc
   nodes/node_geo_grease_pencil_stroke_visibility.cc
   nodes/node_geo_grease_pencil_to_curves.cc
@@ -360,7 +361,6 @@ set(LIB
   bf_compositor
   bf_io_common
   bf_io_csv
-  PRIVATE bf::intern::atomic
   PRIVATE bf::extern::xxhash
   PRIVATE bf::render
   PRIVATE bf::windowmanager

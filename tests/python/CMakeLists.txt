@@ -352,6 +352,11 @@ add_blender_test(
 )
 
 add_blender_test(
+  script_pyapi_idprop_struct
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_idprop_struct.py
+)
+
+add_blender_test(
   script_pyapi_prop
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_prop.py
 )
@@ -770,7 +775,7 @@ add_blender_test(
   bl_animation_armature
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_animation_armature.py
   --
-  --testdir "${TEST_SRC_DIR}/animation"
+  --testdir "${TEST_SRC_DIR}"
 )
 
 add_blender_test(
@@ -985,6 +990,7 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
     sss
     texture
     transparency
+    openpbr
   )
 
   set(workbench_tests
@@ -1816,8 +1822,21 @@ if(WITH_UI_TESTS)
     test_sculpt.mask_gestures
     test_sculpt.trim_gestures
     test_sculpt.primitive_tool_add
+    test_brush_stroke.spacing_on_press
+    # Disabled until #163212 lands, this test currently fails.
+    # test_brush_stroke.spacing_on_small_drag
+    test_brush_stroke.anchored
+    test_brush_stroke.dots
+    test_brush_stroke.drag_dot
+    test_brush_stroke.move_onto_mesh
+    test_brush_stroke.line
+    test_brush_stroke.airbrush
+    test_brush_stroke.smooth_stroke
     test_tools.sculpt_mode_toolbar
     test_mesh_edit_draw.view3d_mesh_edit_draw_modifiers
+    test_edit_mesh_bisect.view3d_mesh_edit_bisect_finish
+    test_edit_mesh_bisect.view3d_mesh_edit_bisect_escape
+    test_edit_mesh_bisect.view3d_mesh_edit_bisect_reload_while_active
     test_edit_mesh_select.view3d_mesh_edit_box_select_vertex_mode
     test_edit_mesh_select.view3d_mesh_edit_box_select_occlusion
     test_edit_mesh_select.view3d_mesh_edit_box_select_extend
