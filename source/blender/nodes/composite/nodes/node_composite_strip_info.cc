@@ -74,6 +74,11 @@ class StripInfoOperation : public NodeOperation {
           float2(strip->data->transform->scale_x, strip->data->transform->scale_y));
     }
   }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
+  }
 };
 
 static void node_extra_info(NodeExtraInfoParams &parameters)
@@ -83,7 +88,7 @@ static void node_extra_info(NodeExtraInfoParams &parameters)
     NodeExtraInfoRow row;
     row.text = RPT_("Node Unsupported");
     row.tooltip = TIP_("The Strip Info node is only supported for sequencer compositing");
-    row.icon = ICON_ERROR;
+    row.icon = ICON_STATUS_ERROR;
     parameters.rows.append(std::move(row));
   }
 }

@@ -16,12 +16,9 @@
 #include <string>
 
 #include "BLI_enum_flags.hh"
-#include "BLI_function_ref.hh"
-#include "BLI_math_vector_types.hh"
 #include "BLI_vector.hh"
 
 #include "UI_abstract_view.hh"
-#include "UI_resources.hh"
 
 namespace blender {
 
@@ -102,6 +99,17 @@ class TreeViewItemContainer {
    */
   AbstractTreeViewItem &add_tree_item(std::unique_ptr<AbstractTreeViewItem> item);
 
+  /**
+   * Whether the items in this container should be considered as sortable.
+   *
+   * Returning `false` will prevent sorting the immediate children of the container. it will not
+   * prevent sorting the content of these children, if they are themselves sortable.
+   */
+  virtual bool is_content_sortable() const
+  {
+    return true;
+  }
+
  protected:
   void foreach_item_recursive(ItemIterFn iter_fn, IterOptions options = IterOptions::None) const;
   void foreach_parent(ItemIterFn iter_fn) const;
@@ -143,6 +151,10 @@ class AbstractTreeView : public AbstractView, public TreeViewItemContainer {
    * Collapse/expand state of filter panel.
    */
   std::shared_ptr<char> show_display_options_ = std::make_shared<char>(0);
+  /**
+   * When true, show elements that doesn't match with the search string.
+   */
+  std::shared_ptr<char> invert_search_filter_ = std::make_shared<char>(0);
   /* `char[UI_MAX_NAME_STR]` wrapped in shared pointer, to keep a stable pointer over
    * reconstruction that can be passed to buttons. */
   std::shared_ptr<char[]> search_string_{new char[256 /*UI_MAX_NAME_STR*/]{}};
@@ -182,6 +194,10 @@ class AbstractTreeView : public AbstractView, public TreeViewItemContainer {
    * height. */
   void set_default_rows(int default_rows);
   TreeViewSortOrder invert_sort_type_get() const;
+  /**
+   * Scroll the view so the active item is visible.
+   */
+  void scroll_active_into_view(bContext *C, bool scroll_active_to_center = false) override;
 
  protected:
   virtual void build_tree() = 0;
@@ -201,18 +217,20 @@ class AbstractTreeView : public AbstractView, public TreeViewItemContainer {
   bool supports_scrolling() const override;
 
   void draw_hierarchy_lines(const ARegion &region, const Block &block) const;
-  void get_hierarchy_lines(const ARegion &region,
-                           const TreeViewOrItem &parent,
+  void get_hierarchy_lines(const TreeViewOrItem &parent,
                            const float aspect,
                            Vector<std::pair<int2, int2>> &lines,
                            int &visible_item_index) const;
 
   int count_visible_descendants(const AbstractTreeViewItem &parent) const;
-  /**
-   * Scroll the view so the active item is visible.
-   */
-  void scroll_active_into_view();
   void sort_inverted();
+  AbstractViewItem *find_active_or_visible_item() const override;
+  AbstractViewItem *navigate_left(AbstractViewItem *from) override;
+  AbstractViewItem *navigate_right(AbstractViewItem *from) override;
+  AbstractViewItem *navigate_up(AbstractViewItem *from) override;
+  AbstractViewItem *navigate_down(AbstractViewItem *from) override;
+
+  void page_scroll(bContext *C, PageScrollDirection direction) override;
 };
 
 /** \} */
@@ -304,6 +322,9 @@ class AbstractTreeViewItem : public AbstractViewItem, public TreeViewItemContain
   bool is_collapsible() const;
 
   int count_parents() const;
+  AbstractTreeViewItem *get_parent();
+  /* Return first child view item. */
+  AbstractTreeViewItem *get_child();
 
   void on_filter() override;
   StringRefNull label() const;
@@ -325,7 +346,7 @@ class AbstractTreeViewItem : public AbstractViewItem, public TreeViewItemContain
    */
   void toggle_collapsed_from_view(bContext &C);
 
-  void change_state_delayed() override;
+  void change_state_delayed(const bContext &C) override;
 
   /** See #AbstractViewItem::matches(). */
   /* virtual */ bool matches(const AbstractViewItem &other) const override;
@@ -333,6 +354,7 @@ class AbstractTreeViewItem : public AbstractViewItem, public TreeViewItemContain
   /** See #AbstractViewItem::update_from_old(). */
   /* virtual */ void update_from_old(const AbstractViewItem &old) override;
 
+  bool should_be_filtered_visible(StringRefNull filter_string) const override;
   /**
    * Compare this item to \a other to check if they represent the same data.
    * Used to recognize an item from a previous redraw, to be able to keep its state (e.g.
@@ -359,7 +381,7 @@ class AbstractTreeViewItem : public AbstractViewItem, public TreeViewItemContain
   void add_treerow_button(Block &block);
   int indent_width() const;
   void add_indent(Layout &row) const;
-  void add_collapse_chevron(Block &block) const;
+  void add_collapse_chevron(Block &block);
   void add_rename_button(Layout &row);
 
   bool has_active_child() const;

@@ -87,10 +87,9 @@ void VKStorageBuffer::allocate()
                  buffer_usage_flags,
                  VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
                  VmaAllocationCreateFlags(0),
-                 0.8f);
-  if (buffer_.is_allocated()) {
-    debug::object_label(buffer_.vk_handle(), name_);
-  }
+                 0.8f,
+                 false,
+                 name_);
 }
 
 void VKStorageBuffer::bind(int slot)
@@ -122,15 +121,15 @@ void VKStorageBuffer::copy_sub(VertBuf *src, uint dst_offset, uint src_offset, u
   VKVertexBuffer &src_vertex_buffer = *unwrap(src);
   src_vertex_buffer.upload();
 
-  render_graph::VKCopyBufferNode::CreateInfo copy_buffer = {};
-  copy_buffer.src_buffer = src_vertex_buffer.vk_handle();
-  copy_buffer.dst_buffer = vk_handle();
-  copy_buffer.region.srcOffset = src_offset;
-  copy_buffer.region.dstOffset = dst_offset;
-  copy_buffer.region.size = copy_size;
-
   VKContext &context = *VKContext::get();
-  context.render_graph().add_node(copy_buffer);
+  render_graph::VKRenderGraph &render_graph = context.render_graph();
+  render_graph::VKNodeData<render_graph::VKCopyBufferNode> node =
+      render_graph.alloc_node<render_graph::VKCopyBufferNode>();
+  node.data.src_buffer = src_vertex_buffer.resource();
+  node.data.dst_buffer = resource();
+  node.data.regions.append(
+      VkBufferCopy{.srcOffset = src_offset, .dstOffset = dst_offset, .size = copy_size});
+  node.finalize(render_graph, node.data);
 }
 
 void VKStorageBuffer::async_flush_to_host()
@@ -139,10 +138,26 @@ void VKStorageBuffer::async_flush_to_host()
     return;
   }
   ensure_allocated();
+
+  /* Allocating huge buffers can fail, in that case we skip copying data. */
+  if (!buffer_.is_allocated()) {
+    return;
+  }
+
   VKContext &context = *VKContext::get();
 
   async_read_buffer_ = MEM_new<VKStagingBuffer>(
       __func__, buffer_, VKStagingBuffer::Direction::DeviceToHost);
+  if (!async_read_buffer_->host_buffer_get().is_mapped()) {
+    CLOG_ERROR(
+        &LOG,
+        "Unable to read data from storage buffer via a staging buffer as the staging buffer "
+        "could not be allocated.");
+    MEM_delete(async_read_buffer_);
+    async_read_buffer_ = nullptr;
+    return;
+  }
+
   async_read_buffer_->copy_from_device(context);
   async_read_buffer_->host_buffer_get().async_flush_to_host(context);
 }
@@ -151,6 +166,11 @@ void VKStorageBuffer::read(void *data)
 {
   if (async_read_buffer_ == nullptr) {
     async_flush_to_host();
+  }
+
+  /* Skip reading when the device or staging buffer could not be allocated. */
+  if (async_read_buffer_ == nullptr) {
+    return;
   }
 
   VKContext &context = *VKContext::get();

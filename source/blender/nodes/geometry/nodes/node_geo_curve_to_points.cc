@@ -35,7 +35,7 @@ static void node_declare(NodeDeclarationBuilder &b)
                     .default_value(10)
                     .min(2)
                     .max(100000)
-                    .field_on_all()
+                    .evaluated_geometry_field()
                     .make_available([](bNode &node) {
                       node_storage(node).mode = GEO_NODE_CURVE_RESAMPLE_COUNT;
                     });
@@ -43,14 +43,14 @@ static void node_declare(NodeDeclarationBuilder &b)
                      .default_value(0.1f)
                      .min(0.001f)
                      .subtype(PROP_DISTANCE)
-                     .field_on_all()
+                     .evaluated_geometry_field()
                      .make_available([](bNode &node) {
                        node_storage(node).mode = GEO_NODE_CURVE_RESAMPLE_LENGTH;
                      });
-  b.add_output<decl::Geometry>("Points"_ustr).propagate_all();
-  b.add_output<decl::Vector>("Tangent"_ustr).field_on_all();
-  b.add_output<decl::Vector>("Normal"_ustr).field_on_all();
-  b.add_output<decl::Rotation>("Rotation"_ustr).field_on_all();
+  b.add_output<decl::Geometry>("Points"_ustr).propagate_all_geometry();
+  b.add_output<decl::Vector>("Tangent"_ustr).anonymous_attribute_output();
+  b.add_output<decl::Vector>("Normal"_ustr).anonymous_attribute_output();
+  b.add_output<decl::Rotation>("Rotation"_ustr).anonymous_attribute_output();
 
   const bNode *node = b.node_or_null();
   if (node != nullptr) {
@@ -122,7 +122,8 @@ static PointCloud *curves_to_points(
 {
   const AttributeAccessor curve_attributes = curves.attributes();
 
-  PointCloud *pointcloud = bke::pointcloud_new_no_attributes(curves.points_num());
+  PointCloud *pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points,
+                                                             curves.points_num());
   MutableAttributeAccessor point_attributes = pointcloud->attributes_for_write();
 
   const bke::AttributeFilterFromFunc filter = [&](const StringRef name) {
@@ -151,11 +152,13 @@ static PointCloud *curves_to_points(
                                                                  AttrDomain::Point);
     const VArraySpan normals = *curve_attributes.lookup<float3>(*resample_attributes.normal_id,
                                                                 AttrDomain::Point);
-    SpanAttributeWriter rotations =
-        point_attributes.lookup_or_add_for_write_only_span<math::Quaternion>(*rotation_id,
-                                                                             AttrDomain::Point);
-    fill_rotation_attribute(tangents, normals, rotations.span);
-    rotations.finish();
+    if (SpanAttributeWriter rotations =
+            point_attributes.lookup_or_add_for_write_only_span<math::Quaternion>(
+                *rotation_id, AttrDomain::Point))
+    {
+      fill_rotation_attribute(tangents, normals, rotations.span);
+      rotations.finish();
+    }
   }
 
   return pointcloud;
@@ -381,8 +384,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;
-  bke::node_type_storage(
-      ntype, "NodeGeometryCurveToPoints", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurveToPoints",
+                         node_free_standard_storage<NodeGeometryCurveToPoints>,
+                         node_copy_standard_storage<NodeGeometryCurveToPoints>);
   ntype.initfunc = node_init;
   bke::node_register_type(ntype);
 

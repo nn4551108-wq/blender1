@@ -96,7 +96,10 @@ function(file_suffix
   get_filename_component(_file_name_PATH ${file_name} PATH)
   get_filename_component(_file_name_NAME_WE ${file_name} NAME_WE)
   get_filename_component(_file_name_EXT ${file_name} EXT)
-  set(${file_name_new} "${_file_name_PATH}/${_file_name_NAME_WE}${file_suffix}${_file_name_EXT}" PARENT_SCOPE)
+  set(${file_name_new}
+    "${_file_name_PATH}/${_file_name_NAME_WE}${file_suffix}${_file_name_EXT}"
+    PARENT_SCOPE
+  )
 endfunction()
 
 # useful for adding debug suffix to library lists:
@@ -269,8 +272,8 @@ function(blender_source_group
   if(IDE_GROUP_SOURCES_IN_FOLDERS)
     foreach(_SRC ${sources})
       # remove ../'s
-      get_filename_component(_SRC_DIR ${_SRC} REALPATH)
-      get_filename_component(_SRC_DIR ${_SRC_DIR} DIRECTORY)
+      cmake_path(ABSOLUTE_PATH _SRC NORMALIZE OUTPUT_VARIABLE _SRC_DIR)
+      cmake_path(GET _SRC_DIR PARENT_PATH _SRC_DIR)
       string(FIND "${_SRC_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/" _pos)
       if(NOT _pos EQUAL -1)
         string(REPLACE "${CMAKE_CURRENT_SOURCE_DIR}/" "" GROUP_ID ${_SRC_DIR})
@@ -424,6 +427,21 @@ function(blender_link_libraries
   target_link_libraries(${target} ${dependency_libraries})
 endfunction()
 
+function(is_c_or_cxx_source file variable)
+  set(result FALSE)
+  cmake_path(GET file EXTENSION LAST_ONLY _ext)
+  # Files without an extension are not sources.
+  if(_ext)
+    # Strip the leading dot.
+    string(SUBSTRING "${_ext}" 1 -1 _ext)
+    if(("${_ext}" IN_LIST CMAKE_C_SOURCE_FILE_EXTENSIONS) OR
+       ("${_ext}" IN_LIST CMAKE_CXX_SOURCE_FILE_EXTENSIONS))
+      set(result TRUE)
+    endif()
+  endif()
+  set(${variable} ${result} PARENT_SCOPE)
+endfunction()
+
 function(blender_add_lib__impl
   name
   sources
@@ -434,7 +452,25 @@ function(blender_add_lib__impl
 
   # message(STATUS "Configuring library ${name}")
 
-  add_library(${name} ${sources})
+  # Check if all sources are header-only (not C/C++ sources).
+  set(_all_headers TRUE)
+  foreach(_src ${sources})
+    is_c_or_cxx_source("${_src}" _is_source)
+    if(_is_source)
+      set(_all_headers FALSE)
+      break()
+    endif()
+  endforeach()
+  unset(_src)
+  unset(_is_source)
+
+  if(_all_headers)
+    add_library(${name} INTERFACE)
+    target_sources(${name} PRIVATE ${sources})
+  else()
+    add_library(${name} ${sources})
+  endif()
+  unset(_all_headers)
 
   # On windows vcpkg goes out of its way to make its libs the preferred
   # libs, and needs to be explicitly be told not to do that.
@@ -575,7 +611,11 @@ endfunction()
 function(setup_platform_linker_libs
   target
   )
-  # TBB malloc must be early in the list, to be before PTHREAD (see #57998).
+  # jemalloc must be early in the list, to be before pthread (see #57998).
+  if(WITH_MEM_JEMALLOC)
+    target_link_libraries(${target} PRIVATE ${JEMALLOC_LIBRARIES})
+  endif()
+
   if(WITH_TBB_MALLOC_PROXY)
     target_link_libraries(${target}
       PRIVATE ${TBB_MALLOC_LIBRARIES}
@@ -623,6 +663,9 @@ function(get_compiler_simd_flags
       if(UNIX AND NOT APPLE)
         # Target ARMv8.2-A with dot product and half float.
         set(${_simd_flags} "-march=armv8.2-a+dotprod+fp16+lse" PARENT_SCOPE)
+      elseif(WIN32)
+        # Same baseline as Linux, checked at startup by `blender_cpu_check`.
+        set(${_simd_flags} "/clang:-march=armv8.2-a+dotprod+fp16+lse" PARENT_SCOPE)
       else()
         set(${_simd_flags} PARENT_SCOPE)
       endif()
@@ -656,43 +699,43 @@ endfunction()
 # needs to be removed for some external libs which we don't maintain.
 
 
-# NOTE: must be a macro, modifies `CMAKE_C_FLAGS` and per-config
-# variants in the caller's scope.
-macro(remove_c_flag
-  _flag)
-
-  foreach(f ${ARGV})
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL}")
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
-  endforeach()
-  unset(f)
-endmacro()
-
-# NOTE: must be a macro, modifies `CMAKE_CXX_FLAGS` and per-config
-# variants in the caller's scope.
-macro(remove_cxx_flag
-  _flag)
-
-  foreach(f ${ARGV})
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS_MINSIZEREL "${CMAKE_CXX_FLAGS_MINSIZEREL}")
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
-  endforeach()
-  unset(f)
-endmacro()
-
-# NOTE: must be a macro, calls `remove_c_flag`/`remove_cxx_flag`
-# which modify `CMAKE_*_FLAGS` in the caller's scope.
+# NOTE: must be a macro, modifies `CMAKE_*_FLAGS` in the caller's scope.
 macro(remove_c_and_cxx_flag
   _flag)
 
-  remove_c_flag(${ARGV})
-  remove_cxx_flag(${ARGV})
+  foreach(f ${ARGV})
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL}")
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS_MINSIZEREL "${CMAKE_CXX_FLAGS_MINSIZEREL}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+  endforeach()
+  unset(f)
+endmacro()
+
+# Like `remove_c_and_cxx_flag`, but flags are regular expressions, e.g. `-Werror=[^ ]+`.
+# NOTE: must be a macro, modifies `CMAKE_*_FLAGS` in the caller's scope.
+macro(remove_c_and_cxx_flag_regex
+  _flag)
+
+  foreach(f ${ARGV})
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL}")
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS_MINSIZEREL "${CMAKE_CXX_FLAGS_MINSIZEREL}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+  endforeach()
+  unset(f)
 endmacro()
 
 # NOTE: must be a macro, modifies `CMAKE_C_FLAGS` in the caller's scope.
@@ -748,6 +791,9 @@ endmacro()
 macro(remove_strict_flags)
 
   if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    remove_c_and_cxx_flag_regex(
+      "-Werror=[^ ]+"
+    )
     remove_c_and_cxx_flag(
       "-Wstrict-prototypes"
       "-Wsuggest-attribute=format"
@@ -764,7 +810,6 @@ macro(remove_strict_flags)
       "-Wdouble-promotion"
       "-Wold-style-definition"
       "-Wextra"
-      "-Werror=[^ ]+"
       "-Werror"
     )
 
@@ -775,10 +820,12 @@ macro(remove_strict_flags)
   endif()
 
   if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    remove_c_and_cxx_flag_regex(
+      "-Werror=[^ ]+"
+    )
     remove_c_and_cxx_flag(
       "-Wunused-parameter"
       "-Wunused-variable"
-      "-Werror=[^ ]+"
       "-Werror"
     )
 
@@ -1014,49 +1061,6 @@ function(get_blender_version)
 endfunction()
 
 
-# hacks to override initial project settings
-# these macros must be called directly before/after project(Blender)
-#
-# NOTE: must be a macro pair, `_pre` sets `_reset_standard_c*flags_rel`
-# variables that `_post` reads from the same scope, and `_post` modifies
-# `CMAKE_C/CXX_FLAGS_RELEASE` cache entries.
-macro(blender_project_hack_pre)
-  # ------------------
-  # GCC -O3 HACK START
-  # needed because O3 can cause problems but
-  # allow the builder to set O3 manually after.
-  if(DEFINED CMAKE_C_FLAGS_RELEASE)
-    set(_reset_standard_cflags_rel OFF)
-  else()
-    set(_reset_standard_cflags_rel ON)
-  endif()
-  if(DEFINED CMAKE_CXX_FLAGS_RELEASE)
-    set(_reset_standard_cxxflags_rel OFF)
-  else()
-    set(_reset_standard_cxxflags_rel ON)
-  endif()
-endmacro()
-
-
-macro(blender_project_hack_post)
-  # ----------------
-  # GCC -O3 HACK END
-  if(_reset_standard_cflags_rel)
-    string(REGEX REPLACE "-O3" "-O2" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
-    set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}" CACHE STRING "" FORCE)
-    mark_as_advanced(CMAKE_C_FLAGS_RELEASE)
-  endif()
-
-  if(_reset_standard_cxxflags_rel)
-    string(REGEX REPLACE "-O3" "-O2" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
-    set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}" CACHE STRING "" FORCE)
-    mark_as_advanced(CMAKE_CXX_FLAGS_RELEASE)
-  endif()
-
-  unset(_reset_standard_cflags_rel)
-  unset(_reset_standard_cxxflags_rel)
-endmacro()
-
 # pair of macros to allow libraries to be specify files to install, but to
 # only install them at the end so the directories don't get cleared with
 # the files in them. used by cycles to install addon.
@@ -1129,8 +1133,8 @@ function(data_to_c_simple
   )
 
   # remove ../'s
-  get_filename_component(_file_from ${CMAKE_CURRENT_SOURCE_DIR}/${file_from}   REALPATH)
-  get_filename_component(_file_to   ${CMAKE_CURRENT_BINARY_DIR}/${file_from}.c REALPATH)
+  cmake_path(SET _file_from NORMALIZE "${CMAKE_CURRENT_SOURCE_DIR}/${file_from}")
+  cmake_path(SET _file_to   NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.c")
 
   list(APPEND ${list_to_add} ${_file_to})
   source_group(Generated FILES ${_file_to})
@@ -1154,17 +1158,17 @@ function(glsl_to_c
   )
 
   # remove ../'s
-  get_filename_component(_file_from ${CMAKE_CURRENT_SOURCE_DIR}/${file_from}    REALPATH)
-  get_filename_component(_file_tmp  ${CMAKE_CURRENT_BINARY_DIR}/${file_from}.tmp   REALPATH)
-  get_filename_component(_file_meta ${CMAKE_CURRENT_BINARY_DIR}/${file_from}.hh REALPATH)
-  get_filename_component(_file_info ${CMAKE_CURRENT_BINARY_DIR}/${file_from}.info  REALPATH)
-  get_filename_component(_file_to   ${CMAKE_CURRENT_BINARY_DIR}/${file_from}.c  REALPATH)
-  get_filename_component(_file_dep  ${CMAKE_CURRENT_BINARY_DIR}/${file_from}.d  REALPATH)
+  cmake_path(SET _file_from NORMALIZE "${CMAKE_CURRENT_SOURCE_DIR}/${file_from}")
+  cmake_path(SET _file_tmp  NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.tmp")
+  cmake_path(SET _file_meta NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.hh")
+  cmake_path(SET _file_info NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.info")
+  cmake_path(SET _file_to   NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.c")
+  cmake_path(SET _file_dep  NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.d")
 
   # Turn include directories into absolute paths
   set(_inc_list "")
   foreach(path IN LISTS ${include_list})
-    get_filename_component(_inc_path ${CMAKE_CURRENT_SOURCE_DIR}/${path} REALPATH)
+    cmake_path(SET _inc_path NORMALIZE "${CMAKE_CURRENT_SOURCE_DIR}/${path}")
     list(APPEND _inc_list ${_inc_path})
   endforeach()
 
@@ -1176,7 +1180,9 @@ function(glsl_to_c
   add_custom_command(
     OUTPUT  ${_file_tmp} ${_file_meta} ${_file_info} ${_file_dep}
     DEPFILE ${_file_dep}
-    COMMAND "$<TARGET_FILE:shader_tool>" ${_file_from} ${_file_tmp} ${_file_meta} ${_file_info} ${_file_dep} ${_inc_list}
+    COMMAND
+      "$<TARGET_FILE:shader_tool>"
+      ${_file_from} ${_file_tmp} ${_file_meta} ${_file_info} ${_file_dep} ${_inc_list}
     DEPENDS ${_file_from} shader_tool)
 
   add_custom_command(
@@ -1199,8 +1205,8 @@ function(msgfmt_simple
   # remove ../'s
   get_filename_component(_file_from_we ${file_from} NAME_WE)
 
-  get_filename_component(_file_from ${file_from} REALPATH)
-  get_filename_component(_file_to ${CMAKE_CURRENT_BINARY_DIR}/${_file_from_we}.mo REALPATH)
+  cmake_path(ABSOLUTE_PATH file_from NORMALIZE OUTPUT_VARIABLE _file_from)
+  cmake_path(SET _file_to NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${_file_from_we}.mo")
 
   list(APPEND ${list_to_add} ${_file_to})
   set(${list_to_add} ${${list_to_add}} PARENT_SCOPE)
@@ -1363,7 +1369,12 @@ function(find_python_module_file
   endif()
 
   path_strip_trailing_slash(_python_root "${PYTHON_LIBPATH}")
-  set(_python_base "${_python_root}/python${PYTHON_VERSION}")
+  if(WIN32)
+    # MS-Windows has no `python${PYTHON_VERSION}` directory, `site-packages` is directly in `lib`.
+    set(_python_base "${_python_root}")
+  else()
+    set(_python_base "${_python_root}/python${PYTHON_VERSION}")
+  endif()
   # This always moves up one level (even if there is a trailing slash).
   get_filename_component(_python_root "${_python_root}" DIRECTORY)
   path_ensure_trailing_slash(_python_root "${_python_root}")
@@ -1635,9 +1646,30 @@ function(compile_sources_as_cpp
   define
   )
 
-  foreach(glsl_file ${sources})
-    set_source_files_properties(${glsl_file} PROPERTIES LANGUAGE CXX)
-  endforeach()
+  # On Windows, MSVC/Clang echo the filename being compiled to the console.
+  # Ninja suppresses this only for recognized C++ extensions (.cc/.cpp etc.),
+  # not .glsl. Generate a .cc wrapper per source so Ninja suppresses the echo.
+  # On other platforms, just set LANGUAGE CXX directly on each source file.
+
+  if(WIN32)
+    foreach(glsl_file ${sources})
+      get_filename_component(_glsl_file_dir "${glsl_file}" DIRECTORY)
+      get_filename_component(_glsl_file_name "${glsl_file}" NAME)
+      cmake_path(APPEND _glsl_file_dir "${library}_${_glsl_file_name}.cc" OUTPUT_VARIABLE _glsl_file_cc)
+
+      cmake_path(SET _file_from NORMALIZE "${CMAKE_CURRENT_SOURCE_DIR}/${glsl_file}")
+      cmake_path(SET _file_to   NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${_glsl_file_cc}")
+      file(GENERATE OUTPUT "${_file_to}" CONTENT "#include \"${_file_from}\"\n")
+      list(APPEND sources ${_file_to})
+      # Mark the original file as header only, so no attempt will be made at compiling it
+      # regardless of extention.
+      set_source_files_properties(${glsl_file} PROPERTIES HEADER_FILE_ONLY TRUE)
+    endforeach()
+  else()
+    foreach(glsl_file ${sources})
+      set_source_files_properties(${glsl_file} PROPERTIES LANGUAGE CXX)
+    endforeach()
+  endif()
 
   add_library(${library} OBJECT ${sources})
   set_target_properties(${library} PROPERTIES LINKER_LANGUAGE CXX)

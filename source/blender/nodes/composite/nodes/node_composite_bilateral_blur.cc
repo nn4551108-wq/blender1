@@ -31,6 +31,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .structure_type(StructureType::Dynamic);
   b.add_input<decl::Int>("Size"_ustr)
       .default_value(0)
+      .subtype(PROP_PIXEL)
       .min(0)
       .description("The size of the blur in pixels");
   b.add_input<decl::Float>("Threshold"_ustr)
@@ -150,7 +151,9 @@ class BilateralBlurOperation : public NodeOperation {
 
   int get_blur_radius()
   {
-    return math::max(0, this->get_input("Size").get_single_value_default<int>());
+    const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
+    const int size = this->get_input("Size").get_single_value_default<int>();
+    return math::max(0, int(size * pixel_size));
   }
 
   float get_threshold()

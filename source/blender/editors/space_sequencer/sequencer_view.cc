@@ -7,10 +7,10 @@
  */
 
 #include "BLI_bounds_types.hh"
-#include "BLI_listbase.h"
-#include "BLI_math_base.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_base_c.hh"
 #include "BLI_math_vector.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "DNA_scene_types.h"
 #include "DNA_space_enums.h"
@@ -78,17 +78,22 @@ void SEQUENCER_OT_sample(wmOperatorType *ot)
  * \{ */
 void SEQ_get_timeline_region_padding(const bContext *C, float *r_pad_top, float *r_pad_bottom)
 {
-  *r_pad_top = UI_TIME_SCRUB_MARGIN_Y;
   const SpaceSeq *sseq = CTX_wm_space_seq(C);
-  if (sseq->flag & SEQ_SHOW_OVERLAY && sseq->cache_overlay.flag & SEQ_CACHE_SHOW &&
-      sseq->cache_overlay.flag & SEQ_CACHE_SHOW_FINAL_OUT)
-  {
-    *r_pad_top += UI_TIME_CACHE_MARGIN_Y;
+
+  if (r_pad_top) {
+    *r_pad_top = UI_TIME_SCRUB_MARGIN_Y;
+    if (sseq->flag & SEQ_SHOW_OVERLAY && sseq->cache_overlay.flag & SEQ_CACHE_SHOW &&
+        sseq->cache_overlay.flag & SEQ_CACHE_SHOW_FINAL_OUT)
+    {
+      *r_pad_top += UI_TIME_CACHE_MARGIN_Y;
+    }
   }
 
-  *r_pad_bottom = BLI_listbase_is_empty(ED_sequencer_context_get_markers(C)) ?
-                      V2D_SCROLL_HANDLE_HEIGHT :
-                      UI_MARKER_MARGIN_Y;
+  if (r_pad_bottom) {
+    *r_pad_bottom = BLI_listbase_is_empty(ED_sequencer_context_get_markers(C)) ?
+                        V2D_SCROLL_HANDLE_HEIGHT :
+                        UI_MARKER_MARGIN_Y;
+  }
 }
 
 void SEQ_add_timeline_region_padding(const bContext *C, rctf *view_box)
@@ -240,7 +245,7 @@ static bool view_frame_preview_scope(bContext *C,
       /* Optionally limit X range to max nits of the view transform. */
       const Scene *scene = CTX_data_sequencer_scene(C);
       const ocio::ScopeInfo scope_info = IMB_colormanagement_get_scope_info(
-          &scene->display_settings, scene->view_settings.view_transform);
+          &scene->display_settings, &scene->view_settings);
       if (scope_info.view_transform_max_nits > 0) {
         max_nits_scale = scope_info.view_transform_max_nits_value;
       }
@@ -315,7 +320,7 @@ static wmOperatorStatus sequencer_view_all_preview_exec(bContext *C, wmOperator 
 
   sseq->flag |= SEQ_ZOOM_TO_FIT;
 
-  ED_area_tag_redraw(CTX_wm_area(C));
+  ED_area_tag_redraw(area);
   return OPERATOR_FINISHED;
 }
 

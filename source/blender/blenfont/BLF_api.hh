@@ -12,10 +12,11 @@
 
 #include "BLI_array.hh"
 #include "BLI_bounds_types.hh"
-#include "BLI_compiler_attrs.h"
+#include "BLI_compiler_attrs.hh"
 #include "BLI_function_ref.hh"
+#include "BLI_mutex.hh"
 #include "BLI_string_ref.hh"
-#include "BLI_sys_types.h"
+#include "BLI_sys_types.hh"
 #include "BLI_vector.hh"
 
 #include "DNA_listBase.h"
@@ -104,9 +105,9 @@ void BLF_unload_all();
  */
 void BLF_addref_id(int fontid);
 
-char *BLF_display_name_from_file(const char *filepath) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1);
+[[nodiscard]] char *BLF_display_name_from_file(const char *filepath) ATTR_MALLOC ATTR_NONNULL(1);
 
-char *BLF_display_name_from_id(int fontid);
+[[nodiscard]] char *BLF_display_name_from_id(int fontid) ATTR_MALLOC;
 
 /**
  * Get the metrics needed for the initial sizing of text objects.
@@ -189,7 +190,7 @@ void BLF_batch_discard();
  */
 void BLF_draw(int fontid, const char *str, size_t str_len, ResultBLF *r_info = nullptr)
     ATTR_NONNULL(2);
-int BLF_draw_mono(int fontid, const char *str, size_t str_len, int cwidth, int tab_columns)
+int BLF_draw_mono(int fontid, const char *str, size_t str_len, int char_width, int tab_columns)
     ATTR_NONNULL(2);
 
 void BLF_draw_svg_icon(uint icon_id,
@@ -226,6 +227,12 @@ void BLF_boundbox_foreach_glyph(int fontid,
                                 size_t str_len,
                                 BLF_GlyphBoundsFn user_fn,
                                 void *user_data) ATTR_NONNULL(2);
+
+void BLF_info_foreach_glyph(
+    int fontid,
+    const char *str,
+    size_t str_len,
+    FunctionRef<void(int index, size_t byte_offset, int byte_len, int advance_x)> callback);
 
 /**
  * Get the byte offset within a string, selected by mouse at a horizontal location.
@@ -451,7 +458,11 @@ void BLF_state_print(int fontid);
 
 /* XXX, bad design */
 extern int blf_mono_font;
-extern int blf_mono_font_render; /* don't mess drawing with render threads. */
+
+/** Font to use in depsgraph and render threads, to avoid sharing state with the
+ * main thread. Must hold lock while using. */
+extern int blf_mono_font_render;
+extern Mutex blf_mono_font_render_mutex;
 
 /**
  * Result of drawing/evaluating the string

@@ -8,8 +8,8 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_assert.h"
-#include "BLI_build_config.h"
+#include "BLI_assert.hh"
+#include "BLI_build_config.hh"
 #include "BLI_string_utils.hh"
 #include "BLI_vector.hh"
 
@@ -64,7 +64,7 @@ bool GPUTextures::initialize_common()
 /** \name GPUTextures
  * \{ */
 
-GPUCurveMappping::~GPUCurveMappping()
+GPUCurveMapping::~GPUCurveMapping()
 {
   if (lut) {
     MEM_delete(lut);
@@ -78,7 +78,7 @@ GPUCurveMappping::~GPUCurveMappping()
   }
 }
 
-void GPUCurveMappping::rasterize(CurveMapping &curve_mapping)
+void GPUCurveMapping::rasterize(CurveMapping &curve_mapping)
 {
   if (lut) {
     MEM_delete(lut);
@@ -89,7 +89,7 @@ void GPUCurveMappping::rasterize(CurveMapping &curve_mapping)
   BKE_curvemapping_table_RGBA(&curve_mapping, &lut, &lut_size);
 }
 
-bool GPUCurveMappping::initialize_common(const bool use_curve_mapping)
+bool GPUCurveMapping::initialize_common(const bool use_curve_mapping)
 {
   if (!use_curve_mapping) {
     return true;
@@ -247,7 +247,7 @@ static std::string process_source(std::string source, gpu::shader::ShaderCreateI
   return source;
 }
 
-static void gpu_curve_mapping_update(internal::GPUCurveMappping &gpu_curve_mapping,
+static void gpu_curve_mapping_update(internal::GPUCurveMapping &gpu_curve_mapping,
                                      CurveMapping &curve_mapping)
 {
   /* Test if we need to update. */
@@ -314,6 +314,10 @@ static void gpu_display_shader_parameters_update(internal::GPUDisplayShader &dis
   }
   if (data.dither != display_parameters.dither) {
     data.dither = display_parameters.dither;
+    do_update = true;
+  }
+  if (data.opacity != display_parameters.opacity) {
+    data.opacity = display_parameters.opacity;
     do_update = true;
   }
   if (bool(data.use_predivide) != display_parameters.use_predivide) {
@@ -541,7 +545,6 @@ bool GPUShaderBinder::create_gpu_shader(
   }
 
   /* Set LUT uniforms. */
-#if defined(WITH_OPENCOLORIO)
   if (!display_shader.textures.uniforms.is_empty()) {
     /* NOTE: For simplicity, we pad everything to size of vec4 avoiding sorting and alignment
      * issues. It is unlikely that this becomes a real issue. */
@@ -607,7 +610,6 @@ bool GPUShaderBinder::create_gpu_shader(
     display_shader.textures.uniforms_buffer = GPU_uniformbuf_create_ex(
         ubo_size, ubo_data_buf.data(), "OCIO_LutParameters");
   }
-#endif
 
   display_shader.shader = GPU_shader_create_from_info(
       reinterpret_cast<GPUShaderCreateInfo *>(&info));

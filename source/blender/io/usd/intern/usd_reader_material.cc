@@ -5,7 +5,6 @@
 #include "usd_reader_material.hh"
 #include "usd_asset_utils.hh"
 #include "usd_colorspace_utils.hh"
-#include "usd_hash_types.hh"
 #include "usd_reader_utils.hh"
 
 #include "BKE_image.hh"
@@ -19,17 +18,16 @@
 #include "BKE_node_tree_update.hh"
 #include "BKE_report.hh"
 
-#include "BLI_fileops.h"
-#include "BLI_listbase.h"
+#include "BLI_fileops.hh"
+#include "BLI_listbase_iterator.hh"
 #include "BLI_map.hh"
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
-#include "BLI_string_utf8.h"
 #include "BLI_vector.hh"
 
+#include "DNA_listBase.h"
 #include "DNA_material_types.h"
 #include "DNA_node_types.h"
 
@@ -41,6 +39,7 @@
 #include <pxr/usd/ar/packageUtils.h>
 #include <pxr/usd/usdShade/material.h>
 #include <pxr/usd/usdShade/shader.h>
+#include <pxr/usd/usdShade/udimUtils.h>
 
 #include "CLG_log.h"
 
@@ -116,13 +115,13 @@ static void link_nodes(bNodeTree *ntree,
                        bNode *dest,
                        const StringRefNull sock_in)
 {
-  bNodeSocket *source_socket = bke::node_find_socket(*source, SOCK_OUT, sock_out);
+  bNodeSocket *source_socket = bke::node_find_socket(*source, SOCK_OUT, UString(sock_out));
   if (!source_socket) {
     CLOG_ERROR(&LOG, "Couldn't find output socket %s", sock_out.c_str());
     return;
   }
 
-  bNodeSocket *dest_socket = bke::node_find_socket(*dest, SOCK_IN, sock_in);
+  bNodeSocket *dest_socket = bke::node_find_socket(*dest, SOCK_IN, UString(sock_in));
   if (!dest_socket) {
     CLOG_ERROR(&LOG, "Couldn't find input socket %s", sock_in.c_str());
     return;
@@ -169,7 +168,7 @@ static Vector<int> get_udim_tiles(const std::string &file_path)
     }
   }
 
-  BLI_freelistN(&tiles);
+  tiles.free_no_destruct();
 
   return udim_tiles;
 }
@@ -378,7 +377,7 @@ static bNodeSocket *get_input_socket(bNode *node,
                                      const StringRefNull identifier,
                                      ReportList *reports)
 {
-  bNodeSocket *sock = bke::node_find_socket(*node, SOCK_IN, identifier);
+  bNodeSocket *sock = bke::node_find_socket(*node, SOCK_IN, UString(identifier));
   if (!sock) {
     BKE_reportf(reports,
                 RPT_ERROR,
@@ -562,7 +561,7 @@ void USDMaterialReader::set_principled_node_inputs(bNode *principled,
   }
 
   bNodeSocket *emission_strength_sock = bke::node_find_socket(
-      *principled, SOCK_IN, "Emission Strength");
+      *principled, SOCK_IN, "Emission Strength"_ustr);
   emission_strength_sock->default_value_typed<bNodeSocketValueFloat>()->value = emission_strength;
 
   if (pxr::UsdShadeInput specular_input = usd_shader.GetInput(usdtokens::specularColor)) {
@@ -650,9 +649,9 @@ bool USDMaterialReader::set_displacement_node_inputs(bNodeTree *ntree,
    * a lossy conversion from the UsdPreviewSurface. We adjust the Height input assuming a
    * Midlevel of 0.5 and Scale of 1 as that closely matches the scene in `usdview`. */
   if (!displacement_input.HasConnectedSource()) {
-    bNodeSocket *sock_height = bke::node_find_socket(*displacement_node, SOCK_IN, height);
-    bNodeSocket *sock_mid = bke::node_find_socket(*displacement_node, SOCK_IN, "Midlevel");
-    bNodeSocket *sock_scale = bke::node_find_socket(*displacement_node, SOCK_IN, "Scale");
+    bNodeSocket *sock_height = bke::node_find_socket(*displacement_node, SOCK_IN, UString(height));
+    bNodeSocket *sock_mid = bke::node_find_socket(*displacement_node, SOCK_IN, "Midlevel"_ustr);
+    bNodeSocket *sock_scale = bke::node_find_socket(*displacement_node, SOCK_IN, "Scale"_ustr);
 
     sock_height->default_value_typed<bNodeSocketValueFloat>()->value += 0.5f;
     sock_mid->default_value_typed<bNodeSocketValueFloat>()->value = 0.5f;
@@ -687,7 +686,7 @@ bool USDMaterialReader::set_node_input(const pxr::UsdShadeInput &usd_input,
   }
 
   /* Set the destination node socket value from the USD shader input value. */
-  bNodeSocket *sock = bke::node_find_socket(*dest_node, SOCK_IN, dest_socket_name);
+  bNodeSocket *sock = bke::node_find_socket(*dest_node, SOCK_IN, UString(dest_socket_name));
   if (!sock) {
     CLOG_ERROR(&LOG, "Couldn't get destination node socket %s", dest_socket_name.c_str());
     return false;
@@ -823,8 +822,8 @@ static IntermediateNode add_scale_bias(const pxr::UsdShadeShader &usd_shader,
   scale_bias.sock_input_name = "Vector";
   scale_bias.sock_output_name = "Vector";
 
-  bNodeSocket *sock_scale = bke::node_find_socket(*scale_bias.node, SOCK_IN, "Vector_001");
-  bNodeSocket *sock_bias = bke::node_find_socket(*scale_bias.node, SOCK_IN, "Vector_002");
+  bNodeSocket *sock_scale = bke::node_find_socket(*scale_bias.node, SOCK_IN, "Vector_001"_ustr);
+  bNodeSocket *sock_bias = bke::node_find_socket(*scale_bias.node, SOCK_IN, "Vector_002"_ustr);
   copy_v3_v3(sock_scale->default_value_typed<bNodeSocketValueVector>()->value, scale.data());
   copy_v3_v3(sock_bias->default_value_typed<bNodeSocketValueVector>()->value, bias.data());
 
@@ -843,8 +842,8 @@ static IntermediateNode add_scale_bias_adjust(bNodeTree *ntree,
   adjust.sock_input_name = "Vector";
   adjust.sock_output_name = "Vector";
 
-  bNodeSocket *sock_scale = bke::node_find_socket(*adjust.node, SOCK_IN, "Vector_001");
-  bNodeSocket *sock_bias = bke::node_find_socket(*adjust.node, SOCK_IN, "Vector_002");
+  bNodeSocket *sock_scale = bke::node_find_socket(*adjust.node, SOCK_IN, "Vector_001"_ustr);
+  bNodeSocket *sock_bias = bke::node_find_socket(*adjust.node, SOCK_IN, "Vector_002"_ustr);
   copy_v3_fl3(sock_scale->default_value_typed<bNodeSocketValueVector>()->value, 0.5f, 0.5f, 0.5f);
   copy_v3_fl3(sock_bias->default_value_typed<bNodeSocketValueVector>()->value, 0.5f, 0.5f, 0.5f);
 
@@ -902,7 +901,7 @@ static IntermediateNode add_lessthan(bNodeTree *ntree,
   lessthan.sock_input_name = "Value";
   lessthan.sock_output_name = "Value";
 
-  bNodeSocket *thresh_sock = bke::node_find_socket(*lessthan.node, SOCK_IN, "Value_001");
+  bNodeSocket *thresh_sock = bke::node_find_socket(*lessthan.node, SOCK_IN, "Value_001"_ustr);
   thresh_sock->default_value_typed<bNodeSocketValueFloat>()->value = threshold;
 
   return lessthan;
@@ -919,7 +918,7 @@ static IntermediateNode add_oneminus(bNodeTree *ntree, int column, NodePlacement
   oneminus.sock_input_name = "Value_001";
   oneminus.sock_output_name = "Value";
 
-  bNodeSocket *val_sock = blender::bke::node_find_socket(*oneminus.node, SOCK_IN, "Value");
+  bNodeSocket *val_sock = blender::bke::node_find_socket(*oneminus.node, SOCK_IN, "Value"_ustr);
   val_sock->default_value_typed<bNodeSocketValueFloat>()->value = 1.0f;
 
   return oneminus;
@@ -945,8 +944,8 @@ static void configure_displacement(const pxr::UsdShadeShader &usd_shader, bNode 
   const float scale_avg = (scale[0] + scale[1] + scale[2]) / 3.0f;
   const float bias_avg = (bias[0] + bias[1] + bias[2]) / 3.0f;
 
-  bNodeSocket *sock_mid = bke::node_find_socket(*displacement_node, SOCK_IN, "Midlevel");
-  bNodeSocket *sock_scale = bke::node_find_socket(*displacement_node, SOCK_IN, "Scale");
+  bNodeSocket *sock_mid = bke::node_find_socket(*displacement_node, SOCK_IN, "Midlevel"_ustr);
+  bNodeSocket *sock_scale = bke::node_find_socket(*displacement_node, SOCK_IN, "Scale"_ustr);
   sock_mid->default_value_typed<bNodeSocketValueFloat>()->value = -1.0f * (bias_avg / scale_avg);
   sock_scale->default_value_typed<bNodeSocketValueFloat>()->value = scale_avg;
 }
@@ -1339,7 +1338,11 @@ void USDMaterialReader::load_tex_image(const pxr::UsdShadeShader &usd_shader,
     if (!file_path.empty() && is_udim_path(file_path)) {
       /* Texture paths are frequently relative to the USD, so get the absolute path. */
       if (pxr::SdfLayerHandle layer_handle = get_layer_handle(file_input.GetAttr())) {
-        file_path = layer_handle->ComputeAbsolutePath(file_path);
+        /* Look for the tiles through the resolver first: a path without a leading `./` is only
+         * anchored to the layer if the file exists, which is never the case with the token. */
+        const std::string udim_path = pxr::UsdShadeUdimUtils::ResolveUdimPath(file_path,
+                                                                              layer_handle);
+        file_path = udim_path.empty() ? layer_handle->ComputeAbsolutePath(file_path) : udim_path;
       }
     }
   }
@@ -1377,13 +1380,18 @@ void USDMaterialReader::load_tex_image(const pxr::UsdShadeShader &usd_shader,
   /* If this is a UDIM texture, this will store the
    * UDIM tile indices. */
   Vector<int> udim_tiles;
+  bool check_open = true;
 
   if (is_udim_path(file_path)) {
     udim_tiles = get_udim_tiles(file_path);
+    /* We can skip the additional check for file existence if we've successfully found tiles. */
+    if (!udim_tiles.is_empty()) {
+      check_open = false;
+    }
   }
 
   const char *im_file = file_path.c_str();
-  Image *image = BKE_image_load_exists(&bmain_, im_file);
+  Image *image = BKE_image_load_exists(&bmain_, im_file, check_open);
   if (!image) {
     CLOG_WARN(&LOG, "Couldn't open image file '%s' for Texture Image node", im_file);
     return;

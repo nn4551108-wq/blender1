@@ -28,15 +28,15 @@
 
 #include "DNA_vec_types.h"
 
-#include "BLI_math_bits.h"
-#include "BLI_math_color_blend.h"
-#include "BLI_math_matrix.h"
+#include "BLI_math_bits.hh"
+#include "BLI_math_color_blend.hh"
+#include "BLI_math_matrix_c.hh"
 #include "BLI_mutex.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_rect.h"
-#include "BLI_string.h"
-#include "BLI_string_cursor_utf8.h"
-#include "BLI_string_utf8.h"
+#include "BLI_rect.hh"
+#include "BLI_string.hh"
+#include "BLI_string_cursor_utf8.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_vector.hh"
 
 #include "BLF_api.hh"
@@ -48,7 +48,7 @@
 #include "blf_internal.hh"
 #include "blf_internal_types.hh"
 
-#include "BLI_strict_flags.h" /* IWYU pragma: keep. Keep last. */
+#include "BLI_strict_flags.hh" /* IWYU pragma: keep. Keep last. */
 
 namespace blender {
 
@@ -65,14 +65,7 @@ static FT_Library ft_lib = nullptr;
 static FTC_Manager ftc_manager = nullptr;
 static FTC_CMapCache ftc_charmap_cache = nullptr;
 
-/* Mutex around face creation and deletion. */
-static Mutex ft_face_load_mutex;
-
-/* Lock around places that query free type caching system, and use the
- * calculated ft_size result. `FTC_Manager_LookupSize` can remove
- * ft_size of a completely different font instance, when the cache
- * is full! */
-static Mutex ft_cache_size_mutex;
+std::recursive_mutex ft_lib_mutex;
 
 /* May be set to #widgetbase_draw_cache_flush. */
 static void (*blf_draw_cache_flush)() = nullptr;
@@ -81,7 +74,6 @@ static ft_pix blf_font_height_max_ft_pix(FontBLF *font);
 static ft_pix blf_font_width_max_ft_pix(FontBLF *font);
 
 /* -------------------------------------------------------------------- */
-
 /** \name FreeType Caching
  * \{ */
 
@@ -110,7 +102,6 @@ static FT_Error blf_cache_face_requester(FTC_FaceID faceID,
   FontBLF *font = static_cast<FontBLF *>(faceID);
   int err = FT_Err_Cannot_Open_Resource;
 
-  std::scoped_lock lock(ft_face_load_mutex);
   if (font->filepath) {
     err = FT_New_Face(lib, font->filepath, 0, face);
   }
@@ -161,7 +152,7 @@ uint blf_get_char_index(FontBLF *font, const uint charcode)
 /* Convert a FreeType 26.6 value representing an unscaled design size to fractional pixels. */
 static ft_pix blf_unscaled_F26Dot6_to_pixels(FontBLF *font, const FT_Pos value)
 {
-  std::lock_guard lock(ft_cache_size_mutex);
+  std::scoped_lock lock(ft_lib_mutex);
   blf_ensure_size(font);
 
   /* Scale value by font size using integer-optimized multiplication. */
@@ -377,9 +368,15 @@ BLI_INLINE ft_pix blf_kerning(FontBLF *font, const GlyphBLF *g_prev, const Glyph
     }
 
     /* If not ASCII or not found in cache, ask FreeType for kerning. */
-    if (UNLIKELY(font->face && delta.x == KERNING_ENTRY_UNSET)) {
-      /* Note that this function sets delta values to zero on any error. */
-      FT_Get_Kerning(font->face, g_prev->idx, g->idx, FT_KERNING_UNSCALED, &delta);
+    if (delta.x == KERNING_ENTRY_UNSET) [[unlikely]] {
+      std::scoped_lock lock(ft_lib_mutex);
+      if (blf_ensure_face(font)) {
+        /* Note that this function sets delta values to zero on any error. */
+        FT_Get_Kerning(font->face, g_prev->idx, g->idx, FT_KERNING_UNSCALED, &delta);
+      }
+      else {
+        delta.x = 0;
+      }
     }
 
     /* If ASCII we save this value to our cache for quicker access next time. */
@@ -428,6 +425,17 @@ BLI_INLINE GlyphBLF *blf_glyph_from_utf8_and_step(FontBLF *font,
 }
 
 /**
+ * A combining character, drawn over the previous base glyph.
+ *
+ * Detected when the glyph is added to the cache, see #GlyphFlagBLF::Combining.
+ * See also: `vfont_char_is_combining` which also uses this logic.
+ */
+BLI_INLINE bool blf_glyph_is_combining(const GlyphBLF *g)
+{
+  return flag_is_set(g->flags, GlyphFlagBLF::Combining);
+}
+
+/**
  * State for stepping through glyphs in a UTF8 string.
  * Handles combining character positioning and kerning.
  */
@@ -463,7 +471,7 @@ BLI_INLINE bool blf_glyph_step(
   step.g = blf_glyph_from_utf8_and_step(
       font, gc, step.g_kerning, str, str_len, &step.i, &step.pen_x_right);
   if (step.g != nullptr) {
-    if (step.g->advance_x != 0) {
+    if (!blf_glyph_is_combining(step.g)) {
       /* Common case, advancing to the next character. */
       step.pen_x_base = step.pen_x_right;
       step.pen_x = step.pen_x_right;
@@ -619,13 +627,16 @@ void blf_font_draw(FontBLF *font, const char *str, const size_t str_len, ResultB
   blf_glyph_cache_release(font);
 }
 
-int blf_font_draw_mono(
-    FontBLF *font, const char *str, const size_t str_len, const int cwidth, const int tab_columns)
+int blf_font_draw_mono(FontBLF *font,
+                       const char *str,
+                       const size_t str_len,
+                       const int char_width,
+                       const int tab_columns)
 {
   GlyphBLF *g;
   int columns = 0;
   ft_pix pen_x = 0, pen_y = 0;
-  ft_pix cwidth_fpx = ft_pix_from_int(cwidth);
+  ft_pix char_width_fpx = ft_pix_from_int(char_width);
 
   size_t i = 0;
 
@@ -636,7 +647,7 @@ int blf_font_draw_mono(
   while ((i < str_len) && str[i]) {
     g = blf_glyph_from_utf8_and_step(font, gc, nullptr, str, str_len, &i, nullptr);
 
-    if (UNLIKELY(g == nullptr)) {
+    if (g == nullptr) [[unlikely]] {
       continue;
     }
     /* Do not return this loop if clipped, we want every character tested. */
@@ -645,7 +656,7 @@ int blf_font_draw_mono(
     const int col = UNLIKELY(g->c == '\t') ? (tab_columns - (columns % tab_columns)) :
                                              BLI_wcwidth_safe(char32_t(g->c));
     columns += col;
-    pen_x += cwidth_fpx * col;
+    pen_x += char_width_fpx * col;
   }
 
   blf_batch_draw_end();
@@ -938,7 +949,7 @@ static bool blf_font_width_to_strlen_glyph_process(FontBLF *font,
                                                    ft_pix *pen_x,
                                                    const int width_i)
 {
-  if (UNLIKELY(g == nullptr)) {
+  if (g == nullptr) [[unlikely]] {
     /* Continue the calling loop. */
     return false;
   }
@@ -976,14 +987,14 @@ size_t blf_font_width_to_strlen(
   const int width_i = width;
 
   while ((step.i < str_len) && str[step.i]) {
-    i_prev = step.i;
-    width_new = step.pen_x_right;
     if (!blf_glyph_step(font, gc, step, str, str_len)) {
       continue;
     }
     if (ft_pix_to_int(step.pen_x_right) >= width_i) {
       break;
     }
+    i_prev = step.i;
+    width_new = step.pen_x_right;
   }
 
   if (r_width) {
@@ -1029,7 +1040,8 @@ size_t blf_font_width_to_rstrlen(
                (blf_str_is_utf8_valid_lazy_init(str, str_len, is_utf8_valid) == 0));
 
     /* Skip kerning when the left-neighbor is a combining character. */
-    const GlyphBLF *g_prev_kerning = (g_prev && g_prev->advance_x != 0) ? g_prev : nullptr;
+    const GlyphBLF *g_prev_kerning = (g_prev && !blf_glyph_is_combining(g_prev)) ? g_prev :
+                                                                                   nullptr;
     if (blf_font_width_to_strlen_glyph_process(font, gc, g_prev_kerning, g, &pen_x, width)) {
       break;
     }
@@ -1194,7 +1206,7 @@ int blf_font_glyph_advance(FontBLF *font, const char *str)
   const uint charcode = BLI_str_utf8_as_unicode_safe(str);
   const GlyphBLF *g = blf_glyph_ensure(font, gc, charcode);
 
-  if (UNLIKELY(g == nullptr)) {
+  if (g == nullptr) [[unlikely]] {
     blf_glyph_cache_release(font);
     return 0;
   }
@@ -1225,7 +1237,7 @@ void blf_font_boundbox_foreach_glyph(FontBLF *font,
     if (!blf_glyph_step(font, gc, step, str, str_len)) {
       continue;
     }
-    if (UNLIKELY(step.g->advance_x == 0)) {
+    if (blf_glyph_is_combining(step.g)) [[unlikely]] {
       /* Ignore combining characters like diacritical marks. */
       continue;
     }
@@ -1238,6 +1250,32 @@ void blf_font_boundbox_foreach_glyph(FontBLF *font,
     if (user_fn(str, i_curr, &bounds, user_data) == false) {
       break;
     }
+  }
+
+  blf_glyph_cache_release(font);
+}
+
+void blf_font_info_foreach_glyph(
+    FontBLF *font,
+    const char *str,
+    size_t str_len,
+    FunctionRef<void(int index, size_t byte_offset, int byte_len, int advance_x)> callback)
+{
+  GlyphCacheBLF *gc = blf_glyph_cache_acquire(font);
+
+  size_t byte_offset = 0;
+  int index = 0;
+  while (byte_offset <= str_len) {
+    const int char_byte_len = BLI_str_utf8_size_safe(str);
+    const uint charcode = BLI_str_utf8_as_unicode_safe(str);
+    const GlyphBLF *g = blf_glyph_ensure(font, gc, charcode);
+    const int advance_x = g ? ft_pix_to_int(g->advance_x) : 0;
+
+    callback(index, byte_offset, char_byte_len, advance_x);
+
+    index++;
+    byte_offset += size_t(char_byte_len);
+    str += char_byte_len;
   }
 
   blf_glyph_cache_release(font);
@@ -1440,7 +1478,6 @@ static void blf_font_wrap_apply(FontBLF *font,
      * like `\n` still drive wrapping. `step.i` is always advanced by `blf_glyph_step`. */
     blf_glyph_step(font, gc, step, str, str_len);
 
-    const ft_pix advance_x = step.g ? step.g->advance_x : 0;
     const uint codepoint = BLI_str_utf8_as_unicode_safe(&str[i_curr]);
     const uint codepoint_prev = g_prev ? g_prev->c : 0;
 
@@ -1457,37 +1494,36 @@ static void blf_font_wrap_apply(FontBLF *font,
     const bool overflows = (step.g != nullptr) && step.pen_x_right >= wrap.wrap_width &&
                            step.pen_x != 0;
 
-    if (UNLIKELY(overflows && (wrap.start != wrap.last[0]))) {
+    if (overflows && (wrap.start != wrap.last[0])) [[unlikely]] {
       do_draw = true;
     }
-    else if (UNLIKELY((int(mode) & int(BLFWrapMode::HardLimit)) && overflows && (advance_x != 0)))
+    else if (bool(mode & BLFWrapMode::HardLimit) && overflows && !blf_glyph_is_combining(step.g))
+        [[unlikely]]
     {
       wrap.last[0] = i_curr;
       wrap.last[1] = i_curr;
       do_draw = true;
       clip_bytes = 0;
     }
-    else if (UNLIKELY(((step.i < str_len) && str[step.i]) == 0)) {
+    else if (((step.i < str_len) && str[step.i]) == 0) [[unlikely]] {
       /* Need check here for trailing newline, else we draw it. */
       wrap.last[0] = step.i + ((codepoint != '\n') ? 1 : 0);
       wrap.last[1] = step.i;
       do_draw = true;
       clip_bytes = 0;
     }
-    else if (UNLIKELY(codepoint == '\n')) {
+    else if (codepoint == '\n') [[unlikely]] {
       wrap.last[0] = i_curr + 1;
       wrap.last[1] = step.i;
       do_draw = true;
       clip_bytes = 1;
     }
-    else if (UNLIKELY(((int(mode) & int(BLFWrapMode::Minimal)) == int(BLFWrapMode::Minimal)) &&
-                      codepoint != ' ' && (g_prev ? g_prev->c == ' ' : false)))
-    {
+    else if (codepoint != ' ' && (g_prev ? g_prev->c == ' ' : false)) [[unlikely]] {
       wrap.last[0] = i_curr;
       wrap.last[1] = i_curr;
       clip_bytes = 1;
     }
-    else if (UNLIKELY(int(mode) & int(BLFWrapMode::Path))) {
+    else if (bool(mode & BLFWrapMode::Path)) [[unlikely]] {
       if (ELEM(codepoint, SEP, ' ', '?', '&', '=')) {
         /* Break and leave at the end of line. */
         wrap.last[0] = step.i;
@@ -1501,25 +1537,25 @@ static void blf_font_wrap_apply(FontBLF *font,
         clip_bytes = 0;
       }
     }
-    else if (UNLIKELY((int(mode) & int(BLFWrapMode::Typographical)) &&
-                      !BLI_str_utf32_char_is_breaking_space(codepoint) &&
-                      BLI_str_utf32_char_is_breaking_space(codepoint_prev)))
+    else if (bool(mode & BLFWrapMode::Typographical) &&
+             !BLI_str_utf32_char_is_breaking_space(codepoint) &&
+             BLI_str_utf32_char_is_breaking_space(codepoint_prev)) [[unlikely]]
     {
       /* Optional break after space, removing it. */
       wrap.last[0] = i_curr;
       wrap.last[1] = i_curr;
       clip_bytes = BLI_str_utf8_from_unicode_len(codepoint_prev);
     }
-    else if (UNLIKELY((int(mode) & int(BLFWrapMode::Typographical)) &&
-                      BLI_str_utf32_char_is_optional_break_after(codepoint, codepoint_prev)))
+    else if (bool(mode & BLFWrapMode::Typographical) &&
+             BLI_str_utf32_char_is_optional_break_after(codepoint, codepoint_prev)) [[unlikely]]
     {
       /* Optional break after various characters, keeping it. */
       wrap.last[0] = step.i;
       wrap.last[1] = step.i;
       clip_bytes = 0;
     }
-    else if (UNLIKELY((int(mode) & int(BLFWrapMode::Typographical)) &&
-                      BLI_str_utf32_char_is_optional_break_before(codepoint, codepoint_prev)))
+    else if (bool(mode & BLFWrapMode::Typographical) &&
+             BLI_str_utf32_char_is_optional_break_before(codepoint, codepoint_prev)) [[unlikely]]
     {
       /* Optional break before various characters. */
       wrap.last[0] = i_curr;
@@ -1527,7 +1563,7 @@ static void blf_font_wrap_apply(FontBLF *font,
       clip_bytes = 0;
     }
 
-    if (UNLIKELY(do_draw)) {
+    if (do_draw) [[unlikely]] {
 #if 0
       printf("(%03d..%03d)  `%.*s`\n",
              wrap.start,
@@ -1690,7 +1726,7 @@ Vector<StringRef> blf_font_string_wrap(FontBLF *font,
 
 static ft_pix blf_font_height_max_ft_pix(FontBLF *font)
 {
-  std::lock_guard lock(ft_cache_size_mutex);
+  std::scoped_lock lock(ft_lib_mutex);
   blf_ensure_size(font);
   /* #Metrics::height is rounded to pixel. Force minimum of one pixel. */
   return std::max(ft_pix(font->ft_size->metrics.height), ft_pix_from_int(1));
@@ -1703,7 +1739,7 @@ int blf_font_height_max(FontBLF *font)
 
 static ft_pix blf_font_width_max_ft_pix(FontBLF *font)
 {
-  std::lock_guard lock(ft_cache_size_mutex);
+  std::scoped_lock lock(ft_lib_mutex);
   blf_ensure_size(font);
   /* #Metrics::max_advance is rounded to pixel. Force minimum of one pixel. */
   return std::max(ft_pix(font->ft_size->metrics.max_advance), ft_pix_from_int(1));
@@ -1716,20 +1752,21 @@ int blf_font_width_max(FontBLF *font)
 
 int blf_font_descender(FontBLF *font)
 {
-  std::lock_guard lock(ft_cache_size_mutex);
+  std::scoped_lock lock(ft_lib_mutex);
   blf_ensure_size(font);
   return ft_pix_to_int(ft_pix(font->ft_size->metrics.descender));
 }
 
 int blf_font_ascender(FontBLF *font)
 {
-  std::lock_guard lock(ft_cache_size_mutex);
+  std::scoped_lock lock(ft_lib_mutex);
   blf_ensure_size(font);
   return ft_pix_to_int(ft_pix(font->ft_size->metrics.ascender));
 }
 
 bool blf_font_bounds_max(FontBLF *font, rctf *r_bounds)
 {
+  std::scoped_lock lock(ft_lib_mutex);
   if (!blf_ensure_face(font)) {
     return false;
   }
@@ -1743,6 +1780,7 @@ bool blf_font_bounds_max(FontBLF *font, rctf *r_bounds)
 
 char *blf_display_name(FontBLF *font)
 {
+  std::scoped_lock lock(ft_lib_mutex);
   if (!blf_ensure_face(font) || !font->face->family_name) {
     return nullptr;
   }
@@ -2188,7 +2226,9 @@ static FontBLF *blf_font_new_impl(const char *filepath,
   }
 
   if (face_needed) {
+    std::unique_lock lock(ft_lib_mutex);
     if (!blf_ensure_face(font)) {
+      lock.unlock();
       blf_font_free(font);
       return nullptr;
     }
@@ -2231,6 +2271,8 @@ void blf_font_attach_from_mem(FontBLF *font, const uchar *mem, const size_t mem_
   open.flags = FT_OPEN_MEMORY;
   open.memory_base = static_cast<const FT_Byte *>(mem);
   open.memory_size = FT_Long(mem_size);
+
+  std::scoped_lock lock(ft_lib_mutex);
   if (blf_ensure_face(font)) {
     FT_Attach_Stream(font->face, &open);
   }
@@ -2239,6 +2281,8 @@ void blf_font_attach_from_mem(FontBLF *font, const uchar *mem, const size_t mem_
 void blf_font_free(FontBLF *font)
 {
   blf_glyph_cache_clear(font);
+
+  std::scoped_lock lock(ft_lib_mutex);
 
   if (font->kerning_cache) {
     MEM_delete(font->kerning_cache);
@@ -2249,7 +2293,6 @@ void blf_font_free(FontBLF *font)
   }
 
   if (font->face) {
-    std::scoped_lock lock(ft_face_load_mutex);
     FTC_Manager_RemoveFaceID(ftc_manager, font);
     font->face = nullptr;
   }
@@ -2293,6 +2336,8 @@ void blf_ensure_size(FontBLF *font)
 
 bool blf_font_size(FontBLF *font, float size)
 {
+  std::scoped_lock lock(ft_lib_mutex);
+
   if (!blf_ensure_face(font)) {
     return false;
   }
@@ -2303,7 +2348,6 @@ bool blf_font_size(FontBLF *font, float size)
   size = float(ft_size) / 64.0f;
 
   if (font->size != size) {
-    std::lock_guard lock(ft_cache_size_mutex);
     FTC_ScalerRec scaler = {nullptr};
     scaler.face_id = font;
     scaler.width = 0;

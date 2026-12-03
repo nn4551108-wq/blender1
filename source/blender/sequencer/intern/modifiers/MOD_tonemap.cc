@@ -14,6 +14,8 @@
 
 #include "IMB_colormanagement.hh"
 
+#include "PRF_profile.hh"
+
 #include "SEQ_modifier.hh"
 #include "SEQ_render.hh"
 
@@ -39,15 +41,7 @@ struct AvgLogLum {
 static void tonemapmodifier_init_data(StripModifierData *smd)
 {
   SequencerTonemapModifierData *tmmd = reinterpret_cast<SequencerTonemapModifierData *>(smd);
-  /* Same as tone-map compositor node. */
-  tmmd->type = SEQ_TONEMAP_RD_PHOTORECEPTOR;
-  tmmd->key = 0.18f;
-  tmmd->offset = 1.0f;
-  tmmd->gamma = 1.0f;
-  tmmd->intensity = 0.0f;
-  tmmd->contrast = 0.0f;
-  tmmd->adaptation = 1.0f;
-  tmmd->correction = 0.0f;
+  INIT_DEFAULT_STRUCT_AFTER(tmmd, modifier);
 }
 
 /* Convert chunk of float image pixels to scene linear space, in-place. */
@@ -240,9 +234,9 @@ static void tonemap_calc_chunk_luminance(const int width,
   }
 }
 
-static AreaLuminance tonemap_calc_input_luminance(const ImBuf *ibuf)
+static AreaLuminance tonemap_calc_input_luminance(ImBuf *ibuf)
 {
-  float *float_data = ibuf->float_buffer.data;
+  float *float_data = ibuf->float_data_for_write();
   AreaLuminance lum;
   lum = threading::parallel_reduce(
       IndexRange(ibuf->y),
@@ -285,16 +279,17 @@ static AreaLuminance tonemap_calc_input_luminance(const ImBuf *ibuf)
 
 static void tonemapmodifier_apply(ModifierApplyContext &context, StripModifierData *smd)
 {
-  ensure_ibuf_is_sequencer_space(context.render_data.scene, context.image, false);
+  PRF_scope_with_name("SeqModTonemap", ProfileCategory::Draw);
+  ensure_ibuf_is_sequencer_space(context.render_data.scene, context.result.image, false);
   ImBuf *mask = modifier_render_mask_input(context, *smd);
 
   const SequencerTonemapModifierData *tmmd =
       reinterpret_cast<const SequencerTonemapModifierData *>(smd);
 
   TonemapApplyOp op;
-  op.type = eModTonemapType(tmmd->type);
-  op.ibuf = context.image;
-  op.lum = tonemap_calc_input_luminance(context.image);
+  op.type = tmmd->type;
+  op.ibuf = context.result.image;
+  op.lum = tonemap_calc_input_luminance(context.result.image);
   if (op.lum.pixel_count == 0) {
     return; /* Strip is zero size or off-screen. */
   }
@@ -312,7 +307,7 @@ static void tonemapmodifier_apply(ModifierApplyContext &context, StripModifierDa
   op.data.al = (al == 0.0f) ? 0.0f : (tmmd->key / al);
   op.data.igm = (tmmd->gamma == 0.0f) ? 1.0f : (1.0f / tmmd->gamma);
 
-  apply_modifier_op(op, context.image, mask, context.transform);
+  apply_modifier_op(op, context.result.image, mask, context.transform);
 
   if (mask != nullptr) {
     IMB_freeImBuf(mask);

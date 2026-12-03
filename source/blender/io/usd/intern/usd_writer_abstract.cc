@@ -13,7 +13,7 @@
 #include <pxr/usd/usdGeom/scope.h>
 #include <pxr/usd/usdUI/accessibilityAPI.h>
 
-#include "BLI_assert.h"
+#include "BLI_assert.hh"
 #include "BLI_bounds_types.hh"
 
 #include "DNA_material_types.h"
@@ -394,7 +394,7 @@ bool USDAbstractWriter::mark_as_instance(const HierarchyContext &context, const 
   usd_export_context_.stage->DefinePrim(ref_path);
 
   if (!prim.GetReferences().AddInternalReference(ref_path)) {
-    /* See this URL for a description for why referencing may fail"
+    /* See this URL for a description for why referencing may fail:
      * https://graphics.pixar.com/usd/docs/api/class_usd_references.html#Usd_Failing_References
      */
     CLOG_WARN(&LOG,
@@ -418,7 +418,7 @@ void USDAbstractWriter::write_id_properties(const pxr::UsdPrim &prim,
   }
 
   if (usd_export_context_.export_params.author_blender_name) {
-    if (GS(id.name) == ID_OB) {
+    if (id.id_type() == ID_OB) {
       /* Author property of original blender Object name. */
       prim.CreateAttribute(pxr::TfToken(usdtokens::blender_ns.GetString() + ":object_name"),
                            pxr::SdfValueTypeNames->String,
@@ -455,9 +455,7 @@ void USDAbstractWriter::write_user_properties(const pxr::UsdPrim &prim,
   const std::string default_namespace(
       usd_export_context_.export_params.custom_properties_namespace);
 
-  for (IDProperty *prop = static_cast<IDProperty *>(properties->data.group.first); prop;
-       prop = prop->next)
-  {
+  for (IDProperty *prop = properties->data.group.first(); prop; prop = prop->next) {
     if (displayName_identifier == prop->name) {
       if (prop->type == IDP_STRING && prop->data.pointer) {
         prim.SetDisplayName(static_cast<char *>(prop->data.pointer));
@@ -535,6 +533,12 @@ void USDAbstractWriter::write_user_properties(const pxr::UsdPrim &prim,
         break;
       case IDP_ARRAY:
         create_vector_attrib(prim, prop, prop_token, time);
+        break;
+      case IDP_GROUP:
+      case IDP_ID:
+      case IDP_IDPARRAY:
+      IDP_ANY_STRUCT_TYPE_CASE:
+        /* Not supported. */
         break;
     }
   }

@@ -14,13 +14,13 @@
 #include "DNA_scene_types.h"
 #include "RNA_prototypes.hh"
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_map.hh"
-#include "BLI_math_geom.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
-#include "BLI_sort_utils.h"
-#include "BLI_task.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_sort_utils.hh"
+#include "BLI_task_c.hh"
 
 #include "BKE_fcurve.hh"
 #include "BKE_movieclip.hh"
@@ -418,7 +418,7 @@ static void translation_contribution(TrackStabilizationBase *track_ref,
  *   To turn this into a _contribution_, the likewise corrected angle at the
  *   reference frame has to be subtracted, to get only the pure angle difference
  *   this tracking point has captured.
- * - To get from vectors to angles, we have to go through an arcus tangens,
+ * - To get from vectors to angles, we have to go through an arctangent,
  *   which involves the issue of the definition range: the resulting angles will
  *   flip by 360deg when the measured vector passes from the 2nd to the third
  *   quadrant, thus messing up the average calculation. Since _any_ tracking
@@ -426,7 +426,7 @@ static void translation_contribution(TrackStabilizationBase *track_ref,
  * - Thus we perform the subtraction of the reference and the addition of the
  *   baseline contribution in polar coordinates as simple addition of angles;
  *   since these parts are fixed, we can bake them into a rotation matrix.
- *   With this approach, the border of the arcus tangens definition range will
+ *   With this approach, the border of the arctangent definition range will
  *   be reached only, when the _whole_ contribution approaches +- 180deg,
  *   meaning we've already tilted the frame upside down. This situation is way
  *   less common and can be tolerated.
@@ -731,7 +731,7 @@ static bool interpolate_averaged_track_contributions(StabContext *ctx,
 
 /* Reorder tracks starting with those providing a tracking data frame
  * closest to the global anchor_frame. Tracks with a gap at anchor_frame or
- * starting farer away from anchor_frame altogether will be visited later.
+ * starting farther away from anchor_frame altogether will be visited later.
  * This allows to build up baseline contributions incrementally.
  *
  * order is an array for sorting the tracks. Must be of suitable size to hold
@@ -793,7 +793,7 @@ static int establish_track_initialization_order(StabContext *ctx, TrackInitOrder
  * to compensate for the already determined translation and measure the pure
  * rotation, simply because this is how we model the offset: shift plus rotation
  * around the shifted rotation center. To circumvent problems with the
- * definition range of the arcus tangens function, we perform this baseline
+ * definition range of the arctangent function, we perform this baseline
  * addition and reference angle subtraction in polar coordinates and bake this
  * operation into a precomputed rotation matrix.
  *
@@ -1375,7 +1375,6 @@ ImBuf *BKE_tracking_stabilize_frame(
   int width = ibuf->x, height = ibuf->y;
   float pixel_aspect = tracking->camera.pixel_aspect;
   float mat[4][4];
-  int ibuf_flags;
 
   if (translation) {
     copy_v2_v2(tloc, translation);
@@ -1403,15 +1402,16 @@ ImBuf *BKE_tracking_stabilize_frame(
   }
 
   /* Allocate frame for stabilization result, copy alpha mode and color-space. */
-  ibuf_flags = 0;
+  ImBufFlags ibuf_flags = ImBufFlags::Zero;
   if (ibuf->byte_data()) {
-    ibuf_flags |= IB_byte_data;
+    ibuf_flags |= ImBufFlags::ByteData;
   }
   if (ibuf->float_data()) {
-    ibuf_flags |= IB_float_data;
+    ibuf_flags |= ImBufFlags::FloatData;
   }
 
-  tmpibuf = IMB_allocImBuf(ibuf->x, ibuf->y, ibuf->planes, ibuf_flags);
+  tmpibuf = IMB_allocImBuf(ibuf->x, ibuf->y, ibuf_flags);
+  tmpibuf->color_mode = ibuf->color_mode;
   IMB_colormanagement_copy_settings(ibuf, tmpibuf);
 
   /* Calculate stabilization matrix. */
@@ -1435,10 +1435,6 @@ ImBuf *BKE_tracking_stabilize_frame(
   settings.use_threading = (tmpibuf->y > 128);
   BLI_task_parallel_range(
       0, tmpibuf->y, &data, tracking_stabilize_frame_interpolation_cb, &settings);
-
-  if (tmpibuf->float_data()) {
-    tmpibuf->userflags |= IB_RECT_INVALID;
-  }
 
   if (translation) {
     copy_v2_v2(translation, tloc);

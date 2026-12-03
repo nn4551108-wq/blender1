@@ -6,8 +6,7 @@
  * \ingroup draw
  */
 
-#include "BLI_bitmap.h"
-#include "atomic_ops.h"
+#include "BLI_bitmap.hh"
 
 #include "MEM_guardedalloc.h"
 

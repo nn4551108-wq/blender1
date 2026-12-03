@@ -31,6 +31,7 @@ set(DEFSRC
   rna_armature.cc
   rna_asset.cc
   rna_attribute.cc
+  rna_blender_project.cc
   rna_blendfile_import.cc
   rna_boid.cc
   rna_brush.cc
@@ -66,6 +67,11 @@ set(DEFSRC
   rna_nla.cc
   rna_node_socket.cc
   rna_node_tree_interface.cc
+  rna_nodes_compositor.cc
+  rna_nodes_function.cc
+  rna_nodes_geometry.cc
+  rna_nodes_shader.cc
+  rna_nodes_texture.cc
   rna_nodetree.cc
   rna_object.cc
   rna_object_force.cc
@@ -96,6 +102,7 @@ set(DEFSRC
   rna_volume.cc
   rna_wm.cc
   rna_wm_gizmo.cc
+  rna_wm_undo.cc
   rna_workspace.cc
   rna_world.cc
   rna_xr.cc
@@ -216,6 +223,7 @@ set(SRC_RNA_INC
   ../RNA_enum_items.hh
   ../RNA_enum_types.hh
   ../RNA_path.hh
+  ../RNA_path_fwd.hh
   ../RNA_types.hh
 
   rna_action_tools.hh
@@ -228,6 +236,7 @@ set(SRC
   ${DEFSRC}
   ${APISRC}
   ../../../../intern/clog/clog.cc
+  ../../makesdna/intern/dna_parse.cc
 
   makesrna_utils.hh
 )
@@ -251,6 +260,7 @@ set(INC
   ../../imbuf
   ../../imbuf/movie
   ../../io/usd
+  ../../makesdna/intern
   ../../modifiers
   ../../nodes
   ../../nodes/composite/include
@@ -267,9 +277,10 @@ set(INC
   ../../../../intern/memutil
   ../../../../intern/mantaflow/extern
 
-
   # RNA_prototypes.hh
   ${CMAKE_CURRENT_BINARY_DIR}/../../makesrna/
+  # dna_includes_as_strings.h
+  ${CMAKE_BINARY_DIR}/source/blender/makesdna
 )
 
 set(INC_SYS
@@ -284,10 +295,6 @@ if(WITH_PYTHON)
   list(APPEND INC
     ../../python
   )
-endif()
-
-if(WITH_IMAGE_OPENEXR)
-  add_definitions(-DWITH_IMAGE_OPENEXR)
 endif()
 
 if(WITH_IMAGE_OPENJPEG)
@@ -408,10 +415,10 @@ blender_target_include_dirs(makesrna ${INC})
 blender_target_include_dirs_sys(makesrna ${INC_SYS})
 
 target_link_libraries(makesrna PRIVATE bf_dna)
-target_link_libraries(makesrna PRIVATE bf::intern::atomic)
 target_link_libraries(makesrna PRIVATE bf::intern::guardedalloc)
 target_link_libraries(makesrna PRIVATE bf_dna_blenlib)
 target_link_libraries(makesrna PRIVATE bf_dna_defaults)
+target_link_libraries(makesrna PRIVATE bf::dependencies::optional::openvdb)
 target_link_libraries(makesrna PRIVATE bf::dependencies::optional::tbb)
 target_link_libraries(makesrna PRIVATE bf::dependencies::pthreads)
 target_link_libraries(makesrna PRIVATE bf::dependencies::fmt)
@@ -423,7 +430,10 @@ add_custom_command(
   OUTPUT ${GENSRC}
   COMMAND
     ${CMAKE_COMMAND} -E env ${PLATFORM_ENV_BUILD}
-    "$<TARGET_FILE:makesrna>" ${CMAKE_CURRENT_BINARY_DIR}/ ${CMAKE_CURRENT_BINARY_DIR}/../
+    "$<TARGET_FILE:makesrna>"
+    ${CMAKE_SOURCE_DIR}/source/blender/makesdna/
+    ${CMAKE_CURRENT_BINARY_DIR}/
+    ${CMAKE_CURRENT_BINARY_DIR}/../
   DEPENDS makesrna
 )
 
@@ -441,6 +451,7 @@ set(SRC
   rna_defaults.hh
   rna_internal.hh
   rna_internal_types.hh
+  rna_nodetree_common.hh
   rna_screen_utils.hh
 )
 
@@ -473,6 +484,7 @@ set(LIB
   PRIVATE bf::dependencies::optional::tbb
   PRIVATE bf::dependencies::optional::audaspace
   PUBLIC bf::dependencies::fmt
+  PRIVATE bf::nodes::shader
 )
 
 blender_add_lib(bf_rna "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
@@ -482,6 +494,7 @@ target_compile_definitions(bf_rna PRIVATE RNA_RUNTIME)
 if(WITH_GTESTS)
   set(TEST_SRC
     makesrna_test.cc
+    rna_path_test.cc
   )
   set(TEST_LIB
     ${LIB}

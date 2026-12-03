@@ -22,12 +22,12 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Bool>("Selection"_ustr)
       .default_value(true)
       .hide_value()
-      .field_on_all()
+      .evaluated_geometry_field()
       .description("Select the layers to convert");
   b.add_input<decl::Bool>("Layers as Instances"_ustr)
       .default_value(true)
       .description("Create a separate curve instance for every layer");
-  b.add_output<decl::Geometry>("Curves"_ustr).propagate_all();
+  b.add_output<decl::Geometry>("Curves"_ustr).propagate_all_geometry();
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -120,15 +120,12 @@ static void node_geo_exec(GeoNodeExecParams params)
   {
     /* Manually propagate "opacity" data, because it's not a layer attribute on grease pencil
      * yet. */
-    if (SpanAttributeWriter<float> opacity_attribute =
-            instances_attributes.lookup_or_add_for_write_only_span<float>("opacity",
-                                                                          AttrDomain::Instance))
-    {
-      layer_selection.foreach_index([&](const int layer_i, const int instance_i) {
-        opacity_attribute.span[instance_i] = grease_pencil->layer(layer_i).opacity;
-      });
-      opacity_attribute.finish();
-    }
+    SpanAttributeWriter<float> opacity_attribute =
+        instances_attributes.ensure_for_write_only_span<float>("opacity", AttrDomain::Instance);
+    layer_selection.foreach_index([&](const int layer_i, const int instance_i) {
+      opacity_attribute.span[instance_i] = grease_pencil->layer(layer_i).opacity;
+    });
+    opacity_attribute.finish();
   }
 
   GeometrySet curves_geometry = GeometrySet::from_instances(std::move(instances));
@@ -157,7 +154,7 @@ static void node_register()
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.declare = node_declare;
-  bke::node_type_size(ntype, 160, 100, 320);
+  ntype.default_width = bke::NodeWidth::_180;
 
   bke::node_register_type(ntype);
 }

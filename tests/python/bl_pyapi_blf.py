@@ -74,7 +74,6 @@ import itertools
 import math
 import os
 import random
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -126,7 +125,8 @@ SOURCE_DIR: str = os.path.abspath(os.path.normpath(os.path.join(os.path.dirname(
 TEST_DIR: str = os.path.join(SOURCE_DIR, "tests", "files", "blenfont")
 RENDER_DIR_BUFFER: str = os.path.join(TEST_DIR, "buffer_renders")
 RENDER_DIR_VFONT: str = os.path.join(TEST_DIR, "vfont_renders")
-IDIFF_BIN: str = os.environ.get("IDIFF_BIN") or shutil.which("idiff") or ""
+# Set from the `--oiiotool` argument.
+OIIOTOOL_BIN: str = ""
 
 FONT_PATH_REGULAR: str = os.path.join(TEST_DIR, "noto_fonts", "NotoSans-Regular.otf")
 FONT_PATH_ITALIC: str = os.path.join(TEST_DIR, "noto_fonts", "NotoSans-Italic.otf")
@@ -161,8 +161,8 @@ USE_PREPARE_FORCE: bool = False
 USE_VFONT_RENDER: bool = False
 VFONT_RENDER_DIR: str = ""
 
-IDIFF_FAIL: float = 0.004
-IDIFF_FAIL_PERCENT: float = 0.0
+DIFF_FAIL_THRESHOLD: float = 0.004
+DIFF_FAIL_PERCENT: float = 0.0
 
 SHOW_HTML: str = ""
 COMPARE_IMAGES: list["ComparedImage"] = []
@@ -184,7 +184,7 @@ class VFontRenderContext:
     """
     Persistent Cycles render environment for ``USE_VFONT_RENDER``.
 
-    Amortises the per-render overhead that is constant across all tests:
+    Amortizes the per-render overhead that is constant across all tests:
     scene-property saves/restores, camera creation/destruction, and hiding the
     pre-existing scene objects.  Created once before ``unittest.main()`` runs
     (alongside ``FONTS_VFONT``) and torn down in the same ``finally`` block.
@@ -356,11 +356,11 @@ class ComparedImage(NamedTuple):
     ref_path: str
     # The generated output to test against.
     test_path: str
-    # Difference image from idiff (empty string if not generated).
+    # Difference image from `oiiotool` (empty string if not generated).
     diff_path: str
     passed: bool
-    # Text output from `idiff`.
-    idiff_output: str
+    # Text output from `oiiotool`.
+    diff_output: str
 
 
 # Data needed for a render test.
@@ -483,8 +483,10 @@ class CaseVFont(NamedTuple):
     space_word: float = 1.0
     space_line: float = 1.0
     space_character: float = 1.0
+    small_caps_scale: float = 0.75
     geometry_offset: float = 0.0
     geometry_extrude: float = 0.0
+    shear: float = 0.0
     materials: list[tuple[float, float, float]] | None = None
     # Optional context-manager factory invoked after the text Object has been created
     # and before the depsgraph evaluates it. Receives the Object as its only argument
@@ -642,12 +644,11 @@ def imbuf_rgb_new(size: tuple[int, int]) -> imbuf.types.ImBuf:
     Allocate a fresh RGB-only PNG imbuf with a BYTE pixel buffer.
 
     ``planes=24`` makes the saved PNG RGB-only (no alpha channel), which keeps
-    the reference images as straight RGB and lets idiff produce visible diffs.
+    the reference images as straight RGB and lets oiiotool produce visible diffs.
     """
     ibuf = imbuf.new(size, planes=24)
     ibuf.file_type = "PNG"
     ibuf.compress = 100
-    ibuf.ensure_buffer("BYTE")
     return ibuf
 
 
@@ -677,8 +678,8 @@ def render_text_buffer(font_id: int, case: CaseBuffer) -> imbuf.types.ImBuf:
     # Opaque-black background. The internal buffer is RGBA; alpha must be 1.0
     # so BLF's draw_buffer composites text onto opaque pixels (otherwise
     # blending against alpha=0 produces darker text).
-    with ibuf.with_buffer("BYTE", write=True) as buf:
-        buf[:] = BUFFER_CLEAR_PIXEL * (case.size[0] * case.size[1])
+    with ibuf.with_buffer(write=True) as buf:
+        buf.cast('B')[:] = BUFFER_CLEAR_PIXEL * (case.size[0] * case.size[1])
     blf.color(font_id, 1.0, 1.0, 1.0, 1.0)
     with _blf_wrap_width(font_id, case.wrap_width), blf.bind_imbuf(font_id, ibuf, display_name="sRGB"):
         blf.position(
@@ -730,8 +731,8 @@ def render_text_gpu(font_id: int, case: CaseBuffer) -> imbuf.types.ImBuf:
     # composite/discard them on save.
     gpu_bytes = bytearray(pixel_buf)
     gpu_bytes[3::4] = b"\xff" * (w * h)
-    with ibuf.with_buffer("BYTE", write=True) as pixels:
-        pixels[:] = gpu_bytes
+    with ibuf.with_buffer(write=True) as pixels:
+        pixels.cast('B')[:] = gpu_bytes
     return ibuf
 
 
@@ -804,8 +805,10 @@ def vfont_create_text_object_from_case(
     curve.space_word = case.space_word
     curve.space_line = case.space_line
     curve.space_character = case.space_character
+    curve.small_caps_scale = case.small_caps_scale
     curve.offset = case.geometry_offset
     curve.extrude = case.geometry_extrude
+    curve.shear = case.shear
 
     materials_rgb = case.materials if case.materials is not None else (
         [default_material] if default_material is not None else []
@@ -911,7 +914,7 @@ def check_image_bounds(ibuf: imbuf.types.ImBuf, name: str) -> str | None:
     Returns an error message string, or ``None`` if the image is OK.
     """
     w, h = ibuf.size
-    with ibuf.with_buffer("BYTE") as pixels:
+    with ibuf.with_buffer() as pixels:
         data = bytes(pixels)
 
     def is_black(x: int, y: int) -> bool:
@@ -1040,8 +1043,8 @@ def render_text_vfont(
     ibuf_hi = imbuf_rgb_new((sw, sh))
     gpu_bytes = bytearray(pixel_buf)
     gpu_bytes[3::4] = b"\xff" * (sw * sh)
-    with ibuf_hi.with_buffer("BYTE", write=True) as pixels:
-        pixels[:] = gpu_bytes
+    with ibuf_hi.with_buffer(write=True) as pixels:
+        pixels.cast('B')[:] = gpu_bytes
 
     ibuf_hi.resize(image_size, method='BILINEAR')
     return ibuf_hi
@@ -1068,7 +1071,7 @@ def render_text_vfont_camera(
        pixel_y = vertex_y * VFONT_PPU + position_offset[1]
     """
     ctx = VFONT_RENDER_CTX
-    assert ctx is not None, "VFONT_RENDER_CTX must be initialised before rendering"
+    assert ctx is not None, "VFONT_RENDER_CTX must be initialized before rendering"
 
     w, h = image_size
     s = globals_vfont.scale_oversample
@@ -1110,7 +1113,7 @@ def render_text_vfont_camera(
 
 def write_html_report(html_path: str) -> None:
     """
-    Write an HTML report showing all compared images with idiff results.
+    Write an HTML report showing all compared images with oiiotool results.
 
     With --mode=ALL the report contains one top-level section per kind
     (BUFFER / GPU / VFONT), each visually separated as if they were independent
@@ -1189,10 +1192,10 @@ def write_html_report(html_path: str) -> None:
                 else:
                     status = "<b><font color='green'>PASS</font></b>"
 
-                # Strip redundant lines from idiff output, keep only the stats.
-                idiff_stats = "\n".join(
-                    line for line in entry.idiff_output.splitlines()
-                    if not (line in {"PASS", "FAILURE"} or line.startswith("Comparing "))
+                # Strip redundant lines from oiiotool output, keep only the stats.
+                diff_stats = "\n".join(
+                    line for line in entry.diff_output.splitlines()
+                    if not (line in {"PASS", "FAILURE"} or line.startswith("Computing diff of "))
                 )
                 text_escaped = html_escape(entry.text).replace("\n", "<br>")
                 diff_uri = img_uri(entry.diff_path) if entry.diff_path else ""
@@ -1212,7 +1215,7 @@ def write_html_report(html_path: str) -> None:
                         name=html_escape(entry.name),
                         status=status,
                         text=text_escaped,
-                        output=html_escape(idiff_stats),
+                        output=html_escape(diff_stats),
                         ref=img_uri(entry.ref_path),
                         test=img_uri(entry.test_path),
                         diff=diff_cell,
@@ -1326,8 +1329,8 @@ class TestImageComparison_MixIn:
             case.text,
             ibuf,
             kind,
-            idiff_fail=IDIFF_FAIL,
-            idiff_fail_percent=IDIFF_FAIL_PERCENT,
+            fail_threshold=DIFF_FAIL_THRESHOLD,
+            fail_percent=DIFF_FAIL_PERCENT,
         )
 
     def _compute_prepare_buffer(
@@ -1363,7 +1366,7 @@ class TestImageComparison_MixIn:
                 position_offset=(PREPARE_SEARCH_MARGIN_PX, offset),
             )
             ibuf = render_text_buffer(self.font_id, scratch_case)
-            with ibuf.with_buffer("BYTE") as pixels:
+            with ibuf.with_buffer() as pixels:
                 # Walk in from each edge; row equality is a single C-level compare.
                 first_row = -1
                 for y in range(search_h):
@@ -1510,11 +1513,11 @@ class TestImageComparison_MixIn:
         # Camera render uses a slightly looser threshold: Cycles rasterizes glyph
         # boundaries differently from the GPU uniform_color shader, leaving O(1-5) pixels
         # per image just above 0.01. Allow up to 0.1 % of pixels to exceed the threshold.
-        idiff_fail = 0.01 if USE_VFONT_RENDER else 0.004
-        idiff_fail_percent = 0.11 if USE_VFONT_RENDER else 0.0
+        fail_threshold = 0.01 if USE_VFONT_RENDER else 0.004
+        fail_percent = 0.11 if USE_VFONT_RENDER else 0.0
         self._compare_image(
             case.name, text_display, ibuf, "vfont",
-            idiff_fail=idiff_fail, idiff_fail_percent=idiff_fail_percent,
+            fail_threshold=fail_threshold, fail_percent=fail_percent,
         )
 
     @staticmethod
@@ -1558,18 +1561,18 @@ class TestImageComparison_MixIn:
 
     def _compare_image(
             self, name: str, text: str, ibuf: imbuf.types.ImBuf, kind: str, *,
-            idiff_fail: float,
-            idiff_fail_percent: float,
+            fail_threshold: float,
+            fail_percent: float,
     ) -> None:
         """
-        Compare rendered image against a reference using idiff, or generate if --generate.
+        Compare rendered image against a reference using oiiotool, or generate if --generate.
 
         ``kind`` is the rendering pipeline name ("buffer", "gpu", or "vfont"); it
         tags the ComparedImage entry for HTML grouping and disambiguates the on-disk
         ``_test.png`` filename so the two pipelines don't overwrite each other.
         The reference image has no kind suffix (one golden file per case).
-        ``idiff_fail`` sets the per-channel failure threshold passed to idiff.
-        ``idiff_fail_percent`` sets the allowable fraction of pixels (percent) that may
+        ``fail_threshold`` sets the per-channel failure threshold passed to oiiotool.
+        ``fail_percent`` sets the allowable fraction of pixels (percent) that may
         exceed the threshold before the comparison fails.
         """
         assert isinstance(self, unittest.TestCase)
@@ -1586,25 +1589,38 @@ class TestImageComparison_MixIn:
             passed = True
             test_path = ref_path
             diff_path = ""
-            idiff_output = "generated"
+            diff_output = "generated"
         else:
             self.assertTrue(os.path.exists(ref_path), "Reference image missing: {:s}".format(ref_path))
             imbuf.write(ibuf, filepath=out_path)
-            self.assertTrue(IDIFF_BIN, "idiff not found, set IDIFF_BIN or install OpenImageIO")
-            diff_path = os.path.join(OUTPUT_DIR, "{:s}_{:s}_diff.png".format(name_full, kind))
             result = subprocess.run(
-                [IDIFF_BIN,
-                 "-fail", "{:.4f}".format(idiff_fail),
-                 "-failpercent", "{:.4f}".format(idiff_fail_percent),
-                 "-o", diff_path, "-abs", "-scale", "10",
-                 ref_path, out_path],
+                [
+                    OIIOTOOL_BIN,
+                    ref_path, out_path,
+                    "--fail", "{:.4f}".format(fail_threshold),
+                    "--failpercent", "{:.4f}".format(fail_percent),
+                    "--diff",
+                ],
                 capture_output=True,
                 text=True,
             )
-            # 0 = identical, 1 = within warn/failpercent tolerance, 2 = fail, 3+ = error.
-            passed = result.returncode in {0, 1}
+            passed = result.returncode == 0
             test_path = out_path
-            idiff_output = result.stdout.rstrip()
+            diff_output = result.stdout.rstrip()
+
+            # The difference image is only used by the HTML report.
+            diff_path = ""
+            if SHOW_HTML:
+                diff_path = os.path.join(OUTPUT_DIR, "{:s}_{:s}_diff.png".format(name_full, kind))
+                subprocess.run(
+                    [
+                        OIIOTOOL_BIN,
+                        ref_path, out_path,
+                        "--sub", "--abs", "--mulc", "10",
+                        "-o", diff_path,
+                    ],
+                    capture_output=True,
+                )
 
         COMPARE_IMAGES.append(ComparedImage(
             kind=kind,
@@ -1615,13 +1631,13 @@ class TestImageComparison_MixIn:
             test_path=test_path,
             diff_path=diff_path,
             passed=passed,
-            idiff_output=idiff_output,
+            diff_output=diff_output,
         ))
 
         if not passed:
             self.fail(
                 "Image {:s}_{:s} differs from reference:\n{:s}".format(
-                    name_full, kind, idiff_output,
+                    name_full, kind, diff_output,
                 )
             )
 
@@ -1940,7 +1956,7 @@ class TestCombiningWordWrap(TestImageComparison_MixIn, unittest.TestCase):
             name="font_size_1",
             text=generate_lorem_combining(640, seed=7),
             size=(81, 61),
-            expected_dimensions=(61, 42),
+            expected_dimensions=(62, 39),
             font_size=1,
             wrap_width=62,
             position_offset=(10, -12),
@@ -2012,7 +2028,7 @@ class TestCombiningPosition(TestImageComparison_MixIn, unittest.TestCase):
     """
     Test that combining marks are visually positioned over their base character.
 
-    Renders text into an image and compares against reference PNGs using idiff.
+    Renders text into an image and compares against reference PNGs using oiiotool.
     Failed comparisons leave ``*_test.png`` files in the render directory.
     """
 
@@ -2738,7 +2754,7 @@ class TestStressEdgeParams(TestImageComparison_MixIn, unittest.TestCase):
             name="font_size_1",
             text="Hello",
             size=(23, 21),
-            expected_dimensions=(3, 4),
+            expected_dimensions=(3, 2),
             font_size=1,
             position_offset=(10, -10),
         ),
@@ -2922,6 +2938,22 @@ class TestMaterials(TestImageComparison_MixIn, unittest.TestCase):
                 (0.4, 0.4, 0.4),  # K - Key (dark gray)
             ],
         ),
+        # Combining marks using different materials from their base.
+        CaseVFont(
+            name="combining_mark",
+            text=(
+                TextFormatCompose()
+                .style(material=0).text("x")
+                .style(material=1).text("\u0301")
+                .style(material=0).text(" q")
+                .style(material=1).text("\u0301")
+                .style(material=2).text("\u0323")
+            ),
+            materials=[(1.0, 0.2, 0.2), (0.2, 1.0, 0.2), (0.2, 0.4, 1.0)],
+            size=(85, 81),
+            expected_dimensions=(0.893544, 0.843578),
+            position_offset=(9.1, 31.6),
+        ),
     ]
 
 
@@ -3063,6 +3095,99 @@ class TestStyles(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(1.875172, 0.528846),
             position_offset=(5.2, 10.5),
         ),
+        # Kerning on a base character with combining marks.
+        CaseVFont(
+            name="kern_combining",
+            text=(
+                TextFormatCompose()
+                .style(kerning=10.0).text("x")
+                .style(kerning=0.0).text("\u0301o x")
+                .style(kerning=10.0).text("\u0301")
+                .style(kerning=0.0).text("o ")
+                .style(kerning=10.0).text("x\u0301")
+                .style(kerning=0.0).text("o")
+            ),
+            size=(224, 60),
+            expected_dimensions=(2.825893, 0.543355),
+            position_offset=(9.1, 10.5),
+        ),
+        # Bold changes between a base character and its combining mark:
+        # NOTE: marks currently use their own style, not the style of their base.
+        CaseVFont(
+            name="bold_split_cluster",
+            text=(
+                TextFormatCompose()
+                .style(bold=True).text("x")
+                .style(bold=False).text("\u0301 x")
+                .style(bold=True).text("\u0301")
+            ),
+            size=(87, 60),
+            expected_dimensions=(0.922537, 0.542841),
+            position_offset=(9.8, 10.0),
+        ),
+        # Italic changes between a base character and its combining mark:
+        # NOTE: marks currently use their own style, not the style of their base.
+        CaseVFont(
+            name="italic_split_cluster",
+            text=(
+                TextFormatCompose()
+                .style(italic=True).text("x")
+                .style(italic=False).text("\u0301 x")
+                .style(italic=True).text("\u0301")
+            ),
+            size=(84, 59),
+            expected_dimensions=(0.882554, 0.535219),
+            position_offset=(11.8, 10.0),
+        ),
+    ]
+
+
+class TestSmallCaps(TestImageComparison_MixIn, unittest.TestCase):
+    """Test small caps: scale and styles which split shaping runs."""
+
+    name_prefix = "small_caps."
+
+    cases_vfont = [
+        # Half scale: small caps must be shorter than lowercase letters.
+        CaseVFont(
+            name="scale_half",
+            text=(
+                TextFormatCompose()
+                .text("Juliet ")
+                .style(smallcaps=True).text("Kilo")
+                .style(smallcaps=False).text(" Lima")
+            ),
+            small_caps_scale=0.5,
+            size=(345, 67),
+            expected_dimensions=(4.510989, 0.652473),
+            position_offset=(13.9, 19.4),
+        ),
+        # Full scale: small caps must match regular capitals.
+        CaseVFont(
+            name="scale_one",
+            text=(
+                TextFormatCompose()
+                .text("KILO ")
+                .style(smallcaps=True).text("Kilo")
+            ),
+            small_caps_scale=1.0,
+            size=(249, 57),
+            expected_dimensions=(3.178571, 0.504808),
+            position_offset=(5.2, 10.5),
+        ),
+        # Toggle small caps within a word.
+        CaseVFont(
+            name="split_word",
+            text=(
+                TextFormatCompose()
+                .text("No")
+                .style(smallcaps=True).text("vem")
+                .style(smallcaps=False).text("ber")
+            ),
+            size=(238, 59),
+            expected_dimensions=(3.016655, 0.528846),
+            position_offset=(5.2, 10.5),
+        ),
     ]
 
 
@@ -3143,6 +3268,16 @@ class TestSpacing(TestImageComparison_MixIn, unittest.TestCase):
             position_offset=(10.0, 21.9),
             space_character=1.5,
         ),
+        # Character spacing with combining marks.
+        # NOTE: marks are currently centered over the widened advance, away from their base.
+        CaseVFont(
+            name="character_wide_combining",
+            text="x\u0301q\u0323x\u0303",
+            space_character=2.0,
+            size=(188, 81),
+            expected_dimensions=(2.331044, 0.836710),
+            position_offset=(9.1, 31.6),
+        ),
     ]
 
 
@@ -3168,6 +3303,40 @@ class TestGeometry(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(7.793791, 0.646813),
             position_offset=(8.0, 15.5),
             geometry_offset=-0.02,
+        ),
+    ]
+
+
+class TestShear(TestImageComparison_MixIn, unittest.TestCase):
+    """Test shear (the italic angle applied to all characters)."""
+
+    name_prefix = "shear."
+    cases_vfont = [
+        CaseVFont(
+            name="positive",
+            text="Juliet Kilo",
+            shear=0.5,
+            size=(249, 67),
+            expected_dimensions=(3.172921, 0.652473),
+            position_offset=(18.2, 19.4),
+        ),
+        CaseVFont(
+            name="negative",
+            text="Juliet Kilo",
+            shear=-0.5,
+            size=(241, 67),
+            expected_dimensions=(3.056523, 0.652473),
+            position_offset=(23.1, 19.4),
+        ),
+        # Combining marks above & below sheared base characters.
+        # NOTE: shear currently doesn't account for the vertical offset of marks.
+        CaseVFont(
+            name="combining",
+            text="X\u0301q\u0323 E\u0301c\u0327",
+            shear=0.5,
+            size=(155, 90),
+            expected_dimensions=(1.867102, 0.958963),
+            position_offset=(9.8, 31.6),
         ),
     ]
 
@@ -3665,6 +3834,13 @@ def argparse_create() -> argparse.ArgumentParser:
         help="Filter tests by name pattern (passed as -k to unittest)",
     )
     parser.add_argument(
+        "--oiiotool",
+        type=str,
+        default="oiiotool",
+        metavar="PATH",
+        help="Path to OpenImageIO's oiiotool, used to compare images (defaults to the one in PATH)",
+    )
+    parser.add_argument(
         "--use-vfont-render",
         action="store_true",
         help="Render VFont tests via an orthographic Cycles camera instead of the GPU triangle path",
@@ -3686,6 +3862,7 @@ def argparse_create() -> argparse.ArgumentParser:
 
 def main() -> None:
     global USE_GENERATE_TEST_DATA, USE_VFONT_RENDER, VFONT_RENDER_DIR, SHOW_HTML, OUTPUT_DIR, FONTS_VFONT
+    global OIIOTOOL_BIN
     global VFONT_RENDER_CTX, gpu
 
     if "--" in sys.argv:
@@ -3713,6 +3890,7 @@ def main() -> None:
     if args.use_vfont_render:
         USE_VFONT_RENDER = True
     SHOW_HTML = args.show_html or ""
+    OIIOTOOL_BIN = args.oiiotool
 
     # GPU is needed for the GPU and VFont pipelines (off-screen rendering).
     gpu_needed = False
@@ -3770,13 +3948,16 @@ def main() -> None:
             else contextlib.nullcontext(None)
         )
         with vfont_render_ctx as VFONT_RENDER_CTX:
-            unittest.main(argv=remaining, exit=False)
+            test_result = unittest.main(argv=remaining, exit=False).result
     if FONTS_VFONT is not None:
         for font in FONTS_VFONT:
             bpy.data.fonts.remove(font)
         FONTS_VFONT = None
     if SHOW_HTML:
         write_html_report(SHOW_HTML)
+
+    if not test_result.wasSuccessful():
+        sys.exit(1)
 
 
 if __name__ == "__main__":

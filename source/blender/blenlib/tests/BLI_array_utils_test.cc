@@ -2,12 +2,16 @@
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
+#include <limits>
+
 #include "testing/testing.h"
 
-#include "BLI_array_utils.h"
 #include "BLI_array_utils.hh"
-#include "BLI_utildefines.h"
-#include "BLI_utildefines_stack.h"
+#include "BLI_array_utils_c.hh"
+#include "BLI_map.hh"
+#include "BLI_utildefines.hh"
+#include "BLI_utildefines_stack.hh"
+#include "BLI_vector_set.hh"
 #include "BLI_virtual_array.hh"
 
 namespace blender {
@@ -196,56 +200,6 @@ TEST(array_utils, BinaryOrInt4Mix)
 }
 #undef BINARY_OR_TEST
 
-/* BLI_array_deduplicate_ordered */
-#define DEDUPLICATE_ORDERED_TEST(data, data_cmp) \
-  { \
-    const uint data_len_new = BLI_array_deduplicate_ordered(data, ARRAY_SIZE(data)); \
-    EXPECT_EQ(data_len_new, ARRAY_SIZE(data_cmp)); \
-    EXPECT_EQ_ARRAY(data, data_cmp, data_len_new); \
-    /* Ensure running a second time does nothing. */ \
-    const uint data_len_test = BLI_array_deduplicate_ordered(data, data_len_new); \
-    EXPECT_EQ(data_len_test, ARRAY_SIZE(data_cmp)); \
-    EXPECT_EQ_ARRAY(data, data_cmp, data_len_new); \
-  } \
-  ((void)0)
-
-TEST(array_utils, DeduplicateOrdered1)
-{
-  int data[] = {0};
-  const int data_cmp[] = {0};
-  DEDUPLICATE_ORDERED_TEST(data, data_cmp);
-}
-
-TEST(array_utils, DeduplicateOrdered2)
-{
-  int data[] = {1, 2};
-  const int data_cmp[] = {1, 2};
-  DEDUPLICATE_ORDERED_TEST(data, data_cmp);
-}
-
-TEST(array_utils, DeduplicateOrdered2Same)
-{
-  int data[] = {1, 1};
-  const int data_cmp[] = {1};
-  DEDUPLICATE_ORDERED_TEST(data, data_cmp);
-}
-
-TEST(array_utils, DeduplicateOrdered3Same)
-{
-  int data[] = {1, 1, 1};
-  const int data_cmp[] = {1};
-  DEDUPLICATE_ORDERED_TEST(data, data_cmp);
-}
-
-TEST(array_utils, DeduplicateOrdered3)
-{
-  int data[] = {3, 3, 2, 2, 1, 1};
-  const int data_cmp[] = {3, 2, 1};
-  DEDUPLICATE_ORDERED_TEST(data, data_cmp);
-}
-
-#undef DEDUPLICATE_ORDERED_TEST
-
 static void find_all_ranges_test(const Span<bool> data, const Span<IndexRange> data_cmp)
 {
   Vector<IndexRange> ranges = array_utils::find_all_ranges(data, true);
@@ -319,6 +273,147 @@ TEST(array_utils, FindMaxElement4)
 {
   /* Inverted parabola with roots 0 and 9 and a peak at (x = 4.5, y = 20.25). */
   find_max_element_test(VArray<int>::from_func(10, [](const int x) { return -x * x + 9 * x; }), 4);
+}
+
+static void group_ids_to_indices_test(const Span<int> ids, const IndexMask &mask)
+{
+  /* Compare with the simpler #VectorSet implementation. */
+  VectorSet<int> expected_ids;
+  Vector<int> expected_first_indices;
+  Vector<int> expected_group_indices;
+  mask.foreach_index([&](const int i) {
+    if (expected_ids.add(ids[i])) {
+      expected_first_indices.append(i);
+    }
+    expected_group_indices.append(expected_ids.index_of(ids[i]));
+  });
+
+  Array<int> group_indices(mask.size());
+  Vector<int> first_indices;
+  const int groups_num = array_utils::group_ids_to_indices(
+      ids, mask, group_indices, &first_indices);
+  EXPECT_EQ(groups_num, expected_ids.size());
+  EXPECT_EQ(first_indices.as_span(), expected_first_indices.as_span());
+  Array<int> group_indices_only(mask.size());
+  EXPECT_EQ(array_utils::group_ids_to_indices(ids, mask, group_indices_only), groups_num);
+  EXPECT_EQ(group_indices_only.as_span(), expected_group_indices.as_span());
+  EXPECT_EQ(group_indices.as_span(), expected_group_indices.as_span());
+}
+
+TEST(array_utils, GroupIdsToIndicesEmpty)
+{
+  group_ids_to_indices_test({}, IndexMask());
+}
+
+TEST(array_utils, GroupIdsToIndicesDense)
+{
+  const std::array ids{5, 3, 5, -2, 3, 3, 0, -2};
+  group_ids_to_indices_test(ids, IndexMask(ids.size()));
+}
+
+TEST(array_utils, GroupIdsToIndicesSparse)
+{
+  const std::array ids{1000000, 3, 1000000, -2000000, 3, 7};
+  group_ids_to_indices_test(ids, IndexMask(ids.size()));
+}
+
+TEST(array_utils, GroupIdsToIndicesMask)
+{
+  const std::array ids{4, 1, 4, 2, 1, 2, 4, 3};
+  IndexMaskMemory memory;
+  group_ids_to_indices_test(ids, IndexMask::from_indices<int>({1, 2, 5, 6, 7}, memory));
+}
+
+TEST(array_utils, GroupIdsToIndicesLarge)
+{
+  Array<int> dense_ids(100000);
+  Array<int> sparse_ids(100000);
+  for (const int i : dense_ids.index_range()) {
+    dense_ids[i] = (i * 7919) % 20011;
+    sparse_ids[i] = ((i * 7919) % 1009) * 1000003;
+  }
+  IndexMaskMemory memory;
+  const IndexMask mask = IndexMask::from_predicate(
+      dense_ids.index_range(), memory, [](const int i) { return i % 3 != 0; });
+  group_ids_to_indices_test(dense_ids, IndexMask(dense_ids.size()));
+  group_ids_to_indices_test(dense_ids, mask);
+  group_ids_to_indices_test(sparse_ids, IndexMask(sparse_ids.size()));
+  group_ids_to_indices_test(sparse_ids, mask);
+}
+
+static void map_ids_to_indices_test(const Span<int> src_ids, const Span<int> dst_ids)
+{
+  /* Compare with a simple #Map implementation. */
+  Map<int, int> expected_map;
+  for (const int i : src_ids.index_range()) {
+    expected_map.add(src_ids[i], i);
+  }
+  Array<int> expected(dst_ids.size());
+  for (const int i : dst_ids.index_range()) {
+    expected[i] = expected_map.lookup_default(dst_ids[i], -1);
+  }
+
+  Array<int> result(dst_ids.size(), -999);
+  array_utils::map_ids_to_indices(src_ids, dst_ids, result);
+  EXPECT_EQ(result.as_span(), expected.as_span());
+}
+
+TEST(array_utils, MapIdsToIndicesEmpty)
+{
+  map_ids_to_indices_test({}, {});
+  const std::array ids{0, 1, 2};
+  map_ids_to_indices_test({}, ids);
+  map_ids_to_indices_test(ids, {});
+}
+
+TEST(array_utils, MapIdsToIndicesDense)
+{
+  const std::array src_dup{0, 0, 1};
+  const std::array dst_dup{0, 1, 2, -1};
+  map_ids_to_indices_test(src_dup, dst_dup);
+
+  const std::array src{5, 3, 5, -2, -1, 3, 0, -2};
+  const std::array dst{-10, -2, -1, 0, 1, 2, 3, 4, 5, 10};
+  map_ids_to_indices_test(src, dst);
+}
+
+TEST(array_utils, MapIdsToIndicesSparse)
+{
+  const int min_i = std::numeric_limits<int>::min();
+  const int max_i = std::numeric_limits<int>::max();
+  const std::array src{1000000, -1, 1000000, -2, min_i, max_i, -2, 7};
+  const std::array dst{min_i, -2, -1, 0, 7, 42, 1000000, max_i};
+  map_ids_to_indices_test(src, dst);
+}
+
+TEST(array_utils, MapIdsToIndicesExtremeDense)
+{
+  const int min_i = std::numeric_limits<int>::min();
+  const int max_i = std::numeric_limits<int>::max();
+  const std::array src_min{min_i + 2, min_i, min_i + 2, min_i + 1};
+  const std::array dst_min{min_i, min_i + 1, min_i + 2, min_i + 3, max_i};
+  map_ids_to_indices_test(src_min, dst_min);
+
+  const std::array src_max{max_i, max_i - 2, max_i, max_i - 1};
+  const std::array dst_max{min_i, max_i - 3, max_i - 2, max_i - 1, max_i};
+  map_ids_to_indices_test(src_max, dst_max);
+}
+
+TEST(array_utils, MapIdsToIndicesLarge)
+{
+  /* Large enough to exercise the 4096 parallel grain size while staying fast in debug builds. */
+  Array<int> dense_src(12000);
+  Array<int> dense_dst(12000);
+  Array<int> sparse_src(12000);
+  Array<int> sparse_dst(12000);
+  for (const int i : dense_src.index_range()) {
+    dense_src[i] = (i * 7919) % 4001;
+    dense_dst[i] = (i * 10007) % 5000 - 500;
+    sparse_src[i] = ((i * 7919) % 4001) * 30011;
+    sparse_dst[i] = ((i * 10007) % 5000) * 30011;
+  }
+  map_ids_to_indices_test(dense_src, dense_dst);
+  map_ids_to_indices_test(sparse_src, sparse_dst);
 }
 
 }  // namespace blender

@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup geo
+ */
+
 #ifdef WITH_MANIFOLD
 #  include <algorithm>
 #  include <iomanip>
@@ -10,9 +14,9 @@
 #  include "BLI_array.hh"
 #  include "BLI_array_utils.hh"
 #  include "BLI_map.hh"
-#  include "BLI_math_geom.h"
-#  include "BLI_math_matrix.h"
+#  include "BLI_math_geom_c.hh"
 #  include "BLI_math_matrix.hh"
+#  include "BLI_math_matrix_c.hh"
 #  include "BLI_math_matrix_types.hh"
 #  include "BLI_math_vector.hh"
 #  include "BLI_math_vector_types.hh"
@@ -146,10 +150,10 @@ static void dump_meshgl(const MeshGL &mgl, const std::string &name)
   dump_vector_values(indent, "m.runIndex", mgl.runIndex);
   dump_vector_values(indent, "m.runOriginalID", mgl.runOriginalID);
   dump_vector_values(indent, "m.faceID", mgl.faceID);
-  if (mgl.runTransform.size() != 0) {
+  if (!mgl.runTransform.empty()) {
     dump_vector_values(indent, "m.runTransform", mgl.runTransform);
   }
-  if (mgl.halfedgeTangent.size() != 0) {
+  if (!mgl.halfedgeTangent.empty()) {
     dump_vector_values(indent, "m.halfedgeTangent", mgl.halfedgeTangent);
   }
   if (mgl.tolerance != 0) {
@@ -822,7 +826,7 @@ constexpr int face_group_inline = 4;
 /**
  * Return an array of length \a input_faces_num, where the i'th entry
  * is a Vector of the \a mgl triangles that derive from the i'th input
- * face (where i is an index in the concatenated input mesh face space.
+ * face (where i is an index in the concatenated input mesh face space).
  */
 static Array<Vector<int, face_group_inline>> get_face_groups(const MeshGL &mgl,
                                                              int input_faces_num)
@@ -1596,7 +1600,7 @@ static MeshGL mesh_trim_manifold(Manifold &manifold0,
   /* This meshgl_result has a non-standard (but non-zero) original ID for the
    * plane faces, and faceIDs that make no sense for them. Fix this.
    * But only do this if the result is not empty. */
-  if (meshgl.vertProperties.size() > 0) {
+  if (!meshgl.vertProperties.empty()) {
     BLI_assert(meshgl.runOriginalID.size() == 2 && meshgl.runOriginalID[1] > 0);
     meshgl.runOriginalID[1] = 1;
     BLI_assert(meshgl.runIndex.size() == 3);
@@ -1736,27 +1740,29 @@ static Mesh *meshgl_to_mesh(MeshGL &mgl,
         return;
       }
       const GVArraySpan src_span = src;
-      bke::GSpanAttributeWriter dst = output_attrs.lookup_or_add_for_write_only_span(
-          iter.name, iter.domain, iter.data_type);
-      switch (iter.domain) {
-        case bke::AttrDomain::Point: {
-          copy_attribute_using_map(src_span, out_to_in.ensure_vertex_map(), dst.span);
-          break;
+      if (bke::GSpanAttributeWriter dst = output_attrs.lookup_or_add_for_write_only_span(
+              iter.name, iter.domain, iter.data_type))
+      {
+        switch (iter.domain) {
+          case bke::AttrDomain::Point: {
+            copy_attribute_using_map(src_span, out_to_in.ensure_vertex_map(), dst.span);
+            break;
+          }
+          case bke::AttrDomain::Face: {
+            copy_attribute_using_map(src_span, out_to_in.ensure_face_map(), dst.span);
+            break;
+          }
+          case bke::AttrDomain::Edge: {
+            copy_attribute_using_map(src_span, out_to_in.ensure_edge_map(), dst.span);
+            break;
+          }
+          default: {
+            BLI_assert_unreachable();
+            break;
+          }
         }
-        case bke::AttrDomain::Face: {
-          copy_attribute_using_map(src_span, out_to_in.ensure_face_map(), dst.span);
-          break;
-        }
-        case bke::AttrDomain::Edge: {
-          copy_attribute_using_map(src_span, out_to_in.ensure_edge_map(), dst.span);
-          break;
-        }
-        default: {
-          BLI_assert_unreachable();
-          break;
-        }
+        dst.finish();
       }
-      dst.finish();
     });
 
     if (join_attrs.contains("material_index")) {
@@ -1764,7 +1770,7 @@ static Mesh *meshgl_to_mesh(MeshGL &mgl,
        * face "material_index" property instead of taking it from the joined mesh.
        * This should only happen if the user wants something other than the default
        * "transfer the materials" mode, which has already happened in the joined mesh. */
-      bke::SpanAttributeWriter dst = output_attrs.lookup_or_add_for_write_only_span<int>(
+      bke::SpanAttributeWriter dst = output_attrs.ensure_for_write_only_span<int>(
           "material_index", bke::AttrDomain::Face);
       if (material_remaps.is_empty()) {
         const VArraySpan src = *join_attrs.lookup<int>("material_index");
@@ -1828,9 +1834,9 @@ Mesh *mesh_boolean_manifold(Span<const Mesh *> meshes,
 
     MeshGL meshgl_result;
     Operation op = op_params.boolean_mode;
-    if (std::any_of(manifolds.begin(), manifolds.end(), [](const Manifold &m) {
-          return m.Status() != Manifold::Error::NoError;
-        }))
+    if (std::any_of(manifolds.begin(),
+                    manifolds.end(),
+                    [](const Manifold &m) { return m.Status() != Manifold::Error::NoError; }))
     {
       /* Check special case of subtracting a plane, which Manifold can handle. */
       float3 normal;

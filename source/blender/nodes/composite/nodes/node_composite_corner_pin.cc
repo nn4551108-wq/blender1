@@ -2,7 +2,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "BLI_math_geom.h"
+#include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
 
@@ -128,11 +128,10 @@ class CornerPinOperation : public NodeOperation {
       }
 
       if (output_mask.should_compute()) {
-        output_mask.steal_data(anti_aliased_plane_mask);
+        output_mask.share_data(anti_aliased_plane_mask);
       }
-      else {
-        anti_aliased_plane_mask.release();
-      }
+
+      anti_aliased_plane_mask.release();
     }
     else {
       if (output_image.should_compute()) {
@@ -463,8 +462,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
   ntype.get_compositor_operation = get_compositor_operation;
-  bke::node_type_storage(
-      ntype, "NodeCornerPinData", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeCornerPinData",
+                         node_free_standard_storage<NodeCornerPinData>,
+                         node_copy_standard_storage<NodeCornerPinData>);
   bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)

@@ -35,8 +35,8 @@
 #include <fcntl.h>
 
 #ifdef WIN32
-#  include "BLI_string_utf8.h"
-#  include "BLI_winstuff.h"
+#  include "BLI_string_utf8.hh"
+#  include "BLI_winstuff.hh"
 #  include "utfconv.hh"
 #  include <ShObjIdl.h>
 #  include <direct.h>
@@ -51,12 +51,12 @@
 /* lib includes */
 #include "MEM_guardedalloc.h"
 
-#include "BLI_fileops.h"
-#include "BLI_linklist.h"
+#include "BLI_fileops.hh"
+#include "BLI_linklist.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
-#include "BLI_threads.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_threads.hh"
+#include "BLI_utildefines.hh"
 
 namespace blender {
 
@@ -80,18 +80,18 @@ bool BLI_change_working_dir(const char *dir)
 #  endif
 }
 
-char *BLI_current_working_dir(char *dir, const size_t maxncpy)
+char *BLI_current_working_dir(MutableCStr dir)
 {
 #  if defined(WIN32)
   wchar_t path[MAX_PATH];
   if (_wgetcwd(path, MAX_PATH)) {
-    if (BLI_strncpy_wchar_as_utf8(dir, path, maxncpy) != maxncpy) {
-      return dir;
+    if (BLI_strncpy_wchar_as_utf8(dir, path) != dir.size()) {
+      return dir.data();
     }
   }
   return nullptr;
 #  else
-  return getcwd(dir, maxncpy);
+  return getcwd(dir.data(), dir.size());
 #  endif
 }
 #endif /* !defined (__APPLE__) */
@@ -524,10 +524,10 @@ void *BLI_file_read_data_as_mem_from_handle(FILE *fp,
   }
   else {
     if (filelen_read < filelen) {
-      mem = MEM_realloc_uninitialized(mem, filelen_read + pad_bytes);
-      if (mem == nullptr) {
-        return nullptr;
-      }
+      void *mem_shrunk = MEM_new_uninitialized(filelen_read + pad_bytes, __func__);
+      memcpy(mem_shrunk, mem, filelen_read);
+      MEM_delete_void(mem);
+      mem = mem_shrunk;
     }
   }
 
@@ -603,7 +603,7 @@ LinkNode *BLI_file_read_as_lines(const char *filepath)
   size = size_t(BLI_ftell(fp));
   BLI_fseek(fp, 0, SEEK_SET);
 
-  if (UNLIKELY(size == size_t(-1))) {
+  if (size == size_t(-1)) [[unlikely]] {
     fclose(fp);
     return nullptr;
   }
