@@ -152,11 +152,6 @@ ufbx_matrix calc_bone_pose_matrix(const ufbx_transform &local_xform,
 
 void ufbx_matrix_to_obj(const ufbx_matrix &mtx, Object *obj)
 {
-#ifdef FBX_DEBUG_PRINT
-  fprintf(g_debug_file, "init NODE %s self.matrix:\n", obj->id.name + 2);
-  print_matrix(mtx);
-#endif
-
   float obmat[4][4];
   matrix_to_m44(mtx, obmat);
   BKE_object_apply_mat4(obj, obmat, true, false);
@@ -221,17 +216,6 @@ void node_matrix_to_obj(const ufbx_node *node, Object *obj, const FbxElementMapp
       obj->parent = arm;
       obj->partype = PARBONE;
       STRNCPY_UTF8(obj->parsubstr, mapping.node_to_name.lookup_default(parbone, "").c_str());
-
-#ifdef FBX_DEBUG_PRINT
-      fprintf(g_debug_file,
-              "parent CHILD %s to ARM %s BONE %s bone_child_mtx:\n",
-              node->name.data,
-              arm->id.name + 2,
-              parbone->name.data);
-      print_matrix(offset_mtx);
-      fprintf(g_debug_file, "- child matrix:\n");
-      print_matrix(mtx);
-#endif
     }
   }
 
@@ -423,30 +407,5 @@ void read_custom_properties(const ufbx_props &props, bPoseChannel &pchan, bool e
     read_ufbx_property(prop, idgroup, enums_as_strings);
   }
 }
-
-#ifdef FBX_DEBUG_PRINT
-FILE *g_debug_file;
-void print_matrix(const ufbx_matrix &m)
-{
-  fprintf(g_debug_file,
-          "    (%.3f %.3f %.3f %.3f)\n",
-          adjf(m.cols[0].x),
-          adjf(m.cols[1].x),
-          adjf(m.cols[2].x),
-          adjf(m.cols[3].x));
-  fprintf(g_debug_file,
-          "    (%.3f %.3f %.3f %.3f)\n",
-          adjf(m.cols[0].y),
-          adjf(m.cols[1].y),
-          adjf(m.cols[2].y),
-          adjf(m.cols[3].y));
-  fprintf(g_debug_file,
-          "    (%.3f %.3f %.3f %.3f)\n",
-          adjf(m.cols[0].z),
-          adjf(m.cols[1].z),
-          adjf(m.cols[2].z),
-          adjf(m.cols[3].z));
-}
-#endif
 
 }  // namespace blender::io::fbx

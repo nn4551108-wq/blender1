@@ -151,22 +151,5 @@ ufbx_matrix calc_bone_pose_matrix(const ufbx_transform &local_xform,
                                   const ufbx_matrix &local_bind_inv_matrix,
                                   const ufbx_matrix *correction);
 
-//@TODO remove debug file print once things are working properly
-// #define FBX_DEBUG_PRINT
-
-#ifdef FBX_DEBUG_PRINT
-extern FILE *g_debug_file;
-
-inline double adjf(double f)
-{
-  if (fabs(f) < 0.0005) {
-    return 0.0;
-  }
-  return f;
-}
-
-void print_matrix(const ufbx_matrix &m);
-#endif
-
 }  // namespace io::fbx
 }  // namespace blender

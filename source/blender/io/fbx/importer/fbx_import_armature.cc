@@ -331,16 +331,6 @@ void ArmatureImportContext::calc_bone_orientations(const ufbx_node *arm_node,
     }
   }
 
-#ifdef FBX_DEBUG_PRINT
-  fprintf(g_debug_file,
-          "auto bone orientation for %s: votes X %i Y %i Z %i, axis %i\n",
-          arm_node->name.data,
-          votes[0],
-          votes[1],
-          votes[2],
-          axis);
-#endif
-
   /* Pick sign for each bone, going down the hierarchy from the root bones. */
   Stack<std::pair<const ufbx_node *, float>> stack;
   for (const ufbx_node *fchild : arm_node->children) {
@@ -547,9 +537,6 @@ Object *ArmatureImportContext::create_armature_for_node(const ufbx_node *node)
 
   const char *arm_name = get_fbx_name(node->name, "Armature");
   const char *obj_name = get_fbx_name(node->name, "Armature");
-#ifdef FBX_DEBUG_PRINT
-  fprintf(g_debug_file, "create ARMATURE %s\n", arm_name);
-#endif
 
   bArmature *arm = BKE_armature_add(&this->bmain, arm_name);
   Object *obj = BKE_object_add_only_object(&this->bmain, OB_ARMATURE, obj_name);
@@ -618,24 +605,12 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
   if (node->inherit_mode == UFBX_INHERIT_MODE_IGNORE_PARENT_SCALE) {
     bone->inherit_scale_mode = BONE_INHERIT_SCALE_NONE;
   }
-#ifdef FBX_DEBUG_PRINT
-  fprintf(g_debug_file,
-          "create BONE %s (parent %s) parent_mtx:\n",
-          node->name.data,
-          parent_bone ? parent_bone->name : "");
-  print_matrix(parent_mtx);
-#endif
 
   ufbx_matrix bone_mtx = this->mapping.get_node_bind_matrix(node);
   bone_mtx = ufbx_matrix_mul(&world_to_arm, &bone_mtx);
   bone_mtx.cols[0] = ufbx_vec3_normalize(bone_mtx.cols[0]);
   bone_mtx.cols[1] = ufbx_vec3_normalize(bone_mtx.cols[1]);
   bone_mtx.cols[2] = ufbx_vec3_normalize(bone_mtx.cols[2]);
-
-#ifdef FBX_DEBUG_PRINT
-  fprintf(g_debug_file, "  bone_mtx:\n");
-  print_matrix(bone_mtx);
-#endif
 
   /* Calculate bone tail position. */
   float bone_size = 0.0f;
@@ -667,10 +642,6 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
       bone_mtx.cols[0] = ufbx_vec3_normalize(bone_mtx.cols[0]);
       bone_mtx.cols[1] = ufbx_vec3_normalize(bone_mtx.cols[1]);
       bone_mtx.cols[2] = ufbx_vec3_normalize(bone_mtx.cols[2]);
-#ifdef FBX_DEBUG_PRINT
-      fprintf(g_debug_file, "  bone_mtx adj for non-posed bones:\n");
-      print_matrix(bone_mtx);
-#endif
     }
   }
   /* Zero length bones are automatically collapsed into their parent when you leave edit mode,
@@ -692,18 +663,6 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
     matrix_to_m44(bone_mtx, bone_matrix);
   }
   ED_armature_ebone_from_mat4(bone, bone_matrix);
-
-#ifdef FBX_DEBUG_PRINT
-  fprintf(g_debug_file,
-          "  length %.3f head (%.3f %.3f %.3f) tail (%.3f %.3f %.3f)\n",
-          adjf(bone_size),
-          adjf(bone->head[0]),
-          adjf(bone->head[1]),
-          adjf(bone->head[2]),
-          adjf(bone->tail[0]),
-          adjf(bone->tail[1]),
-          adjf(bone->tail[2]));
-#endif
 
   /* Mark bone as connected to parent if head approximately in the same place as parent tail, in
    * both rest pose and current pose.
@@ -947,11 +906,6 @@ void ArmatureImportContext::find_armatures(const ufbx_node *node)
         float pchan_matrix[4][4];
         matrix_to_m44(pose_mtx, pchan_matrix);
         BKE_pchan_apply_mat4(pchan, pchan_matrix, false);
-
-#ifdef FBX_DEBUG_PRINT
-        fprintf(g_debug_file, "set POSE matrix of %s matrix_basis:\n", fbone->name.data);
-        print_matrix(pose_mtx);
-#endif
       }
     }
   }
@@ -978,10 +932,6 @@ void ArmatureImportContext::calc_bone_bind_matrices()
     for (const ufbx_bone_pose &bone_pose : fpose->bone_poses) {
       const ufbx_matrix &bind_matrix = bone_pose.bone_to_world;
       this->mapping.bone_to_bind_matrix.add_overwrite(bone_pose.bone_node, bind_matrix);
-#ifdef FBX_DEBUG_PRINT
-      fprintf(g_debug_file, "bone POSE matrix %s\n", bone_pose.bone_node->name.data);
-      print_matrix(bind_matrix);
-#endif
     }
   }
 
@@ -990,10 +940,6 @@ void ArmatureImportContext::calc_bone_bind_matrices()
       const ufbx_matrix &bind_matrix = fbone->bind_to_world;
       this->mapping.bone_to_bind_matrix.add_overwrite(fbone->bone_node, bind_matrix);
       this->mapping.bone_is_skinned.add(fbone->bone_node);
-#ifdef FBX_DEBUG_PRINT
-      fprintf(g_debug_file, "bone SKIN matrix %s\n", fbone->bone_node->name.data);
-      print_matrix(bind_matrix);
-#endif
     }
   }
 }
