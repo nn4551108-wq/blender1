@@ -17,7 +17,6 @@
 #include "BLI_vector.hh"
 
 #include "BKE_asset.hh"
-#include "BKE_blender_version.h"
 #include "BKE_idtype.hh"
 
 #include "BLT_translation.hh"
@@ -80,8 +79,10 @@ static std::optional<int> blender_version_from_string(const blender::StringRef s
  * ones).
  */
 static ReadingResult<bool> blender_version_check(const DictionaryValue &asset_dictionary,
+                                                 std::optional<int> *r_min_version,
                                                  std::optional<int> *r_until_version)
 {
+  *r_min_version = std::nullopt;
   *r_until_version = std::nullopt;
 
   const DictionaryValue *bl_versions_dict = asset_dictionary.lookup_dict("bl_versions");
@@ -91,36 +92,38 @@ static ReadingResult<bool> blender_version_check(const DictionaryValue &asset_di
   }
 
   /* Check the 'min' field. */
-  const std::optional<StringRef> min_opt = bl_versions_dict->lookup_str("min");
-  if (!min_opt) {
-    return ReadingResult<bool>::Failure(
-        N_("could not read asset Blender versions, 'bl_versions.min' field not set"));
-  }
+  {
+    const std::optional<StringRef> min_opt = bl_versions_dict->lookup_str("min");
+    if (!min_opt) {
+      return ReadingResult<bool>::Failure(
+          N_("could not read asset Blender versions, 'bl_versions.min' field not set"));
+    }
 
-  const std::optional<int> bl_version_min = blender_version_from_string(*min_opt);
-  if (!bl_version_min) {
-    return ReadingResult<bool>::Failure(
-        N_("could not read asset Blender versions, 'bl_versions.min' field not in X.Y notation"));
-  }
-  if (BLENDER_VERSION < *bl_version_min) {
-    /* This Blender version is older than what the asset needs, so skip it. */
-    return ReadingResult<bool>::Success(false);
+    const std::optional<int> bl_version_min = blender_version_from_string(*min_opt);
+    if (!bl_version_min) {
+      return ReadingResult<bool>::Failure(N_(
+          "could not read asset Blender versions, 'bl_versions.min' field not in X.Y notation"));
+    }
+    *r_min_version = bl_version_min;
   }
 
   /* Check the 'until' field. */
-  const std::optional<StringRef> until_opt = bl_versions_dict->lookup_str("until");
-  if (!until_opt) {
-    /* Fine to be missing, this field is optional. If it is not there, the asset has no maximum
-     * version. */
-    return ReadingResult<bool>::Success(true);
+  {
+    const std::optional<StringRef> until_opt = bl_versions_dict->lookup_str("until");
+    if (!until_opt) {
+      /* Fine to be missing, this field is optional. If it is not there, the asset has no maximum
+       * version. */
+      return ReadingResult<bool>::Success(true);
+    }
+
+    const std::optional<int> bl_version_until = blender_version_from_string(*until_opt);
+    if (!bl_version_until) {
+      return ReadingResult<bool>::Failure(N_(
+          "could not read asset Blender versions, 'bl_versions.min' field not in X.Y notation"));
+    }
+    *r_until_version = bl_version_until;
   }
 
-  const std::optional<int> bl_version_until = blender_version_from_string(*until_opt);
-  if (!bl_version_until) {
-    return ReadingResult<bool>::Failure(
-        N_("could not read asset Blender versions, 'bl_versions.min' field not in X.Y notation"));
-  }
-  *r_until_version = bl_version_until;
   return ReadingResult<bool>::Success(true);
 }
 
@@ -133,7 +136,9 @@ static ReadingResult<RemoteListingAssetEntry> listing_entry_from_asset_dictionar
   /* Check the min/until Blender versions first. If the current Blender doesn't match, the entire
    * asset can be ignored. */
   ReadingResult<bool> version_check = blender_version_check(
-      dictionary, &listing_entry.online_info.until_version);
+      dictionary,
+      &listing_entry.online_info.min_version,
+      &listing_entry.online_info.until_version);
   if (!version_check.is_success()) {
     return ReadingResult<RemoteListingAssetEntry>::Failure(
         std::move(version_check.failure_reason));

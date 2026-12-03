@@ -94,9 +94,9 @@ struct OnlineAssetInfo {
    */
   Vector<OnlineAssetFile> files;
   std::optional<URLWithHash> preview_url;
-  /**
-   * First version of Blender that should NOT show this asset.
-   */
+  /** Minimum version of Blender that should show this asset. */
+  std::optional<int> min_version;
+  /** First version of Blender that should NOT show this asset. */
   std::optional<int> until_version;
 
   /**

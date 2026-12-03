@@ -69,6 +69,8 @@ static void filelist_readjob_remote_asset_library_index_read(
 
     const char *group_name = BKE_idtype_idcode_to_name(entry.idcode);
 
+    const bool blender_is_too_old = entry.online_info.min_version &&
+                                    (BLENDER_VERSION < *entry.online_info.min_version);
     const bool blender_is_too_new = entry.online_info.until_version &&
                                     (BLENDER_VERSION >= *entry.online_info.until_version);
 
@@ -93,7 +95,7 @@ static void filelist_readjob_remote_asset_library_index_read(
               asset_identifier))
       {
         /* This asset shouldn't be visible in this Blender version. */
-        if (blender_is_too_new) {
+        if (blender_is_too_old || blender_is_too_new) {
           (*existing)->set_hidden();
           return true;
         }
@@ -107,9 +109,8 @@ static void filelist_readjob_remote_asset_library_index_read(
       }
     }
 
-    /* Don't register this asset, its 'until' version is older than this current Blender version.
-     */
-    if (blender_is_too_new) {
+    /* Don't register this asset, its version range doesn't include the current Blender version. */
+    if (blender_is_too_old || blender_is_too_new) {
       return true;
     }
 
