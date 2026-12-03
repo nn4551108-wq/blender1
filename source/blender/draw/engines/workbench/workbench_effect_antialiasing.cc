@@ -235,10 +235,10 @@ void AntiAliasingPass::setup_view(View &view, const SceneState &scene_state)
 
   setup_taa_weights(sample_offset, weights_, weights_sum_);
 
-  // window_translate_m4(winmat.ptr(),
-  //                     persmat.ptr(),
-  //                     sample_offset.x / scene_state.resolution.x,
-  //                     sample_offset.y / scene_state.resolution.y);
+  window_translate_m4(winmat.ptr(),
+                      persmat.ptr(),
+                      sample_offset.x / scene_state.resolution.x,
+                      sample_offset.y / scene_state.resolution.y);
 
   view.sync(viewmat, winmat);
 }
