@@ -653,14 +653,144 @@ NODE_SHADER_MATERIALX_BEGIN
   if (data->clamp_factor) {
     factor = factor.clamp();
   }
-  NodeItem res = factor.mix(value1, value2);
+
+  NodeItem res;
+
   if (data->data_type == SOCK_RGBA) {
-    /* TODO: Apply data->blend_type */
+    const auto combine = [&](const NodeItem &x, const NodeItem &y, const NodeItem &z) {
+      return create_node("combine3", NodeItem::Type::Color3, {{"in1", x}, {"in2", y}, {"in3", z}});
+    };
+
+    switch (data->blend_type) {
+      /* Native MaterialX blend nodes. */
+      case MA_RAMP_BURN:
+      case MA_RAMP_DODGE:
+      case MA_RAMP_SCREEN:
+      case MA_RAMP_OVERLAY:
+      case MA_RAMP_DIFF:
+      case MA_RAMP_ADD:
+      case MA_RAMP_SUB: {
+        const char *category = nullptr;
+        switch (data->blend_type) {
+          case MA_RAMP_BURN:
+            category = "burn";
+            break;
+          case MA_RAMP_DODGE:
+            category = "dodge";
+            break;
+          case MA_RAMP_SCREEN:
+            category = "screen";
+            break;
+          case MA_RAMP_OVERLAY:
+            category = "overlay";
+            break;
+          case MA_RAMP_DIFF:
+            category = "difference";
+            break;
+          case MA_RAMP_ADD:
+            category = "plus";
+            break;
+          case MA_RAMP_SUB:
+            category = "minus";
+            break;
+        }
+        res = create_node(
+            category, NodeItem::Type::Color3, {{"bg", value1}, {"fg", value2}, {"mix", factor}});
+        break;
+      }
+
+      case MA_RAMP_MULT:
+        res = value1 * (val(1.0f) - factor + factor * value2);
+        break;
+      case MA_RAMP_DIV: {
+        const auto divide = [&](const NodeItem &a, const NodeItem &b) {
+          return b.if_else(
+              NodeItem::CompareOp::NotEq, val(0.0f), a * (val(1.0f) - factor + factor / b), a);
+        };
+        res = combine(divide(value1[0], value2[0]),
+                      divide(value1[1], value2[1]),
+                      divide(value1[2], value2[2]));
+        break;
+      }
+      case MA_RAMP_DARK:
+        res = factor.mix(value1, value1.min(value2));
+        break;
+      case MA_RAMP_LIGHT:
+        res = factor.mix(value1, value1.max(value2));
+        break;
+      case MA_RAMP_EXCLUSION: {
+        const NodeItem blended = value1 + value2 - val(2.0f) * value1 * value2;
+        res = factor.mix(value1, blended).max(val(0.0f));
+        break;
+      }
+      case MA_RAMP_SOFT: {
+        const auto soft_light = [&](const NodeItem &a, const NodeItem &b) {
+          const NodeItem screen = val(1.0f) - (val(1.0f) - a) * (val(1.0f) - b);
+          const NodeItem blended = (val(1.0f) - a) * b * a + a * screen;
+          return factor.mix(a, blended);
+        };
+
+        res = combine(soft_light(value1[0], value2[0]),
+                      soft_light(value1[1], value2[1]),
+                      soft_light(value1[2], value2[2]));
+        break;
+      }
+      case MA_RAMP_LINEAR:
+        res = value1 + factor * (val(2.0f) * value2 - val(1.0f));
+        break;
+      case MA_RAMP_HUE:
+      case MA_RAMP_SAT:
+      case MA_RAMP_VAL:
+      case MA_RAMP_COLOR: {
+        const NodeItem hsv_a = create_node("rgbtohsv", NodeItem::Type::Color3, {{"in", value1}});
+        const NodeItem hsv_b = create_node("rgbtohsv", NodeItem::Type::Color3, {{"in", value2}});
+
+        NodeItem h = hsv_a[0];
+        NodeItem s = hsv_a[1];
+        NodeItem v = hsv_a[2];
+
+        NodeItem result_hsv;
+
+        if (ELEM(data->blend_type, MA_RAMP_HUE, MA_RAMP_COLOR)) {
+          h = hsv_b[0];
+          if (data->blend_type == MA_RAMP_COLOR) {
+            s = hsv_b[1];
+          }
+          result_hsv = create_node("hsvtorgb", NodeItem::Type::Color3, {{"in", combine(h, s, v)}});
+
+          /* Hue and Color are unchanged for achromatic foregrounds. */
+          result_hsv = hsv_b[1].if_else(
+              NodeItem::CompareOp::NotEq, val(0.0f), factor.mix(value1, result_hsv), value1);
+        }
+        else if (data->blend_type == MA_RAMP_SAT) {
+          s = factor.mix(hsv_a[1], hsv_b[1]);
+          result_hsv = create_node("hsvtorgb", NodeItem::Type::Color3, {{"in", combine(h, s, v)}});
+
+          /* Blender leaves achromatic background colors unchanged. */
+          result_hsv = hsv_a[1].if_else(NodeItem::CompareOp::NotEq, val(0.0f), result_hsv, value1);
+        }
+        else {
+          v = factor.mix(hsv_a[2], hsv_b[2]);
+          result_hsv = create_node("hsvtorgb", NodeItem::Type::Color3, {{"in", combine(h, s, v)}});
+        }
+
+        res = result_hsv;
+        break;
+      }
+      case MA_RAMP_BLEND:
+      default:
+        res = factor.mix(value1, value2);
+        break;
+    }
 
     if (data->clamp_result) {
       res = res.clamp();
     }
   }
+  else {
+    res = factor.mix(value1, value2);
+  }
+
   return res;
 }
 #endif
