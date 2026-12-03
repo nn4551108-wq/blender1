@@ -254,6 +254,12 @@ static StringRef custom_property_name(const StringRef name, char (&buffer)[MAX_I
   return StringRef(buffer);
 }
 
+std::string get_custom_property_name(StringRef fbx_name)
+{
+  char buffer[MAX_IDPROP_NAME];
+  return custom_property_name(fbx_name, buffer);
+}
+
 static void add_custom_property(IDProperty *group, IDProperty *property)
 {
   if (property != nullptr && !IDP_AddToGroup(group, property)) {

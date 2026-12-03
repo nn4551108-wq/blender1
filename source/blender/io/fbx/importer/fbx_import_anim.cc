@@ -13,6 +13,7 @@
 
 #include "BKE_action.hh"
 #include "BKE_fcurve.hh"
+#include "BKE_idprop.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_object_types.hh"
 
@@ -325,6 +326,78 @@ static void gather_visibility_curves(const FbxElementMapping &mapping,
   }
 }
 
+static void gather_user_property_curves(const FbxElementMapping &mapping,
+                                        const ufbx_anim_prop &fprop,
+                                        Vector<PropertyCurve> &r_curves)
+{
+  /* Find custom property created by static import. This is only done for numeric and
+   * vector types, and if custom property import is enabled. */
+  const ufbx_node *fnode = ufbx_as_node(fprop.element);
+  if (fnode == nullptr) {
+    return;
+  }
+  ID *target_id = nullptr;
+  const IDProperty *group = nullptr;
+  std::string rna_prefix;
+  if (mapping.node_is_blender_bone.contains(fnode)) {
+    Object *arm_obj = mapping.bone_to_armature.lookup_default(fnode, nullptr);
+    const std::string bone_name = mapping.node_to_name.lookup_default(fnode, "");
+    const bPoseChannel *pchan = arm_obj ?
+                                    BKE_pose_channel_find_name(arm_obj->pose, bone_name.c_str()) :
+                                    nullptr;
+    if (pchan == nullptr) {
+      return;
+    }
+    target_id = &arm_obj->id;
+    group = pchan->prop;
+    rna_prefix = "pose.bones[\"" + BLI_str_escape(bone_name.c_str()) + "\"]";
+  }
+  else if (Object *obj = mapping.el_to_object.lookup_default(fprop.element, nullptr)) {
+    target_id = &obj->id;
+    group = obj->id.properties;
+  }
+  const std::string name = get_custom_property_name(fprop.prop_name.data);
+  const IDProperty *idprop = IDP_GetPropertyFromGroup_null(group, name);
+  if (idprop == nullptr) {
+    return;
+  }
+
+  /* Figure out static value to skip curves that never change it. */
+  float static_value[3];
+  int channels = 1;
+  if (idprop->type == IDP_DOUBLE) {
+    static_value[0] = float(IDP_double_get(idprop));
+  }
+  else if (ELEM(idprop->type, IDP_INT, IDP_BOOLEAN)) {
+    static_value[0] = float(IDP_int_or_bool_get(idprop));
+  }
+  else if (idprop->type == IDP_ARRAY && idprop->subtype == IDP_DOUBLE && idprop->len >= 3) {
+    channels = 3; /* Only three channels can be animated in FBX. */
+    for (int ch = 0; ch < channels; ch++) {
+      static_value[ch] = float(IDP_array_double_get(idprop)[ch]);
+    }
+  }
+  else {
+    return;
+  }
+
+  const std::string rna_path = rna_prefix + "[\"" + BLI_str_escape(name.c_str()) + "\"]";
+  const bool is_int = idprop->type != IDP_DOUBLE && idprop->type != IDP_ARRAY;
+  for (PropertyCurve &curve : add_property_curves(r_curves,
+                                                  fprop,
+                                                  target_id,
+                                                  rna_path,
+                                                  channels,
+                                                  static_value,
+                                                  [&](double v) {
+                                                    /* Same as static import truncation. */
+                                                    return is_int ? double(int64_t(v)) : v;
+                                                  }))
+  {
+    curve.constant_ipo = is_int;
+  }
+}
+
 /* Figures out Blender curves of an animated non-transform property. */
 static void gather_property_curves(const FbxElementMapping &mapping,
                                    const ufbx_metadata &metadata,
@@ -337,6 +410,12 @@ static void gather_property_curves(const FbxElementMapping &mapping,
     case UFBX_ELEMENT_NODE:
       if (name == "Visibility") {
         gather_visibility_curves(mapping, fprop, r_curves);
+      }
+      else if (fprop.prop_name.length > 0) {
+        const ufbx_prop *prop = ufbx_find_prop(&fprop.element->props, name.c_str());
+        if (prop != nullptr && (prop->flags & UFBX_PROP_FLAG_USER_DEFINED) != 0) {
+          gather_user_property_curves(mapping, fprop, r_curves);
+        }
       }
       break;
     case UFBX_ELEMENT_CAMERA:

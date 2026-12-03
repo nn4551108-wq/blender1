@@ -927,7 +927,9 @@ void ArmatureImportContext::find_armatures(const ufbx_node *node)
       if (pchan == nullptr) {
         continue;
       }
-      read_custom_properties(fbone->props, *pchan, this->params.props_enum_as_string);
+      if (this->params.use_custom_props) {
+        read_custom_properties(fbone->props, *pchan, this->params.props_enum_as_string);
+      }
 
       /* For bones that have rest/bind information, put their current transform into
        * the current pose. */

@@ -10,6 +10,7 @@
 
 #include "BLI_map.hh"
 #include "BLI_set.hh"
+#include "BLI_string_ref.hh"
 #include "BLI_vector.hh"
 
 #include "ufbx.h"
@@ -141,6 +142,7 @@ void adjust_object_transform(const FbxElementMapping &mapping,
 void matrix_to_m44(const ufbx_matrix &src, float dst[4][4]);
 void ufbx_matrix_to_obj(const ufbx_matrix &mtx, Object *obj);
 void node_matrix_to_obj(const ufbx_node *node, Object *obj, const FbxElementMapping &mapping);
+std::string get_custom_property_name(StringRef fbx_name);
 void read_custom_properties(const ufbx_props &props, ID &id, bool enums_as_strings);
 void read_custom_properties(const ufbx_props &props, bPoseChannel &pchan, bool enums_as_strings);
 
