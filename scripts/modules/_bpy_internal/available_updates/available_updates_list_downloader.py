@@ -22,20 +22,21 @@ logger = logging.getLogger(__name__)
 
 
 class BlenderUpdatesListing:
-    downloader: UpdatesDownloader | None = None
+    downloader: AvailableUpdatesListDownloader | None = None
 
 
 _blender_updates_listing: BlenderUpdatesListing = BlenderUpdatesListing()
 
 
 def download_available_updates_list() -> None:
-    if _blender_updates_listing.downloader is None:
-        _blender_updates_listing.downloader = UpdatesDownloader(
-            on_download_done_callback,
-            on_done_callback,
-        )
-        _blender_updates_listing.downloader.start()
-        _blender_updates_listing.downloader.download_available_updates_list_file()
+    if _blender_updates_listing.downloader is not None:
+        return
+    _blender_updates_listing.downloader = AvailableUpdatesListDownloader(
+        on_download_done_callback,
+        on_done_callback,
+    )
+    _blender_updates_listing.downloader.start()
+    _blender_updates_listing.downloader.download_available_updates_list_file()
 
 
 def download_available_updates_if_expired() -> None:
@@ -45,7 +46,7 @@ def download_available_updates_if_expired() -> None:
 
 
 def on_download_done_callback(
-    downloader: UpdatesDownloader,
+    downloader: AvailableUpdatesListDownloader,
     _http_req_descr: http_dl.RequestDescription,
     _temp_path: Path,
 ) -> None:
@@ -58,7 +59,7 @@ def on_download_done_callback(
 
 
 def on_done_callback(
-    downloader: UpdatesDownloader,
+    downloader: AvailableUpdatesListDownloader,
 ) -> None:
     if downloader.status == DownloadStatus.FINISHED:
         bpy.types.WindowManager.check_for_available_updates_status_finished_loading()
@@ -70,8 +71,10 @@ def on_done_callback(
 def downloader_status() -> DownloadStatus:
     """Returns the downloader status.
 
-    Raises a NoneType error if there is no active download.
+    Raises a `ValueError` if there is no active download.
     """
+    if _blender_updates_listing.downloader is None:
+        raise ValueError('no downloader is running')
     return _blender_updates_listing.downloader.status
 
 
@@ -87,14 +90,15 @@ class DownloadStatus(enum.Enum):
     """Unexpected exceptions occurred."""
 
 
-class UpdatesDownloader:
+class AvailableUpdatesListDownloader:
+    """Downloads the list of available updates for the current Blender version."""
 
     # Called when the entire queue is 'done':
-    type OnDoneCallback = Callable[['UpdatesDownloader'], None]
+    type OnDoneCallback = Callable[['AvailableUpdatesListDownloader'], None]
     _on_done_callback: OnDoneCallback
 
     # Called for each downloaded file being 'done':
-    type OnDownloadDoneCallback = Callable[['UpdatesDownloader', http_dl.RequestDescription, Path], None]
+    type OnDownloadDoneCallback = Callable[['AvailableUpdatesListDownloader', http_dl.RequestDescription, Path], None]
     _on_download_done_callback: OnDownloadDoneCallback | None
 
     _bg_downloader: http_dl.BackgroundDownloader | None
@@ -107,7 +111,7 @@ class UpdatesDownloader:
     with 'ERROR' as the level will set this to the given message.
     """
 
-    _DOWNLOAD_POLL_INTERVAL: float = 0.01
+    _DOWNLOAD_POLL_INTERVAL: float = 0.1
     """How often the background download process is polled, in seconds.
 
     Each 'poll' involves sending queued messages back & forth between the main
@@ -123,14 +127,14 @@ class UpdatesDownloader:
         """Create a downloader for checking the latest available updates.
 
         :param on_done_callback: called with one parameter (this
-            UpdatesDownloader) whenever the downloader is "done".
+            AvailableUpdatesListDownloader) whenever the downloader is "done".
 
             Here "done" does not imply "successful", as cancellations, network
             errors, or other issues can cause things to abort. In that case,
             this function is still called.
 
         :param on_download_done_callback: called with one parameter (this
-            UpdatesDownloader) when the list of latest releases has
+            AvailableUpdatesListDownloader) when the list of latest releases has
             finished downloading and was put in its final location, ready to be
             picked up.
         """
@@ -147,7 +151,6 @@ class UpdatesDownloader:
         import tempfile
         self._temp_dir = tempfile.TemporaryDirectory()
 
-        from pathlib import Path
         output_dir = Path(self._temp_dir.name)
 
         self._http_metadata_provider = http_dl.MetadataProviderFilesystem(
@@ -194,11 +197,11 @@ class UpdatesDownloader:
         if not self._bg_downloader:
             self.start()
         import platform
-        query_params = {}
-        query_params["platform"] = "{:s}-{:s}".format(bpy.app.build_platform.decode("utf-8"), platform.machine())
-        query_params["blender_version"] = bpy.app.version_string
-        query_params["cycle"] = bpy.app.version_cycle
-
+        query_params = {
+            "platform": "{:s}-{:s}".format(bpy.app.build_platform.decode("utf-8"), platform.machine()),
+            "blender_version": bpy.app.version_string,
+            "cycle": bpy.app.version_cycle,
+        }
         import urllib.parse
         # Note: Rigth now `http://` is used for local testing, this should be merged as `https://`.
         url = "http://download.blender.org/api/releases/?" + urllib.parse.urlencode(query_params)
@@ -221,26 +224,25 @@ class UpdatesDownloader:
         self.shutdown(DownloadStatus.FAILED)
         bpy.types.WindowManager.check_for_available_updates_status_failed_loading()
 
-    def _queue_download(self, url: str, download_to_path: Path | str) -> Path:
+    def _queue_download(self, url: str, download_to_path: Path) -> Path:
         """Queue up this download, returning the path to which it will be downloaded."""
 
         logger.info("downloading %s to %s", url, download_to_path)
-
         assert self._bg_downloader, "downloads can only be queued when the bgdownloader is available"
-
-        assert self._bg_downloader.num_pending_downloads == 0, "there is no need to download more than once the available updates list file"
+        assert self._bg_downloader.num_pending_downloads == 0, \
+            "there is no need to download the available updates list file more than once "
 
         self._bg_downloader.queue_download(
             url,
             download_to_path,
-            self._ond_download_done_done,
+            self._on_download_done_done,
         )
         return download_to_path
 
-    def _ond_download_done_done(self,
-                                http_req_descr: http_dl.RequestDescription,
-                                local_file: Path,
-                                ) -> None:
+    def _on_download_done_done(self,
+                               http_req_descr: http_dl.RequestDescription,
+                               local_file: Path,
+                               ) -> None:
         if self._on_download_done_callback:
             self._on_download_done_callback(self, http_req_descr, local_file)
 
