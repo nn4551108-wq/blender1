@@ -31,6 +31,9 @@ namespace blender {
 
 #define VFONT_BLF_SIZE 16
 
+extern const void *builtin_font_data;
+extern int builtin_font_size;
+
 void BKE_vfontdata_metrics_get_defaults(VFontData_Metrics *metrics)
 {
   metrics->scale = BLF_VFONT_METRICS_SCALE_DEFAULT;
@@ -106,11 +109,18 @@ VFontData *BKE_vfontdata_copy(const VFontData *vfont_src, const int /*flag*/)
  */
 static int vfont_blf_load(VFont *vfont)
 {
-  const Span<uint8_t> data = BKE_vfont_file_data(vfont);
-  if (data.is_empty()) {
-    return -1;
+  int font_id = -1;
+
+  if (BKE_vfont_is_builtin(vfont)) {
+    font_id = BLF_load_mem(
+        vfont->data->name, static_cast<const uchar *>(builtin_font_data), builtin_font_size);
   }
-  return BLF_load_mem(vfont->data->name, data.data(), int(data.size()));
+  else if (vfont->temp_pf) {
+    font_id = BLF_load_mem(
+        vfont->data->name, static_cast<const uchar *>(vfont->temp_pf->data), vfont->temp_pf->size);
+  }
+
+  return font_id;
 }
 
 /**
