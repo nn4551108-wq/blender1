@@ -46,6 +46,7 @@
 #include "ED_paint.hh"
 #include "ED_render.hh"
 #include "ED_screen.hh"
+#include "ED_sequencer.hh"
 #include "ED_space_api.hh"
 #include "ED_transform.hh"
 #include "ED_util.hh"
@@ -112,6 +113,28 @@ static void image_user_refresh_scene(const bContext *C, SpaceImage *sima)
 
   /* Auto switch image to show in UV editor when selection changes. */
   ED_space_image_auto_set(C, sima);
+}
+
+/* Get the sequencer output shown in a Render Viewer, from the sequencer cache or by rendering. */
+static void image_sequencer_output_update(const bContext *C, SpaceImage *sima)
+{
+  if (!BKE_image_space_shows_sequencer_preview(sima)) {
+    return;
+  }
+
+  Scene *scene = sima->iuser_scene;
+  BKE_image_scene_render_sequencer_outdate(scene);
+
+  Image *ima = BKE_image_scene_sequencer_ensure(scene, sima->render_display_sequencer);
+  ImageUser views_iuser = sima->iuser;
+  BKE_image_ensure_viewer_views(&scene->r, ima, &views_iuser);
+
+  /* Stereo is drawn one eye at a time. */
+  const int view_id = BKE_image_view_index_get(ima, &sima->iuser);
+  const int region_view = (sima->iuser.multiview_eye == STEREO_RIGHT_ID) ? 1 : 0;
+  ImBuf *ibuf = ed::vse::output_ibuf_get(
+      C, scene, scene->r.cfra, sima->render_display_sequencer, view_id, region_view);
+  BKE_image_sequencer_ibuf_set(ima, &sima->iuser, ibuf);
 }
 
 /* ******************** default callbacks for image space ***************** */
@@ -312,6 +335,15 @@ static void image_listener(const wmSpaceTypeListenerParams *params)
   ScrArea *area = params->area;
   const wmNotifier *wmn = params->notifier;
   SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+
+  /* Update with the sequencer output, like the sequencer preview. */
+  if ((sima->flag & SI_RENDER_VIEWER) &&
+      BKE_image_space_render_stage(sima) == SI_RENDER_STAGE_SEQUENCER &&
+      ed::vse::preview_notifier_needs_redraw(*wmn))
+  {
+    image_scopes_tag_refresh(area);
+    ED_area_tag_redraw(area);
+  }
 
   /* context changes */
   switch (wmn->category) {
@@ -803,6 +835,7 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
   scene->r.scemode &= ~R_COMP_CROP;
 
   image_user_refresh_scene(C, sima);
+  image_sequencer_output_update(C, sima);
 
   /* we set view2d from own zoom and offset each time */
   image_main_region_set_view2d(sima, region);

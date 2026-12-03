@@ -24,6 +24,7 @@ struct bContext;
 struct View2D;
 struct rctf;
 struct ARegion;
+struct ImBuf;
 struct wmNotifier;
 struct wmOperatorType;
 struct Main;
@@ -115,6 +116,17 @@ void sync_sequencer_scene_strip_range(Main *bmain, WorkSpace *workspace);
 
 rctf sequencer_clamped_view_bounds_get(const bContext *C, ARegion *region);
 
+/**
+ * Render the output of strips up to `chanshown` (0 for all) at final render size without proxies,
+ * from the region being drawn. `region_view` is the multiview view the region is drawing.
+ * Returns a new reference to a buffer from the sequencer cache, or null.
+ */
+ImBuf *output_ibuf_get(const bContext *C,
+                       Scene *scene,
+                       int timeline_frame,
+                       int chanshown,
+                       int view_id,
+                       int region_view);
 /**
  * Test if a notifier requires redrawing a preview of the sequencer output.
  */

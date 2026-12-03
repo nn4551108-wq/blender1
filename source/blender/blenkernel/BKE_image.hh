@@ -350,6 +350,21 @@ Image *BKE_image_scene_viewer_find(const Scene *scene);
 Image *BKE_image_scene_compositor_output_ensure(Scene *scene);
 Image *BKE_image_scene_compositor_output_find(const Scene *scene);
 /**
+ * Get the image of the sequencer output for strips up to a display channel, 0 for all, creating
+ * it if needed. Its buffers are set by the Render Viewer with #BKE_image_sequencer_ibuf_set.
+ */
+Image *BKE_image_scene_sequencer_ensure(Scene *scene, int channel);
+Image *BKE_image_scene_sequencer_find(const Scene *scene, int channel);
+/**
+ * Set the buffer of a sequencer output image for the view of the image user, taking over the
+ * reference to `ibuf`. The buffer is shared with the sequencer cache, not copied.
+ */
+void BKE_image_sequencer_ibuf_set(Image *ima, ImageUser *iuser, ImBuf *ibuf);
+/**
+ * Index of the multiview view shown for the image user, 0 if the image has no views.
+ */
+int BKE_image_view_index_get(Image *ima, const ImageUser *iuser);
+/**
  * Image shown in an image editor.
  */
 Image *BKE_image_space_image_get(const SpaceImage *sima);
@@ -371,6 +386,15 @@ bool BKE_image_space_needs_compositor_preview(const SpaceImage *sima);
  * result. Same as #BKE_image_space_needs_compositor_preview, once the output was computed.
  */
 bool BKE_image_space_shows_compositor_preview(const SpaceImage *sima);
+/**
+ * Test if a Render Viewer shows the interactive sequencer output, rather than the render result.
+ */
+bool BKE_image_space_shows_sequencer_preview(const SpaceImage *sima);
+/**
+ * Stop showing a sequencer render as final once another frame or edited strips were shown, so
+ * returning to the rendered frame keeps showing the interactive output.
+ */
+void BKE_image_scene_render_sequencer_outdate(Scene *scene);
 /**
  * Find the "Render Result" or "Viewer Node" image for the scene of the active window, for
  * Python API backwards compatibility only.
@@ -434,6 +458,11 @@ void BKE_image_multiview_index(const Image *ima, ImageUser *iuser);
  * For multi-layer images as well as for render-viewer
  * and because rendered results use fake layer/passes, don't correct for wrong indices here.
  */
+/**
+ * Test if the image is a Render Result, Viewer or Sequencer image, computed by Blender rather
+ * than read from a file. False for null.
+ */
+bool BKE_image_is_render_type(const Image *ima);
 bool BKE_image_is_multilayer(const Image *ima);
 bool BKE_image_is_multiview(const Image *ima);
 bool BKE_image_is_stereo(const Image *ima);

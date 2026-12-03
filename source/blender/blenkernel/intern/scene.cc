@@ -140,6 +140,9 @@ CompositorRuntime::~CompositorRuntime()
 SequencerRuntime::~SequencerRuntime()
 {
   DEG_graph_free(depsgraph);
+  for (Image *image : output_images.values()) {
+    BKE_image_free_runtime(image);
+  }
 }
 
 SceneRuntime::~SceneRuntime()

@@ -104,6 +104,7 @@
 
 #include "RE_pipeline.h"
 
+#include "SEQ_sequencer.hh"
 #include "SEQ_utils.hh" /* SEQ_get_topmost_sequence() */
 
 #include "GPU_material.hh"
@@ -130,6 +131,7 @@ static CLG_LogRef LOG = {"image"};
 
 static void image_init(Image *ima, eImageSource source, eImageType type);
 static int image_effective_view(Image *ima, const ImageUser *iuser);
+static ImageCacheKey image_get_cache_key(Image *ima, ImageUser *iuser);
 static void image_free_packedfiles(Image *ima);
 static void image_free_autosave_packedfiles(Image *ima);
 static void copy_image_packedfiles(ListBaseT<ImagePackedFile> *lb_dst,
@@ -1710,7 +1712,7 @@ void BKE_image_packfile_ensure(
     BKE_reportf(reports, RPT_ERROR, "Cannot pack linked image '%s'", image->id.name + 2);
     return;
   }
-  if (ELEM(image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
+  if (BKE_image_is_render_type(image)) {
     BKE_report(reports, RPT_ERROR, "Cannot pack render result or viewer node images");
     return;
   }
@@ -2914,11 +2916,69 @@ bool BKE_image_space_shows_compositor_preview(const SpaceImage *sima)
          sima->iuser_scene->runtime->compositor.output_image_computed;
 }
 
+/* Test if a render result is a sequencer render of the current frame and strips. */
+static bool sequencer_render_is_current(const Scene &scene, const RenderResult &rr)
+{
+  return rr.output_sequencer_frame == scene.r.cfra &&
+         rr.output_sequencer_update_id == scene.ed->runtime->output_update_id;
+}
+
+bool BKE_image_space_shows_sequencer_preview(const SpaceImage *sima)
+{
+  if (!(sima->flag & SI_RENDER_VIEWER) || sima->iuser_scene == nullptr ||
+      BKE_image_space_render_stage(sima) != SI_RENDER_STAGE_SEQUENCER)
+  {
+    return false;
+  }
+
+  /* Show the render in progress. */
+  if (G.is_rendering) {
+    return false;
+  }
+  if (sima->render_display_sequencer != 0) {
+    return true;
+  }
+
+  /* Show a final render, until the frame changes or strips are edited. */
+  const Scene *scene = sima->iuser_scene;
+  Image *ima = BKE_image_scene_render_find(scene);
+  if (ima == nullptr || scene->ed == nullptr) {
+    return true;
+  }
+
+  RenderResult *rr = BKE_image_acquire_renderresult(ima);
+  const bool is_final = rr && sequencer_render_is_current(*scene, *rr);
+  BKE_image_release_renderresult(ima, rr);
+  return !is_final;
+}
+
+void BKE_image_scene_render_sequencer_outdate(Scene *scene)
+{
+  /* The render in progress writes the render result. */
+  if (G.is_rendering || scene->ed == nullptr) {
+    return;
+  }
+  Image *ima = BKE_image_scene_render_find(scene);
+  if (ima == nullptr) {
+    return;
+  }
+
+  /* No longer matches any strips state, as #EditingRuntime::output_update_id is never 0. */
+  RenderResult *rr = BKE_image_acquire_renderresult(ima);
+  if (rr && !sequencer_render_is_current(*scene, *rr)) {
+    rr->output_sequencer_update_id = 0;
+  }
+  BKE_image_release_renderresult(ima, rr);
+}
+
 Image *BKE_image_space_image_get(const SpaceImage *sima)
 {
   if (sima->flag & SI_RENDER_VIEWER) {
     if (sima->iuser_scene == nullptr) {
       return nullptr;
+    }
+    if (BKE_image_space_shows_sequencer_preview(sima)) {
+      return BKE_image_scene_sequencer_find(sima->iuser_scene, sima->render_display_sequencer);
     }
     if (BKE_image_space_shows_compositor_preview(sima)) {
       return BKE_image_scene_compositor_output_find(sima->iuser_scene);
@@ -2983,6 +3043,48 @@ Image *BKE_image_scene_compositor_output_find(const Scene *scene)
   return scene->runtime->compositor_output_image;
 }
 
+Image *BKE_image_scene_sequencer_ensure(Scene *scene, const int channel)
+{
+  return scene->runtime->sequencer.output_images.lookup_or_add_cb(channel, [&]() {
+    return image_scene_runtime_create(scene, DATA_("Sequencer"), IMA_TYPE_SEQUENCER);
+  });
+}
+
+Image *BKE_image_scene_sequencer_find(const Scene *scene, const int channel)
+{
+  return scene->runtime->sequencer.output_images.lookup_default(channel, nullptr);
+}
+
+void BKE_image_sequencer_ibuf_set(Image *ima, ImageUser *iuser, ImBuf *ibuf)
+{
+  BLI_assert(ima->type == IMA_TYPE_SEQUENCER);
+  std::scoped_lock lock(ima->runtime->cache_mutex);
+
+  const ImageCacheKey key = image_get_cache_key(ima, iuser);
+  ImBuf *old_ibuf = imagecache_get(ima, key, nullptr);
+  IMB_freeImBuf(old_ibuf);
+  if (old_ibuf == ibuf) {
+    IMB_freeImBuf(ibuf);
+    return;
+  }
+
+  if (ibuf == nullptr) {
+    imagecache_remove(ima, key);
+    return;
+  }
+
+  /* A buffer from the sequencer cache may have been shown before, with other buffers since. */
+  IMB_partial_update_mark_full(ibuf);
+  imagecache_put(ima, key, ibuf);
+  IMB_freeImBuf(ibuf);
+}
+
+int BKE_image_view_index_get(Image *ima, const ImageUser *iuser)
+{
+  const int view = image_effective_view(ima, iuser);
+  return (view == IMA_NO_VIEW) ? 0 : view;
+}
+
 Image *BKE_image_scene_image_find_by_name(Main *bmain, const StringRef name)
 {
   /* Scene of the active window, which matches the context scene in most cases.
@@ -3038,6 +3140,9 @@ void BKE_image_foreach(Main &bmain, const FunctionRef<void(Image &ima)> fn)
       fn(*ima);
     }
     if (Image *ima = BKE_image_scene_compositor_output_find(&scene)) {
+      fn(*ima);
+    }
+    for (Image *ima : scene.runtime->sequencer.output_images.values()) {
       fn(*ima);
     }
   }
@@ -4041,6 +4146,11 @@ void BKE_image_multiview_index(const Image *ima, ImageUser *iuser)
   }
 }
 
+bool BKE_image_is_render_type(const Image *ima)
+{
+  return ima && ELEM(ima->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE, IMA_TYPE_SEQUENCER);
+}
+
 bool BKE_image_is_multilayer(const Image *ima)
 {
   /* If layer or pass changes, we need an index for the imbufs list. */
@@ -4979,6 +5089,10 @@ static ImBuf *image_get_cached_ibuf(Image *ima,
     /* always verify entirely, not that this shouldn't happen
      * as part of texture sampling in rendering anyway, so not
      * a big bottleneck */
+    if (ima->type == IMA_TYPE_SEQUENCER) {
+      /* Buffers are set by #BKE_image_sequencer_ibuf_set. */
+      ibuf = imagecache_get(ima, key, r_is_cached_empty);
+    }
   }
   else if (ima->source == IMA_SRC_TILED) {
     if (ELEM(ima->type, IMA_TYPE_IMAGE, IMA_TYPE_MULTILAYER)) {

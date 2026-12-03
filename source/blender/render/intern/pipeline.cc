@@ -84,6 +84,7 @@
 
 #include "SEQ_relations.hh"
 #include "SEQ_render.hh"
+#include "SEQ_sequencer.hh"
 
 #include "GPU_capabilities.hh"
 #include "GPU_context.hh"
@@ -1494,6 +1495,10 @@ static void do_render_sequencer(Render *re)
   tot_views = BKE_scene_multiview_num_views_get(&re->r);
   Vector<ImBuf *> ibuf_arr(tot_views);
 
+  /* State of the strips before rendering, to detect when they change after. */
+  const Editing *ed_orig = seq::editing_get(re->scene);
+  const uint64_t update_id = ed_orig ? ed_orig->runtime->output_update_id.load() : 0;
+
   render_new_render_data(re->main,
                          re->pipeline_depsgraph,
                          re->scene,
@@ -1526,6 +1531,9 @@ static void do_render_sequencer(Render *re)
   for (view_id = 0; view_id < tot_views; view_id++) {
     RenderView *rv = RE_RenderViewGetById(rr, view_id);
     BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+
+    rr->output_sequencer_frame = cfra;
+    rr->output_sequencer_update_id = update_id;
 
     if (ibuf_arr[view_id]) {
       /* copy ibuf into combined pixel rect */

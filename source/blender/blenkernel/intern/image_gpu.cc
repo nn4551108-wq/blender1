@@ -120,8 +120,9 @@ bool BKE_image_has_gpu_texture_premultiplied_alpha(Image *image, ImBuf *ibuf)
     if (ELEM(image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
       return true;
     }
-    /* Generated images use pre multiplied float buffer, but straight alpha for byte buffers. */
-    if (image->type == IMA_TYPE_UV_TEST && ibuf) {
+    /* Generated images and sequencer output use pre multiplied float buffer, but straight alpha
+     * for byte buffers. */
+    if (ELEM(image->type, IMA_TYPE_UV_TEST, IMA_TYPE_SEQUENCER) && ibuf) {
       return ibuf->float_data() != nullptr;
     }
   }
@@ -395,7 +396,7 @@ enum class ImageLoadError {
 
 static void image_gpu_log_load_error_once(Image *ima, ImageUser *iuser, ImageLoadError error)
 {
-  if (ELEM(ima->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
+  if (BKE_image_is_render_type(ima)) {
     return;
   }
   if (ima->runtime->gpu_load_error_logged) {

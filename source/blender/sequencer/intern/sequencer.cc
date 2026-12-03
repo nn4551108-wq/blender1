@@ -1296,7 +1296,10 @@ void eval_strips(Depsgraph *depsgraph, Scene *scene, ListBaseT<Strip> *seqbase)
   sound_update_bounds_all(scene);
 }
 
-EditingRuntime::EditingRuntime() : movie_reader_cache(movie_reader_cache_create()) {}
+EditingRuntime::EditingRuntime() : movie_reader_cache(movie_reader_cache_create())
+{
+  this->tag_output_update();
+}
 
 EditingRuntime::~EditingRuntime()
 {
@@ -1310,6 +1313,12 @@ CompositorCache &EditingRuntime::ensure_compositor_cache()
     this->compositor_cache = MEM_new<CompositorCache>(__func__);
   }
   return *this->compositor_cache;
+}
+
+void EditingRuntime::tag_output_update()
+{
+  static std::atomic<uint64_t> next_id = 1;
+  this->output_update_id = next_id++;
 }
 
 }  // namespace seq

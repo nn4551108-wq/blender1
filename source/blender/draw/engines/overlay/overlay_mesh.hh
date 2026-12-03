@@ -12,6 +12,7 @@
 
 #include "BKE_customdata.hh"
 #include "BKE_editmesh.hh"
+#include "BKE_image.hh"
 #include "BKE_image_gpu.hh"
 #include "BKE_mask.hh"
 #include "BKE_mesh.hh"
@@ -568,7 +569,7 @@ class MeshUVs : Overlay {
 
     const bool object_mode_is_edit = state.object_mode & OB_MODE_EDIT;
 
-    const bool is_viewer = image && ELEM(image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE);
+    const bool is_viewer = BKE_image_is_render_type(image);
     const bool is_tiled_image = image && (image->source == IMA_SRC_TILED);
 
     /* The mask overlay is always drawn when enabled, even on top of viewers. */

@@ -89,6 +89,8 @@ enum eImageType : short {
   /* viewers */
   IMA_TYPE_R_RESULT = 4,
   IMA_TYPE_COMPOSITE = 5,
+  /** Sequencer output, runtime only. */
+  IMA_TYPE_SEQUENCER = 6,
 };
 
 /** #Image.gen_type */

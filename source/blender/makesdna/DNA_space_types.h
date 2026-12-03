@@ -700,7 +700,9 @@ struct SpaceImage {
   eSpaceImage_RenderStage render_stage = SI_RENDER_STAGE_COMPOSITOR;
   eSpaceImage_RenderDisplayCompositor render_display_compositor =
       SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;
-  char _pad1[4] = {};
+  /** Render Viewer: show strips up to this channel in the sequencer stage, 0 for the output. */
+  short render_display_sequencer = 0;
+  char _pad1[2] = {};
 
   eSpaceImage_Flag flag = {};
 

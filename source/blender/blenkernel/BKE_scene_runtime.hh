@@ -16,6 +16,7 @@
 #include "BKE_sound_types.hh"
 
 #include "BLI_bounds_types.hh"
+#include "BLI_map.hh"
 #include "BLI_set.hh"
 #include "BLI_utility_mixins.hh"
 #include "BLI_vector.hh"
@@ -57,6 +58,9 @@ class CompositorRuntime {
 class SequencerRuntime {
  public:
   Depsgraph *depsgraph = nullptr;
+  /* Images of the output per display channel shown in Render Viewers, not in Main and not saved,
+   * see #BKE_image_scene_sequencer_ensure. */
+  Map<int, Image *> output_images;
 
   ~SequencerRuntime();
 };

@@ -88,7 +88,7 @@ namespace blender {
 bool rna_Image_no_renderresult_or_viewer_poll(PointerRNA * /*ptr*/, PointerRNA value)
 {
   Image *image = id_cast<Image *>(value.owner_id);
-  return image->type != IMA_TYPE_R_RESULT && image->type != IMA_TYPE_COMPOSITE;
+  return !BKE_image_is_render_type(image);
 }
 
 static bool rna_Image_is_stereo_3d_get(PointerRNA *ptr)
@@ -1161,6 +1161,7 @@ static void rna_def_image(BlenderRNA *brna)
       {IMA_TYPE_UV_TEST, "UV_TEST", 0, "UV Test", ""},
       {IMA_TYPE_R_RESULT, "RENDER_RESULT", 0, "Render Result", ""},
       {IMA_TYPE_COMPOSITE, "COMPOSITING", 0, "Compositing", ""},
+      {IMA_TYPE_SEQUENCER, "SEQUENCER", 0, "Sequencer", ""},
   };
   static const EnumPropertyItem alpha_mode_items[] = {
       {IMA_ALPHA_STRAIGHT,

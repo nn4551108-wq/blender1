@@ -16,6 +16,7 @@
 #include "DNA_sequence_types.h"
 #include "DNA_session_uid_types.h"
 
+#include <atomic>
 #include <optional>
 
 namespace blender {
@@ -130,7 +131,14 @@ struct EditingRuntime {
   std::optional<int> edit_point;
   bool use_scene_strip_range = false;
 
+  /**
+   * Changes whenever rendered output may change, when final images are invalidated. Unique across
+   * scenes, to test if a past render still matches the strips.
+   */
+  std::atomic<uint64_t> output_update_id;
+
   CompositorCache &ensure_compositor_cache();
+  void tag_output_update();
 };
 
 SequencerToolSettings *tool_settings_init();

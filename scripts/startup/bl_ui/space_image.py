@@ -983,6 +983,10 @@ class IMAGE_HT_header(Header):
             sub = row.row(align=True)
             sub.ui_units_x = 6.5
             sub.prop(sima, "render_display_compositor", text="")
+        elif stage == 'SEQUENCER':
+            sub = row.row(align=True)
+            sub.ui_units_x = 6.5
+            sub.prop(sima, "render_display_sequencer", text="")
 
         if ima:
             row.template_image_layers(ima, iuser)

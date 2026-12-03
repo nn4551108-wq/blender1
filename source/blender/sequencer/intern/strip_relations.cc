@@ -48,6 +48,14 @@ bool relation_is_effect_of_strip(const Strip *effect, const Strip *input)
   return ELEM(input, effect->input1, effect->input2);
 }
 
+/* Tag that the rendered output may have changed, so past renders no longer match the strips. */
+static void tag_output_update(Scene *scene)
+{
+  if (Editing *ed = editing_get(scene)) {
+    ed->runtime->tag_output_update();
+  }
+}
+
 void cache_cleanup(Scene *scene, CacheCleanup mode)
 {
   if (flag_is_set(mode, CacheCleanup::Thumbnails)) {
@@ -57,6 +65,7 @@ void cache_cleanup(Scene *scene, CacheCleanup mode)
     source_image_cache_clear(scene);
   }
   if (flag_is_set(mode, CacheCleanup::FinalImage)) {
+    tag_output_update(scene);
     final_image_cache_clear(scene);
   }
   if (flag_is_set(mode, CacheCleanup::IntraFrame)) {
@@ -162,6 +171,7 @@ static void invalidate_final_cache_strip_range(Scene *scene, const Strip *strip)
 {
   int2 range{MAXFRAME, -MAXFRAME};
   update_range_with_effects(scene, strip, range);
+  tag_output_update(scene);
   final_image_cache_invalidate_frame_range(scene, range.x, range.y);
 }
 
@@ -221,6 +231,10 @@ void relations_invalidate_temporary_animation_frame(Scene *scene)
 
   const float temp_frame = ed->runtime->temporary_animation_frame.value();
   if (temp_frame != BKE_scene_frame_get(scene)) {
+    /* An edited value only reverts on frame change if it is animated. */
+    if (scene->adt) {
+      tag_output_update(scene);
+    }
     final_image_cache_invalidate_frame_range(scene, temp_frame, temp_frame);
     ed->runtime->temporary_animation_frame.reset();
   }

@@ -199,6 +199,22 @@ ImBuf *sequencer_ibuf_get(const bContext *C, const int timeline_frame, const cha
   });
 }
 
+ImBuf *output_ibuf_get(const bContext *C,
+                       Scene *scene,
+                       const int timeline_frame,
+                       const int chanshown,
+                       const int view_id,
+                       const int region_view)
+{
+  /* Same size as final renders. */
+  seq::RenderData context = render_data_for_draw(C, scene, SEQ_RENDER_SIZE_SCENE);
+  context.view_id = view_id;
+
+  return render_from_region(C, region_view, [&]() {
+    return seq::render_give_ibuf(&context, timeline_frame, chanshown);
+  });
+}
+
 static void sequencer_display_size(const RenderData &render_data, float r_viewrect[2])
 {
   r_viewrect[0] = float(render_data.xsch);

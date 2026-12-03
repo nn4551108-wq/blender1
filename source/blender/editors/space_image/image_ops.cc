@@ -2433,7 +2433,7 @@ void IMAGE_OT_save_sequence(wmOperatorType *ot)
 
 static bool image_should_be_saved_when_modified(Image *ima)
 {
-  return !ELEM(ima->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE);
+  return !BKE_image_is_render_type(ima);
 }
 
 static bool image_should_be_saved(Image *ima, bool *r_is_format_writable)
@@ -3493,7 +3493,7 @@ static bool image_pack_test(Image *ima, const char **r_error_message)
     return false;
   }
 
-  if (ELEM(ima->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
+  if (BKE_image_is_render_type(ima)) {
     *r_error_message = N_("Render Result and Viewer Nodes cannot be packed");
     return false;
   }

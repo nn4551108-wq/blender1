@@ -84,7 +84,7 @@ void ED_space_image_set(Main *bmain, SpaceImage *sima, Image *ima, bool automati
   ima = ED_space_image(sima);
   const bool image_changed = ima_prev != ima;
 
-  if (ima == nullptr || ima->type == IMA_TYPE_R_RESULT || ima->type == IMA_TYPE_COMPOSITE) {
+  if (ima == nullptr || BKE_image_is_render_type(ima)) {
     if (sima->mode == SI_MODE_PAINT) {
       sima->mode = SI_MODE_VIEW;
     }
@@ -606,7 +606,7 @@ void ED_space_image_scopes_update(const bContext *C,
   /* We also don't update scopes of render result during render. */
   if (G.is_rendering) {
     const Image *image = ED_space_image(sima);
-    if (image != nullptr && ELEM(image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
+    if (BKE_image_is_render_type(image)) {
       return;
     }
   }
@@ -620,7 +620,7 @@ void ED_space_image_scopes_update(const bContext *C,
 bool ED_space_image_show_render(const SpaceImage *sima)
 {
   const Image *image = ED_space_image(sima);
-  return (image && ELEM(image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE));
+  return BKE_image_is_render_type(image);
 }
 
 bool ED_space_image_show_paint(const SpaceImage *sima)

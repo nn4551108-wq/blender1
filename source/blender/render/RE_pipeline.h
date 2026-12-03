@@ -147,6 +147,11 @@ struct RenderResult {
   /* for acquire image, to indicate if it there is a combined layer */
   bool have_combined = false;
 
+  /* Frame and #seq::EditingRuntime::output_update_id of a sequencer render, 0 for other
+   * renders. */
+  int output_sequencer_frame = 0;
+  uint64_t output_sequencer_update_id = 0;
+
   /* render info text */
   char *text = nullptr;
   char *error = nullptr;

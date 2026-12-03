@@ -6,8 +6,10 @@
  * \ingroup RNA
  */
 
+#include <array>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #include "BLI_math_constants.hh"
 #include "BLI_string_ref.hh"
@@ -803,6 +805,7 @@ static const EnumPropertyItem spreadsheet_table_id_type_items[] = {
 #  include "UI_interface.hh"
 #  include "UI_view2d.hh"
 
+#  include "SEQ_channels.hh"
 #  include "SEQ_proxy.hh"
 #  include "SEQ_relations.hh"
 
@@ -2233,6 +2236,54 @@ static Span<EnumPropertyItem> rna_SpaceImageEditor_render_slot_itemf(
     item.identifier = slot.name;
     item.name = slot.name;
     r_items.append(item);
+  }
+
+  return r_items;
+}
+
+static Span<EnumPropertyItem> rna_SpaceImageEditor_render_display_sequencer_itemf(
+    bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, Vector<EnumPropertyItem> &r_items)
+{
+  /* Identifiers by channel number, as channel names need not be unique. */
+  static const std::array<std::string, seq::MAX_CHANNELS + 1> identifiers = []() {
+    std::array<std::string, seq::MAX_CHANNELS + 1> ids;
+    for (const int channel : IndexRange(ids.size())) {
+      ids[channel] = "CHANNEL_" + std::to_string(channel);
+    }
+    return ids;
+  }();
+
+  const SpaceImage *sima = ptr->data_as<SpaceImage>();
+
+  EnumPropertyItem output_item = {};
+  output_item.value = 0;
+  output_item.identifier = "OUTPUT";
+  output_item.name = N_("Output");
+  output_item.description = N_("Display the sequencer output");
+  r_items.append(output_item);
+
+  /* Channels of the meta strip being edited, up to the highest one with strips, highest first as
+   * in the timeline. */
+  const Editing *ed = sima->iuser_scene ? seq::editing_get(sima->iuser_scene) : nullptr;
+  if (ed) {
+    int max_channel = sima->render_display_sequencer;
+    for (const Strip &strip : *seq::active_seqbase_get(ed)) {
+      max_channel = std::max(max_channel, int(strip.channel));
+    }
+    if (max_channel > 0) {
+      RNA_enum_item_add_separator(r_items);
+    }
+
+    const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+    for (int channel = max_channel; channel > 0; channel--) {
+      const SeqTimelineChannel *timeline_channel = seq::channel_get_by_index(channels, channel);
+      EnumPropertyItem item = {};
+      item.value = channel;
+      item.identifier = identifiers[channel].c_str();
+      item.name = timeline_channel ? timeline_channel->name : item.identifier;
+      item.description = N_("Display all channels up to this one");
+      r_items.append(item);
+    }
   }
 
   return r_items;
@@ -6884,6 +6935,15 @@ static void rna_def_space_image(BlenderRNA *brna)
       .items(render_display_compositor_items)
       .label("Display")
       .description("What to display of the compositor: its output or a viewer node")
+      .update(NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_render_viewer_update");
+
+  srna.add_enum("render_display_sequencer")
+      .sdna("render_display_sequencer")
+      .items(rna_enum_dummy_NULL_items)
+      .funcs(nullptr, nullptr, "rna_SpaceImageEditor_render_display_sequencer_itemf")
+      .animatable(false)
+      .label("Display")
+      .description("What to display of the sequencer: its output or the strips up to a channel")
       .update(NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_render_viewer_update");
 
   srna.add_enum("render_slot")
