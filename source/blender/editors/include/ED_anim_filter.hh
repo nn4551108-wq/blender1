@@ -518,7 +518,9 @@ class AnimationChannel {
   AnimationChannel(AnimationChannel &&other);
   virtual ~AnimationChannel() = default;
 
-  /* Remove assignment operators. If we need them, they need to be implemented properly. */
+  /* Remove assignment operators. If we need them, they need to be implemented properly. Since
+   * they're easy to get out of sync when new fields are added, and we don't need them now, they
+   * are deleted as a safety net. */
   AnimationChannel &operator=(const AnimationChannel &) = delete;
   AnimationChannel &operator=(AnimationChannel &&) = delete;
 
