@@ -46,7 +46,7 @@ void wire_vert([[resource_table]] const Resources &srt,
                [[resource_table]] const WeightMap &weight_map,
                [[instance_index]] const int inst_index,
                [[in]] const VertWeight &v_weight,
-               [[out]] VertOut &v_out,
+               [[out]] VertOutSmooth &v_out,
                [[clip_distance, condition(use_clipping)]] float (&clip_distances)[6],
                [[position]] float4 &out_pos)
 {
@@ -92,7 +92,7 @@ void point_vert([[resource_table]] const Resources &srt,
   out_pos.z -= 3e-4f;
 
   v_out.final_color = srt.vertex_color(EditVertEdgeFlag(v_edit.data));
-  v_out.edge_start = v_out.edge_pos = float2(0.0); /* Not an edge shader. */
+  v_out.edge_start = v_out.edge_pos = float2(0.0f); /* Not an edge shader. */
 
   out_point_size = uni.uniform_buf.sizes.vert * 2.0f;
 
@@ -117,11 +117,11 @@ PipelineGraphic point_clipped(point_vert,
                               draw::SelectConstant{.selectable = false});
 
 PipelineGraphic wire(wire_vert,
-                     wire_frag,
+                     wire_frag_smooth,
                      ClippingConstant{.use_clipping = false},
                      draw::SelectConstant{.selectable = false});
 PipelineGraphic wire_clipped(wire_vert,
-                             wire_frag,
+                             wire_frag_smooth,
                              ClippingConstant{.use_clipping = true},
                              draw::SelectConstant{.selectable = false});
 
