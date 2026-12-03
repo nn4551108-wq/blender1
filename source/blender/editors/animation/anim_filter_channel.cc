@@ -599,7 +599,12 @@ AnimationChannel::AnimationChannel(const AnimationChannel &other)
       /* Mark as dirty so that data points don't have to be copied. */
       flags_(other.flags_ | ANIM_CHANNEL_DIRTY_DATA | ANIM_CHANNEL_DIRTY_SETTINGS),
       label_(other.label_),
-      source_(other.source_)
+      source_rna_path_(other.source_rna_path_),
+      channel_settings_(other.channel_settings_),
+      sorting_priority_(other.sorting_priority_),
+      tags_(other.tags_),
+      source_(other.source_),
+      parent_session_uid_(other.parent_session_uid_)
 {
 }
 
@@ -607,13 +612,20 @@ AnimationChannel::AnimationChannel(AnimationChannel &&other)
     : type_(other.type_),
       flags_(other.flags_),
       label_(std::move(other.label_)),
+      source_rna_path_(std::move(other.source_rna_path_)),
       datapoints_(std::move(other.datapoints_)),
+      channel_settings_(other.channel_settings_),
+      tags_(std::move(other.tags_)),
       source_(std::move(other.source_)),
       channel_api_(std::move(other.channel_api_))
 {
-  /* Reset the non-std::move'd fields. */
+  /* Reset the non-std::move'd fields on 'other'. */
   other.type_ = AnimationChannelType::UNKNOWN;
   other.flags_ = ANIM_CHANNEL_DIRTY_DATA;
+  other.source_rna_path_.reset();
+  other.sorting_priority_ = DEFAULT_SORTING;
+  other.tags_ = ChannelTagSet{};
+  other.parent_session_uid_ = 0;
 }
 
 uint64_t AnimationChannel::hash() const
