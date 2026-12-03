@@ -19,20 +19,20 @@
     - (0, 0)
     - (0, 0)
   - attr 'position' FLOAT_VECTOR POINT
-    - (-0.243, -0.065, 0.000)
-    - (0.243, -0.065, 0.000)
-    - (-0.243, 0.065, 0.000)
+    - (-0.243, 0.000, -0.065)
+    - (0.243, 0.000, -0.065)
+    - (-0.243, 0.000, 0.065)
       ...
-    - (0.243, -0.065, 0.162)
-    - (-0.243, 0.065, 0.162)
-    - (0.243, 0.065, 0.162)
+    - (0.243, -0.162, -0.065)
+    - (-0.243, -0.162, 0.065)
+    - (0.243, -0.162, 0.065)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 1 1 1 1 1 ... 1 1 1 1 1 
 
 ==== Objects: 5
 - Obj 'Box001' MESH data:'Mesh'
   - pos 0.009, 0.011, 0.000
-  - rot 0.000, 0.000, 0.000 (XYZ)
+  - rot -1.571, 0.000, 0.000 (XYZ)
   - scl 1.000, 1.000, 1.000
   - props: int:MaxHandle=3
 - Obj 'Camera001' CAMERA data:'Camera'
@@ -43,7 +43,7 @@
   - props: int:MaxHandle=4
 - Obj 'Camera001.Target' EMPTY
   - pos -0.392, 0.033, 0.000
-  - rot 0.000, 0.000, 0.000 (XYZ)
+  - rot -1.571, 0.000, 0.000 (XYZ)
   - scl 1.000, 1.000, 1.000
   - anim act:Take 001 slot:OBCamera001.Target blend:REPLACE drivers:0
   - props: int:MaxHandle=5
@@ -54,7 +54,7 @@
   - anim act:Take 001 slot:OBSpotLight001 blend:REPLACE drivers:0
 - Obj 'SpotLight001.Target' EMPTY
   - pos 0.364, 0.014, 0.000
-  - rot 0.000, 0.000, 0.000 (XYZ)
+  - rot -1.571, 0.000, 0.000 (XYZ)
   - scl 1.000, 1.000, 1.000
   - anim act:Take 001 slot:OBSpotLight001.Target blend:REPLACE drivers:0
   - props: int:MaxHandle=9
@@ -111,8 +111,8 @@
     - (1.000, 0.000) lh:(-2.333, 0.000 AUTO_CLAMPED) rh:(4.333, 0.000 AUTO_CLAMPED)
     - (11.000, 0.000) lh:(7.667, 0.000 AUTO_CLAMPED) rh:(14.333, 0.000 AUTO_CLAMPED)
   - fcu 'rotation_euler[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Camera001.Target'
-    - (1.000, 0.000) lh:(-2.333, 0.000 AUTO_CLAMPED) rh:(4.333, 0.000 AUTO_CLAMPED)
-    - (11.000, 0.000) lh:(7.667, 0.000 AUTO_CLAMPED) rh:(14.333, 0.000 AUTO_CLAMPED)
+    - (1.000, -1.571) lh:(-2.333, -1.571 AUTO_CLAMPED) rh:(4.333, -1.571 AUTO_CLAMPED)
+    - (11.000, -1.571) lh:(7.667, -1.571 AUTO_CLAMPED) rh:(14.333, -1.571 AUTO_CLAMPED)
   - fcu 'rotation_euler[1]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Camera001.Target'
     - (1.000, 0.000) lh:(-2.333, 0.000 AUTO_CLAMPED) rh:(4.333, 0.000 AUTO_CLAMPED)
     - (11.000, 0.000) lh:(7.667, 0.000 AUTO_CLAMPED) rh:(14.333, 0.000 AUTO_CLAMPED)
@@ -212,8 +212,8 @@
     - (1.000, 0.000) lh:(-2.333, 0.000 AUTO_CLAMPED) rh:(4.333, 0.000 AUTO_CLAMPED)
     - (11.000, 0.000) lh:(7.667, 0.000 AUTO_CLAMPED) rh:(14.333, 0.000 AUTO_CLAMPED)
   - fcu 'rotation_euler[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'SpotLight001.Target'
-    - (1.000, 0.000) lh:(-2.333, 0.000 AUTO_CLAMPED) rh:(4.333, 0.000 AUTO_CLAMPED)
-    - (11.000, 0.000) lh:(7.667, 0.000 AUTO_CLAMPED) rh:(14.333, 0.000 AUTO_CLAMPED)
+    - (1.000, -1.571) lh:(-2.333, -1.571 AUTO_CLAMPED) rh:(4.333, -1.571 AUTO_CLAMPED)
+    - (11.000, -1.571) lh:(7.667, -1.571 AUTO_CLAMPED) rh:(14.333, -1.571 AUTO_CLAMPED)
   - fcu 'rotation_euler[1]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'SpotLight001.Target'
     - (1.000, 0.000) lh:(-2.333, 0.000 AUTO_CLAMPED) rh:(4.333, 0.000 AUTO_CLAMPED)
     - (11.000, 0.000) lh:(7.667, 0.000 AUTO_CLAMPED) rh:(14.333, 0.000 AUTO_CLAMPED)

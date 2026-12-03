@@ -15,6 +15,7 @@
 #include "BKE_object.hh"
 #include "BKE_object_types.hh"
 
+#include "BLI_math_base.hh"
 #include "BLI_string.hh"
 #include "BLI_string_utf8.hh"
 
@@ -50,6 +51,45 @@ void expand_shape_key_range(KeyBlock &block, const float min_weight, const float
 const char *get_fbx_name(const ufbx_string &name, const char *def)
 {
   return name.length > 0 ? name.data : def;
+}
+
+bool bake_axes_rotates_object_data(const Object &obj)
+{
+  return !ELEM(obj.type, OB_CAMERA, OB_LAMP);
+}
+
+bool bake_axes_rotates_parent_space(const Object &obj)
+{
+  return obj.parent != nullptr && obj.partype != PARBONE &&
+         bake_axes_rotates_object_data(*obj.parent);
+}
+
+void bake_axes_object_transform(const FbxElementMapping &mapping,
+                                const Object &obj,
+                                ufbx_transform &xform)
+{
+  /* For baked rotation C, the local matrix T*R*S turns into C*T*R*S when the parent space
+   * is rotated, and gets inv(C) on the right when the object's own data is rotated. */
+  const ufbx_quat &rotation = mapping.bake_axes_rotation;
+  if (bake_axes_rotates_parent_space(obj)) {
+    xform.translation = ufbx_quat_rotate_vec3(rotation, xform.translation);
+    xform.rotation = ufbx_quat_mul(rotation, xform.rotation);
+  }
+  if (bake_axes_rotates_object_data(obj)) {
+    ufbx_quat rotation_inv = rotation;
+    rotation_inv.x = -rotation_inv.x;
+    rotation_inv.y = -rotation_inv.y;
+    rotation_inv.z = -rotation_inv.z;
+    xform.rotation = ufbx_quat_mul(xform.rotation, rotation_inv);
+    /* C * S * inv(C): the scale axes get permuted. */
+    const ufbx_matrix &m = mapping.bake_axes_matrix;
+    const ufbx_vec3 scale = xform.scale;
+    for (int row = 0; row < 3; row++) {
+      xform.scale.v[row] = math::abs(m.cols[0].v[row]) * scale.x +
+                           math::abs(m.cols[1].v[row]) * scale.y +
+                           math::abs(m.cols[2].v[row]) * scale.z;
+    }
+  }
 }
 
 void matrix_to_m44(const ufbx_matrix &src, float dst[4][4])

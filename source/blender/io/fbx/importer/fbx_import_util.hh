@@ -77,6 +77,10 @@ struct FbxElementMapping {
   Set<const ufbx_node *> bone_is_skinned;
   ufbx_matrix global_conv_matrix;
 
+  bool bake_axes = false;
+  ufbx_matrix bake_axes_matrix = ufbx_identity_matrix;
+  ufbx_quat bake_axes_rotation = ufbx_identity_quat;
+
   ufbx_matrix get_node_bind_matrix(const ufbx_node *node) const
   {
     return this->bone_to_bind_matrix.lookup_default(node, node->geometry_to_world);
@@ -113,6 +117,18 @@ struct FbxElementMapping {
     return res;
   }
 };
+
+/* Baking axis conversion rotates the data of an object. Cameras and lights are left as is,
+ * since their local axes have meaning. */
+bool bake_axes_rotates_object_data(const Object &obj);
+/* Whether the parent space of the object is rotated by the baking. Not the case for objects
+ * parented to bones, cameras or lights. */
+bool bake_axes_rotates_parent_space(const Object &obj);
+/* Adjust local transform of an object, computed as if without baking, to what it should be
+ * with axis conversion baked into object data. */
+void bake_axes_object_transform(const FbxElementMapping &mapping,
+                                const Object &obj,
+                                ufbx_transform &xform);
 
 void matrix_to_m44(const ufbx_matrix &src, float dst[4][4]);
 void ufbx_matrix_to_obj(const ufbx_matrix &mtx, Object *obj);

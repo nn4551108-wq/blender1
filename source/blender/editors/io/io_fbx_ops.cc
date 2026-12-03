@@ -184,11 +184,12 @@ void WM_OT_fbx_import(wmOperatorType *ot)
                                  FILE_SORT_DEFAULT);
 
   RNA_def_float(ot->srna, "global_scale", 1.0f, 1e-6f, 1e6f, "Scale", "", 0.001f, 1000.0f);
-  RNA_def_boolean(ot->srna,
-                  "bake_space_transform",
-                  false,
-                  "Bake Space Transform",
-                  "Apply unit conversion and scale to geometry, instead of root scale");
+  RNA_def_boolean(
+      ot->srna,
+      "bake_space_transform",
+      false,
+      "Bake Space Transform",
+      "Apply unit, scale and axis conversion to geometry and bones, instead of root transforms");
 
   RNA_def_enum(
       ot->srna,

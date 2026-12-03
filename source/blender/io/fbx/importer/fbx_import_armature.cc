@@ -906,6 +906,14 @@ void ArmatureImportContext::find_armatures(const ufbx_node *node)
       }
     }
 
+    if (this->mapping.bake_axes) {
+      /* Bake axis conversion into the bones. Armature gets the inverse rotation later, so the
+       * bones stay where they are in world space. */
+      float rotation[4][4];
+      matrix_to_m44(this->mapping.bake_axes_matrix, rotation);
+      ED_armature_edit_transform(arm, rotation, false);
+    }
+
     ED_armature_from_edit(&this->bmain, arm);
     ED_armature_edit_free(arm);
 
