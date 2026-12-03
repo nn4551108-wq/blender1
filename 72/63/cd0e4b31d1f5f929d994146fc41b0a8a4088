@@ -3,3 +3,4 @@ Referenced by issue #166475, Fix: Draw: Ensure types without handle ranges suppo
 Referenced by issue #166401, Crashes displaying UV editor on instanced object
 Referenced by issue #166257, UV editor redraws when navigating in camera view in 3D viewport
 Referenced by pull request #167044, [5.3]: Fix #166401: Crashes displaying UV editor on instanced object
+Referenced by commit ff0db3fb840473475958259d09c23a1ab7c1c41d, [5.3]: Fix #166401: Crashes displaying UV editor on instanced object
