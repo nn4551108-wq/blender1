@@ -132,10 +132,8 @@ static void fetch_image_buffers(ImageData &image_data,
         return Array<uint32_t>(tiles_x * tiles_y, 0);
       });
       image_data.stroke_tiles.lookup_or_add_cb(tile.tile_number, [&]() {
-        const int64_t tiles_x = (buffer->x + ED_IMAGE_UNDO_TILE_SIZE - 1) >>
-                                ED_IMAGE_UNDO_TILE_BITS;
-        const int64_t tiles_y = (buffer->y + ED_IMAGE_UNDO_TILE_SIZE - 1) >>
-                                ED_IMAGE_UNDO_TILE_BITS;
+        const int64_t tiles_x = (buffer->x + SCRATCH_TILE_SIZE - 1) >> SCRATCH_TILE_BITS;
+        const int64_t tiles_y = (buffer->y + SCRATCH_TILE_SIZE - 1) >> SCRATCH_TILE_BITS;
         return StrokeTiles(tiles_x * tiles_y);
       });
       image_data.seam_tile_modified.lookup_or_add_cb(tile.tile_number, [&]() {
@@ -705,7 +703,7 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
     const Span<float4> orig_pixels = Span<float4>(reinterpret_cast<const float4 *>(buffer),
                                                   SCRATCH_TILE_AREA);
     for (const int y : IndexRange(size.y)) {
-      const int row_start = y * ED_IMAGE_UNDO_TILE_SIZE;
+      const int row_start = y * SCRATCH_TILE_SIZE;
       const MutableSpan<float4> row = r_pixels.slice(row_start, size.x);
       row.copy_from(orig_pixels.slice(row_start, size.x));
     }
@@ -714,7 +712,7 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
     const Span<uchar4> orig_pixels = Span<uchar4>(reinterpret_cast<const uchar4 *>(buffer),
                                                   SCRATCH_TILE_AREA);
     for (const int y : IndexRange(size.y)) {
-      const int row_start = y * ED_IMAGE_UNDO_TILE_SIZE;
+      const int row_start = y * SCRATCH_TILE_SIZE;
       const MutableSpan<float4> row = r_pixels.slice(row_start, size.x);
       const Span<uchar4> src = orig_pixels.slice(row_start, size.x);
       if (processors.is_srgb_byte) {
@@ -732,7 +730,7 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
   }
   if (!processors.is_noop && !processors.is_srgb_byte) {
     processors.buffer_to_linear_processor.apply(
-        reinterpret_cast<float *>(r_pixels.data()), ED_IMAGE_UNDO_TILE_SIZE, size.y, 4, false);
+        reinterpret_cast<float *>(r_pixels.data()), SCRATCH_TILE_SIZE, size.y, 4, false);
   }
 }
 
