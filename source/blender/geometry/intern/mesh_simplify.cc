@@ -1125,6 +1125,8 @@ struct ResampledUVs {
   Array<int> wedge_to_sample;
   /** New UVs per UV map (same order as #SimplifyContext::uv_maps) and sample. */
   Vector<Array<float2>> uvs;
+  /** Wedges of moved vertices whose UVs could not be sampled, see #restore_unsampled_verts. */
+  Vector<int> failed_wedges;
 };
 
 /** UVs of moved vertices: sample the original surface within the same UV island. */
@@ -1134,7 +1136,7 @@ static ResampledUVs resample_moved_uvs(const SimplifyContext &ctx,
                                        const Span<bool> vert_moved)
 {
   /* A vertex further from its island than this factor times the distance to the nearest surface
-   * keeps its original UVs, see below. */
+   * is not sampled, see below and #restore_unsampled_verts. */
   constexpr float max_island_distance_factor = 2.0f;
   constexpr float min_island_distance_extent_factor = 1e-6f;
   const Wedges &wedges = ctx.wedges;
@@ -1201,7 +1203,7 @@ static ResampledUVs resample_moved_uvs(const SimplifyContext &ctx,
         continue;
       }
       /* The island is not where the vertex is now (a crossed seam moved it over another island):
-       * sampling it far away would be worse than keeping the original UV. */
+       * sampling it far away would distort the texture, the vertex goes back instead. */
       const float max_dist = max_island_distance_factor * math::sqrt(nearest_any.dist_sq) +
                              min_island_distance_extent_factor * ctx.extent;
       if (nearest.dist_sq > max_dist * max_dist) {
@@ -1222,7 +1224,48 @@ static ResampledUVs resample_moved_uvs(const SimplifyContext &ctx,
       result.wedge_to_sample[wedge] = sample;
     }
   });
+  for (const int wedge : wedges_to_sample) {
+    if (result.wedge_to_sample[wedge] == -1) {
+      result.failed_wedges.append(wedge);
+    }
+  }
   return result;
+}
+
+/**
+ * A moved vertex whose UVs could not be sampled again would keep its old UVs at the new position,
+ * which shifts the texture. It goes back to its original position instead, where its original UVs
+ * are exact. With symmetry its mirror image goes back as well, so the result stays symmetric.
+ */
+static void restore_unsampled_verts(const SimplifyContext &ctx,
+                                    MutableSpan<float3> vert_positions,
+                                    MutableSpan<bool> vert_moved,
+                                    ResampledUVs &resampled)
+{
+  if (resampled.failed_wedges.is_empty()) {
+    return;
+  }
+  const Span<int> wedge_to_vert = ctx.wedges.wedge_to_vert;
+  Array<bool> restore(ctx.mesh.verts_num, false);
+  for (const int wedge : resampled.failed_wedges) {
+    const int vert = wedge_to_vert[wedge];
+    restore[vert] = true;
+    if (ctx.use_symmetry && ctx.mirror_verts[vert] != -1) {
+      restore[ctx.mirror_verts[vert]] = true;
+    }
+  }
+  for (const int vert : restore.index_range()) {
+    if (restore[vert]) {
+      vert_positions[vert] = ctx.positions[vert];
+      vert_moved[vert] = false;
+    }
+  }
+  /* Other wedges of the same vertices were sampled at the moved position. */
+  for (const int wedge : wedge_to_vert.index_range()) {
+    if (restore[wedge_to_vert[wedge]]) {
+      resampled.wedge_to_sample[wedge] = -1;
+    }
+  }
 }
 
 /** \} */
@@ -1792,6 +1835,7 @@ static Mesh *simplify(const Mesh &mesh,
   }
   tris.extend(triangles.fixed);
   surface.resampled = resample_moved_uvs(ctx, tris, surface.vert_positions, surface.vert_moved);
+  restore_unsampled_verts(ctx, surface.vert_positions, surface.vert_moved, surface.resampled);
   surface.faces = join_triangles(ctx, tris, triangles.kept_faces, surface.vert_positions);
   return build_result(ctx, surface, attribute_filter);
 }
