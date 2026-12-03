@@ -6946,6 +6946,22 @@ static void rna_def_space_image(BlenderRNA *brna)
       .description("What to display of the sequencer: its output or the strips up to a channel")
       .update(NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_render_viewer_update");
 
+  static const EnumPropertyItem render_proxy_size_sequencer_items[] = {
+      {SEQ_RENDER_SIZE_SCENE, "SCENE", 0, "Scene Size", "Same size as final renders"},
+      {SEQ_RENDER_SIZE_PROXY_25, "PROXY_25", 0, "25%", ""},
+      {SEQ_RENDER_SIZE_PROXY_50, "PROXY_50", 0, "50%", ""},
+      {SEQ_RENDER_SIZE_PROXY_75, "PROXY_75", 0, "75%", ""},
+      {SEQ_RENDER_SIZE_PROXY_100, "PROXY_100", 0, "100%", ""},
+  };
+
+  srna.add_enum("render_proxy_size_sequencer")
+      .sdna("render_proxy_size_sequencer")
+      .items(render_proxy_size_sequencer_items)
+      .animatable(false)
+      .label("Proxy Size")
+      .description("Size of the interactive sequencer output, using proxies where they are built")
+      .update(NC_SPACE | ND_SPACE_IMAGE);
+
   srna.add_enum("render_slot")
       .items(rna_enum_dummy_NULL_items)
       .funcs("rna_SpaceImageEditor_render_slot_get",

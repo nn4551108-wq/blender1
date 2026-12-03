@@ -702,7 +702,8 @@ struct SpaceImage {
       SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;
   /** Render Viewer: show strips up to this channel in the sequencer stage, 0 for the output. */
   short render_display_sequencer = 0;
-  char _pad1[2] = {};
+  /** Render Viewer: size of the interactive sequencer output. */
+  eSpaceSeq_Proxy_RenderSize render_proxy_size_sequencer = SEQ_RENDER_SIZE_SCENE;
 
   eSpaceImage_Flag flag = {};
 

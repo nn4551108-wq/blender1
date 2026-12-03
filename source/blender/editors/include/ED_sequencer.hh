@@ -16,6 +16,7 @@
 namespace blender {
 
 enum eSeqRippleFlag : int;
+enum eSpaceSeq_Proxy_RenderSize : short;
 
 struct Scene;
 struct Strip;
@@ -117,14 +118,15 @@ void sync_sequencer_scene_strip_range(Main *bmain, WorkSpace *workspace);
 rctf sequencer_clamped_view_bounds_get(const bContext *C, ARegion *region);
 
 /**
- * Render the output of strips up to `chanshown` (0 for all) at final render size without proxies,
- * from the region being drawn. `region_view` is the multiview view the region is drawing.
+ * Render the output of strips up to `chanshown` (0 for all) at `render_size`, from the region
+ * being drawn. `region_view` is the multiview view the region is drawing.
  * Returns a new reference to a buffer from the sequencer cache, or null.
  */
 ImBuf *output_ibuf_get(const bContext *C,
                        Scene *scene,
                        int timeline_frame,
                        int chanshown,
+                       eSpaceSeq_Proxy_RenderSize render_size,
                        int view_id,
                        int region_view);
 /**

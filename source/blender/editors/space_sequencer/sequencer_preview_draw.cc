@@ -203,12 +203,14 @@ ImBuf *output_ibuf_get(const bContext *C,
                        Scene *scene,
                        const int timeline_frame,
                        const int chanshown,
+                       const eSpaceSeq_Proxy_RenderSize render_size,
                        const int view_id,
                        const int region_view)
 {
-  /* Same size as final renders. */
-  seq::RenderData context = render_data_for_draw(C, scene, SEQ_RENDER_SIZE_SCENE);
+  /* Proxies are used when built for the size, otherwise the media is scaled down. */
+  seq::RenderData context = render_data_for_draw(C, scene, render_size);
   context.view_id = view_id;
+  context.use_proxies = true;
 
   return render_from_region(C, region_view, [&]() {
     return seq::render_give_ibuf(&context, timeline_frame, chanshown);

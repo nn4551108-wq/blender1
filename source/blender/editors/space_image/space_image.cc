@@ -132,8 +132,22 @@ static void image_sequencer_output_update(const bContext *C, SpaceImage *sima)
   /* Stereo is drawn one eye at a time. */
   const int view_id = BKE_image_view_index_get(ima, &sima->iuser);
   const int region_view = (sima->iuser.multiview_eye == STEREO_RIGHT_ID) ? 1 : 0;
-  ImBuf *ibuf = ed::vse::output_ibuf_get(
-      C, scene, scene->r.cfra, sima->render_display_sequencer, view_id, region_view);
+  ImBuf *ibuf = ed::vse::output_ibuf_get(C,
+                                         scene,
+                                         scene->r.cfra,
+                                         sima->render_display_sequencer,
+                                         sima->render_proxy_size_sequencer,
+                                         view_id,
+                                         region_view);
+
+  /* Display a buffer smaller than the render at the render size, like compositor proxies. */
+  int2 render_size;
+  BKE_render_resolution(&scene->r, false, &render_size.x, &render_size.y);
+  if (ibuf && ibuf->x < render_size.x) {
+    ibuf->proxy_full_size[0] = render_size.x;
+    ibuf->proxy_full_size[1] = render_size.y;
+  }
+
   BKE_image_sequencer_ibuf_set(ima, &sima->iuser, ibuf);
 }
 

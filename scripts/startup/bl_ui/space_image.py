@@ -991,13 +991,16 @@ class IMAGE_HT_header(Header):
         if ima:
             row.template_image_layers(ima, iuser)
 
-        if stage == 'COMPOSITOR':
-            # Settings for interactive compositing. The output is from the final render, while
-            # viewers are computed interactively at the proxy scale.
+        if stage in {'COMPOSITOR', 'SEQUENCER'}:
+            # Settings for interactive evaluation. The output is from the final render, while
+            # viewers and the interactive sequencer output are computed at the proxy scale.
             rd = render_scene.render if render_scene else None
-            if not (ima and ima.type == 'COMPOSITING'):
+            if not (ima and ima.type in {'COMPOSITING', 'SEQUENCER'}):
                 text = iface_("Final")
-            elif rd and rd.compositor_proxy_use_preview_scale:
+            elif stage == 'SEQUENCER' and sima.render_proxy_size_sequencer != 'SCENE':
+                proxy_size = int(sima.render_proxy_size_sequencer.removeprefix("PROXY_"))
+                text = iface_("Preview {:d}%").format(proxy_size)
+            elif stage == 'COMPOSITOR' and rd and rd.compositor_proxy_use_preview_scale:
                 text = iface_("Preview {:d}%").format(rd.compositor_proxy_preview_scale)
             else:
                 text = iface_("Preview")
@@ -1684,6 +1687,10 @@ class IMAGE_PT_render_quality(Panel):
         scene = sima.render_scene or context.scene
         rd = scene.render
 
+        if sima.render_stage == 'SEQUENCER':
+            self.draw_sequencer(context, layout, sima, scene)
+            return
+
         layout.label(text="Interactive Compositing")
 
         col = layout.column(heading="Proxy", align=True)
@@ -1697,6 +1704,21 @@ class IMAGE_PT_render_quality(Panel):
         if rd.compositor_device == 'GPU':
             col.prop(rd, "compositor_precision", text="Precision")
         col.prop(rd, "compositor_denoise_preview_quality", text="Denoise")
+
+    @staticmethod
+    def draw_sequencer(context, layout, sima, scene):
+        from bl_ui.space_sequencer import selected_strips_count
+
+        layout.label(text="Interactive Sequencer")
+        layout.prop(sima, "render_proxy_size_sequencer", text="Proxy")
+
+        # Like the sequencer proxy menu. The operators work on the selected strips of the
+        # sequencer scene, which is not the scene shown if the window scene uses the sequencer.
+        _, nonsound = selected_strips_count(context)
+        row = layout.row()
+        row.enabled = nonsound >= 1 and scene == context.sequencer_scene
+        row.operator("sequencer.enable_proxies", text="Setup")
+        row.operator("sequencer.rebuild_proxy", text="Rebuild")
 
 
 class IMAGE_PT_overlay(Panel):
