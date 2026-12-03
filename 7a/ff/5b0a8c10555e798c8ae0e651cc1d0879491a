@@ -1,0 +1,1 @@
+Referenced by issue #167515, Data-block names from file-paths can cause UTF8 errors from Python
