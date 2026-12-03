@@ -80,7 +80,7 @@ Batch *DRW_cache_mesh_surface_vertpaint_get(Object *ob);
 Batch *DRW_cache_mesh_surface_sculptcolors_get(Object *ob);
 Batch *DRW_cache_mesh_surface_weights_get(Object *ob);
 Batch *DRW_cache_mesh_surface_mesh_analysis_get(Object *ob);
-Batch *DRW_cache_mesh_face_wireframe_get(Object *ob);
+Batch *DRW_cache_mesh_face_wireframe_get(Object *ob, float threshold = 1.0f);
 Batch *DRW_cache_mesh_surface_viewer_attribute_get(Object *ob);
 
 /* Curve */

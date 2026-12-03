@@ -110,14 +110,6 @@ void DRW_gsplat_batch_cache_free_old(PointCloud *pointcloud, int ctime);
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Generic
- * \{ */
-
-void DRW_vertbuf_create_wiredata(gpu::VertBuf *vbo, int vert_len);
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
 /** \name Curve
  * \{ */
 
@@ -267,7 +259,7 @@ Batch *DRW_mesh_batch_cache_get_verts_with_select_id(Mesh &mesh);
 /** \name Object Mode Wireframe Overlays
  * \{ */
 
-Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh, float threshold = 1.0f);
 
 /** \} */
 

@@ -76,7 +76,6 @@ enum {
 enum class VBOType : int8_t {
   Position,
   CornerNormal,
-  EdgeFactor,
   VertexGroupWeight,
   UVs,
   Tangents,
@@ -148,6 +147,8 @@ struct MeshBufferList {
 
   Map<VBOType, std::unique_ptr<gpu::VertBuf, gpu::VertBufDeleter>> vbos;
   Map<IBOType, std::unique_ptr<gpu::IndexBuf, gpu::IndexBufDeleter>> ibos;
+  /** Lines index buffers with edge angle thresholds (< 1.0f) baked in. */
+  Map<float, gpu::IndexBufPtr> lines_with_threshold;
 };
 
 struct MeshBatchList {
@@ -298,6 +299,21 @@ struct MeshBatchCache {
   Array<Batch *> surface_per_mat;
   gpu::BottomLevelAS *surface_blas;
 
+  struct WireframeBatch {
+    Batch *batch = nullptr;
+    bool ready = false;
+    bool used_since_gc = true;
+    uint64_t last_used_order = 0;
+    int last_used_time = 0;
+  };
+  /**
+   * Wireframe batches keyed by edge factor threshold (< 1.0f).
+   * Threshold >= 1.0f uses #MeshBatchList::wire_edges and #IBOType::Lines directly.
+   */
+  Map<float, WireframeBatch> wire_edges_by_threshold;
+  VectorSet<float> wire_edges_requested;
+  uint64_t wire_edges_use_counter;
+
   DRWSubdivCache *subdiv_cache;
 
   DRWBatchFlag batch_requested;
@@ -348,6 +364,7 @@ void mesh_buffer_cache_create_requested(TaskGraph &task_graph,
                                         MeshBufferCache &mbc,
                                         Span<IBOType> ibo_requests,
                                         Span<VBOType> vbo_requests,
+                                        Span<float> lines_threshold_requests,
                                         Object &object,
                                         Mesh &mesh,
                                         bool is_editmode,
@@ -361,6 +378,7 @@ void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
                                                const Scene &scene,
                                                Span<IBOType> ibo_requests,
                                                Span<VBOType> vbo_requests,
+                                               Span<float> lines_threshold_requests,
                                                DRWSubdivCache &subdiv_cache,
                                                MeshRenderData &mr);
 

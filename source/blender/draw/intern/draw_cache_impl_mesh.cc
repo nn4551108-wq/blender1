@@ -9,6 +9,7 @@
  */
 
 #include <array>
+#include <limits>
 #include <optional>
 
 #include "MEM_guardedalloc.h"
@@ -57,6 +58,11 @@ namespace blender::draw {
  * \{ */
 
 #define TRIS_PER_MAT_INDEX BUFFER_LEN
+
+/* Maximum number of thresholded (< 1.0) wireframe IBOs/batches cached per mesh.
+ * Keeps multiple viewports with different thresholds cached while bounding VRAM during slider
+ * drags. */
+static constexpr int WIRE_EDGES_THRESHOLD_CACHE_MAX = 8;
 
 static void mesh_batch_cache_clear(MeshBatchCache &cache);
 
@@ -113,6 +119,15 @@ static void discard_buffers(MeshBatchCache &cache,
       cache.batch_ready &= ~(MBC_SURFACE | MBC_SURFACE_PER_MAT);
     }
   }
+
+  cache.wire_edges_by_threshold.remove_if([&](const auto &item) {
+    Batch *batch = item.value.batch;
+    if (batch && batch_contains_data(*batch->gpu_batch())) {
+      MEM_SAFE_DELETE(batch);
+      return true;
+    }
+    return false;
+  });
 
   for (const VBOType vbo : vbos) {
     cache.final.buff.vbos.remove(vbo);
@@ -585,6 +600,7 @@ void DRW_mesh_batch_cache_dirty_tag(Mesh *mesh, eMeshBatchDirtyMode mode)
 static void mesh_buffer_cache_clear(MeshBufferCache *mbc)
 {
   mbc->buff.ibos.clear();
+  mbc->buff.lines_with_threshold.clear();
   mbc->buff.vbos.clear();
 
   mbc->loose_geom = {};
@@ -618,6 +634,12 @@ static void mesh_batch_cache_clear(MeshBatchCache &cache)
   for (const int i : cache.surface_per_mat.index_range()) {
     MEM_SAFE_DELETE(cache.surface_per_mat[i]);
   }
+  for (MeshBatchCache::WireframeBatch &entry : cache.wire_edges_by_threshold.values()) {
+    MEM_SAFE_DELETE(entry.batch);
+  }
+  cache.wire_edges_by_threshold.clear();
+  cache.wire_edges_requested.clear();
+  cache.wire_edges_use_counter = 0;
 
   mesh_batch_cache_discard_shaded_tri(cache);
   mesh_batch_cache_discard_uvedit(cache);
@@ -749,11 +771,20 @@ Batch *DRW_mesh_batch_cache_get_edge_detection(Mesh &mesh, bool *r_is_manifold)
   return DRW_batch_request(&cache.batch.edge_detection);
 }
 
-Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh, float threshold)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
-  cache.batch_requested |= (MBC_WIRE_EDGES);
-  return DRW_batch_request(&cache.batch.wire_edges);
+  if (threshold >= 1.0f) {
+    cache.batch_requested |= MBC_WIRE_EDGES;
+    return DRW_batch_request(&cache.batch.wire_edges);
+  }
+  threshold = std::max(threshold, 0.0f);
+  MeshBatchCache::WireframeBatch &entry = cache.wire_edges_by_threshold.lookup_or_add_default(
+      threshold);
+  entry.used_since_gc = true;
+  entry.last_used_order = ++cache.wire_edges_use_counter;
+  cache.wire_edges_requested.add(threshold);
+  return DRW_batch_request(&entry.batch);
 }
 
 Batch *DRW_mesh_batch_cache_get_edit_mesh_analysis(Mesh &mesh)
@@ -1076,6 +1107,21 @@ void DRW_mesh_batch_cache_free_old(Mesh *mesh, int ctime)
 
   cache->cd_used_over_time.clear();
   cache->attr_used_over_time.clear();
+
+  cache->wire_edges_by_threshold.remove_if([&](auto item) {
+    MeshBatchCache::WireframeBatch &entry = item.value;
+    if (entry.used_since_gc) {
+      entry.last_used_time = ctime;
+      entry.used_since_gc = false;
+      return false;
+    }
+    if (ctime - entry.last_used_time > U.vbotimeout) {
+      MEM_SAFE_DELETE(entry.batch);
+      cache->final.buff.lines_with_threshold.remove(item.key);
+      return true;
+    }
+    return false;
+  });
 }
 
 static void init_empty_dummy_batch(gpu::Batch &batch)
@@ -1105,7 +1151,9 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
   bool cd_uv_update = false;
 
   /* Early out */
-  if (cache.batch_requested == 0 && !cache.surface_blas_requested) {
+  if (cache.batch_requested == 0 && cache.wire_edges_requested.is_empty() &&
+      !cache.surface_blas_requested)
+  {
     return;
   }
 
@@ -1118,6 +1166,16 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
 
   DRWBatchFlag batch_requested = cache.batch_requested;
   cache.batch_requested = DRWBatchFlag(0);
+
+  VectorSet<float> wire_edges_requested = std::move(cache.wire_edges_requested);
+  cache.wire_edges_requested.clear();
+  Vector<float, 4> wire_edges_to_create;
+  for (const float threshold : wire_edges_requested) {
+    const MeshBatchCache::WireframeBatch &entry = cache.wire_edges_by_threshold.lookup(threshold);
+    if (!entry.ready) {
+      wire_edges_to_create.append(threshold);
+    }
+  }
 
   if (batch_requested & MBC_SURFACE_WEIGHTS) {
     /* Check vertex weights. */
@@ -1229,8 +1287,31 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
   }
 
   /* Second chance to early out */
-  if ((batch_requested & ~cache.batch_ready) == 0 && !cache.surface_blas_requested) {
+  if ((batch_requested & ~cache.batch_ready) == 0 && wire_edges_to_create.is_empty() &&
+      !cache.surface_blas_requested)
+  {
     return;
+  }
+
+  /* Evict least-recently-used thresholded wireframe entries beyond the cache limit. */
+  while (cache.wire_edges_by_threshold.size() > WIRE_EDGES_THRESHOLD_CACHE_MAX) {
+    std::optional<float> lru_threshold;
+    uint64_t lru_order = std::numeric_limits<uint64_t>::max();
+    for (const auto &item : cache.wire_edges_by_threshold.items()) {
+      if (wire_edges_requested.contains(item.key)) {
+        continue;
+      }
+      if (item.value.last_used_order < lru_order) {
+        lru_order = item.value.last_used_order;
+        lru_threshold = item.key;
+      }
+    }
+    if (!lru_threshold.has_value()) {
+      break;
+    }
+    MeshBatchCache::WireframeBatch evicted = cache.wire_edges_by_threshold.pop(*lru_threshold);
+    MEM_SAFE_DELETE(evicted.batch);
+    cache.final.buff.lines_with_threshold.remove(*lru_threshold);
   }
 
   /* TODO(pablodp606): This always updates the sculpt normals for regular drawing (non-pbvh::Tree).
@@ -1374,7 +1455,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
                          GPU_PRIM_LINES,
                          list,
                          IBOType::Lines,
-                         {VBOType::Position, VBOType::CornerNormal, VBOType::EdgeFactor}});
+                         {VBOType::Position, VBOType::CornerNormal}});
     }
     if (batches_to_create & MBC_WIRE_LOOPS_ALL_UVS) {
       BatchCreateData batch{
@@ -1685,6 +1766,11 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
     }
   }
 
+  if (!wire_edges_to_create.is_empty()) {
+    vbo_requests[int(BufferList::Final)].add(VBOType::Position);
+    vbo_requests[int(BufferList::Final)].add(VBOType::CornerNormal);
+  }
+
   if (do_uvcage) {
     mesh_buffer_cache_create_requested(task_graph,
                                        scene,
@@ -1692,6 +1778,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
                                        cache.uv_cage,
                                        ibo_requests[int(BufferList::UVCage)],
                                        vbo_requests[int(BufferList::UVCage)],
+                                       {},
                                        ob,
                                        mesh,
                                        is_editmode,
@@ -1708,6 +1795,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
                                        cache.cage,
                                        ibo_requests[int(BufferList::Cage)],
                                        vbo_requests[int(BufferList::Cage)],
+                                       {},
                                        ob,
                                        mesh,
                                        is_editmode,
@@ -1725,6 +1813,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
                            cache.final,
                            ibo_requests[int(BufferList::Final)],
                            vbo_requests[int(BufferList::Final)],
+                           wire_edges_to_create,
                            is_editmode,
                            is_paint_mode,
                            true,
@@ -1745,6 +1834,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
                                      cache.final,
                                      ibo_requests[int(BufferList::Final)],
                                      vbo_requests[int(BufferList::Final)],
+                                     wire_edges_to_create,
                                      ob,
                                      mesh,
                                      is_editmode,
@@ -1763,6 +1853,17 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
       GPU_batch_vertbuf_add(
           batch.mesh.gpu_batch(), cache_for_batch.buff.vbos.lookup(vbo_request).get(), false);
     }
+  }
+
+  for (const float threshold : wire_edges_to_create) {
+    MeshBatchCache::WireframeBatch &entry = cache.wire_edges_by_threshold.lookup(threshold);
+    gpu::IndexBuf *ibo = cache.final.buff.lines_with_threshold.lookup(threshold).get();
+    gpu::Batch *gpu_batch = entry.batch->gpu_batch();
+    GPU_batch_init(gpu_batch, GPU_PRIM_LINES, nullptr, ibo);
+    GPU_batch_vertbuf_add(gpu_batch, cache.final.buff.vbos.lookup(VBOType::Position).get(), false);
+    GPU_batch_vertbuf_add(
+        gpu_batch, cache.final.buff.vbos.lookup(VBOType::CornerNormal).get(), false);
+    entry.ready = true;
   }
 
   if (batches_to_create & MBC_SURFACE_PER_MAT) {
