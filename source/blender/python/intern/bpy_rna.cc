@@ -9541,13 +9541,13 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
 
   if (py_ret) {
     Py_DECREF(py_ret);
-    Py_DECREF(args_fake); /* Free's py_srna_cobject too. */
+    Py_DECREF(args_fake); /* Frees py_srna_cobject too. */
   }
   else {
     /* _must_ print before decrefing args_fake. */
     PyErr_Print();
 
-    Py_DECREF(args_fake); /* Free's py_srna_cobject too. */
+    Py_DECREF(args_fake); /* Frees py_srna_cobject too. */
 
     PyErr_Format(PyExc_ValueError,
                  "bpy_struct \"%.200s\" registration error: "
@@ -10585,8 +10585,8 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
     return nullptr;
   }
 
-  if (PyDict_GetItem((reinterpret_cast<PyTypeObject *>(py_class))->tp_dict, bpy_intern_str_bl_rna))
-  {
+  PyObject *py_class_dict = reinterpret_cast<PyTypeObject *>(py_class)->tp_dict;
+  if (py_class_dict && PyDict_GetItem(py_class_dict, bpy_intern_str_bl_rna)) {
     PyErr_Format(PyExc_ValueError,
                  "%s already registered as a subclass '%.200s'",
                  error_prefix,
