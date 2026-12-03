@@ -820,6 +820,14 @@ enum eSpaceImage_RenderDisplayCompositor : char {
   SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT = 1,
 };
 
+/** #SpaceImage.render_display_sequencer, other than channel numbers. */
+enum {
+  /** Output, as written by final renders. */
+  SI_RENDER_DISPLAY_SEQUENCER_OUTPUT = 0,
+  /** Output with the active viewer nodes of strip node groups. */
+  SI_RENDER_DISPLAY_SEQUENCER_VIEWER = -1,
+};
+
 /** #SpaceImage.flag */
 enum eSpaceImage_Flag : int {
   /** Render Viewer editor, showing the render result or compositor viewer of the scene. */

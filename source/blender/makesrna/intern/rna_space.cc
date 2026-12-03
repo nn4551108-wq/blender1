@@ -2259,8 +2259,17 @@ static Span<EnumPropertyItem> rna_SpaceImageEditor_render_display_sequencer_item
   output_item.value = 0;
   output_item.identifier = "OUTPUT";
   output_item.name = N_("Output");
-  output_item.description = N_("Display the sequencer output");
+  output_item.description = N_("Display the sequencer output, as written by final renders");
   r_items.append(output_item);
+
+  EnumPropertyItem viewer_item = {};
+  viewer_item.value = SI_RENDER_DISPLAY_SEQUENCER_VIEWER;
+  viewer_item.identifier = "VIEWER";
+  viewer_item.name = N_("Viewer Node");
+  viewer_item.description = N_(
+      "Display the sequencer output, with active viewer nodes of strip node groups replacing "
+      "their output");
+  r_items.append(viewer_item);
 
   /* Channels of the meta strip being edited, up to the highest one with strips, highest first as
    * in the timeline. */
@@ -6943,7 +6952,9 @@ static void rna_def_space_image(BlenderRNA *brna)
       .funcs(nullptr, nullptr, "rna_SpaceImageEditor_render_display_sequencer_itemf")
       .animatable(false)
       .label("Display")
-      .description("What to display of the sequencer: its output or the strips up to a channel")
+      .description(
+          "What to display of the sequencer: its output, active viewer nodes or the strips up to "
+          "a channel")
       .update(NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_render_viewer_update");
 
   static const EnumPropertyItem render_proxy_size_sequencer_items[] = {

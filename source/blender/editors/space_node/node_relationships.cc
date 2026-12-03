@@ -721,10 +721,7 @@ static void finalize_viewer_link(const bContext &C,
         node->flag &= ~NODE_DO_OUTPUT;
       }
     }
-    /* Viewers in sequencer node groups are shown in the sequencer output instead. */
-    if (snode.node_tree_sub_type == SNODE_COMPOSITOR_SCENE) {
-      ED_space_image_viewer_activate(bmain);
-    }
+    ED_space_image_viewer_activate(bmain, snode.node_tree_sub_type == SNODE_COMPOSITOR_SEQUENCER);
   }
   BKE_ntree_update_tag_active_output_changed(snode.edittree);
   BKE_main_ensure_invariants(*bmain, snode.edittree->id);

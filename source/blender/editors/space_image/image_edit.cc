@@ -154,12 +154,24 @@ void ED_space_image_render_viewer_update(SpaceImage *sima)
   SET_FLAG_FROM_TEST(flag, stage == SI_RENDER_STAGE_SEQUENCER, IMA_SHOW_SEQUENCER_SCENE);
 }
 
-void ED_space_image_viewer_activate(Main *bmain)
+void ED_space_image_viewer_activate(Main *bmain, const bool sequencer)
 {
   wmWindowManager *wm = bmain->wm.first();
   if (wm == nullptr) {
     return;
   }
+
+  /* Viewers in strip node groups are shown in the sequencer output, not the compositor viewer. */
+  const eSpaceImage_RenderStage stage = sequencer ? SI_RENDER_STAGE_SEQUENCER :
+                                                    SI_RENDER_STAGE_COMPOSITOR;
+  auto shows_viewer = [&](const SpaceImage &sima) {
+    if (sima.render_stage != stage) {
+      return false;
+    }
+    return sequencer ?
+               sima.render_display_sequencer == SI_RENDER_DISPLAY_SEQUENCER_VIEWER :
+               sima.render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER;
+  };
 
   for (wmWindow &win : wm->windows) {
     /* Show the active viewer in one Render Viewer, if none shows it yet. */
@@ -175,9 +187,7 @@ void ED_space_image_viewer_activate(Main *bmain)
       if ((sima->flag & SI_RENDER_VIEWER) == 0) {
         continue;
       }
-      if (sima->render_stage == SI_RENDER_STAGE_COMPOSITOR &&
-          sima->render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER)
-      {
+      if (shows_viewer(*sima)) {
         found_sima_with_viewer = true;
       }
       else {
@@ -189,8 +199,13 @@ void ED_space_image_viewer_activate(Main *bmain)
       continue;
     }
 
-    sima_without_viewer->render_stage = SI_RENDER_STAGE_COMPOSITOR;
-    sima_without_viewer->render_display_compositor = SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER;
+    sima_without_viewer->render_stage = stage;
+    if (sequencer) {
+      sima_without_viewer->render_display_sequencer = SI_RENDER_DISPLAY_SEQUENCER_VIEWER;
+    }
+    else {
+      sima_without_viewer->render_display_compositor = SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER;
+    }
     ED_space_image_render_viewer_update(sima_without_viewer);
     if (sima_without_viewer->iuser_scene == nullptr) {
       sima_without_viewer->iuser_scene = WM_window_get_active_scene(&win);

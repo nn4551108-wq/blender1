@@ -55,8 +55,11 @@ void ED_space_image_set(Main *bmain, SpaceImage *sima, Image *ima, bool automati
 void ED_space_image_render_viewer_set(SpaceImage *sima, bool render_viewer);
 /** Update the image user for a change of the Render Viewer stage. */
 void ED_space_image_render_viewer_update(SpaceImage *sima);
-/** Show the viewer in one Render Viewer per window, if none shows it yet. */
-void ED_space_image_viewer_activate(Main *bmain);
+/**
+ * Show the viewer in one Render Viewer per window, if none shows it yet. For the scene compositor,
+ * or with \a sequencer for viewers in node groups of strips.
+ */
+void ED_space_image_viewer_activate(Main *bmain, bool sequencer);
 void ED_space_image_sync(Main *bmain, Image *image, bool ignore_render_viewer);
 void ED_space_image_auto_set(const bContext *C, SpaceImage *sima);
 Mask *ED_space_image_get_mask(const SpaceImage *sima);

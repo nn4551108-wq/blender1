@@ -32,6 +32,7 @@ void final_image_cache_put(Scene *scene,
                            int display_channel,
                            int2 image_size,
                            bool is_render,
+                           bool use_viewers,
                            ImBuf *image);
 
 ImBuf *final_image_cache_get(Scene *scene,
@@ -39,7 +40,8 @@ ImBuf *final_image_cache_get(Scene *scene,
                              int view_id,
                              int display_channel,
                              int2 image_size,
-                             bool is_render);
+                             bool is_render,
+                             bool use_viewers);
 
 void final_image_cache_invalidate_frame_range(Scene *scene,
                                               const float timeline_frame_start,

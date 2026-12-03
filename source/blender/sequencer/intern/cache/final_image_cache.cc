@@ -34,16 +34,18 @@ struct FinalImageCache {
     int view_id;
     int display_channel;
     int2 image_size;
+    bool use_viewers;
 
     uint64_t hash() const
     {
-      return get_default_hash(timeline_frame, view_id, display_channel, image_size);
+      return get_default_hash(timeline_frame, view_id, display_channel, image_size, use_viewers);
     }
 
     bool operator==(const Key &other) const
     {
       return timeline_frame == other.timeline_frame && view_id == other.view_id &&
-             display_channel == other.display_channel && image_size == other.image_size;
+             display_channel == other.display_channel && image_size == other.image_size &&
+             use_viewers == other.use_viewers;
     }
   };
   Map<Key, ImBuf *> map_;
@@ -84,14 +86,15 @@ ImBuf *final_image_cache_get(Scene *scene,
                              int view_id,
                              int display_channel,
                              int2 image_size,
-                             bool is_render)
+                             bool is_render,
+                             bool use_viewers)
 {
   if (is_render) {
     return nullptr;
   }
 
   const FinalImageCache::Key key = {
-      int(math::round(timeline_frame)), view_id, display_channel, image_size};
+      int(math::round(timeline_frame)), view_id, display_channel, image_size, use_viewers};
 
   ImBuf *res = nullptr;
   {
@@ -115,6 +118,7 @@ void final_image_cache_put(Scene *scene,
                            int display_channel,
                            int2 image_size,
                            bool is_render,
+                           bool use_viewers,
                            ImBuf *image)
 {
   if (is_render) {
@@ -122,7 +126,7 @@ void final_image_cache_put(Scene *scene,
   }
 
   const FinalImageCache::Key key = {
-      int(math::round(timeline_frame)), view_id, display_channel, image_size};
+      int(math::round(timeline_frame)), view_id, display_channel, image_size, use_viewers};
 
   IMB_refImBuf(image);
 

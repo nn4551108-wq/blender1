@@ -6,6 +6,7 @@
  * \ingroup spimage
  */
 
+#include <algorithm>
 #include <limits>
 
 #include "DNA_gpencil_legacy_types.h"
@@ -125,7 +126,11 @@ static void image_sequencer_output_update(const bContext *C, SpaceImage *sima)
   Scene *scene = sima->iuser_scene;
   BKE_image_scene_render_sequencer_outdate(scene);
 
-  Image *ima = BKE_image_scene_sequencer_ensure(scene, sima->render_display_sequencer);
+  /* The output and channels show what final renders do, without viewers. */
+  const int display = sima->render_display_sequencer;
+  const bool use_viewers = display == SI_RENDER_DISPLAY_SEQUENCER_VIEWER;
+  const int chanshown = std::max(display, 0);
+  Image *ima = BKE_image_scene_sequencer_ensure(scene, display);
   ImageUser views_iuser = sima->iuser;
   BKE_image_ensure_viewer_views(&scene->r, ima, &views_iuser);
 
@@ -135,7 +140,8 @@ static void image_sequencer_output_update(const bContext *C, SpaceImage *sima)
   ImBuf *ibuf = ed::vse::output_ibuf_get(C,
                                          scene,
                                          scene->r.cfra,
-                                         sima->render_display_sequencer,
+                                         chanshown,
+                                         use_viewers,
                                          sima->render_proxy_size_sequencer,
                                          view_id,
                                          region_view);

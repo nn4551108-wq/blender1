@@ -203,6 +203,7 @@ ImBuf *output_ibuf_get(const bContext *C,
                        Scene *scene,
                        const int timeline_frame,
                        const int chanshown,
+                       const bool use_viewers,
                        const eSpaceSeq_Proxy_RenderSize render_size,
                        const int view_id,
                        const int region_view)
@@ -211,6 +212,7 @@ ImBuf *output_ibuf_get(const bContext *C,
   seq::RenderData context = render_data_for_draw(C, scene, render_size);
   context.view_id = view_id;
   context.use_proxies = true;
+  context.use_viewers = use_viewers;
 
   return render_from_region(C, region_view, [&]() {
     return seq::render_give_ibuf(&context, timeline_frame, chanshown);

@@ -368,6 +368,7 @@ static void seq_prefetch_update_context(const RenderData *context)
                          &pfjob->context_cpy);
   pfjob->context_cpy.is_prefetch_render = true;
   pfjob->context_cpy.use_proxies = context->use_proxies;
+  pfjob->context_cpy.use_viewers = context->use_viewers;
 
   render_new_render_data(pfjob->bmain,
                          pfjob->depsgraph,
@@ -378,6 +379,7 @@ static void seq_prefetch_update_context(const RenderData *context)
                          nullptr,
                          &pfjob->context);
   pfjob->context.is_prefetch_render = false;
+  pfjob->context.use_viewers = context->use_viewers;
 }
 
 static void seq_prefetch_update_scene(Scene *scene)

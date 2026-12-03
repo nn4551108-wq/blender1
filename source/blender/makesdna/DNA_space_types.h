@@ -700,7 +700,10 @@ struct SpaceImage {
   eSpaceImage_RenderStage render_stage = SI_RENDER_STAGE_COMPOSITOR;
   eSpaceImage_RenderDisplayCompositor render_display_compositor =
       SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;
-  /** Render Viewer: show strips up to this channel in the sequencer stage, 0 for the output. */
+  /**
+   * Render Viewer: show strips up to this channel in the sequencer stage, or the output or viewer,
+   * see #SI_RENDER_DISPLAY_SEQUENCER_OUTPUT.
+   */
   short render_display_sequencer = 0;
   /** Render Viewer: size of the interactive sequencer output. */
   eSpaceSeq_Proxy_RenderSize render_proxy_size_sequencer = SEQ_RENDER_SIZE_SCENE;

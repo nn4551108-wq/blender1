@@ -35,6 +35,7 @@ struct IntraFrameCache {
   int width = -1;
   int height = -1;
   bool is_render = false;
+  bool use_viewers = true;
 
   ~IntraFrameCache()
   {
@@ -62,6 +63,7 @@ void intra_frame_cache_invalidate(Scene *scene)
     cache->width = -1;
     cache->height = -1;
     cache->is_render = false;
+    cache->use_viewers = true;
   }
 }
 
@@ -170,19 +172,26 @@ void intra_frame_cache_destroy(Scene *scene)
   }
 }
 
-void intra_frame_cache_set_cur_frame(
-    Scene *scene, float frame, int view_id, int width, int height, bool is_render)
+void intra_frame_cache_set_cur_frame(Scene *scene,
+                                     float frame,
+                                     int view_id,
+                                     int width,
+                                     int height,
+                                     bool is_render,
+                                     bool use_viewers)
 {
   IntraFrameCache *cache = query_intra_frame_cache(scene);
   if (cache != nullptr) {
     if (cache->timeline_frame != frame || cache->view_id != view_id || cache->width != width ||
-        cache->height != height || cache->is_render != is_render)
+        cache->height != height || cache->is_render != is_render ||
+        cache->use_viewers != use_viewers)
     {
       cache->timeline_frame = frame;
       cache->view_id = view_id;
       cache->width = width;
       cache->height = height;
       cache->is_render = is_render;
+      cache->use_viewers = use_viewers;
       cache->preprocessed.clear();
       cache->composite.clear();
     }

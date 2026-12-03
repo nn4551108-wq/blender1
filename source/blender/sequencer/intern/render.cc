@@ -873,7 +873,8 @@ static SeqResult seq_render_effect_strip_impl(const RenderData *context,
                                           context->view_id,
                                           context->rectx,
                                           context->recty,
-                                          context->render != nullptr);
+                                          context->render != nullptr,
+                                          context->use_viewers);
           ibuf[i] = seq_render_strip(context, state, input[0], target_frame);
         }
         else { /* Other effects. */
@@ -1824,7 +1825,8 @@ static SeqResult do_render_strip_seqbase(const RenderData *context,
                                     context->view_id,
                                     context->rectx,
                                     context->recty,
-                                    context->render != nullptr);
+                                    context->render != nullptr,
+                                    context->use_viewers);
     out = seq_render_strip_stack(context,
                                  state,
                                  channels,
@@ -2185,7 +2187,8 @@ ImBuf *render_give_ibuf(const RenderData *context, float timeline_frame, int cha
                                   context->view_id,
                                   context->rectx,
                                   context->recty,
-                                  context->render != nullptr);
+                                  context->render != nullptr,
+                                  context->use_viewers);
 
   Scene *orig_scene = prefetch_get_original_scene(context);
   ImBuf *out = nullptr;
@@ -2195,7 +2198,8 @@ ImBuf *render_give_ibuf(const RenderData *context, float timeline_frame, int cha
                                 context->view_id,
                                 chanshown,
                                 {context->rectx, context->recty},
-                                context->render != nullptr);
+                                context->render != nullptr,
+                                context->use_viewers);
   }
 
   Vector<Strip *> strips = query_rendered_strips_sorted(
@@ -2221,6 +2225,7 @@ ImBuf *render_give_ibuf(const RenderData *context, float timeline_frame, int cha
                             chanshown,
                             {context->rectx, context->recty},
                             context->render != nullptr,
+                            context->use_viewers,
                             out);
     }
   }
@@ -2253,7 +2258,8 @@ ImBuf *render_give_ibuf_direct(const RenderData *context, float timeline_frame, 
                                   context->view_id,
                                   context->rectx,
                                   context->recty,
-                                  context->render != nullptr);
+                                  context->render != nullptr,
+                                  context->use_viewers);
   ImBuf *ibuf = seq_render_strip(context, &state, strip, timeline_frame).image;
   return ibuf;
 }

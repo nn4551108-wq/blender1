@@ -40,6 +40,9 @@ struct RenderData {
   bool is_prefetch_render = false;
   bool is_playing = false;
   bool is_scrubbing = false;
+  /* Show active viewer nodes of strip node groups instead of their output. Final renders never
+   * do. */
+  bool use_viewers = true;
   int view_id = 0;
 
   /* Set when executing as part of a frame or animation render. */

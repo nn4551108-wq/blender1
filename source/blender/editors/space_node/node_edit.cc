@@ -344,10 +344,8 @@ void ED_node_set_active(
         BKE_ntree_update_tag_active_output_changed(ntree);
         BKE_main_ensure_invariants(*bmain, ntree->id);
       }
-      /* Viewers in sequencer node groups are shown in the sequencer output instead. */
-      if (snode == nullptr || snode->node_tree_sub_type == SNODE_COMPOSITOR_SCENE) {
-        ED_space_image_viewer_activate(bmain);
-      }
+      ED_space_image_viewer_activate(
+          bmain, snode && snode->node_tree_sub_type == SNODE_COMPOSITOR_SEQUENCER);
     }
     else if (do_update) {
       BKE_main_ensure_invariants(*bmain, ntree->id);
@@ -1400,10 +1398,8 @@ static wmOperatorStatus node_activate_viewer_exec(bContext *C, wmOperator * /*op
       WM_main_add_notifier(NC_NODE | NA_EDITED, &ntree->id);
       WM_main_add_notifier(NC_SCENE | ND_NODES, &ntree->id);
     }
-    /* Viewers in sequencer node groups are shown in the sequencer output instead. */
-    if (snode == nullptr || snode->node_tree_sub_type == SNODE_COMPOSITOR_SCENE) {
-      ED_space_image_viewer_activate(bmain);
-    }
+    ED_space_image_viewer_activate(
+        bmain, snode && snode->node_tree_sub_type == SNODE_COMPOSITOR_SEQUENCER);
   }
   else if (node->is_type("GeometryNodeViewer"_ustr)) {
     /* Geometry nodes viewers don't rely on NODE_DO_OUTPUT flag alone. */

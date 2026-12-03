@@ -71,9 +71,15 @@ class CompositorContext : public compositor::Context {
            this->render_data_.scene->r.compositor_device == SCE_COMPOSITOR_DEVICE_GPU;
   }
 
+  /* Show active viewer nodes instead of the output, in interactive previews. */
+  bool use_viewers() const
+  {
+    return render_data_.render == nullptr && render_data_.use_viewers;
+  }
+
   compositor::SideEffectOutputTypes needed_side_effect_output_types() const override
   {
-    if (!render_data_.render) {
+    if (this->use_viewers()) {
       return compositor::SideEffectOutputTypes::ViewerNode;
     }
     return compositor::SideEffectOutputTypes::None;

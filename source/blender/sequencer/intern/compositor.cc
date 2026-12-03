@@ -395,7 +395,7 @@ void CompositorContext::set_output_refcount(const bNodeTree &node_group,
                                                SideEffectOutputTypes::ViewerNode);
   const bool use_group_output_as_viewer = (!has_viewer && needs_viewer_output);
 
-  const bool is_group_output_needed = render_data_.render || use_group_output_as_viewer;
+  const bool is_group_output_needed = !this->use_viewers() || use_group_output_as_viewer;
 
   /* Set the reference count for the outputs, only the first color output is actually needed,
    * while the rest are ignored. */
