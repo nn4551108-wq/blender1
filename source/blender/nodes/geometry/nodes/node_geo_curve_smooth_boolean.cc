@@ -727,6 +727,81 @@ static bke::CurvesGeometry create_curves_from_cells(const Span<Cell> cells,
   return dst_curves;
 }
 
+static bool get_flip(const std::optional<SiteInfo> &site0,
+                     const std::optional<SiteInfo> &site1,
+                     const OutData &point_i,
+                     const OutData &point_j)
+{
+  if (site1 && site0) {
+    if (site1->site_type == SiteType::Point) {
+      if (site0->site_type == SiteType::Point) {
+        if (math::dot(site1->vert.co - point_j.co, math::orthogonal(point_j.co - point_i.co)) >
+            0.0f)
+        {
+          return true;
+        }
+      }
+      else if (site0->site_type == SiteType::Line) {
+        if (is_point_close(site1->vert.co, point_j.co)) {
+          int S = 1;
+          if (is_point_close(site0->vert.co, point_j.co)) {
+            S = -1;
+          }
+          if (math::dot(point_i.co - site0->vert.co,
+                        math::orthogonal(site0->other_vert.co - site0->vert.co)) *
+                  S >
+              0.0f)
+          {
+            return true;
+          }
+        }
+        else if (side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
+          return true;
+        }
+      }
+    }
+    else if (site1->site_type == SiteType::Line) {
+      if (site0->site_type == SiteType::Point) {
+        if (is_point_close(site1->vert.co, point_j.co)) {
+          int S = 1;
+          if (is_point_close(site1->vert.co, point_j.co)) {
+            S = -1;
+          }
+          if (math::dot(point_i.co - site1->vert.co,
+                        math::orthogonal(site1->other_vert.co - site1->vert.co)) *
+                  S >
+              0.0f)
+          {
+            return true;
+          }
+        }
+        else if (side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
+          return true;
+        }
+      }
+    }
+  }
+  else if (site1) {
+    if (site1->site_type == SiteType::Point) {
+      if (math::dot(site1->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) < 0.0f)
+      {
+        return true;
+      }
+    }
+  }
+  else {
+    BLI_assert(site0);
+    if (site0->site_type == SiteType::Point) {
+      if (math::dot(site0->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) < 0.0f)
+      {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &curves,
                                                      const IndexMask &strokes,
                                                      const float4x4 &transform)
@@ -1025,76 +1100,7 @@ static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &
                                                 std::make_optional(sites[vintersection[1]]) :
                                                 std::nullopt;
 
-      bool flip = false;
-
-      if (site1 && site0) {
-        if (site1->site_type == SiteType::Point) {
-          if (site0->site_type == SiteType::Point) {
-            if (math::dot(site1->vert.co - point_j.co, math::orthogonal(point_j.co - point_i.co)) >
-                0.0f)
-            {
-              flip = true;
-            }
-          }
-          else if (site0->site_type == SiteType::Line) {
-            if (is_point_close(site1->vert.co, point_j.co)) {
-              int S = 1;
-              if (is_point_close(site0->vert.co, point_j.co)) {
-                S = -1;
-              }
-              if (math::dot(point_i.co - site0->vert.co,
-                            math::orthogonal(site0->other_vert.co - site0->vert.co)) *
-                      S >
-                  0.0f)
-              {
-                flip = true;
-              }
-            }
-            else if (side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
-              flip = true;
-            }
-          }
-        }
-        else if (site1->site_type == SiteType::Line) {
-          if (site0->site_type == SiteType::Point) {
-            if (is_point_close(site1->vert.co, point_j.co)) {
-              int S = 1;
-              if (is_point_close(site1->vert.co, point_j.co)) {
-                S = -1;
-              }
-              if (math::dot(point_i.co - site1->vert.co,
-                            math::orthogonal(site1->other_vert.co - site1->vert.co)) *
-                      S >
-                  0.0f)
-              {
-                flip = true;
-              }
-            }
-            else if (side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
-              flip = true;
-            }
-          }
-        }
-      }
-      else if (site1) {
-        if (site1->site_type == SiteType::Point) {
-          if (math::dot(site1->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) <
-              0.0f)
-          {
-            flip = true;
-          }
-        }
-      }
-      else {
-        BLI_assert(site0);
-        if (site0->site_type == SiteType::Point) {
-          if (math::dot(site0->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) <
-              0.0f)
-          {
-            flip = true;
-          }
-        }
-      }
+      bool flip = get_flip(site0, site1, point_i, point_j);
 
       Edge edge0 = Edge();
       Edge edge1 = Edge();
