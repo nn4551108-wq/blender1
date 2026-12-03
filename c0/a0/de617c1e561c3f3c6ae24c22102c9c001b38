@@ -1,0 +1,1 @@
+Referenced by issue #167587, USD/Hydra - Mix node's MaterialX export ignores the Mix Color blend mode, so every blend mode exports as a plain mix
