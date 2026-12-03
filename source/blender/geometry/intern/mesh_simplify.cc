@@ -456,7 +456,10 @@ struct SimplifyContext {
   Span<int3> corner_tris;
   Span<int> tri_faces;
   Span<int> corner_to_face;
-  /** Largest side of the bounding box, the simplifier measures errors relative to it. */
+  /**
+   * Largest side of the bounding box, for tolerances. The weights of the simplifier use the extent
+   * of its own input instead, see #build_simplifier_input.
+   */
   float extent;
   bool use_symmetry;
   bool use_vertex_weights;
@@ -781,9 +784,21 @@ static SimplifierInput build_simplifier_input(const SimplifyContext &ctx,
       result.indices.append(uint32_t(result.wedge_to_local[tri[i]]));
     }
   }
+  const int locals_num = result.wedges.size();
+  result.positions.reinitialize(locals_num);
+  for (const int local : IndexRange(locals_num)) {
+    result.positions[local] = ctx.positions[wedges.wedge_to_vert[result.wedges[local]]];
+  }
 
-  /* UV error is scaled to the same unit as the shape error: 3D length on the surface. The UVs of
-   * the mirrored side count as well. */
+  /* UV error is scaled to the same unit as the shape error: 3D length on the surface, relative to
+   * the extent of the positions given to the simplifier, like the shape error. With symmetry or a
+   * selection they are only a part of the mesh, and loose vertices are never part of them. The UVs
+   * of the mirrored side count as well. */
+  const std::optional<Bounds<float3>> local_bounds = bounds::min_max(result.positions.as_span());
+  const float extent = local_bounds ?
+                           math::max(math::reduce_max(local_bounds->max - local_bounds->min),
+                                     1e-12f) :
+                           ctx.extent;
   const bool use_uvs = params.uv_weight > 0.0f && !ctx.uv_maps.is_empty();
   const bool use_mirror_uvs = use_uvs && ctx.use_symmetry;
   const int reserved = (ctx.use_symmetry ? 2 : 0) + (ctx.use_vertex_weights ? 2 : 0);
@@ -794,14 +809,14 @@ static SimplifierInput build_simplifier_input(const SimplifyContext &ctx,
   for (const int map_i : IndexRange(uv_maps_num)) {
     const float scale = uv_length_scale(ctx, ctx.uv_maps[map_i]);
     const float weight = (map_i == 0 ? 1.0f : secondary_uv_map_weight) * params.uv_weight * scale /
-                         ctx.extent;
+                         extent;
     result.weights.append_n_times(weight, 2);
     if (map_i == 0) {
       active_uv_scale = scale;
     }
   }
   if (use_mirror_uvs) {
-    result.weights.append_n_times(params.uv_weight * active_uv_scale / ctx.extent, 2);
+    result.weights.append_n_times(params.uv_weight * active_uv_scale / extent, 2);
   }
   if (ctx.use_vertex_weights) {
     result.weights.append_n_times(params.vertex_weight_factor, 2);
@@ -811,9 +826,7 @@ static SimplifierInput build_simplifier_input(const SimplifyContext &ctx,
     result.weights.append(0.0f);
   }
 
-  const int locals_num = result.wedges.size();
   const int values_num = result.weights.size();
-  result.positions.reinitialize(locals_num);
   result.values = Array<float>(int64_t(locals_num) * values_num, 0.0f);
   result.flags.reinitialize(locals_num);
   const Array<uint8_t> vert_flags = calc_vert_flags(ctx, input);
@@ -822,7 +835,6 @@ static SimplifierInput build_simplifier_input(const SimplifyContext &ctx,
       const int wedge = result.wedges[local];
       const int vert = wedges.wedge_to_vert[wedge];
       const int corner = wedges.wedge_to_corner[wedge];
-      result.positions[local] = ctx.positions[vert];
       result.flags[local] = vert_flags[vert];
       MutableSpan<float> row = result.values.as_mutable_span().slice(int64_t(local) * values_num,
                                                                      values_num);
