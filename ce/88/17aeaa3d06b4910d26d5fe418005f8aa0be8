@@ -2,3 +2,4 @@ Referenced by pull request #167558, Fix: Render result display tearing while ren
 Referenced by issue #167565, Displaying the grid when Wireframe is disabled
 Referenced by issue #167568, GPU Subdivision - On Cage shows control cage when deform modifier and Generated coords are used
 Referenced by issue #166785, Cycles Metal: MTLCompilerService crashes (XPC_ERROR_CONNECTION_INTERRUPTED) compiling PSO_GENERIC with MetalRT on macOS 27.2.1, then hangs at Sample 0
+Referenced by commit fbd74527a8838f0d7d8d522af81d2b7149951c1c, Fix: Render result display tearing while render engine writes results
