@@ -1,0 +1,1 @@
+Referenced by issue #165855, Crash in BKE_object_is_in_editmode during memfile undo/redo after Copy/Paste of a parented object set with a Boolean cutter
