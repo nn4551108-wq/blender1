@@ -1,3 +1,4 @@
 Referenced by issue #141871, Blender LTS: Maintenance Task 4.5
 Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
 Referenced by pull request #167596, Fix: Anim: Crash with invalid bone collection hierarchy in blend file (pt2)
+Referenced by commit 04e45b710fecf1e5aaf5ea78df57a9f3d473bc4b, Fix: Anim: Crash with invalid bone collection hierarchy in blend file (pt2)
