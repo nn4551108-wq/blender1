@@ -63,7 +63,7 @@ static char *read_text_corpus()
   char *data = nullptr;
 
 #ifdef TEXT_CORPUS_PATH
-  if (const std::optional<Vector<char>> buffer = BLI_file_read_text_as_mem(TEXT_CORPUS_PATH)) {
+  if (const std::optional<Vector<char>> buffer = BLI_file_read_text_as_mem(TEXT_CORPUS_PATH, 0)) {
     data = BLI_strdupn(buffer->data(), buffer->size());
   }
 #endif

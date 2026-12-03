@@ -409,11 +409,16 @@ struct LinkNode *BLI_file_read_as_lines(const char *filepath) ATTR_WARN_UNUSED_R
  *
  * \param read_size_exact: Fail when fewer bytes than the file size are read. Otherwise the
  * result is shortened, which is expected when reading text mode files on WIN32.
+ * \param pad_bytes: Extra capacity reserved past the end of the file contents, so the caller can
+ * append data (e.g. a null terminator) without reallocating, not included in the Vector size.
  */
-std::optional<Vector<char>> BLI_file_read_data_as_mem_from_handle(FILE *fp, bool read_size_exact);
+std::optional<Vector<char>> BLI_file_read_data_as_mem_from_handle(FILE *fp,
+                                                                  bool read_size_exact,
+                                                                  int64_t pad_bytes = 0);
 
-std::optional<Vector<char>> BLI_file_read_text_as_mem(const char *filepath);
-std::optional<Vector<char>> BLI_file_read_binary_as_mem(const char *filepath);
+std::optional<Vector<char>> BLI_file_read_text_as_mem(const char *filepath, int64_t pad_bytes = 0);
+std::optional<Vector<char>> BLI_file_read_binary_as_mem(const char *filepath,
+                                                        int64_t pad_bytes = 0);
 
 /**
  * Frees memory from a previous call to #BLI_file_read_as_lines.

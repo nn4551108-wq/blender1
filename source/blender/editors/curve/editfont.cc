@@ -587,7 +587,7 @@ static wmOperatorStatus paste_from_file(bContext *C, ReportList *reports, const 
   Object *obedit = CTX_data_edit_object(C);
   wmOperatorStatus retval;
 
-  std::optional<Vector<char>> buffer = BLI_file_read_text_as_mem(filepath);
+  std::optional<Vector<char>> buffer = BLI_file_read_text_as_mem(filepath, 1);
   if (!buffer) {
     BKE_reportf(reports, RPT_ERROR, "Failed to open file '%s'", filepath);
     return OPERATOR_CANCELLED;

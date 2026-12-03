@@ -91,7 +91,7 @@ static PyObject *python_compat_wrapper_PyRun_FileExFlags(FILE *fp,
   }
 
   PyObject *py_result = nullptr;
-  std::optional<Vector<char>> buf = BLI_file_read_data_as_mem_from_handle(fp, false);
+  std::optional<Vector<char>> buf = BLI_file_read_data_as_mem_from_handle(fp, false, 1);
   if (closeit) {
     fclose(fp);
   }

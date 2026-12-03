@@ -480,7 +480,8 @@ bool BLI_is_file(const char *path)
 }
 
 std::optional<Vector<char>> BLI_file_read_data_as_mem_from_handle(FILE *fp,
-                                                                  const bool read_size_exact)
+                                                                  const bool read_size_exact,
+                                                                  const int64_t pad_bytes)
 {
   /* NOTE: Used for both text and binary file reading. */
 
@@ -503,7 +504,9 @@ std::optional<Vector<char>> BLI_file_read_data_as_mem_from_handle(FILE *fp,
     return std::nullopt;
   }
 
-  Vector<char> data(filelen);
+  Vector<char> data;
+  data.reserve(filelen + pad_bytes);
+  data.resize(filelen);
   const long int filelen_read = fread(data.data(), 1, filelen, fp);
   if ((filelen_read < 0) || ferror(fp)) {
     return std::nullopt;
@@ -522,24 +525,26 @@ std::optional<Vector<char>> BLI_file_read_data_as_mem_from_handle(FILE *fp,
   return data;
 }
 
-std::optional<Vector<char>> BLI_file_read_text_as_mem(const char *filepath)
+std::optional<Vector<char>> BLI_file_read_text_as_mem(const char *filepath,
+                                                      const int64_t pad_bytes)
 {
   FILE *fp = BLI_fopen(filepath, "r");
   if (!fp) {
     return std::nullopt;
   }
-  std::optional<Vector<char>> data = BLI_file_read_data_as_mem_from_handle(fp, false);
+  std::optional<Vector<char>> data = BLI_file_read_data_as_mem_from_handle(fp, false, pad_bytes);
   fclose(fp);
   return data;
 }
 
-std::optional<Vector<char>> BLI_file_read_binary_as_mem(const char *filepath)
+std::optional<Vector<char>> BLI_file_read_binary_as_mem(const char *filepath,
+                                                        const int64_t pad_bytes)
 {
   FILE *fp = BLI_fopen(filepath, "rb");
   if (!fp) {
     return std::nullopt;
   }
-  std::optional<Vector<char>> data = BLI_file_read_data_as_mem_from_handle(fp, true);
+  std::optional<Vector<char>> data = BLI_file_read_data_as_mem_from_handle(fp, true, pad_bytes);
   fclose(fp);
   return data;
 }
