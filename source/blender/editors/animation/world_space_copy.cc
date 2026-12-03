@@ -99,11 +99,6 @@ struct TransformFCurves {
   eRotationModes rotation_mode;
   Array<PasteFCurve, 10> curves;
 
-  TransformFCurves()
-  {
-    curves.reinitialize(10);
-  }
-
   void init(blender::animrig::Channelbag &c_bag, const eRotationModes rot_mode)
   {
     channelbag = &c_bag;
@@ -168,9 +163,8 @@ static void matrix_to_fcurves(const float4x4 &matrix,
   }
 }
 
-static float4x4 fcurves_to_matrix(const Span<const FCurve *> fcurves, int key_index)
+static float4x4 fcurves_to_matrix(const Span<const FCurve *> fcurves, const int key_index)
 {
-  key_index = clamp_i(key_index, 0, fcurves[0]->totvert - 1);
   float4x4 mat = float4x4::identity();
   for (const int y : IndexRange(3)) {
     for (const int x : IndexRange(4)) {
@@ -321,7 +315,7 @@ static void bake_fcurves(Span<FCurve *> fcurves, const Bounds<int> range)
 }
 
 /**
- * \param range: inclusive/exclusive.
+ * Create any missing FCurves so that we are guaranteed to have a full set of loc, rot and scale.
  */
 static void ensure_fcurves(Main &bmain,
                            const AnimTransformable &transformable,
@@ -692,6 +686,9 @@ static Array<TransformFCurves> build_fcurves_for_paste(
 
     bool has_key_on_frame;
     for (PasteFCurve &paste_fcu : transform_fcurves.curves) {
+      if (!paste_fcu.fcurve->bezt) {
+        continue;
+      }
       paste_fcu.paste_start_index = BKE_fcurve_bezt_binarysearch_index(
           paste_fcu.fcurve->bezt, range.min, paste_fcu.fcurve->totvert, &has_key_on_frame);
       BLI_assert(has_key_on_frame);
