@@ -99,9 +99,7 @@ struct RasterizeGridSpec {
     }
   }
 
-  template<typename KernelT>
-  void add_kernel_weights(const float3 &index_pos,
-                          const float weight)
+  template<typename KernelT> void add_kernel_weights(const float3 &index_pos, const float weight)
   {
     const float support_range = KernelT::support_range;
     // const int range_left = math::floor(support_range - 0.5f);
@@ -161,10 +159,10 @@ TEST_F(RasterizePointsTest, nearest_point)
   const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
   RasterizeGridSpec spec(grid_transform);
 
-  spec.add_kernel_weights<KernelT>({0.5f, 0.5f, 0.5f}, 1.0f, staggered);
+  spec.add_kernel_weights<KernelT>({0.5f, 0.5f, 0.5f}, 1.0f);
 
-  spec.add_kernel_weights<KernelT>({15.0f, 0.0f, 0.0f}, 1.0f, staggered);
-  spec.add_kernel_weights<KernelT>({15.4999f, 0.0f, 0.0f}, 1.0f, staggered);
+  spec.add_kernel_weights<KernelT>({15.0f, 0.0f, 0.0f}, 1.0f);
+  spec.add_kernel_weights<KernelT>({15.4999f, 0.0f, 0.0f}, 1.0f);
 
   test_case(geometry::KernelType::NearestPoint, spec);
 }
