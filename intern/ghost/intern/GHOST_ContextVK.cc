@@ -940,7 +940,6 @@ GHOST_ContextVK::GHOST_ContextVK(const GHOST_ContextParams &context_params,
       render_frame_(0),
       use_hdr_swapchain_(false)
 {
-  frame_data_.reserve(6);
 }
 
 GHOST_ContextVK::~GHOST_ContextVK()
@@ -1630,7 +1629,20 @@ GHOST_TSuccess GHOST_ContextVK::recreateSwapchain(bool use_hdr_swapchain)
     create_info.compositeAlpha = VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR;
   }
   else {
-    create_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    /* Pick a supported composite alpha mode. With INHERIT, use the platform defaults
+     * as Blender does not set the blending mode through native window system commands. */
+    const VkCompositeAlphaFlagBitsKHR fallback_modes[] = {
+        VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+        VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
+        VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR,
+    };
+    for (VkCompositeAlphaFlagBitsKHR mode : fallback_modes) {
+      if (capabilities.supportedCompositeAlpha & mode) {
+        create_info.compositeAlpha = mode;
+        break;
+      }
+    }
     context_params_.use_alpha = false;
   }
   create_info.presentMode = present_mode;
@@ -1653,7 +1665,6 @@ GHOST_TSuccess GHOST_ContextVK::recreateSwapchain(bool use_hdr_swapchain)
    * splitting the frame in flight and image specific data. */
   if (actual_image_count > frame_data_.size()) {
     CLOG_TRACE(&LOG, "Vulkan: Increasing frame data to %u frames", actual_image_count);
-    assert(actual_image_count <= frame_data_.capacity());
     frame_data_.resize(actual_image_count);
   }
   swapchain_images_.resize(actual_image_count);
