@@ -735,7 +735,7 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
   if (site1 && site0) {
     if (site1->site_type == SiteType::Point) {
       if (site0->site_type == SiteType::Point) {
-        if (math::dot(site1->vert.co - point_j.co, math::orthogonal(point_j.co - point_i.co)) >
+        if (math::dot(site1->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) >
             0.0f)
         {
           return true;
@@ -755,7 +755,7 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
             return true;
           }
         }
-        else if (side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
+        else if (side_of_prabla(site1->vert.co, point_i.co, point_j.co, site0->vert.co)) {
           return true;
         }
       }
@@ -769,13 +769,13 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
           }
           if (math::dot(point_i.co - site1->vert.co,
                         math::orthogonal(site1->other_vert.co - site1->vert.co)) *
-                  S >
+                  S <
               0.0f)
           {
             return true;
           }
         }
-        else if (side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
+        else if (!side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
           return true;
         }
       }
@@ -1100,7 +1100,7 @@ static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &
                                                 std::make_optional(sites[vintersection[1]]) :
                                                 std::nullopt;
 
-      bool flip = get_flip(site0, site1, point_i, point_j);
+      const bool flip = get_flip(site0, site1, point_i, point_j);
 
       Edge edge0 = Edge();
       Edge edge1 = Edge();
@@ -1137,8 +1137,8 @@ static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &
         continue;
       }
 
-      if (Set(out_points[all_edge[edge0.other].start_point].share) ==
-          Set(out_points[edge1.start_point].share))
+      if (out_points[all_edge[edge0.other].start_point].share ==
+          out_points[edge1.start_point].share)
       {
         edge0.next_edge = edge_j;
       }
