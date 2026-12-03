@@ -565,7 +565,8 @@ def unwrap(operator, context, **kwargs):
     else:
         objects = context.selected_objects
 
-    # Remove duplicate meshes while preserving their order for reproducible packing.
+    # Remove duplicate meshes using `dict.fromkeys` instead of a `set`,
+    # because `dict.fromkeys` is ordered, and unwrapping results should be reproducible.
     meshes = list(dict.fromkeys(
         me for obj in objects
         if obj.type == 'MESH'
