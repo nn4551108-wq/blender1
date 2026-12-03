@@ -22,4 +22,8 @@ std::ostream &operator<<(std::ostream &stream, AnimationChannelType type);
 std::ostream &operator<<(std::ostream &stream, const CollectionFilters &filters);
 std::ostream &operator<<(std::ostream &stream, const GroupingParameters &params);
 
+void debug_stream_hierarchy(std::ostream &stream,
+                            const AnimationChannel &channel,
+                            StringRef indent);
+
 }  // namespace blender::ed::animfilter

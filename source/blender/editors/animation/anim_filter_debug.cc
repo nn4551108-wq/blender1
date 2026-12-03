@@ -7,6 +7,8 @@
 
 #include "ED_anim_filter_debug.hh"
 
+#include "RNA_access.hh"
+
 namespace blender::ed::animfilter {
 
 std::ostream &operator<<(std::ostream &stream, const DataChannelType type)
@@ -180,6 +182,52 @@ void ChannelIdentifier::stream_to(std::ostream &stream, IDNameLib_Map *idmap) co
 {
   const ID *owner_id = BKE_main_idmap_lookup_uid(idmap, this->owner_session_uid);
   channel_ident_stream_to(stream, *this, owner_id);
+}
+
+void debug_stream_hierarchy(std::ostream &stream,
+                            const AnimationChannel &channel,
+                            const StringRef indent)
+{
+  /* Show the channel itself. */
+  stream << indent << "\033[90m" << channel.type() << "\033[0m "
+         << "\033[97m" << channel.label() << "\033[0m";
+  if (channel.type() == AnimationChannelType::DATA) {
+    const DataChannel &data = dynamic_cast<const DataChannel &>(channel);
+    stream << " (\033[95m" << data.data_type() << "\033[0m)";
+  }
+  stream << std::endl;
+
+  /* Show source and data type. */
+  if (channel.source().has_data()) {
+    const PointerRNA source_ptr = channel.source();
+    stream << indent << "   Source: " << RNA_struct_ui_name(source_ptr.type);
+    stream << std::endl;
+  }
+  stream << indent << "   Path  : ";
+  if (const std::optional<ParsedRNAPathRef> source_rna_path = channel.source_rna_path()) {
+    if (source_rna_path->is_empty()) {
+      stream << "\033[90m-empty-\033[0m";
+    }
+    else {
+      stream << "\033[38;5;214m\033[97m" << rna_path::to_string(*source_rna_path) << "\033[0m";
+    }
+  }
+  else {
+    stream << "\033[90m-none-\033[0m";
+  }
+  stream << std::endl;
+
+  /* Show the tags. */
+  stream << indent << "   Tags  : " << channel.tags() << std::endl;
+
+  /* Recurse into children. */
+  if (channel.type() == AnimationChannelType::SUMMARY) {
+    const SummaryChannel &summary = dynamic_cast<const SummaryChannel &>(channel);
+    std::string child_indent = indent + "  ";
+    for (const AnimationChannel *child : summary.children()) {
+      debug_stream_hierarchy(stream, *child, child_indent);
+    }
+  }
 }
 
 }  // namespace blender::ed::animfilter
