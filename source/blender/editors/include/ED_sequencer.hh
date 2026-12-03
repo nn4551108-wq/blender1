@@ -24,6 +24,7 @@ struct bContext;
 struct View2D;
 struct rctf;
 struct ARegion;
+struct wmNotifier;
 struct wmOperatorType;
 struct Main;
 struct WorkSpace;
@@ -113,6 +114,11 @@ void sync_active_scene_and_time_with_scene_strip(bContext &C);
 void sync_sequencer_scene_strip_range(Main *bmain, WorkSpace *workspace);
 
 rctf sequencer_clamped_view_bounds_get(const bContext *C, ARegion *region);
+
+/**
+ * Test if a notifier requires redrawing a preview of the sequencer output.
+ */
+bool preview_notifier_needs_redraw(const wmNotifier &wmn);
 
 /*
  * Default properties for operators that make use of rippling features.

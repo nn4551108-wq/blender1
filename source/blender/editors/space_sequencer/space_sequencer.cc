@@ -924,17 +924,12 @@ static std::optional<ARegionIMECursorState> sequencer_preview_region_cursor_ime(
 }
 #endif
 
-static void sequencer_preview_region_listener(const wmRegionListenerParams *params)
+bool preview_notifier_needs_redraw(const wmNotifier &wmn)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
-
-  WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
-
   /* Context changes. */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_OBJECT: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_BONE_ACTIVE:
         case ND_BONE_SELECT:
         case ND_BONE_COLLECTION:
@@ -949,75 +944,66 @@ static void sequencer_preview_region_listener(const wmRegionListenerParams *para
         case ND_POINTCACHE:
         case ND_LOD:
         case ND_DRAW_ANIMVIZ:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
-      switch (wmn->action) {
+      switch (wmn.action) {
         case NA_ADDED:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
       break;
     case NC_GEOM: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_DATA:
         case ND_VERTEX_GROUP:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
-      switch (wmn->action) {
+      switch (wmn.action) {
         case NA_EDITED:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
       break;
     case NC_MATERIAL: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_SHADING:
         case ND_NODES:
         case ND_SHADING_DRAW:
         case ND_SHADING_LINKS:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
       break;
     case NC_NODE: /* To handle changes in 3D viewport. */
-      ED_region_tag_redraw(region);
-      break;
+      return true;
     case NC_WORLD: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_WORLD_DRAW:
         case ND_WORLD:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
       break;
     case NC_LAMP: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_LIGHTING:
         case ND_LIGHTING_DRAW:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
       break;
     case NC_LIGHTPROBE: /* To handle changes in 3D viewport. */
     case NC_IMAGE:
     case NC_TEXTURE:
-      ED_region_tag_redraw(region);
-      break;
+      return true;
     case NC_MOVIECLIP: /* To handle changes in 3D viewport. */
-      if (wmn->data == ND_DISPLAY || wmn->action == NA_EDITED) {
-        ED_region_tag_redraw(region);
+      if (wmn.data == ND_DISPLAY || wmn.action == NA_EDITED) {
+        return true;
       }
       break;
 
     case NC_GPENCIL:
-      if (ELEM(wmn->action, NA_EDITED, NA_SELECTED)) {
-        ED_region_tag_redraw(region);
+      if (ELEM(wmn.action, NA_EDITED, NA_SELECTED)) {
+        return true;
       }
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         /* To handle changes in 3D viewport. */
         case ND_LAYER_CONTENT:
         case ND_LAYER:
@@ -1031,39 +1017,48 @@ static void sequencer_preview_region_listener(const wmRegionListenerParams *para
         case ND_RENDER_OPTIONS:
         case ND_RENDER_RESULT: /* Un-blank the preview after render. */
         case ND_DRAW_RENDER_VIEWPORT:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
       break;
     case NC_ANIMATION:
-      switch (wmn->data) {
+      switch (wmn.data) {
         /* To handle changes in 3D viewport. */
         case ND_NLA_ACTCHANGE:
         case ND_NLA:
         case ND_ANIMCHAN:
         /* VSE related. */
         case ND_KEYFRAME:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_SEQUENCER) {
-        ED_region_tag_redraw(region);
+      if (wmn.data == ND_SPACE_SEQUENCER) {
+        return true;
       }
       break;
     case NC_ID:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case NA_RENAME:
-          ED_region_tag_redraw(region);
-          break;
+          return true;
       }
       break;
     case NC_MASK:
-      if (wmn->action == NA_EDITED) {
-        ED_region_tag_redraw(region);
+      if (wmn.action == NA_EDITED) {
+        return true;
       }
       break;
+  }
+  return false;
+}
+
+static void sequencer_preview_region_listener(const wmRegionListenerParams *params)
+{
+  ARegion *region = params->region;
+
+  WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
+
+  if (preview_notifier_needs_redraw(*params->notifier)) {
+    ED_region_tag_redraw(region);
   }
 }
 

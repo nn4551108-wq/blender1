@@ -12,6 +12,7 @@
 
 #include "BLF_api.hh"
 
+#include "BLI_function_ref.hh"
 #include "BLI_index_range.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_matrix_types.hh"
@@ -113,34 +114,34 @@ void special_preview_clear()
   sequencer_special_update_set(nullptr);
 }
 
-ImBuf *sequencer_ibuf_get(const bContext *C, const int timeline_frame, const char *viewname)
+/* Render data for drawing the sequencer output of a scene in an editor. */
+static seq::RenderData render_data_for_draw(const bContext *C,
+                                            Scene *scene,
+                                            const eSpaceSeq_Proxy_RenderSize render_size_mode)
 {
   Main *bmain = CTX_data_main(C);
-  ARegion *region = CTX_wm_region(C);
   Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(C);
-  Scene *scene = CTX_data_sequencer_scene(C);
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
   bScreen *screen = CTX_wm_screen(C);
-
-  seq::RenderData context = {nullptr};
-  ImBuf *ibuf;
-  short is_break = G.is_break;
-  const eSpaceSeq_Proxy_RenderSize render_size_mode = eSpaceSeq_Proxy_RenderSize(
-      sseq->render_size);
-  if (render_size_mode == SEQ_RENDER_SIZE_NONE) {
-    return nullptr;
-  }
 
   const float render_scale = seq::get_render_scale_factor(render_size_mode, scene->r.size);
   int rectx = roundf(render_scale * scene->r.xsch);
   int recty = roundf(render_scale * scene->r.ysch);
 
+  seq::RenderData context = {nullptr};
   seq::render_new_render_data(
       bmain, depsgraph, scene, rectx, recty, render_size_mode, nullptr, &context);
-  context.view_id = BKE_scene_multiview_view_id_get(&scene->r, viewname);
-  context.use_proxies = (sseq->flag & SEQ_USE_PROXIES) != 0;
   context.is_playing = screen->animtimer != nullptr;
   context.is_scrubbing = screen->scrubbing;
+  return context;
+}
+
+/* Render from the region being drawn, which draws multiview view `region_view`. */
+static ImBuf *render_from_region(const bContext *C,
+                                 const int region_view,
+                                 const FunctionRef<ImBuf *()> render_fn)
+{
+  ARegion *region = CTX_wm_region(C);
+  short is_break = G.is_break;
 
   /* Sequencer could start rendering, in this case we need to be sure it wouldn't be
    * canceled by Escape pressed somewhere in the past. */
@@ -157,18 +158,12 @@ ImBuf *sequencer_ibuf_get(const bContext *C, const int timeline_frame, const cha
     GPU_framebuffer_restore();
   }
 
-  if (special_preview_get()) {
-    ibuf = seq::render_give_ibuf_direct(&context, timeline_frame, special_preview_get());
-  }
-  else {
-    ibuf = seq::render_give_ibuf(&context, timeline_frame, sseq->chanshown);
-  }
+  ImBuf *ibuf = render_fn();
 
   if (viewport) {
     /* Follows same logic as wm_draw_window_offscreen to make sure to restore the same
      * viewport. */
-    int view = (sseq->multiview_eye == STEREO_RIGHT_ID) ? 1 : 0;
-    GPU_viewport_bind(viewport, view, &region->winrct);
+    GPU_viewport_bind(viewport, region_view, &region->winrct);
   }
   else if (fb) {
     GPU_framebuffer_bind(fb);
@@ -178,6 +173,30 @@ ImBuf *sequencer_ibuf_get(const bContext *C, const int timeline_frame, const cha
   G.is_break = is_break;
 
   return ibuf;
+}
+
+ImBuf *sequencer_ibuf_get(const bContext *C, const int timeline_frame, const char *viewname)
+{
+  Scene *scene = CTX_data_sequencer_scene(C);
+  SpaceSeq *sseq = CTX_wm_space_seq(C);
+
+  const eSpaceSeq_Proxy_RenderSize render_size_mode = eSpaceSeq_Proxy_RenderSize(
+      sseq->render_size);
+  if (render_size_mode == SEQ_RENDER_SIZE_NONE) {
+    return nullptr;
+  }
+
+  seq::RenderData context = render_data_for_draw(C, scene, render_size_mode);
+  context.view_id = BKE_scene_multiview_view_id_get(&scene->r, viewname);
+  context.use_proxies = (sseq->flag & SEQ_USE_PROXIES) != 0;
+
+  const int region_view = (sseq->multiview_eye == STEREO_RIGHT_ID) ? 1 : 0;
+  return render_from_region(C, region_view, [&]() {
+    if (special_preview_get()) {
+      return seq::render_give_ibuf_direct(&context, timeline_frame, special_preview_get());
+    }
+    return seq::render_give_ibuf(&context, timeline_frame, sseq->chanshown);
+  });
 }
 
 static void sequencer_display_size(const RenderData &render_data, float r_viewrect[2])
