@@ -48,6 +48,12 @@ struct MeshSimplifyParams {
   Span<float> vertex_weights;
   /** Strength of #vertex_weights, zero ignores them. */
   float vertex_weight_factor = 1.0f;
+  /**
+   * Optional selection per face. Faces that are not selected are kept as they are (also when
+   * #triangulate is set), and the vertices they share with selected faces stay in place.
+   * #ratio applies to the triangles of the selected faces. Empty means all faces.
+   */
+  Span<bool> face_selection;
 };
 
 /**

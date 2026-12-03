@@ -336,6 +336,13 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_mathutils.py
 )
 
+if(WITH_MESHOPTIMIZER)
+  add_blender_test(
+    geometry_nodes_simplify_mesh
+    --python ${CMAKE_CURRENT_LIST_DIR}/bl_geometry_nodes_simplify_mesh.py
+  )
+endif()
+
 add_blender_test(
   script_pyapi_bpy_driver_secure_eval
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_bpy_driver_secure_eval.py

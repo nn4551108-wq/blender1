@@ -51,6 +51,7 @@
 #include "DNA_meshdata_types.h"
 #include "DNA_object_types.h"
 
+#include "BKE_anonymous_attribute_id.hh"
 #include "BKE_attribute.hh"
 #include "BKE_bvhutils.hh"
 #include "BKE_customdata.hh"
@@ -482,12 +483,14 @@ static WedgeKey wedge_key_from_attributes(const SimplifyContext &ctx,
     if (iter.domain != bke::AttrDomain::Corner || iter.data_type == bke::AttrType::String) {
       return;
     }
-    /* Internal data like UV selection does not separate wedges. Custom normals do not either:
-     * they are only approximate after decimation anyway, and as wedge splits they would restrict
-     * the collapses the texture needs (they are copied from one corner of the wedge). */
-    if (iter.name.startswith(".") || iter.name == "custom_normal" ||
-        attribute_filter.allow_skip(iter.name))
-    {
+    /* Internal data like UV selection does not separate wedges. Anonymous attributes do (for
+     * example UVs captured in geometry nodes), they are only hidden by their name. Custom normals
+     * do not either: they are only approximate after decimation anyway, and as wedge splits they
+     * would restrict the collapses the texture needs (they are copied from one corner of the
+     * wedge). */
+    const bool is_internal = iter.name.startswith(".") &&
+                             !bke::attribute_name_is_anonymous(iter.name);
+    if (is_internal || iter.name == "custom_normal" || attribute_filter.allow_skip(iter.name)) {
       return;
     }
     key.corner_attributes.append({GVArraySpan(*iter.get()), float_components_num(iter.data_type)});
@@ -531,13 +534,19 @@ static void build_context(SimplifyContext &ctx, const bke::AttributeFilter &attr
     ctx.marked_edges = calc_marked_edges(marks, mesh.edges_num);
     ctx.corner_fans = calc_corner_fans(mesh, ctx.marked_edges);
   }
+  /* UV maps that are not copied to the result (anonymous attributes that nothing reads later)
+   * must not change it, and internal data is not a UV map. */
+  auto is_used_uv_map = [&](const StringRef name) {
+    const bool is_internal = name.startswith(".") && !bke::attribute_name_is_anonymous(name);
+    return !is_internal && !attribute_filter.allow_skip(name);
+  };
   const VectorSet<StringRefNull> uv_names = mesh.uv_map_names();
   const StringRefNull active_uv = mesh.active_uv_map_name();
-  if (uv_names.contains(active_uv)) {
+  if (uv_names.contains(active_uv) && is_used_uv_map(active_uv)) {
     ctx.uv_names.append(active_uv);
   }
   for (const StringRefNull name : uv_names) {
-    if (name != active_uv) {
+    if (name != active_uv && is_used_uv_map(name)) {
       ctx.uv_names.append(name);
     }
   }
@@ -558,6 +567,8 @@ struct InputTriangles {
   Vector<int3> simplify;
   /** Triangles kept as they are (symmetry: crossing the plane or without a mirror). */
   Vector<int3> fixed;
+  /** Faces that are not selected, they are copied to the result as they are. */
+  Vector<int> kept_faces;
   int64_t target_num;
 };
 
@@ -565,7 +576,10 @@ static InputTriangles input_triangles(const SimplifyContext &ctx)
 {
   const int axis = ctx.params.symmetry_axis;
   const float eps = ctx.params.symmetry_eps;
-  const int64_t tris_num = ctx.corner_tris.size();
+  const Span<bool> face_selection = ctx.params.face_selection;
+  auto is_selected = [&](const int face) {
+    return face_selection.is_empty() || face_selection[face];
+  };
   auto tri_wedges = [&](const int tri) {
     const int3 &corners = ctx.corner_tris[tri];
     return int3(ctx.wedges.corner_to_wedge[corners[0]],
@@ -574,16 +588,30 @@ static InputTriangles input_triangles(const SimplifyContext &ctx)
   };
 
   InputTriangles result;
-  if (!ctx.use_symmetry) {
-    result.simplify.reserve(tris_num);
-    for (const int tri : ctx.corner_tris.index_range()) {
-      result.simplify.append(tri_wedges(tri));
+  if (!face_selection.is_empty()) {
+    for (const int face : face_selection.index_range()) {
+      if (!face_selection[face]) {
+        result.kept_faces.append(face);
+      }
     }
-    result.target_num = int64_t(math::round(ctx.params.ratio * tris_num));
+  }
+  if (!ctx.use_symmetry) {
+    result.simplify.reserve(ctx.corner_tris.size());
+    for (const int tri : ctx.corner_tris.index_range()) {
+      if (is_selected(ctx.tri_faces[tri])) {
+        result.simplify.append(tri_wedges(tri));
+      }
+    }
+    result.target_num = int64_t(math::round(double(ctx.params.ratio) * result.simplify.size()));
     return result;
   }
   /* Simplify the positive half, the negative half is rebuilt from it. */
+  int64_t selected_tris_num = 0;
   for (const int tri : ctx.corner_tris.index_range()) {
+    if (!is_selected(ctx.tri_faces[tri])) {
+      continue;
+    }
+    selected_tris_num++;
     bool positive = false;
     bool negative = false;
     bool matched = true;
@@ -595,8 +623,10 @@ static InputTriangles input_triangles(const SimplifyContext &ctx)
       /* Check the corners, not only the vertices: #mirror_half rebuilds the negative half from
        * the corners of the mirrored faces. Where the vertices are symmetric but the faces are not
        * (a quad on one side, two triangles on the other), both sides have to be kept as they are,
-       * otherwise the dropped negative side would leave a hole. */
-      matched &= ctx.mirror_corners[corner] != -1;
+       * otherwise the dropped negative side would leave a hole. The mirrored face has to be
+       * selected as well, otherwise one side would be decimated and the other kept. */
+      const int mirror_corner = ctx.mirror_corners[corner];
+      matched &= mirror_corner != -1 && is_selected(ctx.corner_to_face[mirror_corner]);
     }
     if (matched && positive && !negative) {
       result.simplify.append(tri_wedges(tri));
@@ -613,7 +643,9 @@ static InputTriangles input_triangles(const SimplifyContext &ctx)
     return !fixed_verts.add(sorted_tri_verts(tri, ctx.wedges.wedge_to_vert));
   });
   result.target_num = math::max<int64_t>(
-      0, int64_t(math::round((ctx.params.ratio * tris_num - result.fixed.size()) / 2.0)));
+      0,
+      int64_t(math::round((double(ctx.params.ratio) * selected_tris_num - result.fixed.size()) /
+                          2.0)));
   return result;
 }
 
@@ -638,7 +670,7 @@ static float uv_length_scale(const SimplifyContext &ctx, const Span<float2> uv)
  * #meshopt_SimplifyVertex_Lock and #meshopt_SimplifyVertex_Protect flags. They are decided per
  * vertex, all wedges of a vertex get the same flags.
  */
-static Array<uint8_t> calc_vert_flags(const SimplifyContext &ctx, const Span<int3> fixed_tris)
+static Array<uint8_t> calc_vert_flags(const SimplifyContext &ctx, const InputTriangles &input)
 {
   const Mesh &mesh = ctx.mesh;
   Array<uint8_t> flags(mesh.verts_num, 0);
@@ -683,20 +715,26 @@ static Array<uint8_t> calc_vert_flags(const SimplifyContext &ctx, const Span<int
     const GroupedSpan<int> vert_to_face = mesh.vert_to_face_map();
     for (const int vert : flags.index_range()) {
       const Span<int> faces = vert_to_face[vert];
-      if (std::any_of(faces.begin(), faces.end(), [&](const int face) {
-            return material[face] != material[faces.first()];
-          }))
+      if (std::any_of(faces.begin(),
+                      faces.end(),
+                      [&](const int face) { return material[face] != material[faces.first()]; }))
       {
         flags[vert] |= uint8_t(meshopt_SimplifyVertex_Protect);
       }
     }
   }
 
-  /* The wedges of the kept triangles are not given to the simplifier, only the other wedges of
-   * the same vertices are. */
-  for (const int3 &tri : fixed_tris) {
+  /* The wedges of the kept triangles and faces are not given to the simplifier, only the other
+   * wedges of the same vertices are. */
+  for (const int3 &tri : input.fixed) {
     for (const int i : IndexRange(3)) {
       flags[ctx.wedges.wedge_to_vert[tri[i]]] |= uint8_t(meshopt_SimplifyVertex_Lock);
+    }
+  }
+  const OffsetIndices<int> faces = mesh.faces();
+  for (const int face : input.kept_faces) {
+    for (const int vert : ctx.corner_verts.slice(faces[face])) {
+      flags[vert] |= uint8_t(meshopt_SimplifyVertex_Lock);
     }
   }
   return flags;
@@ -778,7 +816,7 @@ static SimplifierInput build_simplifier_input(const SimplifyContext &ctx,
   result.positions.reinitialize(locals_num);
   result.values = Array<float>(int64_t(locals_num) * values_num, 0.0f);
   result.flags.reinitialize(locals_num);
-  const Array<uint8_t> vert_flags = calc_vert_flags(ctx, input.fixed);
+  const Array<uint8_t> vert_flags = calc_vert_flags(ctx, input);
   threading::parallel_for(IndexRange(locals_num), 1024, [&](const IndexRange range) {
     for (const int local : range) {
       const int wedge = result.wedges[local];
@@ -1342,8 +1380,21 @@ static std::optional<Vector<int>> group_boundary_loop(const Span<int> group,
   return loop_wedges;
 }
 
+static void add_kept_faces(const SimplifyContext &ctx, const Span<int> kept_faces, OutFaces &out)
+{
+  const OffsetIndices<int> faces = ctx.mesh.faces();
+  for (const int face : kept_faces) {
+    for (const int corner : faces[face]) {
+      out.corner_wedges.append(ctx.wedges.corner_to_wedge[corner]);
+    }
+    out.offsets.append(out.corner_wedges.size());
+    out.src_faces.append(face);
+  }
+}
+
 static OutFaces join_triangles(const SimplifyContext &ctx,
                                const Span<int3> tris,
+                               const Span<int> kept_faces,
                                const Span<float3> vert_positions)
 {
   const Span<int> wedge_to_vert = ctx.wedges.wedge_to_vert;
@@ -1360,6 +1411,7 @@ static OutFaces join_triangles(const SimplifyContext &ctx,
     for (const int3 &tri : tris) {
       add_face({tri[0], tri[1], tri[2]});
     }
+    add_kept_faces(ctx, kept_faces, out);
     return out;
   }
 
@@ -1412,6 +1464,7 @@ static OutFaces join_triangles(const SimplifyContext &ctx,
       add_face({tris[t][0], tris[t][1], tris[t][2]});
     }
   }
+  add_kept_faces(ctx, kept_faces, out);
   return out;
 }
 
@@ -1736,10 +1789,10 @@ static Mesh *simplify(const Mesh &mesh,
   Vector<int3> &tris = output.tris;
   if (ctx.use_symmetry) {
     mirror_half(ctx, tris, surface.vert_positions, surface.vert_moved);
-    tris.extend(triangles.fixed);
   }
+  tris.extend(triangles.fixed);
   surface.resampled = resample_moved_uvs(ctx, tris, surface.vert_positions, surface.vert_moved);
-  surface.faces = join_triangles(ctx, tris, surface.vert_positions);
+  surface.faces = join_triangles(ctx, tris, triangles.kept_faces, surface.vert_positions);
   return build_result(ctx, surface, attribute_filter);
 }
 
