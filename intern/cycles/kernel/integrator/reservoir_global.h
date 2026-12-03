@@ -210,6 +210,9 @@ ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is 
     reservoir->path_flag = other.path_flag;
     reservoir->x2_P = other.x2_P;
     reservoir->x2_N = other.x2_N;
+    /* The winner brings its own scatter pdf. The final evaluation needs it, and zero marks a
+     * sample without a gather direction. */
+    reservoir->pdf = other.pdf;
   }
 }
 
@@ -242,8 +245,9 @@ ccl_device_inline bool restir_unpack_reservoir_pt(KernelGlobals kg,
               kernel_read_pass_float(buffer + RESTIR_PT_GATHER_RADIANCE + 1),
               kernel_read_pass_float(buffer + RESTIR_PT_GATHER_RADIANCE + 2)));
 
-  /* Bake the primary scatter back in, so callers see the final-image contribution. */
-  reservoir->radiance = (reservoir->pdf > 0.0f) ? gather_radiance * reservoir->prefix : gather_radiance;
+  /* A gather sample keeps radiance per unit throughput; the final evaluation applies the receiver's
+   * own BSDF. A path without a gather sample stores its finished contribution. */
+  reservoir->radiance = gather_radiance;
 
   return !global_reservoir_is_empty(reservoir);
 }

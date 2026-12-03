@@ -567,7 +567,6 @@ ccl_device_inline void film_write_gi_x2(KernelGlobals kg,
 ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
                                              const uint32_t path_flag,
                                              const ccl_private Spectrum &contribution,
-                                             ccl_private const RNGState *rng_state, // TODO(Tri): Drop since unused
                                              ccl_global float *ccl_restrict buffer,
                                              const bool write_prev = false)
 {
@@ -577,9 +576,10 @@ ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
                                                  kernel_data.film.pass_restir_pt_reservoir);
 
   const float pdf = kernel_read_pass_float(ptr + RESTIR_PT_PDF);
-  const Spectrum prefix = rgb_to_spectrum(make_float3(kernel_read_pass_float(ptr + RESTIR_PT_PREFIX),
-                                                      kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 1),
-                                                      kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 2)));
+  const Spectrum prefix = rgb_to_spectrum(
+      make_float3(kernel_read_pass_float(ptr + RESTIR_PT_PREFIX),
+                  kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 1),
+                  kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 2)));
   const bool has_gather_sample = (pdf > 0.0f);
 
   /* Without a gather sample (specular primary, say) the baked contribution is stored as is. */
@@ -590,7 +590,7 @@ ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
    * the same time, and a contribution is lost whenever two of them interleave. 
    * Use atomic adds on slots RESTIR_PT_GATHER_RADIANCE..+2, and derive the weight from them at read time? */
   const float3 gather = make_float3(
-      kernel_read_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE) +     added.x,
+      kernel_read_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE)     + added.x,
       kernel_read_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1) + added.y,
       kernel_read_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2) + added.z);
 
@@ -598,12 +598,10 @@ ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
   film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, gather.y);
   film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, gather.z);
 
-  /* Luminance of the final-image contribution (gather radiance with the prefix applied). */
-  const Spectrum contribution_sum = has_gather_sample ? rgb_to_spectrum(gather) * prefix :
-                                                        rgb_to_spectrum(gather);
-  film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT,
-                            dot(spectrum_to_rgb(contribution_sum),
-                                float4_to_float3(kernel_data.film.rgb_to_y)));
+  /* The weight slot is the luminance of the stored radiance, the same quantity that unpack
+   * returns, so finalize leaves a single candidate unscaled. */
+  film_overwrite_pass_float(
+      ptr + RESTIR_PT_WEIGHT, dot(gather, float4_to_float3(kernel_data.film.rgb_to_y)));
 
   /* One flag per sample, so the last contribution of the path wins. 2c splits the light passes
    * per lobe, which retires this approximation. */
@@ -642,7 +640,9 @@ ccl_device_inline void film_write_pass_reservoir_pt(KernelGlobals kg,
       (float)((uint32_t)reservoir->M | ((uint32_t)reservoir->age << RESTIR_PT_AGE_SHIFT)));
 
   film_overwrite_pass_float(ptr + RESTIR_PT_FLAG, (float)reservoir->path_flag);
-  film_overwrite_pass_float(ptr + RESTIR_PT_PDF, 0.0f);
+  /* Persist the winner's scatter pdf: zero would turn a gather sample into a finished
+   * contribution at the final evaluation. */
+  film_overwrite_pass_float(ptr + RESTIR_PT_PDF, reservoir->pdf);
 }
 
 // !!!: GI written into combine pass here? probably not
@@ -716,7 +716,7 @@ ccl_device_inline void film_write_direct_light(KernelGlobals kg,
   {
     RNGState rng_state;
     shadow_path_state_rng_load(state, &rng_state);
-    film_add_reservoir_pt(kg, path_flag, contribution, &rng_state, buffer);
+    film_add_reservoir_pt(kg, path_flag, contribution, buffer);
     return;
   }
 

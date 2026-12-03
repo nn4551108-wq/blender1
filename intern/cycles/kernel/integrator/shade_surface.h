@@ -215,11 +215,11 @@ ccl_device_forceinline void integrate_surface_emission(KernelGlobals kg,
     const Spectrum contribution = INTEGRATOR_STATE(state, path, throughput) * L * mis_weight;
     ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
 
-    film_add_reservoir_pt(kg, path_flag, contribution, rng_state, buffer); // ???: GI or basically for emitters?
+    film_add_reservoir_pt(kg, path_flag, contribution, buffer);
   }
   /* Legacy non-ReSTIR block. */
   else {
-    film_write_surface_emission( // ???: GI or basically for emitters? 
+    film_write_surface_emission(
         kg, state, L, mis_weight, render_buffer, object_lightgroup(kg, sd->object));
   }
 }

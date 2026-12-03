@@ -127,7 +127,7 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
 
       ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer); // !!!
       /* Add to GI Reservoir. */
-      film_add_reservoir_pt(kg, path_flag, contribution, &rng_state, buffer);
+      film_add_reservoir_pt(kg, path_flag, contribution, buffer);
 
 // ccl_debug_printf("integrate_light_forward: PT INSERT RETURNED\n");
 ccl_debug_printf("integrate_light_forward: PT INSERT pixel=%u buffer=%p ptr not accessible\n",

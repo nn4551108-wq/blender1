@@ -195,7 +195,7 @@ ccl_debug_printf("BACKGROUND PT CANDIDATE pixel=%u bounce=%d L=(%f, %f, %f)\n"
 
       if (path_use_restir_gi(kg, state)) {
         ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
-        film_add_reservoir_pt(kg, path_flag, contribution, &rng_state, buffer);
+        film_add_reservoir_pt(kg, path_flag, contribution, buffer);
 
         /* The reservoir now owns this contribution. Zero L so film_write_background() below does
          * not add it a second time (and without the MIS weight). */
