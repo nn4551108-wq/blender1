@@ -269,20 +269,10 @@ void SceneCompositorEffectsOperation::execute()
     }
   }
 
-  /* No effect was evaluated because none of them are enabled, so pass the input through as is.
-   * This is needed for the viewer to show the unprocessed image when all effects are disabled,
-   * as opposed to keeping a stale result from when some effects were enabled. */
-  if (!last_operation) {
-    Result &output = this->get_result();
-    if (output.should_compute()) {
-      output.share_data(this->get_input());
-      has_output_ = true;
-    }
-    return;
-  }
-
-  /* If the last operation has no outputs, then there is nothing to do. */
-  if (last_operation->node_group().interface_outputs().is_empty()) {
+  /* If no last operation exist or if it has no outputs, then there is nothing to do. The last
+   * operation can be nullptr because execution may have been canceled before any operation was
+   * evaluated. */
+  if (!last_operation || last_operation->node_group().interface_outputs().is_empty()) {
     this->allocate_default_remaining_outputs();
     return;
   }

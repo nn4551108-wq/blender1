@@ -7,6 +7,7 @@
  */
 
 #include "BLI_listbase.hh"
+#include "BLI_threads.hh"
 
 #include "GPU_capabilities.hh"
 
@@ -172,20 +173,6 @@ static void compositor_job_free(void *compositor_job_data)
 
 static bool is_compositing_possible(const Scene *scene)
 {
-  if (G.background) {
-    return false;
-  }
-
-  if (G.is_rendering) {
-    return false;
-  }
-
-  /* Note that we still run if effects exist but are all disabled, since the viewer needs to be
-   * updated to show the image without any effects, otherwise, it would show a stale result. */
-  if (BLI_listbase_is_empty(&scene->compositor_effects)) {
-    return false;
-  }
-
   /* CPU compositor can always run. */
   if (scene->r.compositor_device != SCE_COMPOSITOR_DEVICE_GPU) {
     return true;
@@ -242,6 +229,24 @@ static compositor::SideEffectOutputTypes get_needed_side_effect_outputs(
   return needed_side_effect_outputs;
 }
 
+/* Free the data of the compositor viewer image, if it exists, such that it doesn't display a
+ * stale result. Any running compositor job is stopped first, since it would write the viewer image
+ * again when done. */
+static void clear_viewer_image(Main &bmain, wmWindowManager &window_manager, Scene &scene)
+{
+  WM_jobs_kill_type(&window_manager, &scene, WM_JOB_TYPE_COMPOSITE);
+
+  for (Image &image : bmain.images) {
+    if (image.source != IMA_SRC_VIEWER || image.type != IMA_TYPE_COMPOSITE) {
+      continue;
+    }
+    BLI_thread_lock(LOCK_DRAW_IMAGE);
+    BKE_image_free_buffers(&image);
+    BLI_thread_unlock(LOCK_DRAW_IMAGE);
+    WM_main_add_notifier(NC_SCENE | ND_COMPO_RESULT, nullptr);
+  }
+}
+
 static eWM_JobFlag get_job_flags(const bool triggered_by_user)
 {
   /* Of the job is triggered by the user, report progress. */
@@ -260,11 +265,24 @@ void ED_node_compositor_job(Main *bmain,
   /* Avoid displaying stale warnings/errors of the previously assigned node group. */
   scene->runtime->compositor.nodes_evaluation_log.reset();
 
-  if (!is_compositing_possible(scene)) {
+  if (G.background || G.is_rendering) {
     return;
   }
 
   wmWindowManager *window_manager = bmain->wm.first();
+
+  /* There is nothing to compute if no effect is enabled, but clear the viewer image so it doesn't
+   * keep showing the result from when some effects were enabled. A disabled effect should act as
+   * if it doesn't exist, so the same is done when no effects exist. */
+  if (!bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Preview)) {
+    clear_viewer_image(*bmain, *window_manager, *scene);
+    return;
+  }
+
+  if (!is_compositing_possible(scene)) {
+    return;
+  }
+
   const compositor::SideEffectOutputTypes needed_side_effect_outputs =
       get_needed_side_effect_outputs(window_manager);
   if (needed_side_effect_outputs == compositor::SideEffectOutputTypes::None) {
