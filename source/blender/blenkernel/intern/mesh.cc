@@ -691,6 +691,13 @@ void mesh_ensure_default_uv_map(Mesh &mesh)
 void mesh_rename_active_default_layers(Mesh &mesh, const Map<StringRef, StringRef> &renames)
 {
   for (const auto &[old_name, new_name] : renames.items()) {
+    /* Don't call this function with StringRefs that reference the actual
+     * strings on the mesh. */
+    BLI_assert(old_name.data() != mesh.active_uv_map_name());
+    BLI_assert(old_name.data() != mesh.default_uv_map_name());
+    BLI_assert(old_name.data() != mesh.active_color_attribute);
+    BLI_assert(old_name.data() != mesh.default_color_attribute);
+
     if (mesh.active_uv_map_name() == old_name) {
       mesh.uv_maps_active_set(new_name);
     }
