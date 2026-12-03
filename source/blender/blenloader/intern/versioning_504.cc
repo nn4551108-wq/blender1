@@ -19,6 +19,7 @@
 #include "BLI_sys_types.hh"
 
 #include "BKE_brush.hh"
+#include "BKE_idtype.hh"
 #include "BKE_main.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
@@ -76,8 +77,7 @@ static void version_float_socket_precision(Main &bmain)
         if (bNodeTreeInterfaceSocket *socket =
                 bke::node_interface::get_item_as<bNodeTreeInterfaceSocket>(&item))
         {
-          const bke::bNodeSocketType *typeinfo = socket->socket_typeinfo();
-          if (typeinfo && typeinfo->type == SOCK_FLOAT && socket->socket_data) {
+          if (socket->socket_typeinfo().type == SOCK_FLOAT && socket->socket_data) {
             version_float_socket_value_precision(
                 *static_cast<bNodeSocketValueFloat *>(socket->socket_data));
           }
@@ -181,7 +181,7 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 9)) {
     for (Brush &brush : bmain->brushes) {
-      if ((brush.ob_mode & OB_MODE_TEXTURE_PAINT) != 0) {
+      if (brush.ob_mode & OB_MODE_TEXTURE_PAINT) {
         BKE_brush_init_mesh_automasking_settings(&brush);
       }
     }
@@ -217,43 +217,86 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     }
   }
 
-  /* Brush-level rake is enabled by default, and the random angle defaults to a full turn. The
-   * brush tip angle is now stored on the brush instead of the texture slots. Stencil mapping keeps
-   * using a rotation stored on the texture slot, which is now a separate property. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
     for (Brush &brush : bmain->brushes) {
-      brush.tip_settings.flags |= BRUSH_TIP_RAKE;
-      brush.tip_settings.random_angle = 2.0f * float(M_PI);
-
-      float tip_angle = 0.0f;
-      if (brush.mtex.brush_map_mode != MTEX_MAP_MODE_STENCIL) {
-        tip_angle = brush.mtex.rot_legacy;
-      }
-      /* Only texture paint used the texture mask slot. */
-      if (tip_angle == 0.0f && brush.mask_mtex.brush_map_mode != MTEX_MAP_MODE_STENCIL &&
-          brush.ob_mode & OB_MODE_TEXTURE_PAINT)
-      {
-        tip_angle = brush.mask_mtex.rot_legacy;
-      }
-      brush.tip_settings.angle = tip_angle;
-
-      /* Stencil mapping used the texture slot rotation directly, so carry it over to the new
-       * property. Other mapping modes used it as a brush tip angle, which is now handled above. */
-      if (brush.mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) {
-        brush.mtex.stencil_angle = brush.mtex.rot_legacy;
-      }
-      if (brush.mask_mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) {
-        brush.mask_mtex.stencil_angle = brush.mask_mtex.rot_legacy;
-      }
+      bke::brush::curves_ensure(brush);
     }
   }
 
-  /**
-   * Always bump subversion in BKE_blender_version.h when adding versioning
-   * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.
-   *
-   * \note Keep this message at the bottom of the function.
-   */
-}
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
+    for (Brush &brush : bmain->brushes) {
+      if (!brush.curve_plane_offset) {
+        brush.curve_plane_offset = BKE_paint_default_curve();
+      }
+      if (!brush.curve_area_radius) {
+        brush.curve_area_radius = BKE_paint_default_curve();
+      }
+      if (!brush.curve_flow) {
+        brush.curve_flow = brush.paint_flags & BRUSH_PAINT_UNUSED_3 ?
+                               BKE_paint_default_curve_inverted() :
+                               BKE_paint_default_curve();
+      }
+      if (!brush.curve_wet_mix) {
+        brush.curve_wet_mix = brush.paint_flags & BRUSH_PAINT_UNUSED_4 ?
+                                  BKE_paint_default_curve_inverted() :
+                                  BKE_paint_default_curve();
+      }
+      if (!brush.curve_wet_persistence) {
+        brush.curve_wet_persistence = brush.paint_flags & BRUSH_PAINT_UNUSED_5 ?
+                                          BKE_paint_default_curve_inverted() :
+                                          BKE_paint_default_curve();
+      }
+      if (!brush.curve_density) {
+        brush.curve_density = brush.paint_flags & BRUSH_PAINT_UNUSED_6 ?
+                                  BKE_paint_default_curve_inverted() :
+                                  BKE_paint_default_curve();
+      }
+
+      /* Pressure inversion is now handled by the pressure curves. */
+      brush.paint_flags &= ~(BRUSH_PAINT_UNUSED_3 | BRUSH_PAINT_UNUSED_4 | BRUSH_PAINT_UNUSED_5 |
+                             BRUSH_PAINT_UNUSED_6);
+    }
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 14)) {
+    /* Brush-level rake is enabled by default, and the random angle defaults to a full turn. The
+     * brush tip angle is now stored on the brush instead of the texture slots. Stencil mapping
+     * keeps using a rotation stored on the texture slot, which is now a separate property. */
+    if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
+      for (Brush &brush : bmain->brushes) {
+        brush.tip_settings.flags |= BRUSH_TIP_RAKE;
+        brush.tip_settings.random_angle = 2.0f * float(M_PI);
+
+        float tip_angle = 0.0f;
+        if (brush.mtex.brush_map_mode != MTEX_MAP_MODE_STENCIL) {
+          tip_angle = brush.mtex.rot_legacy;
+        }
+        /* Only texture paint used the texture mask slot. */
+        if (tip_angle == 0.0f && brush.mask_mtex.brush_map_mode != MTEX_MAP_MODE_STENCIL &&
+            brush.ob_mode & OB_MODE_TEXTURE_PAINT)
+        {
+          tip_angle = brush.mask_mtex.rot_legacy;
+        }
+        brush.tip_settings.angle = tip_angle;
+
+        /* Stencil mapping used the texture slot rotation directly, so carry it over to the new
+         * property. Other mapping modes used it as a brush tip angle, which is now handled above.
+         */
+        if (brush.mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) {
+          brush.mtex.stencil_angle = brush.mtex.rot_legacy;
+        }
+        if (brush.mask_mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) {
+          brush.mask_mtex.stencil_angle = brush.mask_mtex.rot_legacy;
+        }
+      }
+    }
+
+    /**
+     * Always bump subversion in BKE_blender_version.h when adding versioning
+     * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.
+     *
+     * \note Keep this message at the bottom of the function.
+     */
+  }
 
 }  // namespace blender
