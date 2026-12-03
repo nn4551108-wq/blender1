@@ -22,6 +22,7 @@
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_set.hh"
+#include "BLI_set_algorithms.hh"
 #include "BLI_string.hh"
 
 #include "BKE_action.hh"
@@ -995,10 +996,7 @@ static wmOperatorStatus pose_select_constraint_target_exec(bContext *C, wmOperat
   Set<bPoseChannel *> target_bones;
 
   for (Object *pose_object : objects) {
-    Set<bPoseChannel *> selected_pose_bones = get_selected_pose_bones(*pose_object);
-    for (bPoseChannel *pchan : selected_pose_bones) {
-      selected_bones.add(pchan);
-    }
+    set::union_inplace(selected_bones, get_selected_pose_bones(*pose_object));
   }
 
   for (bPoseChannel *pchan : selected_bones) {
