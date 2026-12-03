@@ -1062,24 +1062,30 @@ static bool ntree_shader_setup_custom_lighting_zone(bNodeTree *ntree)
       }
 
       add_zone_io(color_aov ? SOCK_RGBA : SOCK_FLOAT);
-      bNode *add_node = bke::node_add_static_node(nullptr, *ntree, SH_NODE_MIX);
-      NodeShaderMix &add_settings = *reinterpret_cast<NodeShaderMix *>(add_node->storage);
-      add_settings.data_type = color_aov ? SOCK_RGBA : SOCK_FLOAT;
-      add_settings.blend_type = MA_RAMP_ADD;
-      ntree_shader_node_find_input(add_node, "Factor_Float")
-          ->default_value_typed<blender::bNodeSocketValueFloat>()
-          ->value = 1.0f;
+      /* The Mix node ignores the blend type in Float mode, so use a Math node to add values. */
+      bNode *add_node = bke::node_add_static_node(
+          nullptr, *ntree, color_aov ? SH_NODE_MIX : SH_NODE_MATH);
+      if (color_aov) {
+        NodeShaderMix &add_settings = *reinterpret_cast<NodeShaderMix *>(add_node->storage);
+        add_settings.data_type = SOCK_RGBA;
+        add_settings.blend_type = MA_RAMP_ADD;
+        ntree_shader_node_find_input(add_node, "Factor_Float")
+            ->default_value_typed<blender::bNodeSocketValueFloat>()
+            ->value = 1.0f;
+      }
+      else {
+        add_node->custom1 = NODE_MATH_ADD;
+      }
 
+      bke::node_add_link(*ntree,
+                         *zone_input,
+                         *zone_in_socket_out,
+                         *add_node,
+                         *ntree_shader_node_find_input(add_node, color_aov ? "A_Color" : "Value"));
       bke::node_add_link(
           *ntree,
-          *zone_input,
-          *zone_in_socket_out,
           *add_node,
-          *ntree_shader_node_find_input(add_node, color_aov ? "A_Color" : "A_Float"));
-      bke::node_add_link(
-          *ntree,
-          *add_node,
-          *ntree_shader_node_find_output(add_node, color_aov ? "Result_Color" : "Result_Float"),
+          *ntree_shader_node_find_output(add_node, color_aov ? "Result_Color" : "Value"),
           *zone_output,
           *zone_out_socket_in);
       bke::node_add_link(
@@ -1087,7 +1093,7 @@ static bool ntree_shader_setup_custom_lighting_zone(bNodeTree *ntree)
           *aov_link->fromnode,
           *aov_link->fromsock,
           *add_node,
-          *ntree_shader_node_find_input(add_node, color_aov ? "B_Color" : "B_Float"));
+          *ntree_shader_node_find_input(add_node, color_aov ? "B_Color" : "Value_001"));
       aov_link->fromnode = zone_output;
       aov_link->fromsock = zone_out_socket_out;
 
