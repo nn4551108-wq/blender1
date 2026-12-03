@@ -53,10 +53,10 @@ struct GridSpec {
  * \a ValueT is a Blender type, not necessarily the same as \a GridT::ValueType.
  */
 template<typename GridT, typename ValueT>
-inline void EXPECT_GRID_SPEC(const GridSpec &spec, const openvdb::GridBase &actual_base)
+inline void EXPECT_GRID_SPEC(const GridSpec &spec,
+                             const openvdb::GridBase &actual_base,
+                             const float tolerance = 1e-5f)
 {
-  static float constexpr tolerance = 1e-5f;
-
   using TraitsT = bke::VolumeGridTraits<ValueT>;
   using BlenderType = typename TraitsT::BlenderType;
   constexpr bool has_values = !std::is_void_v<BlenderType>;
@@ -134,55 +134,59 @@ inline void EXPECT_GRID_SPEC(const GridSpec &spec, const openvdb::GridBase &actu
 }
 
 /** Verify a generic grid against the spec. */
-inline void EXPECT_GRID_SPEC(GridSpec spec, const openvdb::GridBase &actual)
+inline void EXPECT_GRID_SPEC(GridSpec spec,
+                             const openvdb::GridBase &actual,
+                             const float tolerance = 1e-5f)
 {
   BLI_assert(spec.values.is_empty() || spec.values.size() == spec.coordinates.size());
   BLI_assert(spec.active.is_empty() || spec.active.size() == spec.coordinates.size());
 
   switch (spec.type) {
     case VOLUME_GRID_FLOAT:
-      EXPECT_GRID_SPEC<openvdb::FloatGrid, float>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::FloatGrid, float>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_VECTOR_FLOAT:
-      EXPECT_GRID_SPEC<openvdb::Vec3fGrid, float3>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::Vec3fGrid, float3>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_BOOLEAN:
-      EXPECT_GRID_SPEC<openvdb::BoolGrid, bool>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::BoolGrid, bool>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_DOUBLE:
-      EXPECT_GRID_SPEC<openvdb::DoubleGrid, double>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::DoubleGrid, double>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_INT:
-      EXPECT_GRID_SPEC<openvdb::Int32Grid, int32_t>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::Int32Grid, int32_t>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_INT64:
-      EXPECT_GRID_SPEC<openvdb::Int64Grid, int64_t>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::Int64Grid, int64_t>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_VECTOR_INT:
-      EXPECT_GRID_SPEC<openvdb::Vec3IGrid, int3>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::Vec3IGrid, int3>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_VECTOR_DOUBLE:
-      EXPECT_GRID_SPEC<openvdb::Vec3dGrid, double3>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::Vec3dGrid, double3>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_MASK:
-      EXPECT_GRID_SPEC<openvdb::MaskGrid, void>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::MaskGrid, void>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_POINTS:
-      EXPECT_GRID_SPEC<openvdb::points::PointDataGrid, void>(spec, actual);
+      EXPECT_GRID_SPEC<openvdb::points::PointDataGrid, void>(spec, actual, tolerance);
       break;
     case VOLUME_GRID_UNKNOWN:
       break;
   }
 }
 
-inline void EXPECT_GRID_SPEC(GridSpec spec, const bke::GVolumeGrid &actual)
+inline void EXPECT_GRID_SPEC(GridSpec spec,
+                             const bke::GVolumeGrid &actual,
+                             const float tolerance = 1e-5f)
 {
   EXPECT_TRUE(bool(actual));
   if (!actual) {
     return;
   }
   bke::VolumeTreeAccessToken tree_token;
-  EXPECT_GRID_SPEC(spec, actual->grid(tree_token));
+  EXPECT_GRID_SPEC(spec, actual->grid(tree_token), tolerance);
 }
 
 #endif
