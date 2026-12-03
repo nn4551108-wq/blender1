@@ -51,7 +51,7 @@ class AssetRepresentation : NonCopyable, NonMovable {
   /* Mutable to allow lazy updating on name changes in #library_relative_identifier(). */
   mutable std::string relative_identifier_;
 
-  bool hidden_ = false;
+  bool is_hidden_ = false;
 
   struct ExternalAsset {
     std::string name;

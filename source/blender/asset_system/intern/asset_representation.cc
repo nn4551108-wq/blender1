@@ -124,12 +124,12 @@ void AssetRepresentation::ensure_previewable(const bContext &C, ReportList *repo
 
 void AssetRepresentation::set_hidden()
 {
-  this->hidden_ = true;
+  this->is_hidden_ = true;
 }
 
 bool AssetRepresentation::is_hidden() const
 {
-  return this->hidden_;
+  return this->is_hidden_;
 }
 
 PreviewImage *AssetRepresentation::get_preview() const
