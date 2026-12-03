@@ -1117,7 +1117,7 @@ static bool ntree_shader_setup_custom_lighting_zone(bNodeTree *ntree)
 
     /* Connect accumulation result to the zone output node.
      * Create one zone IO for each Light Accumulation node. */
-    add_zone_io(node.type_legacy == SH_NODE_LIGHT_ACCUMULATION ? SOCK_SHADER : SOCK_RGBA);
+    add_zone_io(SOCK_SHADER);
 
     bNodeSocket &accumulation_out = *ntree_shader_node_output_get(&node, 0);
     bke::node_add_link(*ntree, node, accumulation_out, *zone_output, *zone_out_socket_in);
