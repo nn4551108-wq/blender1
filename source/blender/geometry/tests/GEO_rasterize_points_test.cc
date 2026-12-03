@@ -4,6 +4,7 @@
 
 #include "BLI_math_matrix.hh"
 
+#include "BKE_gtest_base.hh"
 #include "BKE_volume_grid.hh"
 #include "BKE_volume_openvdb.hh"
 
@@ -15,6 +16,10 @@
 namespace blender::tests {
 
 #ifdef WITH_OPENVDB
+
+class RasterizePointsTest : public bke::BlenderGTestBase {
+ public:
+};
 
 /**
  * Grid spec utility to reduce test verbosity.
@@ -139,7 +144,7 @@ static void test_case(const geometry::KernelType kernel_type, const RasterizeGri
   EXPECT_GRID_SPEC(spec.values_v_spec(), attribute_grids[1]);
 }
 
-TEST(rasterize_points, nearest_point)
+TEST_F(RasterizePointsTest, nearest_point)
 {
   /* using KernelT = geometry::grid_sampling::NearestPointKernel; */
 
@@ -158,7 +163,7 @@ TEST(rasterize_points, nearest_point)
   test_case(geometry::KernelType::NearestPoint, spec);
 }
 
-TEST(rasterize_points, linear)
+TEST_F(RasterizePointsTest, linear)
 {
   using KernelT = geometry::grid_sampling::LinearKernel;
 
@@ -175,7 +180,7 @@ TEST(rasterize_points, linear)
   test_case(geometry::KernelType::Linear, spec);
 }
 
-TEST(rasterize_points, quadratic)
+TEST_F(RasterizePointsTest, quadratic)
 {
   using KernelT = geometry::grid_sampling::QuadraticBSplineKernel;
 
@@ -192,7 +197,7 @@ TEST(rasterize_points, quadratic)
   test_case(geometry::KernelType::Quadratic, spec);
 }
 
-TEST(rasterize_points, cubic)
+TEST_F(RasterizePointsTest, cubic)
 {
   using KernelT = geometry::grid_sampling::CubicBSplineKernel;
 

@@ -4,6 +4,7 @@
 
 #include "BLI_math_matrix.hh"
 
+#include "BKE_gtest_base.hh"
 #include "BKE_volume_grid.hh"
 #include "BKE_volume_openvdb.hh"
 
@@ -14,6 +15,10 @@
 namespace blender::tests {
 
 #ifdef WITH_OPENVDB
+
+class GridSamplersTest : public bke::BlenderGTestBase {
+ public:
+};
 
 template<typename T>
 bke::VolumeGrid<T> create_grid(const float4x4 &transform, const int3 &filled_voxel, const T &value)
@@ -83,7 +88,7 @@ static void test_case(const Span<float3> coords,
   }
 }
 
-TEST(grid_samplers, nearest_point)
+TEST_F(GridSamplersTest, nearest_point)
 {
   using SamplerT = geometry::NearestPointSampler;
 
@@ -113,7 +118,7 @@ TEST(grid_samplers, nearest_point)
                               });
 }
 
-TEST(grid_samplers, linear)
+TEST_F(GridSamplersTest, linear)
 {
   using SamplerT = geometry::LinearSampler;
 
@@ -146,7 +151,7 @@ TEST(grid_samplers, linear)
                               });
 }
 
-TEST(grid_samplers, quadratic)
+TEST_F(GridSamplersTest, quadratic)
 {
   using SamplerT = geometry::QuadraticBSplineSampler;
 
@@ -192,7 +197,7 @@ TEST(grid_samplers, quadratic)
                               });
 }
 
-TEST(grid_samplers, cubic)
+TEST_F(GridSamplersTest, cubic)
 {
   using SamplerT = geometry::CubicBSplineSampler;
 
