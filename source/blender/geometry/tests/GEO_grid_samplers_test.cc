@@ -51,7 +51,8 @@ static void test_case(const Span<float3> coords,
   constexpr float tolerance = 1e-5f;
   const ValueT grid_value = ValueT{1};
 
-  const bke::VolumeGrid<ValueT> grid = create_grid<ValueT>(grid_transform, filled_voxel, grid_value);
+  const bke::VolumeGrid<ValueT> grid = create_grid<ValueT>(
+      grid_transform, filled_voxel, grid_value);
   bke::VolumeTreeAccessToken tree_token;
   const GridT &vdb_grid = grid.grid(tree_token);
   AccessorT accessor = vdb_grid.getConstAccessor();
