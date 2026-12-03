@@ -1,2 +1,3 @@
 Referenced by commit c7439e22d8a, Fix: broken compilation after 5.3 merge
 Referenced by issue #165842, Fix: stale pose bone motion path preview drawing
+Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
