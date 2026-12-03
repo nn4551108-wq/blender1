@@ -593,7 +593,7 @@ static Array<float2> ab_to_xy_line_point(const float2 ab,
   const float2 T0 = math::orthogonal(D0);
 
   const float quad_a = (T0.y * T0.y) / (T0.x * T0.x) + 1.0f;
-  const float quad_b = ((ab.x + math::dot(e00, T0)) / T0.x + p0.x) * 2.0f * T0.y / T0.x;
+  const float quad_b = ((ab.x + math::dot(e00, T0)) / T0.x + p0.x) * 2.0f * T0.y / T0.x - 2 * p0.y;
   const float quad_c = ((ab.x + math::dot(e00, T0)) / T0.x) *
                            ((ab.x + math::dot(e00, T0)) / T0.x) -
                        ((ab.x + math::dot(e00, T0)) / T0.x) * 2 * p0.x + p0.x * p0.x +
