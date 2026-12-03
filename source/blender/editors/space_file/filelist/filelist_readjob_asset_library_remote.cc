@@ -70,7 +70,7 @@ static void filelist_readjob_remote_asset_library_index_read(
     const char *group_name = BKE_idtype_idcode_to_name(entry.idcode);
 
     const bool blender_is_too_new = entry.online_info.until_version &&
-                                    (*entry.online_info.until_version >= BLENDER_VERSION);
+                                    (BLENDER_VERSION >= *entry.online_info.until_version);
 
     /* For assets already on disk, stamp the listing's file status onto the existing
      * AssetRepresentation so the UI can reflect whether it is up to date. */
