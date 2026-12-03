@@ -72,8 +72,18 @@ static std::optional<int> blender_version_from_string(const blender::StringRef s
   return major * 100 + minor;
 }
 
-static ReadingResult<bool> blender_version_matches(const DictionaryValue &asset_dictionary)
+/**
+ * Extracts `bl_versions.min` and `bl_versions.until`, and returns false if the current Blender
+ * version is greater smaller to the minimum one. If there's a valid `until` version that is simply
+ * extracted without any further versioning check. We need to preserve this to recognize assets
+ * that are already downloaded into the cache, but should be hidden (usually in favor of newer
+ * ones).
+ */
+static ReadingResult<bool> blender_version_check(const DictionaryValue &asset_dictionary,
+                                                 std::optional<int> *r_until_version)
 {
+  *r_until_version = std::nullopt;
+
   const DictionaryValue *bl_versions_dict = asset_dictionary.lookup_dict("bl_versions");
   if (!bl_versions_dict) {
     return ReadingResult<bool>::Failure(
@@ -110,7 +120,8 @@ static ReadingResult<bool> blender_version_matches(const DictionaryValue &asset_
     return ReadingResult<bool>::Failure(
         N_("could not read asset Blender versions, 'bl_versions.min' field not in X.Y notation"));
   }
-  return ReadingResult<bool>::Success(BLENDER_VERSION < *bl_version_until);
+  *r_until_version = bl_version_until;
+  return ReadingResult<bool>::Success(true);
 }
 
 static ReadingResult<RemoteListingAssetEntry> listing_entry_from_asset_dictionary(
@@ -121,7 +132,8 @@ static ReadingResult<RemoteListingAssetEntry> listing_entry_from_asset_dictionar
 
   /* Check the min/until Blender versions first. If the current Blender doesn't match, the entire
    * asset can be ignored. */
-  ReadingResult<bool> version_check = blender_version_matches(dictionary);
+  ReadingResult<bool> version_check = blender_version_check(
+      dictionary, &listing_entry.online_info.until_version);
   if (!version_check.is_success()) {
     return ReadingResult<RemoteListingAssetEntry>::Failure(
         std::move(version_check.failure_reason));
