@@ -24,7 +24,7 @@ class ProjectTestBase(unittest.TestCase):
 
     def tearDown(self):
         if bpy.data.project:
-            bpy.ops.project.close()
+            bpy.ops.project.close(use_factory_startup=True)
         self._tempdir.cleanup()
 
     def config_save(self):
@@ -37,8 +37,13 @@ class ProjectTestBase(unittest.TestCase):
     def project_reopen(self):
         """Write the project config & load the project from it."""
         self.config_save()
-        self.assertEqual(bpy.ops.project.close(), {'FINISHED'})
-        self.assertEqual(bpy.ops.project.open(directory=self.root, skip_save_check=True), {'FINISHED'})
+        # Opening & closing reads the startup file, use the factory startup
+        # so the tests don't depend on the user's startup file.
+        self.assertEqual(bpy.ops.project.close(use_factory_startup=True), {'FINISHED'})
+        self.assertEqual(
+            bpy.ops.project.open(directory=self.root, skip_save_check=True, use_factory_startup=True),
+            {'FINISHED'},
+        )
         project = bpy.data.project
         self.assertIsNotNone(project)
         return project

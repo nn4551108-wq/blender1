@@ -64,17 +64,30 @@ static void project_mark_dirty(Main *bmain)
   });
 }
 
-/** Read the startup file, respecting `--factory-startup`. */
-static void project_read_homefile(bContext *C)
+/** Read the startup file, see #project_read_homefile_props. */
+static void project_read_homefile(bContext *C, wmOperator *op)
 {
   wmOperatorType *ot = WM_operatortype_find("WM_OT_read_homefile", false);
   PointerRNA props_ptr = WM_operator_properties_create_ptr(ot);
-  /* Otherwise the user's startup file is loaded, unlike on startup. */
-  if (G.factory_startup) {
-    RNA_boolean_set(&props_ptr, "use_factory_startup", true);
-  }
+  RNA_boolean_set(
+      &props_ptr, "use_factory_startup", RNA_boolean_get(op->ptr, "use_factory_startup"));
   WM_operator_name_call_ptr(C, ot, wm::OpCallContext::ExecDefault, &props_ptr, nullptr);
   WM_operator_properties_free(&props_ptr);
+}
+
+static void project_read_homefile_props(wmOperatorType *ot)
+{
+  /* Match #WM_OT_read_homefile so scripts can avoid loading the user's startup file
+   * (tests for e.g.). `--factory-startup` isn't used as it only applies on startup,
+   * "File > New" doesn't use it either. */
+  PropertyRNA *prop = RNA_def_boolean(ot->srna,
+                                      "use_factory_startup",
+                                      false,
+                                      "Factory Startup",
+                                      "Load the default ('factory startup') blend file. "
+                                      "This is independent of the normal start-up file that "
+                                      "the user can save");
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
 
 /** \} */
@@ -515,7 +528,7 @@ static wmOperatorStatus project_open_exec(bContext *C, wmOperator *op)
   const bool success = BKE_blender_project_init_from_root_path(CTX_data_main(C),
                                                                project_root_path);
 
-  project_read_homefile(C);
+  project_read_homefile(C, op);
 
   if (!success) {
     BKE_reportf(
@@ -589,6 +602,8 @@ void PROJECT_OT_open(wmOperatorType *ot)
                                       "");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   RNA_def_property_flag(prop, PROP_HIDDEN);
+
+  project_read_homefile_props(ot);
 }
 
 /** \} */
@@ -601,7 +616,7 @@ static wmOperatorStatus project_close_exec(bContext *C, wmOperator *op)
 {
   BKE_blender_project_config_autosave(CTX_data_main(C));
   BKE_blender_project_clear();
-  project_read_homefile(C);
+  project_read_homefile(C, op);
 
   /* Force full redraw of all windows, and refresh their title. */
   WM_main_add_notifier(NC_WINDOW, nullptr);
@@ -653,6 +668,8 @@ void PROJECT_OT_close(wmOperatorType *ot)
                                       "");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   RNA_def_property_flag(prop, PROP_HIDDEN);
+
+  project_read_homefile_props(ot);
 }
 
 /** \} */
