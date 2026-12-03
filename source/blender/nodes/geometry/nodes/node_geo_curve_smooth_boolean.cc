@@ -571,6 +571,60 @@ static std::optional<float> site_distance(const SiteInfo &site, const float2 &C)
   return d;
 }
 
+static float2 ab_to_xy_2_line(
+    const float2 ab, const float2 e00, const float2 e01, const float2 e10, const float2 e11)
+{
+  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float2 D1 = (e11 - e10) / math::length(e11 - e10);
+  const float2 T0 = math::orthogonal(D0);
+  const float2 T1 = math::orthogonal(D1);
+
+  return (float2(math::dot(ab, float2(T1.y, -T0.y)), math::dot(ab, float2(-T1.x, T0.x))) +
+          math::dot(e00, T0) * D1 - math::dot(e10, T1) * D0) /
+         math::dot(D1, T0);
+}
+
+static Array<float2> ab_to_xy_line_point(const float2 ab,
+                                         const float2 e00,
+                                         const float2 e01,
+                                         const float2 p0)
+{
+  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float2 T0 = math::orthogonal(D0);
+
+  const float quad_a = (T0.y * T0.y) / (T0.x * T0.x) + 1.0f;
+  const float quad_b = ((ab.x + math::dot(e00, T0)) / T0.x + p0.x) * 2.0f * T0.y / T0.x;
+  const float quad_c = ((ab.x + math::dot(e00, T0)) / T0.x) *
+                           ((ab.x + math::dot(e00, T0)) / T0.x) -
+                       ((ab.x + math::dot(e00, T0)) / T0.x) * 2 * p0.x + p0.x * p0.x +
+                       p0.y * p0.y - ab.y * ab.y;
+
+  if (quad_a == 0.0f) {
+    return {};
+  }
+
+  if (quad_b * quad_b - 4.0f * quad_a * quad_c < 0.0f) {
+    return {};
+  }
+
+  // if (b == 0.0f) {
+  // }
+
+  // if (a == 0.0f) {
+  //   const float X0_ = -c / b;
+  //   /* TODO */
+  //   const float Y0_ = -(E0z + X0_ * E0x) / E0y;
+  //   P0.append(e00 + D0 * X0_ + Y0_ * T0);
+  // }
+
+  const float y0 = (-quad_b + sqrt(quad_b * quad_b - 4.0f * quad_a * quad_c)) / (2.0f * quad_a);
+  const float y1 = (-quad_b - sqrt(quad_b * quad_b - 4.0f * quad_a * quad_c)) / (2.0f * quad_a);
+  const float x0 = (ab.x + math::dot(e00, T0) - y0 * T0.y) / T0.x;
+  const float x1 = (ab.x + math::dot(e00, T0) - y1 * T0.y) / T0.x;
+
+  return {float2(x0, y0), float2(x1, y1)};
+}
+
 static Vector<SiteInfo> create_sites(const bke::CurvesGeometry &curves,
                                      const IndexMask &strokes,
                                      const float4x4 &transform)
@@ -1215,7 +1269,94 @@ static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &
     }
   }
 
-  return create_curves_from_cells(cells, all_edge, out_points);
+  if (false) {
+    return create_curves_from_cells(cells, all_edge, out_points);
+  }
+
+  /* Smoothness scale. */
+  const float k = 1.0f;
+
+  constexpr int num_ab_points = 10;
+  Array<float2> ab_points(num_ab_points);
+
+  for (const int i : ab_points.index_range()) {
+    const float t = float(i) / float(num_ab_points - 1);
+    ab_points[i] = float2((1.0f - t) * (1.0f - t), t * t) * 4.0f * k;
+  }
+
+  Vector<float2> points;
+  Vector<int> points_offsets;
+  int point_offset = 0;
+
+  auto create_cell = [&](const int cell_i) {
+    // const Cell &cell = cells[cell_i];
+
+    const SiteInfo &site_i = sites[cell_i];
+
+    const float2 e10 = float2(0.0f, 0.0f);
+    const float2 e11 = float2(0.0f, 1.0f);
+
+    auto add_ab_to_xy = [&](const float2 ab) {
+      if (site_i.site_type == SiteType::Line) {
+        const float2 &e00 = site_i.vert.co;
+        const float2 &e01 = site_i.other_vert.co;
+        points.append(ab_to_xy_2_line(ab, e00, e01, e10, e11));
+        point_offset++;
+        return;
+      }
+      else if (site_i.site_type == SiteType::Point) {
+        const float2 &p0 = site_i.vert.co;
+        Array<float2> xy = ab_to_xy_line_point(ab, e10, e11, p0);
+        points.extend(xy);
+        point_offset += xy.size();
+        return;
+      }
+      BLI_assert_unreachable();
+    };
+
+    if (points_offsets.is_empty() || points_offsets.last() != point_offset) {
+      points_offsets.append(point_offset);
+    }
+    for (const int i : ab_points.index_range()) {
+      add_ab_to_xy(ab_points[i]);
+    }
+  };
+
+  for (const int cell_i : cells.index_range()) {
+    create_cell(cell_i);
+  }
+
+  points_offsets.append(point_offset);
+
+  if (points.is_empty()) {
+    return {};
+  }
+
+  bke::CurvesGeometry dst_curves(points.size(), points_offsets.size() - 1);
+  dst_curves.offsets_for_write().copy_from(points_offsets);
+
+  for (const int i : points.index_range()) {
+    dst_curves.positions_for_write()[i] = float3(points[i].x, 0.0f, points[i].y);
+  }
+
+  dst_curves.fill_curve_types(CURVE_TYPE_POLY);
+
+  bke::MutableAttributeAccessor attributes = dst_curves.attributes_for_write();
+
+  bke::SpanAttributeWriter<int> fill_ids = attributes.ensure_for_write_span<int>(
+      "fill_id", bke::AttrDomain::Curve);
+  for (const int i : dst_curves.curves_range()) {
+    // fill_ids.span[i] = i + 1;
+    fill_ids.span[i] = 0;
+  }
+  fill_ids.finish();
+
+  bke::SpanAttributeWriter<float> fill_opacity = attributes.ensure_for_write_span<float>(
+      "fill_opacity", bke::AttrDomain::Curve);
+  fill_opacity.span.fill(1.0f);
+  fill_opacity.finish();
+
+  return dst_curves;
 }
 
 }  // namespace algo
