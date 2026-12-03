@@ -139,12 +139,12 @@ struct TransformFCurves {
     return curves.as_mutable_span().slice(3, 3);
   }
 
-  /** Returns all valid FCurves of this Transform. That is non-null and with BezTriple keys. */
+  /** Returns all non-null FCurves of this Transform. */
   Vector<FCurve *> get_fcurves() const
   {
     Vector<FCurve *> fcurves;
     for (const PasteFCurve &paste_fcu : curves) {
-      if (paste_fcu.fcurve && paste_fcu.fcurve->bezt) {
+      if (paste_fcu.fcurve) {
         fcurves.append(paste_fcu.fcurve);
       }
     }
@@ -358,7 +358,8 @@ static void bake_fcurves(Span<FCurve *> fcurves, const Bounds<int> range)
 {
   namespace ar = blender::animrig;
   for (FCurve *fcurve : fcurves) {
-    if (!fcurve->bezt) {
+    if (fcurve->fpt) {
+      /* Cannot bake sampled FCurves. */
       continue;
     }
     ar::bake_fcurve(fcurve, {range.min, range.max - 1}, 1, ar::BakeCurveRemove::IN_RANGE);
@@ -451,8 +452,11 @@ static void clean_baked_fcurves(AnimTransformable &transformable,
       continue;
     }
     if (is_fcurve_flat(*paste_fcurve.fcurve)) {
-      BLI_assert(paste_fcurve.fcurve->bezt != nullptr);
-      values[paste_fcurve.fcurve->array_index] = paste_fcurve.fcurve->bezt[0].vec[1][1];
+      /* We have to check this since no keys may be created when bake is disabled and no keys yet
+       * exist. */
+      if (paste_fcurve.fcurve->bezt) {
+        values[paste_fcurve.fcurve->array_index] = paste_fcurve.fcurve->bezt[0].vec[1][1];
+      }
       channelbag.fcurve_remove(*paste_fcurve.fcurve);
       paste_fcurve.fcurve = nullptr;
     }
@@ -729,6 +733,7 @@ static Array<TransformFCurves> build_fcurves_for_paste(
         bmain, *transformable, transform_fcurves.get_scale_curves(), channelbag, scale_path);
 
     Vector<FCurve *> fcurves = transform_fcurves.get_fcurves();
+    BLI_assert_msg(fcurves.size() >= 9, "We just ensured FCurves exist");
     if (bake) {
       bake_fcurves(fcurves, range);
     }

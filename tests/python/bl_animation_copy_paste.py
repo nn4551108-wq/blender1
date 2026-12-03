@@ -560,6 +560,58 @@ class WorldSpacePasteTest(AbstractCopyPasteTest):
 
         self._assert_objects_equal_world_space(copy_obj, paste_obj)
 
+    def test_sparse_paste(self) -> None:
+        """When 'bake' is set to false, the operator should only paste to pre existing keys."""
+        copy_obj: bpy.types.Object = bpy.data.objects["animation_sparse_source"]
+        bpy.context.view_layer.objects.active = copy_obj
+        paste_obj: bpy.types.Object = bpy.data.objects["paste_sparse"]
+
+        copy_obj.select_set(True)
+        paste_obj.select_set(False)
+        bpy.ops.anim.world_space_copy(range_mode='CUSTOM', start=0, end=10)
+
+        pre_existing_keys = []
+        existing_fcurves = paste_obj.animation_data.action.layers[0].strips[0].channelbags[0].fcurves
+        for key in existing_fcurves[0].keyframe_points:
+            pre_existing_keys.append(int(key.co.x))
+
+        copy_obj.select_set(False)
+        paste_obj.select_set(True)
+        bpy.ops.anim.world_space_paste(offset='NONE', bake=False)
+
+        existing_fcurves = paste_obj.animation_data.action.layers[0].strips[0].channelbags[0].fcurves
+        for key in existing_fcurves[0].keyframe_points:
+            self.assertIn(int(key.co.x), pre_existing_keys, "No new keys should be added")
+
+        for frame in range(10):
+            bpy.context.scene.frame_set(frame)
+            if frame in pre_existing_keys:
+                self._assert_almost_equal_matrix(copy_obj.matrix_world, paste_obj.matrix_world)
+
+    def test_sparse_paste_no_op(self) -> None:
+        """When 'bake' is set to false and the pasted object is not yet animated,
+        the operator should not create any FCurves."""
+        copy_obj: bpy.types.Object = bpy.data.objects["animation_sparse_source"]
+        bpy.context.view_layer.objects.active = copy_obj
+        paste_obj: bpy.types.Object = bpy.data.objects["paste_sparse_no_keys"]
+
+        copy_obj.select_set(True)
+        paste_obj.select_set(False)
+        bpy.ops.anim.world_space_copy(range_mode='CUSTOM', start=0, end=10)
+
+        # No action is assigned at first.
+        self.assertEqual(paste_obj.animation_data.action, None)
+
+        copy_obj.select_set(False)
+        paste_obj.select_set(True)
+        bpy.ops.anim.world_space_paste(offset='NONE', bake=False)
+
+        self.assertNotEqual(paste_obj.animation_data, None, "Animation Data is created even if no FCurves will remain")
+        self.assertNotEqual(paste_obj.animation_data.action, None, "The operator assigns an action")
+
+        action = paste_obj.animation_data.action
+        self.assertEqual(len(action.layers[0].strips[0].channelbags[0].fcurves), 0, "No FCurves should be created")
+
 
 class SingleFrameCopyPasteTest(AbstractCopyPasteTest):
 
