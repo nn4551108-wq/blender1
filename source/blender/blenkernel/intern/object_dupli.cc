@@ -1854,7 +1854,6 @@ bool object_duplilist_preview(Depsgraph *depsgraph,
 
   Object *ob_orig = DEG_get_original(ob_eval);
 
-  bool replaces_object = false;
   for (ModifierData &md_orig : ob_orig->modifiers) {
     if (md_orig.type != eModifierType_Nodes) {
       continue;
@@ -1867,7 +1866,6 @@ bool object_duplilist_preview(Depsgraph *depsgraph,
             nodes::eval_log::NodesEvalLog::find_viewer_node_log_for_path(*viewer_path))
     {
       if (const bke::GeometrySet *viewer_geometry = viewer_log->main_geometry()) {
-        replaces_object = true;
         ctx.preview_base_geometry = &*viewer_geometry;
         ctx.preview_overlay_only = false;
         make_duplis_geometry_set_impl(&ctx,
@@ -1884,7 +1882,8 @@ bool object_duplilist_preview(Depsgraph *depsgraph,
       }
     }
   }
-  return replaces_object;
+  /* The object's regular evaluated geometry is currently always replaced. */
+  return true;
 }
 
 bke::Instances object_duplilist_legacy_instances(Depsgraph &depsgraph, Object &ob)
