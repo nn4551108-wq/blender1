@@ -44,8 +44,6 @@ struct TargetData {
   EvalCallback eval;
   UpdateCallback update;
   FinishCallback finish;
-  bool finished_left = false;
-  bool finished_right = false;
 
   TargetData(const EvaluationTarget &target,
              EvalCallback eval,
@@ -118,9 +116,12 @@ static bool evaluate_dirty_frames(WorkerData *eval_data, wmJobWorkerStatus *work
   /* Making a copy for threadsafe access. */
   VectorSet<int> dirty_frames = eval_data->dirty_frames;
   eval_data->unlock();
-  if (dirty_frames.is_empty()) {
-    return true;
-  }
+
+  /* At least 2 frames need to return a result different from the currently buffered values. This
+   * is because FCURVE_SMOOTH can affect the interpolation beyond a key, but on said key it will
+   * be on the exact value of the key. */
+  constexpr int stable_result_threshold = 2;
+
   const int cfra = eval_data->current_frame.load(std::memory_order_acquire);
   while (!dirty_frames.is_empty() && !worker_status->stop) {
     Vector<int> dirty_frames_in_range;
@@ -145,19 +146,26 @@ static bool evaluate_dirty_frames(WorkerData *eval_data, wmJobWorkerStatus *work
 
     Bounds<int> evaluated_range = {center_frame, center_frame};
 
-    bool all_done_left = false;
-    bool all_done_right = false;
-    while ((!all_done_left || !all_done_right) && !worker_status->stop) {
+    bool stable_result = false;
+    int stable_result_counter_left = 0;
+    int stable_result_counter_right = 0;
+    while ((stable_result_counter_left < stable_result_threshold ||
+            stable_result_counter_right < stable_result_threshold) &&
+           !worker_status->stop)
+    {
       int frame;
-      /* TODO what about frame skipping i.e. every second frame. Would be determined by the
-       * evaluation targets. */
-      const bool update_left = abs(evaluated_range.min - center_frame) <
-                               abs(evaluated_range.max - center_frame);
-      if ((update_left && !all_done_left) || all_done_right) {
+      const bool range_favors_left = abs(evaluated_range.min - center_frame) <
+                                     abs(evaluated_range.max - center_frame);
+      const bool is_stable_left = stable_result_counter_left >= stable_result_threshold;
+      const bool update_left = range_favors_left && !is_stable_left;
+      int *stable_result_counter;
+      if (update_left) {
+        stable_result_counter = &stable_result_counter_left;
         frame = evaluated_range.min - 1;
         evaluated_range.min -= 1;
       }
       else {
+        stable_result_counter = &stable_result_counter_right;
         frame = evaluated_range.max + 1;
         evaluated_range.max += 1;
       }
@@ -167,29 +175,29 @@ static bool evaluate_dirty_frames(WorkerData *eval_data, wmJobWorkerStatus *work
         dirty_frames_in_range.append(frame);
       }
 
-      all_done_left = true;
-      all_done_right = true;
       if (worker_status->stop) {
         return true;
       }
+
+      stable_result = true;
       eval_data->lock();
       DEG_graph_relations_update(eval_data->dg);
       DEG_evaluate_on_framechange(eval_data->dg, frame);
       for (TargetData &target_data : eval_data->target_data) {
         const EvaluationTarget &target = target_data.target;
         const bool modified_data = target_data.eval(eval_data->dg, target, frame);
-        if (!modified_data) {
-          if (frame < center_frame) {
-            target_data.finished_left = true;
-          }
-          else {
-            target_data.finished_right = true;
-          }
+        if (modified_data) {
+          stable_result = false;
         }
-        all_done_left &= target_data.finished_left;
-        all_done_right &= target_data.finished_right;
       }
       eval_data->unlock();
+
+      if (stable_result) {
+        (*stable_result_counter)++;
+      }
+      else {
+        *stable_result_counter = 0;
+      }
       worker_status->do_update = true;
       if (eval_data->restart.load(std::memory_order_acquire)) {
         return false;
@@ -203,10 +211,11 @@ static bool evaluate_dirty_frames(WorkerData *eval_data, wmJobWorkerStatus *work
     for (const int frame : dirty_frames_in_range) {
       dirty_frames.remove(frame);
     }
-    eval_data->lock();
-    eval_data->dirty_frames = dirty_frames;
-    eval_data->unlock();
   }
+  BLI_assert(dirty_frames.is_empty());
+  eval_data->lock();
+  eval_data->dirty_frames.clear();
+  eval_data->unlock();
 
   return true;
 }
@@ -295,9 +304,6 @@ void background_eval_register(Main &bmain,
         eval_data->worker_data.lock();
         const int target_index = eval_data->worker_data.find_target_index(target);
         BLI_assert(target_index != -1);
-        TargetData &data = eval_data->worker_data.target_data[target_index];
-        data.finished_left = false;
-        data.finished_right = false;
         eval_data->worker_data.dirty_frames.add(dirty_frame);
         eval_data->worker_data.current_frame.store(current_frame, std::memory_order_release);
         DEG_set_allow_read_from_main(eval_data->worker_data.dg, true);
