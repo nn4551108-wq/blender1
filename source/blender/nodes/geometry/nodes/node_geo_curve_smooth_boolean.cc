@@ -781,6 +781,102 @@ static bke::CurvesGeometry create_curves_from_cells(const Span<Cell> cells,
   return dst_curves;
 }
 
+class VoronoiDiagram {
+ public:
+  Vector<SiteInfo> sites;
+  Vector<OutData> out_points;
+  Vector<Edge> all_edge;
+  Array<Cell> cells;
+};
+
+static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori)
+{
+  /* Smoothness scale. */
+  const float k = 1.0f;
+
+  constexpr int num_ab_points = 10;
+  Array<float2> ab_points(num_ab_points);
+
+  for (const int i : ab_points.index_range()) {
+    const float t = float(i) / float(num_ab_points - 1);
+    ab_points[i] = float2((1.0f - t) * (1.0f - t), t * t) * 4.0f * k;
+  }
+
+  Vector<float2> points;
+  Vector<int> points_offsets;
+  int point_offset = 0;
+
+  auto create_cell = [&](const int cell_i) {
+    // const Cell &cell = cells[cell_i];
+
+    const SiteInfo &site_i = vori.sites[cell_i];
+
+    const float2 e10 = float2(0.0f, 0.0f);
+    const float2 e11 = float2(0.0f, 1.0f);
+
+    auto add_ab_to_xy = [&](const float2 ab) {
+      if (site_i.site_type == SiteType::Line) {
+        const float2 &e00 = site_i.vert.co;
+        const float2 &e01 = site_i.other_vert.co;
+        points.append(ab_to_xy_2_line(ab, e00, e01, e10, e11));
+        point_offset++;
+        return;
+      }
+      else if (site_i.site_type == SiteType::Point) {
+        const float2 &p0 = site_i.vert.co;
+        Array<float2> xy = ab_to_xy_line_point(ab, e10, e11, p0);
+        points.extend(xy);
+        point_offset += xy.size();
+        return;
+      }
+      BLI_assert_unreachable();
+    };
+
+    if (points_offsets.is_empty() || points_offsets.last() != point_offset) {
+      points_offsets.append(point_offset);
+    }
+    for (const int i : ab_points.index_range()) {
+      add_ab_to_xy(ab_points[i]);
+    }
+  };
+
+  for (const int cell_i : vori.cells.index_range()) {
+    create_cell(cell_i);
+  }
+
+  points_offsets.append(point_offset);
+
+  if (points.is_empty()) {
+    return {};
+  }
+
+  bke::CurvesGeometry dst_curves(points.size(), points_offsets.size() - 1);
+  dst_curves.offsets_for_write().copy_from(points_offsets);
+
+  for (const int i : points.index_range()) {
+    dst_curves.positions_for_write()[i] = float3(points[i].x, 0.0f, points[i].y);
+  }
+
+  dst_curves.fill_curve_types(CURVE_TYPE_POLY);
+
+  bke::MutableAttributeAccessor attributes = dst_curves.attributes_for_write();
+
+  bke::SpanAttributeWriter<int> fill_ids = attributes.ensure_for_write_span<int>(
+      "fill_id", bke::AttrDomain::Curve);
+  for (const int i : dst_curves.curves_range()) {
+    // fill_ids.span[i] = i + 1;
+    fill_ids.span[i] = 0;
+  }
+  fill_ids.finish();
+
+  bke::SpanAttributeWriter<float> fill_opacity = attributes.ensure_for_write_span<float>(
+      "fill_opacity", bke::AttrDomain::Curve);
+  fill_opacity.span.fill(1.0f);
+  fill_opacity.finish();
+
+  return dst_curves;
+}
+
 static bool get_flip(const std::optional<SiteInfo> &site0,
                      const std::optional<SiteInfo> &site1,
                      const OutData &point_i,
@@ -856,9 +952,9 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
   return false;
 }
 
-static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &curves,
-                                                     const IndexMask &strokes,
-                                                     const float4x4 &transform)
+static VoronoiDiagram create_curves_center_line(const bke::CurvesGeometry &curves,
+                                                const IndexMask &strokes,
+                                                const float4x4 &transform)
 {
   Vector<SiteInfo> sites = create_sites(curves, strokes, transform);
 
@@ -1269,94 +1365,13 @@ static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &
     }
   }
 
-  if (false) {
-    return create_curves_from_cells(cells, all_edge, out_points);
-  }
+  VoronoiDiagram vori;
+  vori.sites = sites;
+  vori.out_points = out_points;
+  vori.all_edge = all_edge;
+  vori.cells = cells;
 
-  /* Smoothness scale. */
-  const float k = 1.0f;
-
-  constexpr int num_ab_points = 10;
-  Array<float2> ab_points(num_ab_points);
-
-  for (const int i : ab_points.index_range()) {
-    const float t = float(i) / float(num_ab_points - 1);
-    ab_points[i] = float2((1.0f - t) * (1.0f - t), t * t) * 4.0f * k;
-  }
-
-  Vector<float2> points;
-  Vector<int> points_offsets;
-  int point_offset = 0;
-
-  auto create_cell = [&](const int cell_i) {
-    // const Cell &cell = cells[cell_i];
-
-    const SiteInfo &site_i = sites[cell_i];
-
-    const float2 e10 = float2(0.0f, 0.0f);
-    const float2 e11 = float2(0.0f, 1.0f);
-
-    auto add_ab_to_xy = [&](const float2 ab) {
-      if (site_i.site_type == SiteType::Line) {
-        const float2 &e00 = site_i.vert.co;
-        const float2 &e01 = site_i.other_vert.co;
-        points.append(ab_to_xy_2_line(ab, e00, e01, e10, e11));
-        point_offset++;
-        return;
-      }
-      else if (site_i.site_type == SiteType::Point) {
-        const float2 &p0 = site_i.vert.co;
-        Array<float2> xy = ab_to_xy_line_point(ab, e10, e11, p0);
-        points.extend(xy);
-        point_offset += xy.size();
-        return;
-      }
-      BLI_assert_unreachable();
-    };
-
-    if (points_offsets.is_empty() || points_offsets.last() != point_offset) {
-      points_offsets.append(point_offset);
-    }
-    for (const int i : ab_points.index_range()) {
-      add_ab_to_xy(ab_points[i]);
-    }
-  };
-
-  for (const int cell_i : cells.index_range()) {
-    create_cell(cell_i);
-  }
-
-  points_offsets.append(point_offset);
-
-  if (points.is_empty()) {
-    return {};
-  }
-
-  bke::CurvesGeometry dst_curves(points.size(), points_offsets.size() - 1);
-  dst_curves.offsets_for_write().copy_from(points_offsets);
-
-  for (const int i : points.index_range()) {
-    dst_curves.positions_for_write()[i] = float3(points[i].x, 0.0f, points[i].y);
-  }
-
-  dst_curves.fill_curve_types(CURVE_TYPE_POLY);
-
-  bke::MutableAttributeAccessor attributes = dst_curves.attributes_for_write();
-
-  bke::SpanAttributeWriter<int> fill_ids = attributes.ensure_for_write_span<int>(
-      "fill_id", bke::AttrDomain::Curve);
-  for (const int i : dst_curves.curves_range()) {
-    // fill_ids.span[i] = i + 1;
-    fill_ids.span[i] = 0;
-  }
-  fill_ids.finish();
-
-  bke::SpanAttributeWriter<float> fill_opacity = attributes.ensure_for_write_span<float>(
-      "fill_opacity", bke::AttrDomain::Curve);
-  fill_opacity.span.fill(1.0f);
-  fill_opacity.finish();
-
-  return dst_curves;
+  return vori;
 }
 
 }  // namespace algo
@@ -1500,7 +1515,12 @@ static void node_geo_exec(GeoNodeExecParams params)
           continue;
         }
         bke::CurvesGeometry &curves = drawing->strokes_for_write();
-        curves = algo::create_curves_center_line(curves, curves.curves_range(), viewinv);
+
+        const algo::VoronoiDiagram vori_a = algo::create_curves_center_line(
+            curves, curves.curves_range(), viewinv);
+
+        // curves = create_curves_from_cells(vori_a.cells, vori_a.all_edge, vori_a.out_points);
+        curves = algo::create_smooth_curves(vori_a);
         drawing->tag_topology_changed();
       }
     }
