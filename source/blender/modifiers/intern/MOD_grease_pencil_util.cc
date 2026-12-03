@@ -299,19 +299,25 @@ static IndexMask get_filtered_stroke_mask(const Object *ob,
                                           IndexMaskMemory &memory)
 {
   const IndexMask full_mask = curves.curves_range();
+
+  bke::AttributeAccessor attributes = curves.attributes();
+
+  /* Exclude fill guide strokes from being changed. */
+  const VArray<bool> is_fill_guide = *attributes.lookup_or_default<bool>(
+      ".is_fill_guide", bke::AttrDomain::Curve, false);
+  IndexMask result = IndexMask::from_predicate(
+      full_mask, memory, [&](const int curve) { return !is_fill_guide[curve]; });
+
   if (!material_filter && !material_pass_filter) {
-    return full_mask;
+    return result;
   }
 
   const int material_filter_index = BKE_object_material_index_get(
       const_cast<Object *>(ob), const_cast<Material *>(material_filter));
   const Vector<int> material_pass_by_index = get_grease_pencil_material_passes(ob);
-
-  bke::AttributeAccessor attributes = curves.attributes();
   VArray<int> stroke_materials =
       attributes.lookup_or_default<int>("material_index", bke::AttrDomain::Curve, 0).varray;
-
-  IndexMask result = IndexMask::from_predicate(full_mask, memory, [&](const int64_t stroke_i) {
+  result = IndexMask::from_predicate(result, memory, [&](const int64_t stroke_i) {
     const int material_index = stroke_materials.get(stroke_i);
     if (material_filter != nullptr) {
       const bool match = (material_index == material_filter_index);
