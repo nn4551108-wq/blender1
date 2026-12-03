@@ -738,15 +738,15 @@ void GPU_texture_free(gpu::Texture *texture)
    * update or deletion of the ImBuf or after finishing rendering with the texture in a render
    * thread. These can be concurent. We need to make sure that only one thread will delete the
    * texture. */
-  int old = texture->refcount_.fetch_sub(1, std::memory_order_seq_cst);
+  int old = texture->refcount_.fetch_sub(1, std::memory_order_seq_cst) - 1;
 
-  if (old <= 0) {
+  if (old < 0) {
     fprintf(stderr, "gpu::Texture: negative refcount\n");
-    BLI_assert(old > 0);
+    BLI_assert(old >= 0);
     return;
   }
 
-  if (old == 1) {
+  if (old == 0) {
     delete texture;
   }
 }

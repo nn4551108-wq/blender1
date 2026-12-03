@@ -890,7 +890,7 @@ gpu::Texture *GPU_texture_create_error(int dimension, bool array);
  * This avoids the texture being free between the time it is referenced by the drawing logic and
  * the time it is actually dereferenced.
  *
- * Thread-unsafe, needs external synchronization.
+ * Thread-safe, internally synchronized.
  */
 void GPU_texture_ref(gpu::Texture *texture);
 
