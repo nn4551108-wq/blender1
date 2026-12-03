@@ -50,6 +50,13 @@ class ClosureMultiFunctionForFloatCurve : public mf::MultiFunction {
       outputs[i] = BKE_curvemapping_evaluateF(curve_mapping_.get(), 0, inputs[i]);
     });
   }
+
+  void hash_unique(UniqueHashBytes &hash) const override
+  {
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(curve_mapping_.get());
+  }
 };
 
 class ClosureMultiFunctionForVectorCurves : public mf::MultiFunction {
@@ -79,6 +86,13 @@ class ClosureMultiFunctionForVectorCurves : public mf::MultiFunction {
     mask.foreach_index([&](const int64_t i) {
       BKE_curvemapping_evaluate3F(curve_mapping_.get(), outputs[i], inputs[i]);
     });
+  }
+
+  void hash_unique(UniqueHashBytes &hash) const override
+  {
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(curve_mapping_.get());
   }
 };
 
@@ -113,6 +127,13 @@ class ClosureMultiFunctionForRGBCurves : public mf::MultiFunction {
       outputs[i].a = inputs[i].a;
     });
   }
+
+  void hash_unique(UniqueHashBytes &hash) const override
+  {
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(curve_mapping_.get());
+  }
 };
 
 class ClosureMultiFunctionForColorRamp : public mf::MultiFunction {
@@ -142,6 +163,13 @@ class ClosureMultiFunctionForColorRamp : public mf::MultiFunction {
     mask.foreach_index([&](const int64_t i) {
       BKE_colorband_evaluate(color_ramp_.get(), inputs[i], outputs[i]);
     });
+  }
+
+  void hash_unique(UniqueHashBytes &hash) const override
+  {
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(color_ramp_.get());
   }
 };
 
