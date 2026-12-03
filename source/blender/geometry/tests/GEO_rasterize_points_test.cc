@@ -97,13 +97,16 @@ struct RasterizeGridSpec {
   template<typename KernelT>
   void add_kernel_weights(const float3 &index, const float weight, const int kernel_width)
   {
-    for (int x = int(index.x) - kernel_width; x <= int(index.x) + kernel_width; ++x) {
-      for (int y = int(index.y) - kernel_width; y <= int(index.y) + kernel_width; ++y) {
-        for (int z = int(index.z) - kernel_width; z <= int(index.z) + kernel_width; ++z) {
+    const int width_left = kernel_width;
+    const int width_right = kernel_width;
+    for (int x = int(index.x) - width_left; x <= int(index.x) + width_right; ++x) {
+      for (int y = int(index.y) - width_left; y <= int(index.y) + width_right; ++y) {
+        for (int z = int(index.z) - width_left; z <= int(index.z) + width_right; ++z) {
           const float factor_x = KernelT::weight(index.x - float(x));
           const float factor_y = KernelT::weight(index.y - float(y));
           const float factor_z = KernelT::weight(index.z - float(z));
-          this->add_expected(x, y, z, weight * factor_x * factor_y * factor_z);
+          const float factor = factor_x * factor_y * factor_z;
+          this->add_expected(x, y, z, weight * factor, float3(weight) * factor);
         }
       }
     }
@@ -121,30 +124,17 @@ static void test_case(const geometry::KernelType kernel_type, const RasterizeGri
   Vector<float3> values_v = {float3(1.0f), float3(1.0f), float3(1.0f)};
 
   Vector<geometry::PointDataGridAttributeInfo> point_data_grid_attributes;
-  Vector<geometry::PointRasterizeAttributeInfo> point_rasterize_attributes;
   point_data_grid_attributes.append({"values_f", values_f.as_span()});
   point_data_grid_attributes.append({"values_v", values_v.as_span()});
-  point_rasterize_attributes.append({"values_f", geometry::PointRasterizeType::Scalar});
-  point_rasterize_attributes.append({"values_v", geometry::PointRasterizeType::Vector});
-
   const geometry::MappedPointDataGrid point_data_grid = geometry::points_to_point_data_grid(
       positions, point_data_grid_attributes, spec.transform());
 
+  Vector<geometry::PointRasterizeAttributeInfo> point_rasterize_attributes;
+  point_rasterize_attributes.append({"values_f", geometry::PointRasterizeType::Scalar});
+  point_rasterize_attributes.append({"values_v", geometry::PointRasterizeType::Vector});
   Array<bke::GVolumeGrid> attribute_grids(2);
   geometry::points_rasterize(
       point_data_grid, kernel_type, point_rasterize_attributes, spec.transform(), attribute_grids);
-
-  // {
-  //   bke::VolumeTreeAccessToken tree_token;
-  //   std::cout << "Active: [" << std::endl;
-  //   for (auto iter = attribute_grids[0].typed<float>().grid(tree_token).cbeginValueOn(); iter;
-  //        ++iter)
-  //   {
-  //     std::cout << iter.getCoord() << " = " << *iter << ", " << std::endl;
-  //   }
-  //   std::cout << "]" << std::endl;
-  // }
-
   EXPECT_GRID_SPEC(spec.values_f_spec(), attribute_grids[0]);
   EXPECT_GRID_SPEC(spec.values_v_spec(), attribute_grids[1]);
 }
@@ -156,9 +146,9 @@ TEST(rasterize_points, nearest_point)
   const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
   RasterizeGridSpec spec(grid_transform);
   /* For nearest-point kernel test explicit weights. The sharp discontinuity at +-0.5 makes the
-   * active value depend on exact grid transform and the point at 0.5f is assigned to index (0, 0,
-   * 0). Using the kernel weight function would instead assign to index (1, 1, 1) because of
-   * rounding. */
+   * active value depend on exact grid transform and the point at 0.5f is assigned
+   * to index (0, 0, 0). Using the kernel weight function would instead assign to index (1, 1, 1)
+   * because of rounding. */
   spec.add_expected(0, 0, 0, 1.0f);
   spec.activate_box(-1, -1, -1, 1, 1, 1);
 
