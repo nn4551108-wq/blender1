@@ -21,6 +21,7 @@
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_ordered_edge.hh"
 #include "BLI_span.hh"
 
 #include "BLT_translation.hh"
@@ -161,7 +162,7 @@ struct StitchState {
   /* edge storage */
   UvEdge *edges;
   /* hash for quick lookup of edges */
-  Map<uint2, UvEdge *> edge_hash;
+  Map<OrderedEdge, UvEdge *> edge_hash;
   /* which islands to stop at (to make active) when pressing 'I' */
   bool *island_is_stitchable;
   /** Original-bounds state, only allocated when "Original Bounds" is in use. */
@@ -679,7 +680,7 @@ static void state_delete_all(StitchStateContainer *ssc)
   }
 }
 
-static void stitch_uv_edge_generate_linked_edges(const Map<uint2, UvEdge *> &edge_hash,
+static void stitch_uv_edge_generate_linked_edges(const Map<OrderedEdge, UvEdge *> &edge_hash,
                                                  StitchState *state)
 {
   UvEdge *edges = state->edges;
@@ -716,18 +717,13 @@ static void stitch_uv_edge_generate_linked_edges(const Map<uint2, UvEdge *> &edg
         }
 
         if (iter2) {
-          int index1 = map[iter1 - element_map->storage];
-          int index2 = map[iter2 - element_map->storage];
+          const int index1 = map[iter1 - element_map->storage];
+          const int index2 = map[iter2 - element_map->storage];
           UvEdge *edge2, *eiter;
           bool valid = true;
 
-          /* make sure the indices are well behaved */
-          if (index1 > index2) {
-            std::swap(index1, index2);
-          }
-
           /* get the edge from the hash */
-          edge2 = edge_hash.lookup_default(uint2(uint(index1), uint(index2)), nullptr);
+          edge2 = edge_hash.lookup_default(OrderedEdge(index1, index2), nullptr);
 
           /* more iteration to make sure non-manifold case is handled nicely */
           for (eiter = edge; eiter; eiter = eiter->next) {
@@ -1873,14 +1869,10 @@ static UvEdge *uv_edge_get(BMLoop *l, StitchState *state)
     return nullptr;
   }
 
-  int uv1 = state->map[element1 - state->element_map->storage];
-  int uv2 = state->map[element2 - state->element_map->storage];
+  const int uv1 = state->map[element1 - state->element_map->storage];
+  const int uv2 = state->map[element2 - state->element_map->storage];
 
-  if (uv1 > uv2) {
-    std::swap(uv1, uv2);
-  }
-
-  return state->edge_hash.lookup_default(uint2(uint(uv1), uint(uv2)), nullptr);
+  return state->edge_hash.lookup_default(OrderedEdge(uv1, uv2), nullptr);
 }
 
 static StitchState *stitch_init(const Scene *scene,
@@ -1890,7 +1882,7 @@ static StitchState *stitch_init(const Scene *scene,
                                 const Span<UvElementID> to_select)
 {
   /* for fast edge lookup... */
-  Map<uint2, UvEdge *> temp_edge_hash;
+  Map<OrderedEdge, UvEdge *> temp_edge_hash;
   /* ...and actual edge storage */
   UvEdge *edges;
   int total_edges;
@@ -1965,6 +1957,8 @@ static StitchState *stitch_init(const Scene *scene,
     return nullptr;
   }
 
+  temp_edge_hash.reserve(state->element_map->total_uvs);
+
   /* Index for the UvElements. */
   int counter = -1;
   /* initialize the unique UVs and map */
@@ -2015,7 +2009,7 @@ static StitchState *stitch_init(const Scene *scene,
       }
 
       UvEdge *&edge = temp_edge_hash.lookup_or_add(
-          uint2(all_edges[counter].uv1, all_edges[counter].uv2), nullptr);
+          OrderedEdge(all_edges[counter].uv1, all_edges[counter].uv2), nullptr);
       if (edge) {
         edge->flag = 0;
       }
@@ -2052,7 +2046,7 @@ static StitchState *stitch_init(const Scene *scene,
   /* Refill an edge hash to create edge connectivity data. */
   state->edge_hash.reserve(total_edges);
   for (i = 0; i < total_edges; i++) {
-    state->edge_hash.add_new(uint2(edges[i].uv1, edges[i].uv2), edges + i);
+    state->edge_hash.add_new(OrderedEdge(edges[i].uv1, edges[i].uv2), edges + i);
   }
   stitch_uv_edge_generate_linked_edges(state->edge_hash, state);
 
@@ -2125,11 +2119,7 @@ static StitchState *stitch_init(const Scene *scene,
                 BM_iter_at_index(nullptr, BM_LOOPS_OF_FACE, efa, (elementIndex + 1) % efa->len)));
         uv2 = map[element - state->element_map->storage];
 
-        if (uv1 > uv2) {
-          std::swap(uv1, uv2);
-        }
-
-        UvEdge *edge = state->edge_hash.lookup_default(uint2(uint(uv1), uint(uv2)), nullptr);
+        UvEdge *edge = state->edge_hash.lookup_default(OrderedEdge(uv1, uv2), nullptr);
 
         stitch_select_edge(edge, state, true);
       }
