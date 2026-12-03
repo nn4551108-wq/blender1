@@ -19,6 +19,7 @@
 
 #include FT_FREETYPE_H
 #include FT_GLYPH_H
+#include FT_TRUETYPE_TABLES_H
 
 #include "BLI_fileops.hh"
 #include "BLI_math_rotation_c.hh"
@@ -1204,6 +1205,46 @@ int BLF_get_variation_coords(int fontid, uint32_t r_tags[], float r_values[], co
     return 0;
   }
   return blf_glyph_variation_coords_get(font, r_tags, r_values, coords_max);
+}
+
+uchar *BLF_sfnt_data_from_mem(const uchar *mem, const int mem_size, size_t *r_size)
+{
+  if (r_size) {
+    *r_size = 0;
+  }
+  if (!mem || mem_size <= 0) {
+    return nullptr;
+  }
+
+  /* Temporary font loaded only for decompression (e.g. WOFF/WOFF2), not registered as a font ID
+   * so it isn't shared with other users of the font. */
+  FontBLF *font = blf_font_new_from_mem(nullptr, mem, size_t(mem_size));
+  if (!font) {
+    return nullptr;
+  }
+
+  uchar *data = nullptr;
+  {
+    std::scoped_lock lock(ft_lib_mutex);
+    if (blf_ensure_face(font) && FT_IS_SFNT(font->face)) {
+      FT_ULong length = 0;
+      if (FT_Load_Sfnt_Table(font->face, 0, 0, nullptr, &length) == FT_Err_Ok && length > 0) {
+        data = MEM_new_array_uninitialized<uchar>(length, __func__);
+        if (FT_Load_Sfnt_Table(font->face, 0, 0, data, &length) == FT_Err_Ok) {
+          if (r_size) {
+            *r_size = size_t(length);
+          }
+        }
+        else {
+          MEM_delete_void(static_cast<void *>(data));
+          data = nullptr;
+        }
+      }
+    }
+  }
+
+  blf_font_free(font);
+  return data;
 }
 
 bool BLF_character_to_curves(int fontid,

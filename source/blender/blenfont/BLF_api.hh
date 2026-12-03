@@ -125,6 +125,14 @@ bool BLF_get_vfont_metrics(int fontid, float *ascend_ratio, float *em_ratio, flo
  */
 int BLF_get_variation_coords(int fontid, uint32_t r_tags[], float r_values[], int coords_max);
 
+/**
+ * Extract an uncompressed SFNT font copy from `mem` (e.g. for WOFF/WOFF2 fonts that FreeType
+ * decompresses). The caller owns the returned buffer and must free it with `MEM_delete_void`.
+ *
+ * \return null when `mem` is not a valid SFNT/WOFF/WOFF2 font.
+ */
+unsigned char *BLF_sfnt_data_from_mem(const unsigned char *mem, int mem_size, size_t *r_size);
+
 #define BLF_VFONT_METRICS_SCALE_DEFAULT float(1.0 / 1000.0)
 #define BLF_VFONT_METRICS_EM_RATIO_DEFAULT 1.0f
 #define BLF_VFONT_METRICS_ASCEND_RATIO_DEFAULT 0.8f

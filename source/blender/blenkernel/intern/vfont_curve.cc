@@ -770,6 +770,11 @@ struct VFontShapeData {
 
 #ifdef WITH_HARFBUZZ
 
+static void vfont_hb_blob_data_free(void *data)
+{
+  MEM_delete_void(data);
+}
+
 static hb_font_t *vfont_hb_font_create(const VFont *vfont, const VFontData *vfd)
 {
   const Span<uint8_t> data = BKE_vfont_file_data(vfont);
@@ -787,7 +792,26 @@ static hb_font_t *vfont_hb_font_create(const VFont *vfont, const VFontData *vfd)
 
   if (hb_face_get_glyph_count(face) == 0) {
     hb_face_destroy(face);
-    return nullptr;
+    face = nullptr;
+
+    /* HarfBuzz can't read WOFF/WOFF2 directly; let FreeType decompress to SFNT. */
+    size_t sfnt_size = 0;
+    uchar *sfnt_data = BLF_sfnt_data_from_mem(data.data(), int(data.size()), &sfnt_size);
+    if (!sfnt_data) {
+      return nullptr;
+    }
+    hb_blob_t *sfnt_blob = hb_blob_create(reinterpret_cast<const char *>(sfnt_data),
+                                          uint(sfnt_size),
+                                          HB_MEMORY_MODE_READONLY,
+                                          sfnt_data,
+                                          vfont_hb_blob_data_free);
+    face = hb_face_create(sfnt_blob, 0);
+    hb_blob_destroy(sfnt_blob);
+
+    if (hb_face_get_glyph_count(face) == 0) {
+      hb_face_destroy(face);
+      return nullptr;
+    }
   }
 
   hb_font_t *font = hb_font_create(face);
