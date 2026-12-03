@@ -2348,7 +2348,7 @@ bool PartialWriteContext::write_impl(const char *write_filepath,
   }
   make_local_libs.clear();
 
-  // BLI_assert(this->is_valid());
+  BLI_assert(this->is_valid());
 
   return BLO_write_file(
       &this->bmain, write_filepath, write_flags, &blend_file_write_params, &reports);

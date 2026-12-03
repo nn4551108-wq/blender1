@@ -513,7 +513,7 @@ static std::string localize_asset_files(StringRefNull working_directory,
 
       ID *id_iter;
 
-      /* Sync `session_uid` between imported libraries and loaded localized blend file. */
+      /* Sync `session_uid` between imported IDs and IDs from the localized blend file. */
       FOREACH_MAIN_ID_BEGIN (localized_file->main, id_iter) {
         ID *id = BKE_libblock_find_name_and_library_filepath(&temp_link_main,
                                                              id_iter->id_type(),
