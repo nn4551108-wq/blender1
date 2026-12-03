@@ -964,8 +964,8 @@ static bool strip_read_data_cb(Strip *strip, void *user_data)
   /* Do as early as possible, so that other parts of reading can rely on valid session UID. */
   relations_session_uid_generate(strip);
 
-  BLO_read_struct(reader, Strip, &strip->input1);
-  BLO_read_struct(reader, Strip, &strip->input2);
+  BLO_read_struct_multi_users(reader, Strip, &strip->input1);
+  BLO_read_struct_multi_users(reader, Strip, &strip->input2);
   BLO_read_string(reader, &strip->scene_view_layer_name);
 
   if (strip->effectdata) {

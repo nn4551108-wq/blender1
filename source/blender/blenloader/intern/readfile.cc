@@ -280,8 +280,26 @@ struct NewAddress {
   int64_t alloc_len;
 
   /** `nr` is "user count" for data, and ID code for libdata. */
-  int nr;
+  uint16_t nr;
+
+  enum Tag : uint16_t {
+    IS_SHARED = 1 << 0,
+  };
+  Tag tag;
 };
+ENUM_OPERATORS(NewAddress::Tag);
+
+static void newdataadr_entry_increase_user(NewAddress *entry, const bool allow_multi_users)
+{
+  entry->nr++;
+  if (allow_multi_users) {
+    entry->tag |= NewAddress::Tag::IS_SHARED;
+  }
+  else if (entry->nr > 1 && !flag_is_set(entry->tag, NewAddress::Tag::IS_SHARED)) {
+    printf("foo\n");
+    BLI_assert_unreachable();
+  }
+}
 
 struct OldNewMap {
   Map<const void *, NewAddress> map;
@@ -313,27 +331,36 @@ static NewAddress *oldnewmap_lookup_entry(OldNewMap *onm, const void *oldaddr)
  * \return `true` if the \a oldaddr key has been successfully added to the \a onm, and no existing
  * entry was overwritten.
  */
-static bool oldnewmap_insert(
-    OldNewMap *onm, const void *oldaddr, void *newaddr, const int nr, const int64_t alloc_len = 0)
+static bool oldnewmap_insert(OldNewMap *onm,
+                             const void *oldaddr,
+                             void *newaddr,
+                             const uint16_t nr,
+                             const int64_t alloc_len = 0)
 {
   if (!oldnewmap_key_is_valid(oldaddr) || newaddr == nullptr) {
     return false;
   }
 
-  return onm->map.add_overwrite(oldaddr, NewAddress{newaddr, alloc_len, nr});
+  return onm->map.add_overwrite(oldaddr, NewAddress{newaddr, alloc_len, nr, {}});
 }
 /** Same as above, but never overwrites a key already present in the #OldNewMap. */
-static bool oldnewmap_insert_no_overwrite(
-    OldNewMap *onm, const void *oldaddr, void *newaddr, const int nr, const int64_t alloc_len = 0)
+static bool oldnewmap_insert_no_overwrite(OldNewMap *onm,
+                                          const void *oldaddr,
+                                          void *newaddr,
+                                          const uint16_t nr,
+                                          const int64_t alloc_len = 0)
 {
   if (!oldnewmap_key_is_valid(oldaddr) || newaddr == nullptr) {
     return false;
   }
 
-  return onm->map.add(oldaddr, NewAddress{newaddr, alloc_len, nr});
+  return onm->map.add(oldaddr, NewAddress{newaddr, alloc_len, nr, {}});
 }
 
-static void oldnewmap_lib_insert(FileData *fd, const void *oldaddr, ID *newaddr, const int id_code)
+static void oldnewmap_lib_insert(FileData *fd,
+                                 const void *oldaddr,
+                                 ID *newaddr,
+                                 const uint16_t id_code)
 {
   oldnewmap_insert(fd->libmap, oldaddr, newaddr, id_code);
 }
@@ -349,6 +376,7 @@ void blo_do_versions_oldnewmap_insert(OldNewMap *onm,
 static void *oldnewmap_lookup_and_inc(OldNewMap *onm,
                                       const void *addr,
                                       const bool increase_users,
+                                      const bool allow_multi_users,
                                       int64_t *r_alloc_len = nullptr)
 {
   NewAddress *entry = oldnewmap_lookup_entry(onm, addr);
@@ -356,7 +384,7 @@ static void *oldnewmap_lookup_and_inc(OldNewMap *onm,
     return nullptr;
   }
   if (increase_users) {
-    entry->nr++;
+    newdataadr_entry_increase_user(entry, allow_multi_users);
   }
   if (r_alloc_len) {
     *r_alloc_len = entry->alloc_len;
@@ -371,7 +399,8 @@ static void *oldnewmap_liblookup(OldNewMap *onm, const void *addr, const bool is
     return nullptr;
   }
 
-  ID *id = static_cast<ID *>(oldnewmap_lookup_and_inc(onm, addr, false));
+  ID *id = static_cast<ID *>(
+      oldnewmap_lookup_and_inc(onm, addr, false, /*allow_multi_users=*/false));
   if (id == nullptr) {
     return nullptr;
   }
@@ -1556,13 +1585,15 @@ short BLO_version_from_file(const char *filepath)
 /* Only direct data-blocks. */
 static void *newdataadr(FileData *fd, const void *adr, int64_t *r_alloc_len = nullptr)
 {
-  return oldnewmap_lookup_and_inc(fd->datamap, adr, true, r_alloc_len);
+  return oldnewmap_lookup_and_inc(
+      fd->datamap, adr, true, /*allow_multi_users=*/false, r_alloc_len);
 }
 
 /* Only direct data-blocks. */
 static void *newdataadr_no_us(FileData *fd, const void *adr, int64_t *r_alloc_len = nullptr)
 {
-  return oldnewmap_lookup_and_inc(fd->datamap, adr, false, r_alloc_len);
+  return oldnewmap_lookup_and_inc(
+      fd->datamap, adr, false, /*allow_multi_users=*/false, r_alloc_len);
 }
 
 /**
@@ -1576,7 +1607,7 @@ static NewAddress *newdataadr_entry(FileData *fd, const void *adr)
 
 void *blo_read_get_new_globaldata_address(FileData *fd, const void *adr)
 {
-  return oldnewmap_lookup_and_inc(fd->globmap, adr, true);
+  return oldnewmap_lookup_and_inc(fd->globmap, adr, true, /*allow_multi_users=*/true);
 }
 
 /* only lib data */
@@ -2114,7 +2145,7 @@ static void read_list_with_size(BlendDataReader *reader,
     return;
   }
 
-  void *poin = blo_read_struct_impl(reader, list->first_, expected_elem_size);
+  void *poin = blo_read_struct_impl(reader, list->first_, expected_elem_size, false);
   if (extra_old_new_map && list->first_) {
     oldnewmap_insert(extra_old_new_map, list->first_, poin, 0);
   }
@@ -2123,7 +2154,7 @@ static void read_list_with_size(BlendDataReader *reader,
   Link *ln = static_cast<Link *>(list->first_);
   Link *prev = nullptr;
   while (ln) {
-    poin = blo_read_struct_impl(reader, ln->next, expected_elem_size);
+    poin = blo_read_struct_impl(reader, ln->next, expected_elem_size, false);
     if (extra_old_new_map && ln->next) {
       oldnewmap_insert(extra_old_new_map, ln->next, poin, 0);
     }
@@ -2284,7 +2315,7 @@ static void direct_link_id_embedded_id(BlendDataReader *reader,
 
         const IDTypeInfo *type_info = BKE_idtype_get_info_from_idcode(id_type);
         *embedded_id_p = static_cast<ID *>(
-            blo_read_struct_impl(reader, *embedded_id_p, type_info->struct_size));
+            blo_read_struct_impl(reader, *embedded_id_p, type_info->struct_size, false));
         ID *embedded_id = *embedded_id_p;
         if (embedded_id == nullptr || !BKE_idtype_idcode_is_valid(embedded_id->id_type())) {
           BLO_reportf_wrap(
@@ -3482,7 +3513,7 @@ static void read_libblock_undo_restore_identical(
   /* Insert into library map for lookup by newly read datablocks (with pointer value bhead->old).
    * Note that existing datablocks in memory (which pointer value would be id_old) are not
    * remapped, so no need to store this info here. */
-  oldnewmap_lib_insert(fd, bhead->old, id_old, bhead->code);
+  oldnewmap_lib_insert(fd, bhead->old, id_old, ID_Type(bhead->code));
 
   BKE_main_idmap_insert_id(fd->new_idmap_uid, id_old);
 
@@ -3676,7 +3707,7 @@ static bool read_libblock_undo_restore(
     if (id_old) {
       BLI_assert(id_old ==
                  static_cast<ID *>(BKE_main_idmap_lookup_uid(fd->new_idmap_uid, id->session_uid)));
-      oldnewmap_lib_insert(fd, bhead->old, id_old, bhead->code);
+      oldnewmap_lib_insert(fd, bhead->old, id_old, ID_Type(bhead->code));
     }
     return true;
   }
@@ -3821,7 +3852,7 @@ static BHead *read_libblock(FileData *fd,
    * Note that existing datablocks in memory (which pointer value would be id_old) are not remapped
    * remapped anymore, so no need to store this info here. */
   ID *id_target = (do_partial_undo && id_old != nullptr) ? id_old : id;
-  oldnewmap_lib_insert(fd, bhead->old, id_target, bhead->code);
+  oldnewmap_lib_insert(fd, bhead->old, id_target, ID_Type(bhead->code));
 
   if (r_id) {
     *r_id = id_target;
@@ -5507,7 +5538,7 @@ static void read_id_in_lib(FileData *fd,
      * (B) forest.blend: contains Forest collection linking in Tree from tree.blend.
      * (C) shot.blend: links in both Tree from tree.blend and Forest from forest.blend.
      */
-    oldnewmap_lib_insert(fd, bhead->old, id, bhead->code);
+    oldnewmap_lib_insert(fd, bhead->old, id, ID_Type(bhead->code));
 
     /* Commented because this can print way too much. */
 #if 0
@@ -5840,7 +5871,7 @@ static ID *link_named_part(
     else {
       /* already linked */
       CLOG_WARN(&LOG, "Append: ID '%s' is already linked", id->name);
-      oldnewmap_lib_insert(fd, bhead->old, id, bhead->code);
+      oldnewmap_lib_insert(fd, bhead->old, id, ID_Type(bhead->code));
       if (!force_indirect && (id->tag & ID_TAG_INDIRECT)) {
         id->tag &= ~ID_TAG_INDIRECT;
         id->flag &= ~ID_FLAG_INDIRECT_WEAK_LINK;
@@ -6602,14 +6633,18 @@ static void *blo_verify_data_address(FileData *fd,
   return new_address;
 }
 
-void *blo_read_raw_address_impl(BlendDataReader *reader, const void *old_address)
+void *blo_read_raw_address_impl(BlendDataReader *reader,
+                                const void *old_address,
+                                const bool increase_users)
 {
-  return newdataadr(reader->fd, old_address);
+  return increase_users ? newdataadr(reader->fd, old_address) :
+                          newdataadr_no_us(reader->fd, old_address);
 }
 
 void *blo_read_struct_impl(BlendDataReader *reader,
                            const void *old_address,
-                           const size_t expected_size)
+                           const size_t expected_size,
+                           const bool allow_multi_users)
 {
   NewAddress *entry = newdataadr_entry(reader->fd, old_address);
   if (entry == nullptr) {
@@ -6618,7 +6653,7 @@ void *blo_read_struct_impl(BlendDataReader *reader,
   void *new_address = blo_verify_data_address(
       reader->fd, entry->newp, old_address, entry->alloc_len, expected_size);
   if (new_address) {
-    entry->nr++;
+    newdataadr_entry_increase_user(entry, allow_multi_users);
   }
   return new_address;
 }
@@ -6644,9 +6679,10 @@ static void *blo_check_data_address_nonnull(FileData *fd,
 
 void *blo_read_struct_nonnull_impl(BlendDataReader *reader,
                                    const void *old_address,
-                                   const size_t expected_size)
+                                   const size_t expected_size,
+                                   const bool allow_multi_users)
 {
-  void *new_address = blo_read_struct_impl(reader, old_address, expected_size);
+  void *new_address = blo_read_struct_impl(reader, old_address, expected_size, allow_multi_users);
   return blo_check_data_address_nonnull(reader->fd, old_address, new_address);
 }
 
@@ -6662,6 +6698,7 @@ bool blo_read_array_impl(BlendDataReader *reader,
                          const int64_t array_size,
                          const int elems,
                          const size_t elem_size,
+                         const bool allow_multi_users,
                          void **ptr_p)
 {
   int64_t total_elems;
@@ -6693,9 +6730,22 @@ bool blo_read_array_impl(BlendDataReader *reader,
     }
   }
   BLI_assert((reader->fd->flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
-  entry->nr++;
+  newdataadr_entry_increase_user(entry, allow_multi_users);
   *ptr_p = entry->newp;
   return true;
+}
+
+static void *read_struct_by_name_array(BlendDataReader *reader,
+                                       const StringRef struct_name,
+                                       const int64_t items_num,
+                                       const void *old_address,
+                                       const bool allow_multi_users)
+{
+  const int struct_index = DNA_struct_find_with_alias(reader->fd->memsdna, struct_name);
+  BLI_assert(DNA_struct_identifier(const_cast<SDNA *>(reader->fd->memsdna), struct_index) ==
+             struct_name);
+  const size_t struct_size = size_t(DNA_struct_size(reader->fd->memsdna, struct_index));
+  return blo_read_struct_impl(reader, old_address, struct_size * items_num, allow_multi_users);
 }
 
 void *BLO_read_struct_by_name_array(BlendDataReader *reader,
@@ -6703,11 +6753,15 @@ void *BLO_read_struct_by_name_array(BlendDataReader *reader,
                                     const int64_t items_num,
                                     const void *old_address)
 {
-  const int struct_index = DNA_struct_find_with_alias(reader->fd->memsdna, struct_name);
-  BLI_assert(DNA_struct_identifier(const_cast<SDNA *>(reader->fd->memsdna), struct_index) ==
-             struct_name);
-  const size_t struct_size = size_t(DNA_struct_size(reader->fd->memsdna, struct_index));
-  return blo_read_struct_impl(reader, old_address, struct_size * items_num);
+  return read_struct_by_name_array(reader, struct_name, items_num, old_address, false);
+}
+
+void *BLO_read_struct_by_name_array_multi_users(BlendDataReader *reader,
+                                                const StringRef struct_name,
+                                                const int64_t items_num,
+                                                const void *old_address)
+{
+  return read_struct_by_name_array(reader, struct_name, items_num, old_address, true);
 }
 
 ID *BLO_read_get_new_id_address(BlendLibReader *reader,
@@ -6783,7 +6837,7 @@ void BLO_read_struct_list_with_type_size(BlendDataReader *reader,
       continue;
     }
 
-    entry->nr++;
+    newdataadr_entry_increase_user(entry, false);
     ln->next = nullptr;
     ln->prev = prev;
     if (prev) {
@@ -6813,7 +6867,7 @@ void *blo_read_struct_with_type_size_impl(BlendDataReader *reader,
   {
     return nullptr;
   }
-  entry->nr++;
+  newdataadr_entry_increase_user(entry, false);
   return new_address;
 }
 
@@ -6901,7 +6955,7 @@ bool blo_read_pointer_array_impl(BlendDataReader *reader, const int64_t array_si
     return false;
   }
 
-  entry->nr++;
+  newdataadr_entry_increase_user(entry, false);
   void *orig_array = entry->newp;
   void *final_array = nullptr;
 
