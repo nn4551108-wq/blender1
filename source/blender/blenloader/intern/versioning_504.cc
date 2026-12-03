@@ -181,7 +181,7 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 9)) {
     for (Brush &brush : bmain->brushes) {
-      if ((brush.ob_mode & OB_MODE_TEXTURE_PAINT) != 0) {
+      if (brush.ob_mode & OB_MODE_TEXTURE_PAINT) {
         BKE_brush_init_mesh_automasking_settings(&brush);
       }
     }
@@ -220,6 +220,41 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
     for (Brush &brush : bmain->brushes) {
       bke::brush::curves_ensure(brush);
+    }
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
+    for (Brush &brush : bmain->brushes) {
+      if (!brush.curve_plane_offset) {
+        brush.curve_plane_offset = BKE_paint_default_curve();
+      }
+      if (!brush.curve_area_radius) {
+        brush.curve_area_radius = BKE_paint_default_curve();
+      }
+      if (!brush.curve_flow) {
+        brush.curve_flow = brush.paint_flags & BRUSH_PAINT_UNUSED_3 ?
+                               BKE_paint_default_curve_inverted() :
+                               BKE_paint_default_curve();
+      }
+      if (!brush.curve_wet_mix) {
+        brush.curve_wet_mix = brush.paint_flags & BRUSH_PAINT_UNUSED_4 ?
+                                  BKE_paint_default_curve_inverted() :
+                                  BKE_paint_default_curve();
+      }
+      if (!brush.curve_wet_persistence) {
+        brush.curve_wet_persistence = brush.paint_flags & BRUSH_PAINT_UNUSED_5 ?
+                                          BKE_paint_default_curve_inverted() :
+                                          BKE_paint_default_curve();
+      }
+      if (!brush.curve_density) {
+        brush.curve_density = brush.paint_flags & BRUSH_PAINT_UNUSED_6 ?
+                                  BKE_paint_default_curve_inverted() :
+                                  BKE_paint_default_curve();
+      }
+
+      /* Pressure inversion is now handled by the pressure curves. */
+      brush.paint_flags &= ~(BRUSH_PAINT_UNUSED_3 | BRUSH_PAINT_UNUSED_4 | BRUSH_PAINT_UNUSED_5 |
+                             BRUSH_PAINT_UNUSED_6);
     }
   }
 
