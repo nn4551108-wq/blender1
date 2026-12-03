@@ -123,8 +123,11 @@ float3 ArmatureImportContext::calc_bone_incoming_dir(const ufbx_node *node,
  * by multiples of 90 degrees. */
 static ufbx_matrix make_bone_correction_matrix(int axis, float sign)
 {
-  float3 new_x, new_y(0.0f), new_z;
-  new_y[axis] = sign;
+  BLI_assert(axis >= 0 && axis <= 2);
+  const float3 new_y = axis == 0 ? float3(sign, 0.0f, 0.0f) :
+                       axis == 1 ? float3(0.0f, sign, 0.0f) :
+                                   float3(0.0f, 0.0f, sign);
+  float3 new_x, new_z;
   if (axis != 2) {
     new_z = float3(0.0f, 0.0f, 1.0f);
     new_x = math::cross(new_y, new_z);
