@@ -2179,7 +2179,7 @@ static void after_liblink_id_process(BlendLibReader *reader, ID *id)
     id_type->blend_read_after_liblink(reader, id);
   }
 
-  if (G.debug & G_DEBUG_BLEND_SANITIZE) {
+  if (G.debug & G_DEBUG_IO) {
     if ((id_type->sanitize_data != nullptr) && !BLO_read_lib_is_undo(reader)) {
       BlendFileReadReport *reports = BLO_read_lib_reports(reader);
       id_type->sanitize_data(id, reports ? reports->reports : nullptr);

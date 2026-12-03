@@ -245,7 +245,7 @@ struct IDTypeInfo {
    * Optional support for repairing an invalid data-block's data.
    * Any changes should report a warning.
    *
-   * This may be slow, only run it on request, see #G_DEBUG_BLEND_SANITIZE.
+   * This may be slow, only run it on request, see #G_DEBUG_IO.
    *
    * \note Part of the intent of this feature is for developers to be able to
    * easily detect of a bug is caused by corrupt blend-file data.

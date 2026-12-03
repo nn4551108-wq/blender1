@@ -1951,9 +1951,7 @@ static void write_file_main_validate_pre(Main &bmain,
     return;
   }
 
-  const bool do_validate = (G.debug & (G_DEBUG_IO | G_DEBUG_BLEND_SANITIZE)) != 0;
-
-  if (do_validate) {
+  if (G.debug & G_DEBUG_IO) {
     BKE_report(
         reports, RPT_DEBUG, "Checking validity of current .blend file *BEFORE* save to disk");
   }
@@ -1966,7 +1964,7 @@ static void write_file_main_validate_pre(Main &bmain,
                "(see console for details)");
   }
 
-  if (do_validate) {
+  if (G.debug & G_DEBUG_IO) {
     BLO_main_validate_libraries(&bmain, reports);
   }
 
@@ -1997,7 +1995,7 @@ static void write_file_main_validate_post(Main *bmain, ReportList *reports)
     return;
   }
 
-  if (G.debug & (G_DEBUG_IO | G_DEBUG_BLEND_SANITIZE)) {
+  if (G.debug & G_DEBUG_IO) {
     BKE_report(
         reports, RPT_DEBUG, "Checking validity of current .blend file *AFTER* save to disk");
     BLO_main_validate_libraries(bmain, reports);
