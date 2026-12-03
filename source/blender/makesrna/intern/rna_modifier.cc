@@ -1447,7 +1447,9 @@ static void rna_UVProjectModifier_num_projectors_set(PointerRNA *ptr, int value)
 static void rna_OceanModifier_init_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
   OceanModifierData *omd = static_cast<OceanModifierData *>(ptr->data);
-
+  if (omd->bakeend < omd->bakestart) {
+    omd->bakeend = omd->bakestart;
+  }
   BKE_ocean_free_modifier_cache(omd);
   rna_Modifier_update(bmain, scene, ptr);
 }
