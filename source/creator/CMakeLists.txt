@@ -1675,22 +1675,7 @@ elseif(WIN32)
       DEBUG
     )
   endif()
-  if(WITH_TBB_MALLOC_PROXY)
-    windows_install_shared_manifest(
-      FILES
-        ${LIBDIR}/tbb/bin/tbbmalloc.dll
-        ${LIBDIR}/tbb/bin/tbbmalloc_proxy.dll
-      RELEASE
-    )
-    windows_install_shared_manifest(
-      FILES
-        ${LIBDIR}/tbb/bin/tbbmalloc_debug.dll
-        ${LIBDIR}/tbb/bin/tbbmalloc_proxy_debug.dll
-      DEBUG
-    )
-    list(APPEND LIB ${TBB_MALLOC_LIBRARIES})
-  elseif(WITH_TBB AND EXISTS ${LIBDIR}/tbb/bin/tbbmalloc.dll)
-    # Used by OpenEXR's allocator (see `imb_initopenexr`).
+  if(TBB_MALLOC_LIBRARIES)
     windows_install_shared_manifest(
       FILES ${LIBDIR}/tbb/bin/tbbmalloc.dll
       RELEASE
@@ -1699,6 +1684,17 @@ elseif(WIN32)
       FILES ${LIBDIR}/tbb/bin/tbbmalloc_debug.dll
       DEBUG
     )
+    if(WITH_TBB_MALLOC_PROXY)
+      windows_install_shared_manifest(
+        FILES ${LIBDIR}/tbb/bin/tbbmalloc_proxy.dll
+        RELEASE
+      )
+      windows_install_shared_manifest(
+        FILES ${LIBDIR}/tbb/bin/tbbmalloc_proxy_debug.dll
+        DEBUG
+      )
+      list(APPEND LIB ${TBB_MALLOC_LIBRARIES})
+    endif()
   endif()
 
   if(EXISTS ${LIBDIR}/sndfile/lib/sndfile.dll)

@@ -780,6 +780,12 @@ if(WITH_TBB)
       debug ${TBB_LIBRARIES_DEBUG}
     )
     get_target_property(TBB_INCLUDE_DIRS TBB::tbb INTERFACE_INCLUDE_DIRECTORIES)
+    get_target_property(TBB_MALLOC_LIBRARIES_RELEASE TBB::tbbmalloc LOCATION_RELEASE)
+    get_target_property(TBB_MALLOC_LIBRARIES_DEBUG TBB::tbbmalloc LOCATION_DEBUG)
+    set(TBB_MALLOC_LIBRARIES
+      optimized ${TBB_MALLOC_LIBRARIES_RELEASE}
+      debug ${TBB_MALLOC_LIBRARIES_DEBUG}
+    )
   else()
     if(EXISTS ${LIBDIR}/tbb/lib/tbb12.lib) # 4.4
       set(TBB_LIBRARIES
@@ -794,11 +800,11 @@ if(WITH_TBB)
     endif()
     set(TBB_INCLUDE_DIR ${LIBDIR}/tbb/include)
     set(TBB_INCLUDE_DIRS ${TBB_INCLUDE_DIR})
+    set(TBB_MALLOC_LIBRARIES
+      optimized ${LIBDIR}/tbb/lib/tbbmalloc.lib
+      debug ${LIBDIR}/tbb/lib/tbbmalloc_debug.lib
+    )
     if(WITH_TBB_MALLOC_PROXY)
-      set(TBB_MALLOC_LIBRARIES
-        optimized ${LIBDIR}/tbb/lib/tbbmalloc.lib
-        debug ${LIBDIR}/tbb/lib/tbbmalloc_debug.lib
-      )
       add_definitions(-DWITH_TBB_MALLOC)
     endif()
   endif()

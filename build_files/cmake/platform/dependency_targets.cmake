@@ -23,6 +23,15 @@ if(WITH_TBB)
   target_link_libraries(bf_deps_optional_tbb INTERFACE ${TBB_LIBRARIES})
 endif()
 
+add_library(bf_deps_optional_tbb_malloc INTERFACE)
+add_library(bf::dependencies::optional::tbb::malloc ALIAS bf_deps_optional_tbb_malloc)
+
+if(TBB_MALLOC_LIBRARIES)
+  target_compile_definitions(bf_deps_optional_tbb_malloc INTERFACE WITH_EXR_TBB_MALLOC)
+  target_include_directories(bf_deps_optional_tbb_malloc SYSTEM INTERFACE ${TBB_INCLUDE_DIRS})
+  target_link_libraries(bf_deps_optional_tbb_malloc INTERFACE ${TBB_MALLOC_LIBRARIES})
+endif()
+
 # -----------------------------------------------------------------------------
 # Configure Manifold
 

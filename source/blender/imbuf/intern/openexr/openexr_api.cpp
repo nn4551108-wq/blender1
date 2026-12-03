@@ -1156,8 +1156,9 @@ ExrReadHandle *IMB_exr_open(const char *filepath)
 
   /* avoid crash/abort when we don't have permission to write here */
   try {
-    /* Let OpenEXR open the file itself: it handles UTF-8 paths and reads chunks in parallel at
-     * explicit offsets, without the shared position and lock needed for a custom stream. */
+    /* Let OpenEXR open the file itself: it handles UTF-8 paths on Windows and reads chunks in
+     * parallel at explicit offsets, without the shared position and lock needed for a custom
+     * stream. */
     handle->ifile = new MultiPartInputFile(filepath);
 
     const Box2i dw = handle->ifile->header(0).dataWindow();
@@ -2701,8 +2702,8 @@ void imb_initopenexr()
    * program accesses any other functions or classes in the IlmImf library. */
   Imf::staticInitialize();
 #ifdef WITH_EXR_TBB_MALLOC
-  /* On Windows OpenEXRCore allocates from the process heap, which returns blocks over ~1 MB
-   * to the OS when freed, so every save/load faults its scratch buffers in again. */
+  /* Retain OpenEXRCore's scratch buffers between operations instead of returning them to the
+   * system allocator after every save or load. */
   exr_set_default_memory_routines(scalable_malloc, scalable_free);
 #endif
   Imf::setGlobalThreadCount(BLI_system_thread_count());
