@@ -2097,38 +2097,42 @@ static const void *peek_struct_undo(FileData *fd, BHead *bhead)
   return (bhead->len) ? static_cast<const void *>(bhead + 1) : nullptr;
 }
 
-static void link_glob_list(BlendDataReader *reader,
-                           const size_t expected_elem_size,
-                           ListBase *lb) /* for glob data */
+/**
+ * Generic low-level implementation of ListBase reading.
+ *
+ * \param extra_old_new_map optional, if non-null the newly read items will also be added to the
+ * given map (in addition to the FileData::datamap one). Used e.g. when reading list for GLOB data.
+ */
+static void read_list_with_size(BlendDataReader *reader,
+                                OldNewMap *extra_old_new_map,
+                                const size_t expected_elem_size,
+                                ListBase *list) /* for glob data */
 {
-  FileData *fd = reader->fd;
-  Link *ln, *prev;
-  void *poin;
-
-  if (BLI_listbase_is_empty(lb)) {
+  if (BLI_listbase_is_empty(list)) {
     /* Corrupt file may have a non-null last pointer. */
-    lb->last_ = nullptr;
+    list->last_ = nullptr;
     return;
   }
-  poin = blo_read_struct_impl(reader, lb->first_, expected_elem_size);
-  if (lb->first_) {
-    oldnewmap_insert(fd->globmap, lb->first_, poin, 0);
-  }
-  lb->first_ = poin;
 
-  ln = static_cast<Link *>(lb->first_);
-  prev = nullptr;
+  void *poin = blo_read_struct_impl(reader, list->first_, expected_elem_size);
+  if (extra_old_new_map && list->first_) {
+    oldnewmap_insert(extra_old_new_map, list->first_, poin, 0);
+  }
+  list->first_ = poin;
+
+  Link *ln = static_cast<Link *>(list->first_);
+  Link *prev = nullptr;
   while (ln) {
     poin = blo_read_struct_impl(reader, ln->next, expected_elem_size);
-    if (ln->next) {
-      oldnewmap_insert(fd->globmap, ln->next, poin, 0);
+    if (extra_old_new_map && ln->next) {
+      oldnewmap_insert(extra_old_new_map, ln->next, poin, 0);
     }
     ln->next = static_cast<Link *>(poin);
     ln->prev = prev;
     prev = ln;
     ln = ln->next;
   }
-  lb->last_ = prev;
+  list->last_ = prev;
 }
 
 /** \} */
@@ -6699,22 +6703,7 @@ void BLO_read_struct_list_with_size(BlendDataReader *reader,
                                     const size_t expected_elem_size,
                                     ListBase *list)
 {
-  if (BLI_listbase_is_empty(list)) {
-    /* Corrupt file may have a non-null last pointer. */
-    list->last_ = nullptr;
-    return;
-  }
-
-  list->first_ = blo_read_struct_impl(reader, list->first_, expected_elem_size);
-  Link *ln = static_cast<Link *>(list->first_);
-  Link *prev = nullptr;
-  while (ln) {
-    ln->next = static_cast<Link *>(blo_read_struct_impl(reader, ln->next, expected_elem_size));
-    ln->prev = prev;
-    prev = ln;
-    ln = ln->next;
-  }
-  list->last_ = prev;
+  read_list_with_size(reader, nullptr, expected_elem_size, list);
 }
 
 /**
@@ -6974,7 +6963,7 @@ void BLO_read_glob_list_with_size(BlendDataReader *reader,
                                   const size_t expected_elem_size,
                                   ListBase *list)
 {
-  link_glob_list(reader, expected_elem_size, list);
+  read_list_with_size(reader, reader->fd->globmap, expected_elem_size, list);
 }
 
 BlendFileReadReport *BLO_read_data_reports(BlendDataReader *reader)
