@@ -92,6 +92,15 @@ static float2 evaluate_point_on_parabola(const float t,
   return math::interpolate(L0, L1, t) + T_d * (t_2 * t_2 + d * d) / (2.0f * d);
 }
 
+static bool side_of_prabla(const float2 p, const float2 L0, const float2 L1, const float2 F)
+{
+  const float2 L_d = L1 - L0;
+  const float2 T_d = math::normalize(math::orthogonal(L_d));
+  const float d = math::dot(F - L0, T_d);
+
+  return d < math::dot(p - L0, T_d) * 2.0f;
+}
+
 class Vert {
  public:
   float2 co;
@@ -117,12 +126,19 @@ class Edge {
   int other = NULL_INDEX;
   int start_point = NULL_INDEX;
 
+  int src_id = NULL_INDEX;
+
   int L0 = NULL_INDEX;
   int L1 = NULL_INDEX;
   int focus = NULL_INDEX;
 
   int elem_index_i = NULL_INDEX;
   int elem_index_j = NULL_INDEX;
+};
+
+class Cell {
+ public:
+  int edge = NULL_INDEX;
 };
 
 static float2 center_3_points(const float2 p0, const float2 p1, const float2 p2)
@@ -148,8 +164,9 @@ static Vector<float2> center_2_points_1_line(const float2 p0,
                                              const float2 e00,
                                              const float2 e01)
 {
-  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
-  const float2 T0 = math::orthogonal(D0);
+  if (is_point_close(e00, e01)) {
+    return {};
+  }
 
   if (is_point_close(p0, e00) && is_point_close(p1, e01)) {
     return {};
@@ -173,6 +190,9 @@ static Vector<float2> center_2_points_1_line(const float2 p0,
     const float2 p = evaluate_point_on_parabola(1.0f, e00, e01, p0);
     return {p};
   }
+
+  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float2 T0 = math::orthogonal(D0);
 
   const float x00 = math::dot(p0 - e00, D0);
   const float y00 = math::dot(p0 - e00, T0);
@@ -219,9 +239,6 @@ static Vector<float2> center_2_points_1_line(const float2 p0,
 static Vector<float2> center_1_point_2_lines(
     const float2 p0, const float2 e00, const float2 e01, const float2 e10, const float2 e11)
 {
-  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
-  const float2 T0 = math::orthogonal(D0);
-
   if (is_point_close(e00, e11) && is_point_close(e01, e10)) {
     if (is_point_close(p0, e00)) {
       return {p0};
@@ -231,6 +248,9 @@ static Vector<float2> center_1_point_2_lines(
     }
     return {};
   }
+
+  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float2 T0 = math::orthogonal(D0);
 
   const float X0 = math::dot(e10 - e00, D0);
   const float Y0 = math::dot(e10 - e00, T0);
@@ -512,6 +532,11 @@ static std::optional<float> site_distance(const SiteInfo &site, const float2 &C)
   const float2 e01 = site.other_vert.co;
 
   const float l = math::distance(e01, e00);
+
+  if (l == 0.0f) {
+    return std::nullopt;
+  }
+
   const float2 D0 = (e01 - e00) / l;
   const float2 T0 = math::orthogonal(D0);
   const float t = math::dot(C - e00, D0);
@@ -600,6 +625,106 @@ static Vector<SiteInfo> create_sites(const bke::CurvesGeometry &curves,
   });
 
   return sites;
+}
+
+static bke::CurvesGeometry create_curves_from_cells(const Span<Cell> cells,
+                                                    const Span<Edge> all_edge,
+                                                    const Span<OutData> out_points)
+{
+  Vector<float2> points;
+  Vector<int> points_offsets;
+  int point_offset = 0;
+
+  auto create_cell = [&](const int cell_i) {
+    const Cell &cell = cells[cell_i];
+
+    const int first_edge = cell.edge;
+    int edge_i = first_edge;
+
+    /* Should never happen. */
+    if (edge_i == NULL_INDEX) {
+      return;
+    }
+
+    points_offsets.append(point_offset);
+
+    edge_i = all_edge[edge_i].next_edge;
+
+    /* Should never happen. */
+    if (edge_i == NULL_INDEX) {
+      const Edge &edge = all_edge[first_edge];
+
+      points.append(out_points[edge.start_point].co);
+      points.append(out_points[all_edge[edge.other].start_point].co);
+      point_offset++;
+      point_offset++;
+      return;
+    }
+
+    const Edge &edge = all_edge[edge_i];
+
+    points.append(out_points[edge.start_point].co);
+    point_offset++;
+
+    int num = 0;
+
+    printf("while start\n");
+    while (edge_i != first_edge) {
+      printf("edge_i %i\n", edge_i);
+      edge_i = all_edge[edge_i].next_edge;
+
+      /* Should never happen. */
+      if (edge_i == NULL_INDEX) {
+        return;
+      }
+
+      const Edge &edge = all_edge[edge_i];
+
+      points.append(out_points[edge.start_point].co);
+      point_offset++;
+      num++;
+
+      if (num > 100) {
+        printf("num max\n");
+        return;
+      }
+    }
+  };
+
+  for (const int cell_i : cells.index_range()) {
+    create_cell(cell_i);
+  }
+
+  points_offsets.append(point_offset);
+
+  if (points.is_empty()) {
+    return {};
+  }
+
+  bke::CurvesGeometry dst_curves(points.size(), points_offsets.size() - 1);
+  dst_curves.offsets_for_write().copy_from(points_offsets);
+
+  for (const int i : points.index_range()) {
+    dst_curves.positions_for_write()[i] = float3(points[i].x, 0.0f, points[i].y);
+  }
+
+  dst_curves.fill_curve_types(CURVE_TYPE_POLY);
+
+  bke::MutableAttributeAccessor attributes = dst_curves.attributes_for_write();
+
+  bke::SpanAttributeWriter<int> fill_ids = attributes.ensure_for_write_span<int>(
+      "fill_id", bke::AttrDomain::Curve);
+  for (const int i : dst_curves.curves_range()) {
+    fill_ids.span[i] = i + 1;
+  }
+  fill_ids.finish();
+
+  bke::SpanAttributeWriter<float> fill_opacity = attributes.ensure_for_write_span<float>(
+      "fill_opacity", bke::AttrDomain::Curve);
+  fill_opacity.span.fill(1.0f);
+  fill_opacity.finish();
+
+  return dst_curves;
 }
 
 static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &curves,
@@ -885,10 +1010,105 @@ static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &
         continue;
       }
 
+      Array<int> vintersection(2);
+
+      int index = 0;
+      for (const int value : intersection) {
+        vintersection[index] = value;
+        index++;
+      }
+
+      const std::optional<SiteInfo> site0 = vintersection[0] >= 0 ?
+                                                std::make_optional(sites[vintersection[0]]) :
+                                                std::nullopt;
+      const std::optional<SiteInfo> site1 = vintersection[1] >= 0 ?
+                                                std::make_optional(sites[vintersection[1]]) :
+                                                std::nullopt;
+
+      bool flip = false;
+
+      if (site1 && site0) {
+        if (site1->site_type == SiteType::Point) {
+          if (site0->site_type == SiteType::Point) {
+            if (math::dot(site1->vert.co - point_j.co, math::orthogonal(point_j.co - point_i.co)) >
+                0.0f)
+            {
+              flip = true;
+            }
+          }
+          else if (site0->site_type == SiteType::Line) {
+            if (is_point_close(site1->vert.co, point_j.co)) {
+              int S = 1;
+              if (is_point_close(site0->vert.co, point_j.co)) {
+                S = -1;
+              }
+              if (math::dot(point_i.co - site0->vert.co,
+                            math::orthogonal(site0->other_vert.co - site0->vert.co)) *
+                      S >
+                  0.0f)
+              {
+                flip = true;
+              }
+            }
+            else if (side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
+              flip = true;
+            }
+          }
+        }
+        else if (site1->site_type == SiteType::Line) {
+          if (site0->site_type == SiteType::Point) {
+            if (is_point_close(site1->vert.co, point_j.co)) {
+              int S = 1;
+              if (is_point_close(site1->vert.co, point_j.co)) {
+                S = -1;
+              }
+              if (math::dot(point_i.co - site1->vert.co,
+                            math::orthogonal(site1->other_vert.co - site1->vert.co)) *
+                      S >
+                  0.0f)
+              {
+                flip = true;
+              }
+            }
+            else if (side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
+              flip = true;
+            }
+          }
+        }
+      }
+      else if (site1) {
+        if (site1->site_type == SiteType::Point) {
+          if (math::dot(site1->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) <
+              0.0f)
+          {
+            flip = true;
+          }
+        }
+      }
+      else {
+        BLI_assert(site0);
+        if (site0->site_type == SiteType::Point) {
+          if (math::dot(site0->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) <
+              0.0f)
+          {
+            flip = true;
+          }
+        }
+      }
+
       Edge edge0 = Edge();
       Edge edge1 = Edge();
       edge0.other = all_edge.size() + 1;
       edge1.other = all_edge.size() + 0;
+
+      if (flip) {
+        edge0.src_id = vintersection[1];
+        edge1.src_id = vintersection[0];
+      }
+      else {
+        edge0.src_id = vintersection[0];
+        edge1.src_id = vintersection[1];
+      }
 
       edge0.start_point = i;
       edge1.start_point = j;
@@ -896,6 +1116,101 @@ static bke::CurvesGeometry create_curves_center_line(const bke::CurvesGeometry &
       all_edge.append(edge0);
       all_edge.append(edge1);
     }
+  }
+
+  for (const int edge_i : all_edge.index_range()) {
+    Edge &edge0 = all_edge[edge_i];
+    for (const int edge_j : all_edge.index_range()) {
+      if (edge_i == edge_j) {
+        continue;
+      }
+
+      const Edge &edge1 = all_edge[edge_j];
+
+      if (edge0.src_id != edge1.src_id) {
+        continue;
+      }
+
+      if (Set(out_points[all_edge[edge0.other].start_point].share) ==
+          Set(out_points[edge1.start_point].share))
+      {
+        edge0.next_edge = edge_j;
+      }
+    }
+  }
+
+  printf("\n\nedge next\n");
+  for (const int i : all_edge.index_range()) {
+    const int ne = all_edge[i].next_edge;
+    if (ne == NULL_INDEX) {
+      printf("%i -> NULL_INDEX %i\n", i, all_edge[i].src_id);
+    }
+    else {
+      printf("%i -> %i\n", i, ne);
+    }
+  }
+
+  Array<Cell> cells(sites.size());
+
+  for (const int i : sites.index_range()) {
+    Cell &cell = cells[i];
+    /* Find the first edge. */
+    for (const int edge_j : all_edge.index_range()) {
+      const Edge &edge = all_edge[edge_j];
+      if (edge.src_id != i) {
+        continue;
+      }
+      cell.edge = edge_j;
+      break;
+    }
+  }
+
+  auto check_cell = [&](const int cell_i) {
+    const Cell &cell = cells[cell_i];
+
+    const int first_edge = cell.edge;
+    int edge_i = first_edge;
+
+    /* Should never happen. */
+    if (edge_i == NULL_INDEX) {
+      return false;
+    }
+
+    edge_i = all_edge[edge_i].next_edge;
+
+    /* Should never happen. */
+    if (edge_i == NULL_INDEX) {
+      return false;
+    }
+
+    printf("while start\n");
+    int num = 0;
+    while (edge_i != first_edge) {
+      printf("edge_i %i\n", edge_i);
+      edge_i = all_edge[edge_i].next_edge;
+
+      /* Should never happen. */
+      if (edge_i == NULL_INDEX) {
+        return false;
+      }
+
+      num++;
+      if (num > 100) {
+        printf("num max\n");
+        return false;
+      }
+    }
+    return true;
+  };
+
+  for (const int cell_i : cells.index_range()) {
+    if (!check_cell(cell_i)) {
+      cells[cell_i].edge = NULL_INDEX;
+    }
+  }
+
+  if (true) {
+    return create_curves_from_cells(cells, all_edge, out_points);
   }
 
   const Span<float3> input_positions = curves.positions();
