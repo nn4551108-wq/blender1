@@ -60,31 +60,49 @@ static float2 node_gizmo_safe_calc_dims(const ImBuf *ibuf, const float2 &fallbac
 }
 
 static void node_gizmo_calc_matrix_space_with_image_dims(const ARegion *region,
-                                                         const float zoom,
+                                                         const float2 zoom,
                                                          const float2 space_offset,
                                                          const float2 &image_dims,
                                                          const float2 &image_offset,
                                                          float matrix_space[4][4])
 {
   unit_m4(matrix_space);
-  mul_v3_fl(matrix_space[0], zoom * image_dims.x);
-  mul_v3_fl(matrix_space[1], zoom * image_dims.y);
+  mul_v3_fl(matrix_space[0], zoom.x * image_dims.x);
+  mul_v3_fl(matrix_space[1], zoom.y * image_dims.y);
   matrix_space[3][0] = ((region->winx / 2) + space_offset.x) -
-                       ((image_dims.x / 2.0f - image_offset.x + 0.5f) * zoom);
+                       ((image_dims.x / 2.0f - image_offset.x + 0.5f) * zoom.x);
   matrix_space[3][1] = ((region->winy / 2) + space_offset.y) -
-                       ((image_dims.y / 2.0f - image_offset.y + 0.5f) * zoom);
+                       ((image_dims.y / 2.0f - image_offset.y + 0.5f) * zoom.y);
 }
 
 static void node_gizmo_calc_matrix_space(const ARegion *region,
-                                         const float zoom,
+                                         const float2 zoom,
                                          const float2 offset,
                                          float matrix_space[4][4])
 {
   unit_m4(matrix_space);
-  mul_v3_fl(matrix_space[0], zoom);
-  mul_v3_fl(matrix_space[1], zoom);
-  matrix_space[3][0] = (region->winx / 2) - offset.x - 0.5f * zoom;
-  matrix_space[3][1] = (region->winy / 2) - offset.y - 0.5f * zoom;
+  mul_v3_fl(matrix_space[0], zoom.x);
+  mul_v3_fl(matrix_space[1], zoom.y);
+  matrix_space[3][0] = (region->winx / 2) - offset.x - 0.5f * zoom.x;
+  matrix_space[3][1] = (region->winy / 2) - offset.y - 0.5f * zoom.y;
+}
+
+/**
+ * Scale from image buffer pixels to displayed pixels. Proxies in the Render Viewer are drawn
+ * scaled up to their full size, while the gizmos work in image buffer pixels. Computed on refresh
+ * from the same buffer as the gizmo dimensions, as the compositor may replace the buffer before
+ * the next refresh.
+ */
+static float2 gizmo_image_display_scale(const bContext &C, const ImBuf &ibuf)
+{
+  const SpaceImage *sima = CTX_wm_space_image(&C);
+  if (sima == nullptr || ibuf.x <= 0 || ibuf.y <= 0) {
+    return float2(1.0f);
+  }
+
+  int display_size[2];
+  ED_space_image_get_buffer_display_size(sima, &ibuf, display_size);
+  return float2(display_size[0], display_size[1]) / float2(ibuf.x, ibuf.y);
 }
 
 static bool node_gizmo_is_set_visible(const SpaceNode &snode)
@@ -203,6 +221,7 @@ struct NodeBBoxWidgetGroup {
     float2 dims;
     float2 offset;
     float2 pixel_size;
+    float2 display_scale;
   } state;
 
   struct {
@@ -298,7 +317,7 @@ void bbox_draw_prepare_space_node(const bContext *C, wmGizmoGroup *gzgroup)
   SpaceNode *snode = CTX_wm_space_node(C);
 
   node_gizmo_calc_matrix_space(
-      region, snode->zoom, float2{-snode->xof, -snode->yof}, gz->matrix_space);
+      region, float2(snode->zoom), float2{-snode->xof, -snode->yof}, gz->matrix_space);
 }
 
 void bbox_draw_prepare_space_image(const bContext *C, wmGizmoGroup *gzgroup)
@@ -308,8 +327,10 @@ void bbox_draw_prepare_space_image(const bContext *C, wmGizmoGroup *gzgroup)
 
   SpaceImage *sima = CTX_wm_space_image(C);
   const float2 offset = float2{sima->xof, sima->yof} * sima->zoom;
+  const NodeBBoxWidgetGroup *bbox_group = static_cast<NodeBBoxWidgetGroup *>(gzgroup->customdata);
 
-  node_gizmo_calc_matrix_space(region, sima->zoom, offset, gz->matrix_space);
+  node_gizmo_calc_matrix_space(
+      region, sima->zoom * bbox_group->state.display_scale, offset, gz->matrix_space);
 }
 
 static void gizmo_node_box_mask_prop_matrix_get(const wmGizmo *gz,
@@ -430,6 +451,8 @@ void box_mask_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     BKE_image_release_ibuf(ima, ibuf, lock);
     return;
   }
+
+  mask_group->state.display_scale = gizmo_image_display_scale(*C, *ibuf);
 
   mask_group->state.dims = node_gizmo_safe_calc_dims(ibuf, GIZMO_NODE_DEFAULT_DIMS);
   mask_group->state.offset = flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow) ?
@@ -649,7 +672,8 @@ void crop_draw_prepare_space_node(const bContext *C, wmGizmoGroup *gzgroup)
 
   SpaceNode *snode = CTX_wm_space_node(C);
 
-  node_gizmo_calc_matrix_space(region, snode->zoom, {-snode->xof, -snode->yof}, gz->matrix_space);
+  node_gizmo_calc_matrix_space(
+      region, float2(snode->zoom), {-snode->xof, -snode->yof}, gz->matrix_space);
 }
 
 static void gizmo_node_crop_foreach_rna_prop(
@@ -681,6 +705,8 @@ void crop_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     BKE_image_release_ibuf(ima, ibuf, lock);
     return;
   }
+
+  crop_group->state.display_scale = gizmo_image_display_scale(*C, *ibuf);
 
   bNode *node = bke::node_get_active(*snode->edittree);
 
@@ -743,6 +769,7 @@ struct NodeGlareWidgetGroup {
   struct {
     float2 dims;
     float2 offset;
+    float2 display_scale;
   } state;
 };
 
@@ -799,7 +826,7 @@ void glare_draw_prepare_space_image(const bContext *C, wmGizmoGroup *gzgroup)
   const float2 offset = float2{-sima->xof, -sima->yof} * sima->zoom;
 
   node_gizmo_calc_matrix_space_with_image_dims(region,
-                                               sima->zoom,
+                                               sima->zoom * glare_group->state.display_scale,
                                                offset,
                                                glare_group->state.dims,
                                                glare_group->state.offset,
@@ -835,7 +862,7 @@ void glare_draw_prepare_space_node(const bContext *C, wmGizmoGroup *gzgroup)
   SpaceNode *snode = CTX_wm_space_node(C);
 
   node_gizmo_calc_matrix_space_with_image_dims(region,
-                                               snode->zoom,
+                                               float2(snode->zoom),
                                                {snode->xof, snode->yof},
                                                glare_group->state.dims,
                                                glare_group->state.offset,
@@ -873,6 +900,8 @@ void glare_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     return;
   }
 
+  glare_group->state.display_scale = gizmo_image_display_scale(*C, *ibuf);
+
   glare_group->state.dims = node_gizmo_safe_calc_dims(ibuf, GIZMO_NODE_DEFAULT_DIMS);
   glare_group->state.offset = flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow) ?
                                   float2(ibuf->display_offset) :
@@ -900,6 +929,7 @@ struct NodeCornerPinWidgetGroup {
   struct {
     float2 dims;
     float2 offset;
+    float2 display_scale;
   } state;
 };
 
@@ -956,7 +986,7 @@ void corner_pin_draw_prepare_space_node(const bContext *C, wmGizmoGroup *gzgroup
 
   float matrix_space[4][4];
   node_gizmo_calc_matrix_space_with_image_dims(region,
-                                               snode->zoom,
+                                               float2(snode->zoom),
                                                {snode->xof, snode->yof},
                                                cpin_group->state.dims,
                                                cpin_group->state.offset,
@@ -978,14 +1008,11 @@ void corner_pin_draw_prepare_space_image(const bContext *C, wmGizmoGroup *gzgrou
       gzgroup->customdata);
 
   const float2 offset = float2{-sima->xof, -sima->yof} * sima->zoom;
+  const float2 zoom = sima->zoom * cpin_group->state.display_scale;
 
   for (wmGizmo &gz : gzgroup->gizmos) {
-    node_gizmo_calc_matrix_space_with_image_dims(region,
-                                                 sima->zoom,
-                                                 offset,
-                                                 cpin_group->state.dims,
-                                                 cpin_group->state.offset,
-                                                 gz.matrix_space);
+    node_gizmo_calc_matrix_space_with_image_dims(
+        region, zoom, offset, cpin_group->state.dims, cpin_group->state.offset, gz.matrix_space);
   }
 }
 
@@ -1025,6 +1052,8 @@ void corner_pin_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     BKE_image_release_ibuf(ima, ibuf, lock);
     return;
   }
+
+  cpin_group->state.display_scale = gizmo_image_display_scale(*C, *ibuf);
 
   cpin_group->state.dims = node_gizmo_safe_calc_dims(ibuf, GIZMO_NODE_DEFAULT_DIMS);
   cpin_group->state.offset = flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow) ?
@@ -1229,6 +1258,8 @@ void split_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     BKE_image_release_ibuf(ima, ibuf, lock);
     return;
   }
+
+  split_group->state.display_scale = gizmo_image_display_scale(*C, *ibuf);
 
   /* Larger fallback size otherwise the gizmo would be partially hidden. */
   split_group->state.dims = node_gizmo_safe_calc_dims(ibuf, float2{1000.0f, 1000.0f});
@@ -1538,6 +1569,8 @@ void translate_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     BKE_image_release_ibuf(ima, ibuf, lock);
     return;
   }
+
+  translate_group->state.display_scale = gizmo_image_display_scale(*C, *ibuf);
 
   translate_group->state.dims = node_gizmo_safe_calc_dims(ibuf, GIZMO_NODE_DEFAULT_DIMS);
 
@@ -1851,6 +1884,8 @@ void transform_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     return;
   }
 
+  transform_group->state.display_scale = gizmo_image_display_scale(*C, *ibuf);
+
   WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, false);
 
   const SpaceNode *snode = bke::compositor::get_active_compositor_node_editor(*C);
@@ -1985,6 +2020,8 @@ void scale_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     BKE_image_release_ibuf(ima, ibuf, lock);
     return;
   }
+
+  scale_group->state.display_scale = gizmo_image_display_scale(*C, *ibuf);
 
   WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, false);
 

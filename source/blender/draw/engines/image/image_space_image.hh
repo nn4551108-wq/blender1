@@ -108,6 +108,16 @@ class SpaceImageAccessor : public AbstractSpaceAccessor {
     return aspect_ratio.y;
   }
 
+  float2 get_display_scale(const ImBuf &image_buffer) const override
+  {
+    if (image_buffer.x <= 0 || image_buffer.y <= 0) {
+      return float2(1.0f);
+    }
+    int2 display_size;
+    ED_space_image_get_buffer_display_size(this->sima, &image_buffer, display_size);
+    return float2(display_size) / float2(image_buffer.x, image_buffer.y);
+  }
+
   float2 get_pan_offset() const override
   {
     /* The offsets are stored with zooming, so retrieve original offsets by multiplying the zoom.

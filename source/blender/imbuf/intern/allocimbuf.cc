@@ -456,6 +456,8 @@ ImBuf *IMB_dupImBuf(const ImBuf *ibuf1)
   ibuf2->data_offset[1] = ibuf1->data_offset[1];
   ibuf2->display_offset[0] = ibuf1->display_offset[0];
   ibuf2->display_offset[1] = ibuf1->display_offset[1];
+  ibuf2->proxy_full_size[0] = ibuf1->proxy_full_size[0];
+  ibuf2->proxy_full_size[1] = ibuf1->proxy_full_size[1];
   ibuf2->color_mode = ibuf1->color_mode;
   ibuf2->channels = ibuf1->channels;
   ibuf2->flags = ibuf1->flags;

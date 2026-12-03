@@ -855,8 +855,10 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
     ImBuf *ibuf = ED_space_image_acquire_buffer(sima, &lock, 0, false);
     if (ibuf) {
       int x, y;
+      int display_size[2];
+      ED_space_image_get_buffer_display_size(sima, ibuf, display_size);
       rctf frame;
-      BLI_rctf_init(&frame, 0.0f, ibuf->x, 0.0f, ibuf->y);
+      BLI_rctf_init(&frame, 0.0f, display_size[0], 0.0f, display_size[1]);
       ui::view2d_view_to_region(&region->v2d, 0.0f, 0.0f, &x, &y);
       ED_region_image_metadata_draw(x, y, ibuf, &frame, zoomx, zoomy);
     }

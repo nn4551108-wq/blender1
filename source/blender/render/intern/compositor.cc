@@ -297,6 +297,21 @@ class Context : public compositor::Context {
     return false;
   }
 
+  /* Full resolution size of a result computed at the proxy scale, or zero if it is not a proxy. */
+  int2 get_proxy_full_size(const compositor::Result &result) const
+  {
+    const float proxy_scale = this->get_proxy_scale();
+    if (proxy_scale == 1.0f || result.is_single_value()) {
+      return int2(0);
+    }
+
+    const int2 size = result.domain().data_size;
+    if (size == this->get_compositing_domain().realize_transformation().data_size) {
+      return this->get_render_size();
+    }
+    return int2(math::round(float2(size) / proxy_scale));
+  }
+
   /* Write the result into the viewer image, or the image with the interactive output. */
   void write_viewer_image(const compositor::Result &viewer_result, Image *image)
   {
@@ -304,6 +319,8 @@ class Context : public compositor::Context {
       return;
     }
     const bool is_viewer = image == input_data_.viewer_image;
+
+    const int2 proxy_full_size = this->get_proxy_full_size(viewer_result);
 
     ImageUser image_user = {};
     const int view_identifier = BKE_scene_multiview_view_id_get(&input_data_.render_data,
@@ -390,6 +407,7 @@ class Context : public compositor::Context {
     else {
       image_buffer->flags &= ~ImBufFlags::HasDisplayWindow;
     }
+    copy_v2_v2_int(image_buffer->proxy_full_size, proxy_full_size);
 
     if (viewer_result.meta_data().is_non_color_data) {
       image->flag &= ~IMA_VIEW_AS_RENDER;
@@ -728,6 +746,7 @@ class Context : public compositor::Context {
     copy_v2_v2_int(image_buffer->display_size, cached_buffer->display_size);
     copy_v2_v2_int(image_buffer->data_offset, cached_buffer->data_offset);
     copy_v2_v2_int(image_buffer->display_offset, cached_buffer->display_offset);
+    copy_v2_v2_int(image_buffer->proxy_full_size, cached_buffer->proxy_full_size);
     image_buffer->color_mode = cached_buffer->color_mode;
     image_buffer->channels = cached_buffer->channels;
     image_buffer->flags = cached_buffer->flags;

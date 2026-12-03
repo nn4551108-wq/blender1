@@ -382,6 +382,21 @@ bool ED_space_image_has_buffer(SpaceImage *sima)
   return has_buffer;
 }
 
+void ED_space_image_get_buffer_display_size(const SpaceImage *sima,
+                                            const ImBuf *ibuf,
+                                            int r_size[2])
+{
+  if ((sima->flag & SI_RENDER_VIEWER) && ibuf->proxy_full_size[0] > 0 &&
+      ibuf->proxy_full_size[1] > 0)
+  {
+    r_size[0] = ibuf->proxy_full_size[0];
+    r_size[1] = ibuf->proxy_full_size[1];
+    return;
+  }
+  r_size[0] = ibuf->x;
+  r_size[1] = ibuf->y;
+}
+
 void ED_space_image_get_size(SpaceImage *sima, int *r_width, int *r_height)
 {
   const Image *image = ED_space_image(sima);
@@ -393,8 +408,10 @@ void ED_space_image_get_size(SpaceImage *sima, int *r_width, int *r_height)
   ibuf = ED_space_image_acquire_buffer(sima, &lock, 0, false);
 
   if (ibuf && ibuf->x > 0 && ibuf->y > 0) {
-    *r_width = ibuf->x;
-    *r_height = ibuf->y;
+    int size[2];
+    ED_space_image_get_buffer_display_size(sima, ibuf, size);
+    *r_width = size[0];
+    *r_height = size[1];
   }
   else if (image && image->type == IMA_TYPE_R_RESULT && scene) {
     /* not very important, just nice */

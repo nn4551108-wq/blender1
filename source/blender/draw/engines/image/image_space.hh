@@ -84,6 +84,9 @@ class AbstractSpaceAccessor {
   /** \brief Gets the aspect ratio of the image. The ratio is for the vertical axis. */
   virtual float get_aspect_ratio() const = 0;
 
+  /** \brief Gets the scale from image buffer pixels to displayed image pixels. */
+  virtual float2 get_display_scale(const ImBuf &image_buffer) const = 0;
+
   /** \brief Gets the pan offset of the space in image pixel space. */
   virtual float2 get_pan_offset() const = 0;
 };

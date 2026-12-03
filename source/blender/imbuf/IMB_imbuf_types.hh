@@ -206,6 +206,12 @@ struct ImBuf {
   int display_offset[2];
 
   /**
+   * Full resolution size, for proxies with lower resolution to draw at full size.
+   * Zero if not a proxy.
+   */
+  int proxy_full_size[2] = {0, 0};
+
+  /**
    * Number of channels in `float_buffer` (0 = 4 channel default).
    * Note that `byte_buffer` always has 4 channels.
    */

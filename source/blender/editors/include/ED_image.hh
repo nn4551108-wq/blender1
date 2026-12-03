@@ -88,6 +88,13 @@ int ED_space_image_get_display_channel_mask(ImBuf *ibuf);
 void ED_space_image_release_buffer(SpaceImage *sima, ImBuf *ibuf, void *lock);
 bool ED_space_image_has_buffer(SpaceImage *sima);
 
+/**
+ * Size of the image buffer as displayed, in pixels. For proxies this is
+ * the full resolution.
+ */
+void ED_space_image_get_buffer_display_size(const SpaceImage *sima,
+                                            const ImBuf *ibuf,
+                                            int r_size[2]);
 void ED_space_image_get_size(SpaceImage *sima, int *r_width, int *r_height);
 void ED_space_image_get_size_fl(SpaceImage *sima, float r_size[2]);
 void ED_space_image_get_aspect(SpaceImage *sima, float *r_aspx, float *r_aspy);

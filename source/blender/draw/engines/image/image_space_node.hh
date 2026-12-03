@@ -101,6 +101,11 @@ class SpaceNodeAccessor : public AbstractSpaceAccessor {
     return 1.0f;
   }
 
+  float2 get_display_scale(const ImBuf & /*image_buffer*/) const override
+  {
+    return float2(1.0f);
+  }
+
   float2 get_pan_offset() const override
   {
     return float2(snode->xof, snode->yof);

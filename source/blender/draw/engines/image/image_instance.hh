@@ -205,13 +205,16 @@ class Instance : public DrawEngine {
     void *lock;
     ImBuf *image_buffer = space_->acquire_image_buffer(state.image, &lock);
 
+    const float2 display_scale = image_buffer ? space_->get_display_scale(*image_buffer) :
+                                                float2(1.0f);
     const float2 image_size = float2(image_buffer ? image_buffer->x : 1024.0f,
-                                     image_buffer ? image_buffer->y : 1024.0f);
+                                     image_buffer ? image_buffer->y : 1024.0f) *
+                              display_scale;
     float2 offset = float2(0.0f);
     if (image_buffer && space_->use_display_window() &&
         flag_is_set(image_buffer->flags, ImBufFlags::HasDisplayWindow))
     {
-      offset = float2(image_buffer->display_offset);
+      offset = float2(image_buffer->display_offset) * display_scale;
     }
 
     state.ss_to_texture = this->compute_screen_space_to_sampler_space_transformation(
