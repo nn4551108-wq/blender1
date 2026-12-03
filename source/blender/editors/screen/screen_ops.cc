@@ -3897,7 +3897,7 @@ static wmOperatorStatus frame_offset_exec(bContext *C, wmOperator *op)
   }
 
   int delta = RNA_int_get(op->ptr, "delta");
-  const bool stop = RNA_boolean_get(op->ptr, "stop");
+  const bool stop_playback_after = RNA_boolean_get(op->ptr, "stop_playback");
 
   /* In order to jump from e.g. 1.5 to 1 the delta needs to be incremented by 1 since the sub-frame
    * is always zeroed. Otherwise it would jump to 0. */
@@ -3916,7 +3916,7 @@ static wmOperatorStatus frame_offset_exec(bContext *C, wmOperator *op)
   }
   scene->r.subframe = 0.0f;
 
-  if (stop) {
+  if (stop_playback_after) {
     stop_playback(C);
   }
 
@@ -3945,8 +3945,11 @@ static void SCREEN_OT_frame_offset(wmOperatorType *ot)
 
   /* rna */
   RNA_def_int(ot->srna, "delta", 0, INT_MIN, INT_MAX, "Delta", "", INT_MIN, INT_MAX);
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "stop", false, "Stop Playback", "Stop animation playback after changing the frame");
+  PropertyRNA *prop = RNA_def_boolean(ot->srna,
+                                      "stop_playback",
+                                      false,
+                                      "Stop Playback",
+                                      "Stop animation playback after changing the frame");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 }
 
