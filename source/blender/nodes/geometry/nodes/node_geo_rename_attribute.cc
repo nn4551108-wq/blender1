@@ -113,7 +113,6 @@ static void node_geo_exec(GeoNodeExecParams params)
       GeometryComponent &component = geometry.get_component_for_write(type);
       MutableAttributeAccessor attributes = *component.attributes_for_write();
       const Set<StringRef> failed = attributes.rename(renames, overwrite);
-
       if (!failed.is_empty()) {
         std::scoped_lock lock(failures_lock);
         for (const StringRef failed_name : failed) {
