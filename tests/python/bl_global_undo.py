@@ -207,7 +207,7 @@ class TestGlobalUndoFuzzy(TestBlendLibLinkHelper):
         for i, ob in enumerate(objects):
             bpy.context.scene.collection.objects.link(ob)
             for j, other in enumerate(objects):
-                if i != j:
+                if i > j:  # Generate enough connections, while preventing dependency loops.
                     con = ob.constraints.new("COPY_ROTATION")
                     con.name = f"to{j:03d}"
                     con.target = other
