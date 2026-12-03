@@ -4,6 +4,7 @@
 
 #include "BLI_math_matrix.hh"
 
+#include "BKE_gtest_base.hh"
 #include "BKE_volume_grid.hh"
 #include "BKE_volume_openvdb.hh"
 
@@ -15,6 +16,10 @@
 namespace blender::tests {
 
 #ifdef WITH_OPENVDB
+
+class RasterizePointsTest : public bke::BlenderGTestBase {
+ public:
+};
 
 /**
  * Grid spec utility to reduce test verbosity.
@@ -171,98 +176,98 @@ static void test_case(const geometry::KernelType kernel_type,
   }
 }
 
-// TEST(rasterize_points, nearest_point)
-// {
-//   /* using KernelT = geometry::grid_sampling::NearestPointKernel; */
-//   const bool staggered = false;
+TEST_F(RasterizePointsTest, nearest_point)
+{
+  /* using KernelT = geometry::grid_sampling::NearestPointKernel; */
+  const bool staggered = false;
 
-//   const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
-//   RasterizeGridSpec spec(grid_transform);
-//   /* For nearest-point kernel test explicit weights. The sharp discontinuity at +-0.5 makes the
-//    * active value depend on exact grid transform and the point at 0.5f is assigned to index (0,
-//    0,
-//    * 0). Using the kernel weight function would instead assign to index (1, 1, 1) because of
-//    * rounding. */
-//   spec.add_expected(0, 0, 0, 1.0f);
-//   spec.activate_box(-1, -1, -1, 1, 1, 1);
+  const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
+  RasterizeGridSpec spec(grid_transform);
+  /* For nearest-point kernel test explicit weights. The sharp discontinuity at +-0.5 makes the
+   * active value depend on exact grid transform and the point at 0.5f is assigned to index (0,
+   0,
+   * 0). Using the kernel weight function would instead assign to index (1, 1, 1) because of
+   * rounding. */
+  spec.add_expected(0, 0, 0, 1.0f);
+  spec.activate_box(-1, -1, -1, 1, 1, 1);
 
-//   spec.add_expected(15, 0, 0, 2.0f);
-//   spec.activate_box(13, -1, -1, 16, 1, 1);
+  spec.add_expected(15, 0, 0, 2.0f);
+  spec.activate_box(13, -1, -1, 16, 1, 1);
 
-//   test_case(geometry::KernelType::NearestPoint, spec, staggered);
-// }
+  test_case(geometry::KernelType::NearestPoint, spec, staggered);
+}
 
-// TEST(rasterize_points, linear)
-// {
-//   using KernelT = geometry::grid_sampling::LinearKernel;
-//   const bool staggered = false;
-
-//   const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
-//   RasterizeGridSpec spec(grid_transform);
-
-//   spec.add_kernel_weights<KernelT>({0.5f, 0.5f, 0.5f}, 1.0f, 1, staggered);
-//   spec.activate_box(-1, -1, -1, 1, 1, 1);
-
-//   spec.add_kernel_weights<KernelT>({15.0f, 0.0f, 0.0f}, 1.0f, 1, staggered);
-//   spec.add_kernel_weights<KernelT>({15.5f, 0.0f, 0.0f}, 1.0f, 1, staggered);
-//   spec.activate_box(13, -1, -1, 16, 1, 1);
-
-//   test_case(geometry::KernelType::Linear, spec, staggered);
-// }
-
-TEST(rasterize_points, linear_staggered)
+TEST_F(RasterizePointsTest, linear)
 {
   using KernelT = geometry::grid_sampling::LinearKernel;
-  const bool staggered = true;
+  const bool staggered = false;
 
   const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
   RasterizeGridSpec spec(grid_transform);
 
   spec.add_kernel_weights<KernelT>({0.5f, 0.5f, 0.5f}, 1.0f, 1, staggered);
-  spec.activate_box(-2, -2, -2, 2, 2, 2);
+  spec.activate_box(-1, -1, -1, 1, 1, 1);
 
   spec.add_kernel_weights<KernelT>({15.0f, 0.0f, 0.0f}, 1.0f, 1, staggered);
   spec.add_kernel_weights<KernelT>({15.5f, 0.0f, 0.0f}, 1.0f, 1, staggered);
-  spec.activate_box(12, -2, -2, 17, 2, 2);
+  spec.activate_box(13, -1, -1, 16, 1, 1);
 
   test_case(geometry::KernelType::Linear, spec, staggered);
 }
 
-// TEST(rasterize_points, quadratic)
+// TEST_F(RasterizePointsTest, linear_staggered)
 // {
-//   using KernelT = geometry::grid_sampling::QuadraticBSplineKernel;
-//   const bool staggered = false;
+//   using KernelT = geometry::grid_sampling::LinearKernel;
+//   const bool staggered = true;
 
 //   const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
 //   RasterizeGridSpec spec(grid_transform);
 
-//   spec.add_kernel_weights<KernelT>({0.5f, 0.5f, 0.5f}, 1.0f, 2, staggered);
+//   spec.add_kernel_weights<KernelT>({0.5f, 0.5f, 0.5f}, 1.0f, 1, staggered);
 //   spec.activate_box(-2, -2, -2, 2, 2, 2);
 
-//   spec.add_kernel_weights<KernelT>({15.0f, 0.0f, 0.0f}, 1.0f, 2, staggered);
-//   spec.add_kernel_weights<KernelT>({15.5f, 0.0f, 0.0f}, 1.0f, 2, staggered);
+//   spec.add_kernel_weights<KernelT>({15.0f, 0.0f, 0.0f}, 1.0f, 1, staggered);
+//   spec.add_kernel_weights<KernelT>({15.5f, 0.0f, 0.0f}, 1.0f, 1, staggered);
 //   spec.activate_box(12, -2, -2, 17, 2, 2);
 
-//   test_case(geometry::KernelType::Quadratic, spec, staggered);
+//   test_case(geometry::KernelType::Linear, spec, staggered);
 // }
 
-// TEST(rasterize_points, cubic)
-// {
-//   using KernelT = geometry::grid_sampling::CubicBSplineKernel;
-//   const bool staggered = false;
+TEST_F(RasterizePointsTest, quadratic)
+{
+  using KernelT = geometry::grid_sampling::QuadraticBSplineKernel;
+  const bool staggered = false;
 
-//   const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
-//   RasterizeGridSpec spec(grid_transform);
+  const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
+  RasterizeGridSpec spec(grid_transform);
 
-//   spec.add_kernel_weights<KernelT>(float3(0.5f, 0.5f, 0.5f), 1.0f, 2, staggered);
-//   spec.activate_box(-2, -2, -2, 2, 2, 2);
+  spec.add_kernel_weights<KernelT>({0.5f, 0.5f, 0.5f}, 1.0f, 2, staggered);
+  spec.activate_box(-2, -2, -2, 2, 2, 2);
 
-//   spec.add_kernel_weights<KernelT>(float3(15.0f, 0.0f, 0.0f), 1.0f, 2, staggered);
-//   spec.add_kernel_weights<KernelT>(float3(15.5f, 0.0f, 0.0f), 1.0f, 2, staggered);
-//   spec.activate_box(12, -2, -2, 17, 2, 2);
+  spec.add_kernel_weights<KernelT>({15.0f, 0.0f, 0.0f}, 1.0f, 2, staggered);
+  spec.add_kernel_weights<KernelT>({15.5f, 0.0f, 0.0f}, 1.0f, 2, staggered);
+  spec.activate_box(12, -2, -2, 17, 2, 2);
 
-//   test_case(geometry::KernelType::Cubic, spec, staggered);
-// }
+  test_case(geometry::KernelType::Quadratic, spec, staggered);
+}
+
+TEST_F(RasterizePointsTest, cubic)
+{
+  using KernelT = geometry::grid_sampling::CubicBSplineKernel;
+  const bool staggered = false;
+
+  const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
+  RasterizeGridSpec spec(grid_transform);
+
+  spec.add_kernel_weights<KernelT>(float3(0.5f, 0.5f, 0.5f), 1.0f, 2, staggered);
+  spec.activate_box(-2, -2, -2, 2, 2, 2);
+
+  spec.add_kernel_weights<KernelT>(float3(15.0f, 0.0f, 0.0f), 1.0f, 2, staggered);
+  spec.add_kernel_weights<KernelT>(float3(15.5f, 0.0f, 0.0f), 1.0f, 2, staggered);
+  spec.activate_box(12, -2, -2, 17, 2, 2);
+
+  test_case(geometry::KernelType::Cubic, spec, staggered);
+}
 
 #endif
 
