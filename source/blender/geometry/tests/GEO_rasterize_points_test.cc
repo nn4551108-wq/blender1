@@ -219,23 +219,23 @@ TEST_F(RasterizePointsTest, linear)
   test_case(geometry::KernelType::Linear, spec, staggered);
 }
 
-// TEST_F(RasterizePointsTest, linear_staggered)
-// {
-//   using KernelT = geometry::grid_sampling::LinearKernel;
-//   const bool staggered = true;
+TEST_F(RasterizePointsTest, linear_staggered)
+{
+  using KernelT = geometry::grid_sampling::LinearKernel;
+  const bool staggered = true;
 
-//   const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
-//   RasterizeGridSpec spec(grid_transform);
+  const float4x4 grid_transform = math::from_scale<float4x4>(float3(0.2f));
+  RasterizeGridSpec spec(grid_transform);
 
-//   spec.add_kernel_weights<KernelT>({0.5f, 0.5f, 0.5f},1.0f,  staggered);
-//   spec.activate_box(-2, -2, -2, 2, 2, 2);
+  spec.add_kernel_weights<KernelT>({0.5f, 0.5f, 0.5f}, 1.0f, staggered);
+  spec.activate_box(-1, -1, -1, 3, 3, 3);
 
-//   spec.add_kernel_weights<KernelT>({15.0f, 0.0f, 0.0f}, 1.0f,  staggered);
-//   spec.add_kernel_weights<KernelT>({15.5f, 0.0f, 0.0f},  1.0f,  staggered);
-//   spec.activate_box(12, -2, -2, 17, 2, 2);
+  spec.add_kernel_weights<KernelT>({15.0f, 0.0f, 0.0f}, 1.0f, staggered);
+  spec.add_kernel_weights<KernelT>({15.4999f, 0.0f, 0.0f}, 1.0f, staggered);
+  spec.activate_box(13, -2, -2, 17, 2, 2);
 
-//   test_case(geometry::KernelType::Linear, spec, staggered);
-// }
+  test_case(geometry::KernelType::Linear, spec, staggered);
+}
 
 TEST_F(RasterizePointsTest, quadratic)
 {
