@@ -64,19 +64,25 @@ bool bake_axes_rotates_parent_space(const Object &obj)
          bake_axes_rotates_object_data(*obj.parent);
 }
 
-void bake_axes_object_transform(const FbxElementMapping &mapping,
-                                const Object &obj,
-                                ufbx_transform &xform)
+void adjust_object_transform(const FbxElementMapping &mapping,
+                             const Object &obj,
+                             ufbx_transform &xform)
 {
-  /* For baked rotation C, the local matrix T*R*S turns into C*T*R*S when the parent space
-   * is rotated, and gets inv(C) on the right when the object's own data is rotated. */
-  const ufbx_quat &rotation = mapping.bake_axes_rotation;
-  if (bake_axes_rotates_parent_space(obj)) {
-    xform.translation = ufbx_quat_rotate_vec3(rotation, xform.translation);
-    xform.rotation = ufbx_quat_mul(rotation, xform.rotation);
+  /* Local matrix T*R*S gets a rotation on the left when the space the object is in gets
+   * rotated: D for the whole scene, or the baked rotation C for the parent. When the
+   * data of the object is rotated by C, it gets inv(C) on the right. */
+  if (obj.parent == nullptr) {
+    if (mapping.rotate_scene) {
+      xform.translation = ufbx_quat_rotate_vec3(mapping.scene_rotation, xform.translation);
+      xform.rotation = ufbx_quat_mul(mapping.scene_rotation, xform.rotation);
+    }
   }
-  if (bake_axes_rotates_object_data(obj)) {
-    ufbx_quat rotation_inv = rotation;
+  else if (mapping.bake_axes && bake_axes_rotates_parent_space(obj)) {
+    xform.translation = ufbx_quat_rotate_vec3(mapping.bake_axes_rotation, xform.translation);
+    xform.rotation = ufbx_quat_mul(mapping.bake_axes_rotation, xform.rotation);
+  }
+  if (mapping.bake_axes && bake_axes_rotates_object_data(obj)) {
+    ufbx_quat rotation_inv = mapping.bake_axes_rotation;
     rotation_inv.x = -rotation_inv.x;
     rotation_inv.y = -rotation_inv.y;
     rotation_inv.z = -rotation_inv.z;

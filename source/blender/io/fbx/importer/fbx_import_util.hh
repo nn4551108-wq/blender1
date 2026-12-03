@@ -77,6 +77,14 @@ struct FbxElementMapping {
   Set<const ufbx_node *> bone_is_skinned;
   ufbx_matrix global_conv_matrix;
 
+  /* ufbx applies file axis rotation to top level nodes. This is adjusted in two cases:
+   * - manual orientation: whole scene is rotated by the difference between the desired rotation
+   *   and the one ufbx already applied,
+   * - bake space transform: rotation is moved from top level objects into object data. */
+  bool rotate_scene = false;
+  ufbx_matrix scene_matrix = ufbx_identity_matrix;
+  ufbx_quat scene_rotation = ufbx_identity_quat;
+
   bool bake_axes = false;
   ufbx_matrix bake_axes_matrix = ufbx_identity_matrix;
   ufbx_quat bake_axes_rotation = ufbx_identity_quat;
@@ -124,11 +132,11 @@ bool bake_axes_rotates_object_data(const Object &obj);
 /* Whether the parent space of the object is rotated by the baking. Not the case for objects
  * parented to bones, cameras or lights. */
 bool bake_axes_rotates_parent_space(const Object &obj);
-/* Adjust local transform of an object, computed as if without baking, to what it should be
- * with axis conversion baked into object data. */
-void bake_axes_object_transform(const FbxElementMapping &mapping,
-                                const Object &obj,
-                                ufbx_transform &xform);
+/* Adjust local transform of an object, computed for the axis conversion done by ufbx, to what
+ * it should be with manual orientation and/or axis conversion baked into object data. */
+void adjust_object_transform(const FbxElementMapping &mapping,
+                             const Object &obj,
+                             ufbx_transform &xform);
 
 void matrix_to_m44(const ufbx_matrix &src, float dst[4][4]);
 void ufbx_matrix_to_obj(const ufbx_matrix &mtx, Object *obj);

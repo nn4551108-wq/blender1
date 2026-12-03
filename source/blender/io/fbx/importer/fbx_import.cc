@@ -70,9 +70,7 @@ struct FbxImportContext {
     root_tr.scale.x = root_tr.scale.y = root_tr.scale.z = this->fbx.metadata.root_scale;
     this->mapping.global_conv_matrix = ufbx_transform_to_matrix(&root_tr);
 
-    if (params.bake_space_transform) {
-      this->init_bake_axes();
-    }
+    this->init_axis_conversion();
 
 #ifdef FBX_DEBUG_PRINT
     std::string debug_file_path = params.filepath;
@@ -90,8 +88,8 @@ struct FbxImportContext {
 #endif
   }
 
-  void init_bake_axes();
-  void bake_axes();
+  void init_axis_conversion();
+  void adjust_axis_conversion();
   void import_globals(Scene *scene) const;
   void import_meshes();
   void import_cameras();
@@ -103,14 +101,11 @@ struct FbxImportContext {
   void setup_hierarchy();
 };
 
-void FbxImportContext::init_bake_axes()
+/* Conversion between axis conventions maps each axis onto another axis (possibly negated),
+ * round the matrix entries so that conversion is exact.
+ * Returns whether the matrix is not identity. */
+static bool round_axis_matrix(ufbx_matrix &matrix)
 {
-  ufbx_transform rotation = ufbx_identity_transform;
-  rotation.rotation = this->fbx.metadata.root_rotation;
-  ufbx_matrix matrix = ufbx_transform_to_matrix(&rotation);
-
-  /* Conversion between axis conventions maps each axis onto another axis (possibly negated),
-   * round the matrix entries so that conversion is exact. */
   bool is_identity = true;
   for (int col = 0; col < 3; col++) {
     for (int row = 0; row < 3; row++) {
@@ -119,41 +114,79 @@ void FbxImportContext::init_bake_axes()
       is_identity &= value == (col == row ? 1.0 : 0.0);
     }
   }
-  if (is_identity) {
-    return;
-  }
-  this->mapping.bake_axes = true;
-  this->mapping.bake_axes_matrix = matrix;
-  this->mapping.bake_axes_rotation = ufbx_matrix_to_transform(&matrix).rotation;
+  return !is_identity;
 }
 
-void FbxImportContext::bake_axes()
+void FbxImportContext::init_axis_conversion()
 {
-  if (!this->mapping.bake_axes) {
+  /* Rotation from file axes to Blender axes, as applied by ufbx to top-level nodes. */
+  ufbx_transform file_rotation = ufbx_identity_transform;
+  file_rotation.rotation = this->fbx.metadata.root_rotation;
+  const ufbx_matrix file_matrix = ufbx_transform_to_matrix(&file_rotation);
+
+  /* Rotation that we want. */
+  ufbx_matrix matrix = file_matrix;
+  if (this->params.use_manual_orientation) {
+    float manual[3][3];
+    mat3_from_axis_conversion(
+        IO_AXIS_Y, IO_AXIS_Z, this->params.forward_axis, this->params.up_axis, manual);
+    for (int col = 0; col < 3; col++) {
+      for (int row = 0; row < 3; row++) {
+        matrix.cols[col].v[row] = manual[col][row];
+      }
+    }
+    /* Rotate the scene by what is left after undoing the rotation done by ufbx. */
+    const ufbx_matrix file_matrix_inv = ufbx_matrix_invert(&file_matrix);
+    ufbx_matrix scene_matrix = ufbx_matrix_mul(&matrix, &file_matrix_inv);
+    if (round_axis_matrix(scene_matrix)) {
+      this->mapping.rotate_scene = true;
+      this->mapping.scene_matrix = scene_matrix;
+      this->mapping.scene_rotation = ufbx_matrix_to_transform(&scene_matrix).rotation;
+    }
+  }
+
+  if (this->params.bake_space_transform && round_axis_matrix(matrix)) {
+    this->mapping.bake_axes = true;
+    this->mapping.bake_axes_matrix = matrix;
+    this->mapping.bake_axes_rotation = ufbx_matrix_to_transform(&matrix).rotation;
+  }
+}
+
+void FbxImportContext::adjust_axis_conversion()
+{
+  if (!this->mapping.rotate_scene && !this->mapping.bake_axes) {
     return;
   }
 
-  /* ufbx has applied the axex rotation to top-level nodes. Move that rotation into object data:
-   * rotate the data, and apply the inverse rotation to the object. Children of such objects then
-   * need the rotation applied to their transform, since their parent space got rotated.
-   * Bones were already rotated while creating them. Object animation gets the same treatment
-   * when importing it. */
+  /* ufbx applied the axes rotation to top-level nodes.
+   * - manual orientation: rotate all top-level objects,
+   * - baking: move the rotation into object data, by rotating the data and applying the inverse
+   *   rotation to the object. Children of such objects then need the rotation applied to their
+   *   transform, since their parent space got rotated. Bones were already rotated while creating
+   *   them.
+   * Object animation gets the same treatment when importing it. */
+  float4x4 scene_rotation;
+  matrix_to_m44(this->mapping.scene_matrix, scene_rotation.ptr());
   float4x4 rotation;
   matrix_to_m44(this->mapping.bake_axes_matrix, rotation.ptr());
   const float4x4 rotation_inv = math::transpose(rotation);
 
   Set<Mesh *> meshes;
   for (Object *obj : this->mapping.imported_objects) {
-    if (obj->type == OB_MESH && obj->data != nullptr) {
+    const bool rotates_scene = this->mapping.rotate_scene && obj->parent == nullptr;
+    const bool rotates_data = this->mapping.bake_axes && bake_axes_rotates_object_data(*obj);
+    const bool rotates_parent = this->mapping.bake_axes && bake_axes_rotates_parent_space(*obj);
+    if (rotates_data && obj->type == OB_MESH && obj->data != nullptr) {
       meshes.add(id_cast<Mesh *>(obj->data));
     }
-    const bool rotates_data = bake_axes_rotates_object_data(*obj);
-    const bool rotates_parent = bake_axes_rotates_parent_space(*obj);
-    if (!rotates_data && !rotates_parent) {
+    if (!rotates_scene && !rotates_data && !rotates_parent) {
       continue;
     }
     float4x4 local;
     BKE_object_to_mat4(obj, local.ptr());
+    if (rotates_scene) {
+      local = scene_rotation * local;
+    }
     if (rotates_parent) {
       local = rotation * local;
       const float4x4 parent_inverse = rotation * float4x4(obj->parentinv) * rotation_inv;
@@ -507,7 +540,7 @@ void importer_main(Main *bmain, Scene *scene, ViewLayer *view_layer, const FBXIm
   ctx.import_empties();
   ctx.setup_hierarchy();
   setup_skinned_mesh_parenting(ctx.mapping);
-  ctx.bake_axes();
+  ctx.adjust_axis_conversion();
   ctx.import_animation(fps);
 
   ufbx_free_scene(fbx);

@@ -312,10 +312,13 @@ static void create_transform_curve_data(const FbxElementMapping &mapping,
     }
   }
 
-  /* Non-bone objects get their transforms adjusted when axis conversion is baked. */
-  const Object *bake_axes_object = nullptr;
-  if (mapping.bake_axes && !is_bone && anim.target_id->id_type() == ID_OB) {
-    bake_axes_object = reinterpret_cast<const Object *>(anim.target_id);
+  /* Non-bone objects get their transforms adjusted for manual orientation or
+   * axis conversion baking. */
+  const Object *adjust_object = nullptr;
+  if ((mapping.bake_axes || mapping.rotate_scene) && !is_bone &&
+      anim.target_id->id_type() == ID_OB)
+  {
+    adjust_object = reinterpret_cast<const Object *>(anim.target_id);
   }
 
   int rot_channels = 3;
@@ -417,8 +420,8 @@ static void create_transform_curve_data(const FbxElementMapping &mapping,
       /* FBX attaches objects to the bone head, Blender attaches to the tail. */
       xform.translation.y -= bone_parent_length;
     }
-    if (bake_axes_object != nullptr) {
-      bake_axes_object_transform(mapping, *bake_axes_object, xform);
+    if (adjust_object != nullptr) {
+      adjust_object_transform(mapping, *adjust_object, xform);
     }
 
     set_curve_sample(curves[pos_index + 0], i, tf, float(xform.translation.x));
