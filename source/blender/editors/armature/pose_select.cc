@@ -21,6 +21,7 @@
 #include "BLI_map.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector.hh"
+#include "BLI_set.hh"
 #include "BLI_string.hh"
 
 #include "BKE_action.hh"
