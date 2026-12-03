@@ -575,7 +575,7 @@ struct ShapeResource {
  */
 float evaluate_gaussian(float2 x_min_mu, float opacity)
 {
-  return saturate(exp(-dot(x_min_mu, x_min_mu)) * opacity);
+  return saturate(exp(1.0f * -dot(x_min_mu, x_min_mu)) * opacity);
 }
 
 }  // namespace draw::gsplat

@@ -362,6 +362,7 @@ set(SHADER_SRC_DRAW
   intern/shaders/draw_pointcloud_lib.glsl
   intern/shaders/draw_pointcloud.bsl.hh
   intern/shaders/draw_resource_finalize.bsl.hh
+  intern/shaders/draw_transparency_lib.bsl.hh
   intern/shaders/draw_view_clipping_lib.glsl
   intern/shaders/draw_view_finalize.bsl.hh
   intern/shaders/draw_view_lib.glsl

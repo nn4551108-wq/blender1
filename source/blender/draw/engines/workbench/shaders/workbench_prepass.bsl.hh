@@ -8,9 +8,9 @@
 #include "draw_gsplat_lib.bsl.hh"
 #include "draw_model.bsl.hh"
 #include "draw_pointcloud.bsl.hh"
+#include "draw_transparency_lib.bsl.hh"
 #include "draw_view.bsl.hh"
 #include "gpu_shader_math_base.bsl.hh"
-#include "gpu_shader_sampling.bsl.hh"
 #include "workbench_common.bsl.hh"
 #include "workbench_image.bsl.hh"
 #include "workbench_matcap.bsl.hh"
@@ -31,53 +31,20 @@ uint encode_object_id(uint object_id)
   return object_id & 0xFFFFu;
 }
 
+uint decode_object_id(uint i)
+{
+  /* Add 1 to output object_id to distinguiush from background. */
+  return (i & 0xFFFFu) + 1u;
+}
+
 uint encode_object_gs_id(uint object_id, uint gs_id)
 {
   return (object_id & 0xFFFFu) | (gs_id << 16u);
 }
 
-uint decode_object_id(uint i)
-{
-  return (i & 0xFFFFu) + 1u;
-}
-
 uint decode_gs_id_truncated(uint i)
 {
   return i >> 16u;
-}
-
-float alpha_threshold(float3 P, uint primitive_id)
-{
-  /* Find the discretized derivatives of our coordinates. */
-  float max_deriv = max(length(gpu_dfdx(P)), length(gpu_dfdy(P)));
-  float pix_scale = 1.0f / (0.1f * max_deriv);
-  /* Find two nearest log-discretized noise scales. */
-  float pix_scale_log = log2(pix_scale);
-  float2 pix_scales;
-  pix_scales.x = exp2(floor(pix_scale_log));
-  pix_scales.y = exp2(ceil(pix_scale_log));
-  /* Compute alpha thresholds at our two noise scales. */
-  float2 alpha;
-  alpha.x = random::pcg(floor(pix_scales.x * P));
-  alpha.y = random::pcg(floor(pix_scales.y * P));
-  /* Factor to interpolate lerp with. */
-  float fac = fract(log2(pix_scale));
-  /* Interpolate alpha threshold from noise at two scales. */
-  float x = mix(alpha.x, alpha.y, fac);
-  /* Pass into CDF to compute uniformly distributed threshold. */
-  float a = min(fac, 1.0f - fac);
-  float one_a = 1.0f - a;
-  float denom = 1.0f / (2 * a * one_a);
-  float one_x = (1 - x);
-  float3 cases = float3((x * x) * denom, (x - 0.5f * a) / one_a, 1.0f - (one_x * one_x * denom));
-  /* Find our final, uniformly distributed alpha threshold. */
-  float threshold = (x < one_a) ? ((x < a) ? cases.x : cases.y) : cases.z;
-  /* Jitter the threshold for TAA accumulation. */
-  threshold = fract(threshold + primitive_id);
-  /* Avoids threshold == 0. */
-  threshold = clamp(threshold, 1.0e-6f, 1.0f);
-  return threshold;
-  // return random::pcg(random::pcg(P) + uintBitsToFloat(primitive_id));
 }
 
 }  // namespace detail
@@ -443,13 +410,14 @@ struct OpaqueOut {
 };
 
 [[fragment]] void frag_opaque([[resource_table]] Resources &srt,
+                              [[resource_table]] World &world,
                               [[in]] const VertOutCommon &v_out,
                               [[in, condition(use_gsplat)]] const VertOutGsplat &v_out_gs,
                               [[frag_coord]] const float4 frag_co,
                               [[front_facing]] const bool facing,
                               [[out]] OpaqueOut &frag_out)
 {
-  frag_out.object_id = detail::decode_object_id(v_out.object_id);
+  frag_out.object_id = detail::decode_object_id(v_out.object_id) + 1;
 
   frag_out.normal = normal_encode(facing, v_out.normal);
 
@@ -465,13 +433,16 @@ struct OpaqueOut {
   }
 
   if (srt.use_gsplat) [[static_branch]] {
-    /* For gsplats, we do a dithered discard instead of proper transparency. */
     float alpha = draw::gsplat::evaluate_gaussian(v_out.uv, v_out.alpha);
     alpha = saturate(alpha * (256.0f / 255.0f));
-    const uint gs_id = detail::decode_gs_id_truncated(v_out.object_id);
-    const float threshold = detail::alpha_threshold(v_out_gs.P, gs_id);
-    if (alpha <= threshold) {
+
+    /* Hashed alpha test. Splats do a dithered discard instead of proper transparency. */
+    const float alpha_hash_offset = float(detail::decode_gs_id_truncated(v_out.object_id));
+    const float alpha_threshold = draw::transparency::alpha_threshold(
+        world.world_data.alpha_hash_scale, alpha_hash_offset, v_out_gs.P);
+    if (alpha_threshold > alpha) {
       gpu_discard_fragment();
+      return;
     }
   }
 }
