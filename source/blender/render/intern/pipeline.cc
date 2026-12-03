@@ -785,6 +785,12 @@ void render_copy_renderdata(RenderData *to, const RenderData *from)
   BKE_curvemapping_copy_data(&to->mblur_shutter_curve, &from->mblur_shutter_curve);
 }
 
+bool render_use_border_overlay(const Render *re)
+{
+  return (re->r.mode & R_BORDER) && (re->r.mode & R_BORDER_OVERLAY) &&
+         !(re->r.scemode & R_BUTS_PREVIEW);
+}
+
 void RE_InitState(Render *re,
                   Render *source,
                   const RenderData *rd,
@@ -843,6 +849,12 @@ void RE_InitState(Render *re,
   /* if preview render, we try to keep old result */
   BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
 
+  /* When overlaying the border on the previous render, keep the previous result if it has the
+   * full resolution. */
+  const bool border_overlay = render_use_border_overlay(re);
+  const bool keep_render_result = border_overlay && re->result != nullptr &&
+                                  re->result->rectx == re->winx && re->result->recty == re->winy;
+
   if (re->r.scemode & R_BUTS_PREVIEW) {
     if (had_freestyle || (re->r.mode & R_EDGE_FRS)) {
       /* freestyle manipulates render layers so always have to free */
@@ -874,8 +886,7 @@ void RE_InitState(Render *re,
       }
     }
   }
-  else {
-
+  else if (!keep_render_result) {
     /* make empty render result, so display callbacks can initialize */
     render_result_free(re->result);
     re->result = MEM_new<RenderResult>("new render result");
@@ -883,6 +894,12 @@ void RE_InitState(Render *re,
     re->result->recty = re->recty;
     BKE_scene_ppm_get(&re->r, re->result->ppm);
     render_result_view_new(re->result, "");
+
+    if (border_overlay) {
+      /* The render engine creates a full resolution result to draw the border on. */
+      render_result_free(re->result);
+      re->result = nullptr;
+    }
   }
 
   BLI_rw_mutex_unlock(&re->resultmutex);
@@ -1011,7 +1028,7 @@ static void render_result_uncrop(Render *re)
 {
   /* when using border render with crop disabled, insert render result into
    * full size with black pixels outside */
-  if (re->result && (re->r.mode & R_BORDER)) {
+  if (re->result && (re->r.mode & R_BORDER) && !render_use_border_overlay(re)) {
     if ((re->r.mode & R_CROP) == 0) {
       RenderResult *rres;
 
@@ -2035,7 +2052,6 @@ void RE_RenderFrame(Render *re,
 
     /* Reduce GPU memory usage so renderer has more space. */
     RE_FreeGPUTextureCaches();
-
     render_init_depsgraph(re);
 
     do_render_full_pipeline(re);

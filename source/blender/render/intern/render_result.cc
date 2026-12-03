@@ -694,30 +694,33 @@ void render_result_views_new(RenderResult *rr, const RenderData *rd)
 /** \name Merge
  * \{ */
 
-static void do_merge_tile(
-    RenderResult *rr, RenderResult *rrpart, float *target, float *tile, int pixsize)
+/**
+ * Copy the pixels of `region` (in coordinates of `rr`) from the part into the render result.
+ * The region must be inside both the render result and the part.
+ */
+static void do_merge_tile(const RenderResult *rr,
+                          const RenderResult *rrpart,
+                          const rcti &region,
+                          float *target,
+                          const float *tile,
+                          const int pixsize)
 {
-  int y, tilex, tiley;
-  size_t ofs, copylen;
+  const int region_x = BLI_rcti_size_x(&region);
+  const int region_y = BLI_rcti_size_y(&region);
+  const size_t copylen = sizeof(float) * pixsize * size_t(region_x);
 
-  copylen = tilex = rrpart->rectx;
-  tiley = rrpart->recty;
+  target += pixsize * (size_t(region.ymin) * rr->rectx + region.xmin);
+  tile += pixsize * (size_t(region.ymin - rrpart->tilerect.ymin) * rrpart->rectx +
+                     (region.xmin - rrpart->tilerect.xmin));
 
-  ofs = (size_t(rrpart->tilerect.ymin) * rr->rectx + rrpart->tilerect.xmin);
-  target += pixsize * ofs;
-
-  copylen *= sizeof(float) * pixsize;
-  tilex *= pixsize;
-  ofs = pixsize * rr->rectx;
-
-  for (y = 0; y < tiley; y++) {
+  for (int y = 0; y < region_y; y++) {
     memcpy(target, tile, copylen);
-    target += ofs;
-    tile += tilex;
+    target += pixsize * size_t(rr->rectx);
+    tile += pixsize * size_t(rrpart->rectx);
   }
 }
 
-void render_result_merge(RenderResult *rr, RenderResult *rrpart)
+void render_result_merge(RenderResult *rr, RenderResult *rrpart, const rcti *clip_rect)
 {
   rcti tile_region;
   BLI_rcti_init(&tile_region,
@@ -725,6 +728,10 @@ void render_result_merge(RenderResult *rr, RenderResult *rrpart)
                 rrpart->tilerect.xmin + rrpart->rectx,
                 rrpart->tilerect.ymin,
                 rrpart->tilerect.ymin + rrpart->recty);
+
+  if (clip_rect && !BLI_rcti_isect(&tile_region, clip_rect, &tile_region)) {
+    return;
+  }
 
   for (RenderLayer &rl : rr->layers) {
     RenderLayer *rlp = RE_GetRenderLayer(rrpart, rl.name);
@@ -748,8 +755,9 @@ void render_result_merge(RenderResult *rr, RenderResult *rrpart)
 
         do_merge_tile(rr,
                       rrpart,
+                      tile_region,
                       rpass->ibuf->float_data_for_write(),
-                      rpassp->ibuf->float_data_for_write(),
+                      rpassp->ibuf->float_data(),
                       rpass->channels);
 
         IMB_partial_update_mark_region(rpass->ibuf, tile_region);

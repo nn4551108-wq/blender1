@@ -48,6 +48,52 @@
 
 namespace blender {
 
+/**
+ * Get the render that is displayed by the image editor of the draw context, or null if the image
+ * editor does not show the result of the latest render.
+ */
+static Render *external_image_editor_render_get(const DRWContext *draw_ctx)
+{
+  const SpaceLink *space_data = draw_ctx->space_data;
+  if (space_data == nullptr || space_data->spacetype != SPACE_IMAGE) {
+    return nullptr;
+  }
+
+  SpaceImage *space_image = reinterpret_cast<SpaceImage *>(const_cast<SpaceLink *>(space_data));
+  const Image *image = ED_space_image(space_image);
+  if (image == nullptr || image->type != IMA_TYPE_R_RESULT) {
+    return nullptr;
+  }
+
+  if (image->render_slot != image->last_render_slot) {
+    return nullptr;
+  }
+
+  /* Get scene from the render job, to show progress for scenes render as part
+   * of compositor or sequencer. */
+  Scene *scene = ED_render_job_get_current_scene(draw_ctx->evil_C);
+  if (scene == nullptr) {
+    scene = draw_ctx->scene;
+  }
+
+  /* Render is allocated on main thread, so it is safe to access it from here. */
+  return RE_GetSceneRender(scene);
+}
+
+/**
+ * Whether the render engine draws a border render on top of the previous render result, which is
+ * drawn underneath by the image engine.
+ */
+static bool external_image_editor_draws_on_previous(const DRWContext *draw_ctx)
+{
+  Render *re = external_image_editor_render_get(draw_ctx);
+  if (re == nullptr) {
+    return false;
+  }
+  const RenderData *rd = RE_engine_get_render_data(re);
+  return (rd->mode & R_BORDER) && (rd->mode & R_BORDER_OVERLAY);
+}
+
 /* Shaders */
 
 namespace draw::external {
@@ -436,10 +482,14 @@ class Instance : public DrawEngine {
      * OpenGL render is used for quick preview (thumbnails or sequencer preview)
      * where using the rendering engine to preview doesn't make so much sense. */
     if (draw_ctx->evil_C) {
-      /* This is to keep compatibility with external engine. */
-      /* TODO(fclem): remove it eventually. */
       GPU_framebuffer_bind(dfbl->default_fb);
-      GPU_framebuffer_clear_color(dfbl->default_fb, {0.0, 0.0, 0.0, 0.0});
+      /* When overlaying a border render on the previous render result, the image engine has
+       * already drawn the previous result into the frame-buffer, so it must not be cleared. */
+      if (!external_image_editor_draws_on_previous(draw_ctx)) {
+        /* This is to keep compatibility with external engine. */
+        /* TODO(fclem): remove it eventually. */
+        GPU_framebuffer_clear_color(dfbl->default_fb, {0.0, 0.0, 0.0, 0.0});
+      }
 
       DRW_submission_start();
       draw_scene_do(manager, view);
@@ -486,43 +536,20 @@ RenderEngineType DRW_engine_viewport_external_type = {
     },
 };
 
-bool DRW_engine_external_acquire_for_image_editor(const DRWContext *draw_ctx)
+bool DRW_engine_external_acquire_for_image_editor(const DRWContext *draw_ctx,
+                                                  bool &r_draw_previous)
 {
-  /* Get scene from the render job, to show progress for scenes render as part
-   * of compositor or sequencer. */
-  Scene *scene = ED_render_job_get_current_scene(draw_ctx->evil_C);
-  if (scene == nullptr) {
-    scene = draw_ctx->scene;
-  }
+  r_draw_previous = false;
 
-  const SpaceLink *space_data = draw_ctx->space_data;
-  if (space_data == nullptr) {
+  Render *re = external_image_editor_render_get(draw_ctx);
+  if (re == nullptr || !RE_engine_draw_acquire(re)) {
     return false;
   }
 
-  const eSpace_Type space_type = eSpace_Type(draw_ctx->space_data->spacetype);
-  if (space_type != SPACE_IMAGE) {
-    return false;
-  }
-
-  SpaceImage *space_image = reinterpret_cast<SpaceImage *>(const_cast<SpaceLink *>(space_data));
-  const Image *image = ED_space_image(space_image);
-  if (image == nullptr || image->type != IMA_TYPE_R_RESULT) {
-    return false;
-  }
-
-  if (image->render_slot != image->last_render_slot) {
-    return false;
-  }
-
-  /* Render is allocated on main thread, so it is safe to access it from here. */
-  Render *re = RE_GetSceneRender(scene);
-
-  if (re == nullptr) {
-    return false;
-  }
-
-  return RE_engine_draw_acquire(re);
+  /* When only the border is re-rendered on top of the previous render result, the previous
+   * result still needs to be drawn underneath. */
+  r_draw_previous = external_image_editor_draws_on_previous(draw_ctx);
+  return true;
 }
 
 void DRW_engine_external_free(RegionView3D *rv3d)

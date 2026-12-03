@@ -22,6 +22,7 @@
 
 /* this module */
 #include "RE_pipeline.h"
+#include "pipeline.hh"
 #include "render_types.h"
 
 namespace blender {
@@ -103,8 +104,10 @@ void RE_GetViewPlane(Render *re, rctf *r_viewplane, rcti *r_disprect)
 {
   *r_viewplane = re->viewplane;
 
-  /* make disprect zero when no border render, is needed to detect changes in 3d view render */
-  if (re->r.mode & R_BORDER) {
+  /* Make disprect zero when no border render, is needed to detect changes in 3d view render.
+   * With border overlay, engines that use this render the full frame into a full resolution
+   * result, of which only the border is merged into the render result. */
+  if ((re->r.mode & R_BORDER) && !render_use_border_overlay(re)) {
     *r_disprect = re->disprect;
   }
   else {

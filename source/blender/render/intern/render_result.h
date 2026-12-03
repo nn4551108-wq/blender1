@@ -58,9 +58,12 @@ void render_result_views_new(struct RenderResult *rr, const struct RenderData *r
 /**
  * Used when rendering to a full buffer, or when reading the EXR part-layer-pass file.
  * no test happens here if it fits... we also assume layers are in sync.
+ * When `clip_rect` is given, only the pixels of the part inside it are merged.
  * \note Is used within threads.
  */
-void render_result_merge(struct RenderResult *rr, struct RenderResult *rrpart);
+void render_result_merge(struct RenderResult *rr,
+                         struct RenderResult *rrpart,
+                         const struct rcti *clip_rect = nullptr);
 
 /* Add Passes */
 

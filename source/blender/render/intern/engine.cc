@@ -15,6 +15,7 @@
 
 #include "BLI_listbase.hh"
 #include "BLI_math_bits.hh"
+#include "BLI_rect.hh"
 #include "BLI_string.hh"
 #include "BLI_utildefines.hh"
 
@@ -374,9 +375,24 @@ RenderResult *RE_engine_begin_result(
     result->tilerect.xmax += re->disprect.xmin;
     result->tilerect.ymin += re->disprect.ymin;
     result->tilerect.ymax += re->disprect.ymin;
+
+    /* With border overlay the render result has the full resolution, while the engine renders
+     * in coordinates relative to the border. Engines that render the full frame instead (see
+     * #RE_GetViewPlane) get clipped to the border when merging. */
+    const bool is_full_frame = (result->rectx == re->result->rectx &&
+                                result->recty == re->result->recty);
+    if (render_use_border_overlay(re) && !is_full_frame) {
+      BLI_rcti_translate(&result->tilerect, re->disprect.xmin, re->disprect.ymin);
+    }
   }
 
   return result;
+}
+
+/** Only merge the border into the render result when overlaying it on the previous render. */
+static const rcti *engine_merge_clip_rect(const Render *re)
+{
+  return render_use_border_overlay(re) ? &re->disprect : nullptr;
 }
 
 /* Lock for writing, as the result buffers may be read at the same time, e.g. to draw them in
@@ -387,7 +403,7 @@ static void re_merge_result_thread_safe(Render *re, RenderResult *result)
   if (!re->result->passes_allocated) {
     render_result_passes_allocated_ensure(re->result);
   }
-  render_result_merge(re->result, result);
+  render_result_merge(re->result, result, engine_merge_clip_rect(re));
   BLI_rw_mutex_unlock(&re->resultmutex);
 }
 
@@ -945,7 +961,11 @@ static void engine_render_add_result_pass_cb(void *user_data,
 
 static RenderResult *engine_render_create_result(Render *re)
 {
-  RenderResult *rr = render_result_new(re, &re->disprect, RR_ALL_LAYERS, RR_ALL_VIEWS);
+  /* With border overlay, the border is drawn on a result with the full resolution. */
+  rcti full_rect;
+  BLI_rcti_init(&full_rect, 0, re->winx, 0, re->winy);
+  const rcti *result_rect = render_use_border_overlay(re) ? &full_rect : &re->disprect;
+  RenderResult *rr = render_result_new(re, result_rect, RR_ALL_LAYERS, RR_ALL_VIEWS);
   if (rr == nullptr) {
     return nullptr;
   }
@@ -1013,7 +1033,8 @@ bool RE_engine_render(Render *re, bool do_all)
   /* Create render result. Do this before acquiring lock, to avoid lock
    * inversion as this calls python to get the render passes, while python UI
    * code can also hold a lock on the render result. */
-  const bool create_new_result = (re->result == nullptr || !(re->r.scemode & R_BUTS_PREVIEW));
+  const bool keep_result = (re->r.scemode & R_BUTS_PREVIEW) || render_use_border_overlay(re);
+  const bool create_new_result = (re->result == nullptr || !keep_result);
   RenderResult *new_result = (create_new_result) ? engine_render_create_result(re) : nullptr;
 
   BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
@@ -1250,6 +1271,13 @@ void RE_engine_tile_highlight_set(
   if (!tile_highlight) {
     /* The renderer itself does not support tiles highlight. */
     return;
+  }
+
+  if (render_use_border_overlay(engine->re)) {
+    /* The tile coordinates are relative to the border, while the displayed render result has the
+     * full resolution. */
+    x += engine->re->disprect.xmin;
+    y += engine->re->disprect.ymin;
   }
 
   if (highlight) {

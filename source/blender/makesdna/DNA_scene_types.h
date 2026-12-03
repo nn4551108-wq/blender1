@@ -772,6 +772,7 @@ enum eRender_Mode : int {
   R_PERSISTENT_DATA = 1 << 26, /* Keep data around for re-render. */
   R_MODE_UNUSED_27 = 1 << 27,  /* cleared */
   R_SAVE_OUTPUT = 1 << 28,
+  R_BORDER_OVERLAY = 1 << 29, /* Overlay the border render on top of the previous render. */
 };
 ENUM_OPERATORS(eRender_Mode)
 

@@ -1458,10 +1458,14 @@ void DRWContext::enable_engines(bool gpencil_engine_needed, RenderEngineType *re
 
   SpaceLink *space_data = this->space_data;
   if (space_data && space_data->spacetype == SPACE_IMAGE) {
-    if (DRW_engine_external_acquire_for_image_editor(this)) {
+    bool draw_previous = false;
+    const bool use_external = DRW_engine_external_acquire_for_image_editor(this, draw_previous);
+    if (use_external) {
       view_data.external.set_used(true);
     }
-    else {
+    /* The image engine draws the render result, unless the render engine draws it. When the
+     * render engine overlays a border render, the previous result is still drawn underneath. */
+    if (!use_external || draw_previous) {
       view_data.image.set_used(true);
     }
     view_data.overlay.set_used(true);
