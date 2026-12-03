@@ -132,12 +132,12 @@ struct TransformFCurves {
     return curves.as_mutable_span().slice(3, 3);
   }
 
-  /** Returns all valid FCurves of this Transform. That is non-null and with BezTriple keys. */
+  /** Returns all non-null FCurves of this Transform. */
   Vector<FCurve *> get_fcurves() const
   {
     Vector<FCurve *> fcurves;
     for (const PasteFCurve &paste_fcu : curves) {
-      if (paste_fcu.fcurve && paste_fcu.fcurve->bezt) {
+      if (paste_fcu.fcurve) {
         fcurves.append(paste_fcu.fcurve);
       }
     }
@@ -168,8 +168,9 @@ static void matrix_to_fcurves(const float4x4 &matrix,
   }
 }
 
-static float4x4 fcurves_to_matrix(const Span<const FCurve *> fcurves, const int key_index)
+static float4x4 fcurves_to_matrix(const Span<const FCurve *> fcurves, int key_index)
 {
+  key_index = clamp_i(key_index, 0, fcurves[0]->totvert - 1);
   float4x4 mat = float4x4::identity();
   for (const int y : IndexRange(3)) {
     for (const int x : IndexRange(4)) {
@@ -312,6 +313,7 @@ static void bake_fcurves(Span<FCurve *> fcurves, const Bounds<int> range)
   namespace ar = blender::animrig;
   for (FCurve *fcurve : fcurves) {
     if (fcurve->fpt) {
+      /* Cannot bake sampled FCurves. */
       continue;
     }
     ar::bake_fcurve(fcurve, {range.min, range.max - 1}, 1, ar::BakeCurveRemove::IN_RANGE);
@@ -685,6 +687,7 @@ static Array<TransformFCurves> build_fcurves_for_paste(
         bmain, *transformable, transform_fcurves.get_scale_curves(), channelbag, scale_path);
 
     Vector<FCurve *> fcurves = transform_fcurves.get_fcurves();
+    BLI_assert_msg(fcurves.size() >= 9, "We just ensured FCurves exist");
     bake_fcurves(fcurves, range);
 
     bool has_key_on_frame;
@@ -843,7 +846,7 @@ static void paste_world_space(Main &bmain,
     TransformFCurves &transform_fcurves = fcurve_buffer[i];
     clean_baked_fcurves(transformable,
                         AnimTransformable::PropertyType::LOCATION,
-                        transform_fcurves.get_rotation_curves(),
+                        transform_fcurves.get_location_curves(),
                         *transform_fcurves.channelbag);
     clean_baked_fcurves(transformable,
                         AnimTransformable::PropertyType::ROTATION,
