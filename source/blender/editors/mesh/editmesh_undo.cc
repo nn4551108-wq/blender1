@@ -19,13 +19,13 @@
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
-#include "BLI_array_utils_c.hh"
 #include "BLI_implicit_sharing.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_base_c.hh"
 #include "BLI_multi_value_map.hh"
 #include "BLI_string.hh"
 #include "BLI_task.hh"
+#include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_attribute_legacy_convert.hh"
@@ -619,10 +619,8 @@ static void um_arraystore_compact(UndoMesh *um, const UndoMesh *um_ref)
             um->store.keyblocks[i] = BLI_array_store_state_add(
                 bs, keyblock->data, size_t(keyblock->totelem) * stride, state_reference);
 
-            if (keyblock->data) {
-              MEM_delete_void(keyblock->data);
-              keyblock->data = nullptr;
-            }
+            MEM_delete(static_cast<float3 *>(keyblock->data));
+            keyblock->data = nullptr;
           }
         }
       },
@@ -669,10 +667,8 @@ static void um_arraystore_expand_clear(UndoMesh *um)
   if (mesh->key && mesh->key->totkey) {
     KeyBlock *keyblock = mesh->key->block.first();
     for (int i = 0; i < mesh->key->totkey; i++, keyblock = keyblock->next) {
-      if (keyblock->data) {
-        MEM_delete_void(keyblock->data);
-        keyblock->data = nullptr;
-      }
+      MEM_delete(static_cast<float3 *>(keyblock->data));
+      keyblock->data = nullptr;
     }
   }
   if (mesh->mselect && mesh->totselect) {
@@ -935,7 +931,7 @@ static void *undomesh_from_editmesh(UndoMesh *um,
                                     const int vertex_group_active_index,
                                     UndoMesh *um_ref)
 {
-  BLI_assert(BLI_array_is_zeroed(um, 1));
+  BLI_assert(memory_is_zero(um, sizeof(*um)));
 #ifdef USE_ARRAY_STORE_THREAD
   /* changes this waits is low, but must have finished */
   if (um_arraystore.task_pool) {
