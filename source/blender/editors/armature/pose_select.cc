@@ -1012,16 +1012,17 @@ static wmOperatorStatus pose_select_constraint_target_exec(bContext *C, wmOperat
       for (bConstraintTarget &ct : targets) {
         Object *ob = ct.tar;
 
-        if ((ct.subtarget[0] != '\0') && (ob != nullptr) && (ob->type == OB_ARMATURE) &&
-            (ob->mode == OB_MODE_POSE))
+        if (ct.subtarget[0] == '\0' || !ob || ob->type != OB_ARMATURE || ob->mode != OB_MODE_POSE)
         {
-          bPoseChannel *target_pchan = BKE_pose_channel_find_name(ob->pose, ct.subtarget);
-          if (target_pchan &&
-              animrig::bone_is_selectable(id_cast<bArmature *>(ob->data), target_pchan))
-          {
-            target_bones.add(target_pchan);
-          }
+          continue;
         }
+        bPoseChannel *target_pchan = BKE_pose_channel_find_name(ob->pose, ct.subtarget);
+        if (!target_pchan ||
+            !animrig::bone_is_selectable(id_cast<bArmature *>(ob->data), target_pchan))
+        {
+          continue;
+        }
+        target_bones.add(target_pchan);
       }
       BKE_constraint_targets_flush(&con, &targets, true);
     }
