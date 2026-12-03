@@ -560,13 +560,14 @@ ccl_device_inline void film_write_gi_x2(KernelGlobals kg,
   film_overwrite_pass_float(ptr + RESTIR_PT_X2_N, (float)restir_pack_normal(N));
 }
 
-/* GI/PT counterpart of film_add_reservoir_di(). Streams one path contribution into the pixel's
- * PT reservoir. The selected candidate is stored as the radiance leaving x2, so the primary
- * scatter stays out of the sample. */
+/* GI/PT counterpart of film_add_reservoir_di(): sums one indirect contribution into the pixel's
+ * gather samp. Everything found after the primary scatter (forward hits & NEE) is part of the
+ * radiance leaving the gather point x2, so the whole path is ONE candidate. Its selection weight
+ * is its luminance, which makes finalize() leave it unscaled. */
 ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
                                              const uint32_t path_flag,
                                              const ccl_private Spectrum &contribution,
-                                             ccl_private const RNGState *rng_state,
+                                             ccl_private const RNGState *rng_state, // TODO(Tri): Drop since unused
                                              ccl_global float *ccl_restrict buffer,
                                              const bool write_prev = false)
 {
@@ -575,24 +576,38 @@ ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
   ccl_global float *ptr = buffer + (write_prev ? kernel_data.film.pass_restir_pt_previous_reservoir :
                                                  kernel_data.film.pass_restir_pt_reservoir);
 
-  GlobalReservoir reservoir;
-  global_reservoir_init(kg, &reservoir);
-  restir_unpack_reservoir_pt(kg, &reservoir, ptr);
+  const float pdf = kernel_read_pass_float(ptr + RESTIR_PT_PDF);
+  const Spectrum prefix = rgb_to_spectrum(make_float3(kernel_read_pass_float(ptr + RESTIR_PT_PREFIX),
+                                                      kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 1),
+                                                      kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 2)));
+  const bool has_gather_sample = (pdf > 0.0f);
 
-  const float rand = path_state_rng_1D(kg, rng_state, PRNG_PICK);
+  /* Without a gather sample (specular primary, say) the baked contribution is stored as is. */
+  const float3 added = spectrum_to_rgb(has_gather_sample ? safe_divide(contribution, prefix) :
+                                                           contribution);
 
-  if (global_reservoir_add_sample(&reservoir, contribution, rand)) {
-    const Spectrum gather_radiance = (reservoir.pdf > 0.0f) ? safe_divide(contribution, reservoir.prefix) :
-                                                              contribution;
-    const float3 lo = spectrum_to_rgb(gather_radiance);
-    film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE, lo.x);
-    film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, lo.y);
-    film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, lo.z);
+  /* TODO(Tri): GPU. A pixel's shadow paths & its main path can reach this read-modify-write at
+   * the same time, and a contribution is lost whenever two of them interleave. 
+   * Use atomic adds on slots RESTIR_PT_GATHER_RADIANCE..+2, and derive the weight from them at read time? */
+  const float3 gather = make_float3(
+      kernel_read_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE) +     added.x,
+      kernel_read_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1) + added.y,
+      kernel_read_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2) + added.z);
 
-    film_overwrite_pass_float(ptr + RESTIR_PT_FLAG, (float)path_flag);
-  }
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE,     gather.x);
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, gather.y);
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, gather.z);
 
-  film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT, reservoir.total_weight);
+  /* Luminance of the final-image contribution (gather radiance with the prefix applied). */
+  const Spectrum contribution_sum = has_gather_sample ? rgb_to_spectrum(gather) * prefix :
+                                                        rgb_to_spectrum(gather);
+  film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT,
+                            dot(spectrum_to_rgb(contribution_sum),
+                                float4_to_float3(kernel_data.film.rgb_to_y)));
+
+  /* One flag per sample, so the last contribution of the path wins. 2c splits the light passes
+   * per lobe, which retires this approximation. */
+  film_overwrite_pass_float(ptr + RESTIR_PT_FLAG, (float)path_flag);
 }
 
 /* Persists a finalized reservoir, as the ping-pong and spatial passes do. The radiance is final
@@ -689,6 +704,19 @@ ccl_device_inline void film_write_direct_light(KernelGlobals kg,
       film_write_combined_pass(
           kg, path_visibility, path_flag, sample, contribution * ao_weight, buffer);
     }
+    return;
+  }
+
+  /* ReSTIR GI: direct light found after the primary scatter is part of the radiance leaving the
+   * gather point x2, so it joins the pixel's gather sample instead of going straight to the film.
+   *
+   * Bounce 0 stays on the DI path. The light passes & the lightgroup for this light are skipped
+   * for now (2c will restore 'em). */
+  if (restir_gi_enabled(kg) && INTEGRATOR_STATE(state, shadow_path, bounce) > 0)
+  {
+    RNGState rng_state;
+    shadow_path_state_rng_load(state, &rng_state);
+    film_add_reservoir_pt(kg, path_flag, contribution, &rng_state, buffer);
     return;
   }
 
@@ -939,9 +967,6 @@ ccl_device_inline void film_clear_pass_reservoir(KernelGlobals kg,
   /* Clear both PT reservoirs completely. */
   film_clear_pass_reservoir_pt(buffer + kernel_data.film.pass_restir_pt_reservoir);
   film_clear_pass_reservoir_pt(buffer + kernel_data.film.pass_restir_pt_previous_reservoir);
-
-  ptr = buffer + kernel_data.film.pass_restir_pt_previous_reservoir;
-  film_overwrite_pass_float(ptr, 0.0f);
 
   /* Set sd.type to zero. */
   ptr = buffer + kernel_data.film.pass_surface_data + 3;
