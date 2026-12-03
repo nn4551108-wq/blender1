@@ -310,7 +310,12 @@ static array<int> image_udim_tiles(const string &filename)
 
   auto safe_isdigit = [](const char c) { return c >= '0' && c <= '9'; };
 
-  path_files_in_directory_foreach(path_dirname(filename), [&](const string &file) {
+  string dirname = path_dirname(filename);
+  if (dirname.empty()) {
+    dirname = ".";
+  }
+
+  path_files_in_directory_foreach(dirname, [&](const string &file) {
     if (file.size() != prefix.size() + num_udim_digits + suffix.size() ||
         !string_startswith(file, prefix) || !string_endswith(file, suffix))
     {
@@ -334,11 +339,12 @@ static array<int> image_udim_tiles(const string &filename)
 
 ImageHandle ImageManager::add_image(const string &filename, const ImageParams &params)
 {
-  const array<int> tiles = image_udim_tiles(filename);
-  if (!tiles.empty()) {
-    return add_image(filename, params, tiles);
+  if (path_filename(filename).find("<UDIM>") != string::npos) {
+    const array<int> tiles = image_udim_tiles(filename);
+    if (!tiles.empty()) {
+      return add_image(filename, params, tiles);
+    }
   }
-
   ImageSingle *image = add_image_texture(make_unique<OIIOImageLoader>(filename), params, false);
   return ImageHandle(image, this);
 }
