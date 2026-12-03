@@ -26,6 +26,7 @@ AnimationChannelUIState &AnimfilterSpaceRuntime::channel_state_for_update(
 {
   AnimationChannelUIState &channel_state = this->channel_states.lookup_or_add_default(channel_key);
   channel_state.last_used = this->last_used;
+  this->last_used++;
   return channel_state;
 }
 

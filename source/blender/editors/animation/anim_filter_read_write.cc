@@ -39,20 +39,20 @@ void channel_state_trim(ChannelUIStateMap &channel_states)
 
   Vector<std::pair<ChannelIdentifier, int>> key_last_used;
   key_last_used.reserve(channel_states.size());
-  BLI_assert(key_last_used.size() > N);
+
   for (const ChannelUIStateMap::Item item : channel_states.items()) {
     key_last_used.append({item.key, item.value.last_used});
   }
 
-  /* Sort by last_used. */
+  /* Sort by last_used, most recently-used first. */
   std::ranges::sort(
       key_last_used,
       [&](const std::pair<ChannelIdentifier, int> &a, const std::pair<ChannelIdentifier, int> &b) {
-        return a.second < b.second;
+        return a.second > b.second;
       });
 
   /* Erase the oldest items (those beyond the first N). */
-  for (int i = N; i < static_cast<int>(key_last_used.size()); i++) {
+  for (int32_t i = N; i < key_last_used.size(); i++) {
     channel_states.remove(key_last_used[i].first);
   }
 }
@@ -225,6 +225,12 @@ static void read_channel_states_data(BlendDataReader &reader,
   }
 }
 
+/**
+ * Read channel states, converting them to their runtime representation.
+ *
+ * The 'last_used' fields are manipulated so that they're all less than zero, ensuring that
+ * long-living blend files do not suffer from overflow on this field.
+ */
 static void read_channel_states_after_liblink(BlendLibReader &reader,
                                               ListBaseT<SpaceChannelDNAState> &channel_dna_states,
                                               ChannelUIStateMap &channel_states)
@@ -243,6 +249,19 @@ static void read_channel_states_after_liblink(BlendLibReader &reader,
     return;
   }
 
+  /* The largest `last_used` value is subtracted from all channel states' `last_used` values. This
+   * way, every time a file is read, the maximum value is -1. This avoids integer overflow with
+   * long-living files, and simplifies the rest of the code because the space data `last_used`
+   * field can simply be initialized to 0. */
+  const int32_t last_used_max = [&]() {
+    int32_t last_used_max = 0;
+    for (SpaceChannelDNAState &state : channel_dna_states) {
+      last_used_max = std::max(last_used_max, state.last_used);
+    }
+    return last_used_max + 1;
+  }();
+
+  /* Convert the channel states from DNA to runtime data. */
   bool has_shown_warning_header = false;
   for (SpaceChannelDNAState &state : channel_dna_states) {
     /* Create the UI state map key. */
@@ -252,7 +271,7 @@ static void read_channel_states_after_liblink(BlendLibReader &reader,
     /* Create the UI state map value. */
     const AnimationChannelUIState ui_state{
         bool(state.is_collapsed),
-        state.last_used,
+        state.last_used - last_used_max,
     };
 
     /* The original map ensured uniqueness, but the ListBase written to DNA does not. So better to
