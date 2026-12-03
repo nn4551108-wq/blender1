@@ -66,6 +66,7 @@ struct RasterizePointsItemsAccessor : public socket_items::SocketItemsAccessorDe
     auto *storage = static_cast<NodeGeometryRasterizePoints *>(node.storage);
     item.type = GEO_NODE_RASTERIZE_POINTS_ITEM_TYPE_SCALAR;
     item.identifier = storage->next_identifier++;
+    item.flag = 0;
     socket_items::set_item_name_and_make_unique<RasterizePointsItemsAccessor>(node, item, name);
   }
 

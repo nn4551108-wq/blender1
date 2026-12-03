@@ -274,11 +274,12 @@ static void node_geo_exec(GeoNodeExecParams params)
     const geometry::PointRasterizeType rasterize_type = get_rasterize_item_type(
         NodeGeometryRasterizePointsItemType(item.type));
     const CPPType &attribute_type = geometry::points_rasterize_attribute_type(rasterize_type);
+    const bool staggered = item.flag & GEO_NODE_RASTERIZE_POINTS_ITEM_USE_STAGGERED_GRID;
 
     value_buffers[i] = GArray<>(attribute_type, points_num);
     /* Note: Item name is unique and can be used as an attribute identifier. */
     point_data_grid_attributes.append({item.name, value_buffers[i].as_span()});
-    point_rasterize_attributes.append({item.name, rasterize_type});
+    point_rasterize_attributes.append({item.name, rasterize_type, staggered});
   }
 
   for (const int component_i : component_types.index_range()) {

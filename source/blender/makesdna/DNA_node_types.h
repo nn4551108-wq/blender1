@@ -3857,7 +3857,8 @@ typedef struct NodeGeometryRasterizePointsItem {
   char *name;
   /* #NodeGeometryRasterizePointsItemType */
   short type;
-  char _pad1[2];
+  /* #NodeGeometryRasterizePointsItemFlag */
+  short flag;
   /**
    * Generated unique identifier for sockets which stays the same even when the item order or
    * names change.
@@ -3881,6 +3882,10 @@ typedef enum NodeGeometryRasterizePointsItemType {
   GEO_NODE_RASTERIZE_POINTS_ITEM_TYPE_SCALAR = 0,
   GEO_NODE_RASTERIZE_POINTS_ITEM_TYPE_VECTOR = 1,
 } NodeGeometryRasterizePointsItemType;
+
+typedef enum NodeGeometryRasterizePointsItemFlag {
+  GEO_NODE_RASTERIZE_POINTS_ITEM_USE_STAGGERED_GRID = (1 << 0),
+} NodeGeometryRasterizePointsItemFlag;
 
 typedef struct NodeGeometryRasterizePoints {
   DNA_DEFINE_CXX_METHODS(NodeGeometryRasterizePoints)
