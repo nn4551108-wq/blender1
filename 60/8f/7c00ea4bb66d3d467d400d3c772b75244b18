@@ -1,2 +1,3 @@
 Referenced by issue #167597, Grease Pencil Fill Tool guides are influenced by Thickness modifier
 Referenced by issue #167605, Blend File View: Unable to multi-select datablocks
+Referenced by issue #167625, Texture Paint: Stencil is painted as blakc outside of the image bounds
