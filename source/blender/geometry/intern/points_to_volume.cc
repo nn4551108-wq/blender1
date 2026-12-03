@@ -671,7 +671,7 @@ static bke::GVolumeGrid points_rasterize_with_static_type(
 #  ifdef DEBUG_TIME
     SCOPED_TIMER("    finalize_grid");
 #  endif
-    dst_grid->setGridClass(openvdb::GridClass::GRID_FOG_VOLUME);
+    dst_grid->setGridClass(openvdb::GridClass::GRID_UNKNOWN);
   }
 
   if (dst_grid) {
