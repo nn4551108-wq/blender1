@@ -16,9 +16,11 @@
 #include "BKE_lib_id.hh"
 #include "BKE_object_types.hh"
 
+#include "BLI_function_ref.hh"
 #include "BLI_linear_allocator.hh"
 #include "BLI_map.hh"
 #include "BLI_math_axis_angle.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_quaternion.hh"
 #include "BLI_set.hh"
 #include "BLI_string.hh"
@@ -27,6 +29,7 @@
 
 #include "DNA_camera_types.h"
 #include "DNA_key_types.h"
+#include "DNA_light_types.h"
 #include "DNA_material_types.h"
 #include "DNA_object_types.h"
 
@@ -54,16 +57,25 @@ static FCurve *create_fcurve(animrig::Channelbag &channelbag,
   return &cu;
 }
 
-static void set_curve_sample(FCurve *curve, int64_t key_index, float time, float value)
+static void set_curve_sample(FCurve *curve,
+                             int64_t key_index,
+                             float time,
+                             float value,
+                             eBezTriple_Interpolation ipo = BEZT_IPO_LIN)
 {
   BLI_assert(key_index >= 0 && key_index < curve->totvert);
   BezTriple &bez = curve->bezt[key_index];
   bez.vec[1][0] = time;
   bez.vec[1][1] = value;
-  bez.ipo = BEZT_IPO_LIN;
+  bez.ipo = ipo;
   bez.f1 = bez.f2 = bez.f3 = BEZT_FLAG_SELECT;
   bez.h1 = bez.h2 = HD_AUTO_ANIM;
 }
+
+struct CurveSample {
+  double time_sec;
+  float value;
+};
 
 /* Animation curve of a single non-transform property, or of one channel of
  * a vector property. */
@@ -71,9 +83,9 @@ struct PropertyCurve {
   ID *target_id = nullptr;
   std::string rna_path;
   int array_index = 0;
-  const ufbx_anim_curve *input = nullptr;
-  /* Multiplier to convert FBX curve value into Blender property value. */
-  double scale = 1.0;
+  /* Note: values already converted to Blender values. */
+  Vector<CurveSample> samples;
+  bool constant_ipo = false;
   /* For shape key weight curves: key block whose slider range should include all the values. */
   KeyBlock *shape_key_block = nullptr;
 };
@@ -96,83 +108,277 @@ struct ElementAnimations {
   }
 };
 
-static Camera *find_camera(const FbxElementMapping &mapping, const ufbx_element &element)
+static ID *find_object_data(const FbxElementMapping &mapping,
+                            const ufbx_element &element,
+                            short object_type)
 {
   if (element.instances.count == 0) {
     return nullptr;
   }
   Object *obj = mapping.el_to_object.lookup_default(&element.instances[0]->element, nullptr);
-  if (obj == nullptr || obj->type != OB_CAMERA) {
+  if (obj == nullptr || obj->type != object_type) {
     return nullptr;
   }
-  return id_cast<Camera *>(obj->data);
+  return obj->data;
 }
 
-/* Adds curves for a property that has the given number of channels. */
-static void add_property_curves(Vector<PropertyCurve> &r_curves,
-                                const ufbx_anim_prop &fprop,
-                                ID *target_id,
-                                const std::string &rna_path,
-                                int channels,
-                                double scale = 1.0,
-                                KeyBlock *shape_key_block = nullptr)
+static const ufbx_anim_curve *find_anim_curve(const ufbx_anim_layer &flayer,
+                                              const ufbx_element &element,
+                                              const char *prop_name)
 {
+  const ufbx_anim_prop *fprop = ufbx_find_anim_prop(&flayer, &element, prop_name);
+  return fprop ? fprop->anim_value->curves[0] : nullptr;
+}
+
+/* Whether all curve values are the same as the statically imported property value. */
+static bool samples_match_value(Span<CurveSample> samples, float value)
+{
+  return std::ranges::all_of(samples, [&](const CurveSample &sample) {
+    return math::abs(sample.value - value) <= 1.0e-5f * math::max(1.0f, math::abs(value));
+  });
+}
+
+/* Adds curves for a property that has the given number of channels, converting FBX values
+ * into Blender values. If the static property value is given (pointer to the first channel),
+ * curves that do not change it are skipped. Returns the added curves. */
+static MutableSpan<PropertyCurve> add_property_curves(Vector<PropertyCurve> &r_curves,
+                                                      const ufbx_anim_prop &fprop,
+                                                      ID *target_id,
+                                                      StringRefNull rna_path,
+                                                      int channels,
+                                                      const float *static_value,
+                                                      FunctionRef<double(double)> convert)
+{
+  const int64_t first = r_curves.size();
   for (int ch = 0; ch < channels; ch++) {
     const ufbx_anim_curve *input = fprop.anim_value->curves[ch];
     if (input == nullptr) {
       continue;
     }
-    r_curves.append({target_id, rna_path, channels > 1 ? ch : 0, input, scale, shape_key_block});
+    PropertyCurve curve;
+    curve.target_id = target_id;
+    curve.rna_path = rna_path;
+    curve.array_index = channels > 1 ? ch : 0;
+    for (const ufbx_keyframe &key : input->keyframes) {
+      curve.samples.append({key.time, float(convert(key.value))});
+    }
+    if (static_value != nullptr && samples_match_value(curve.samples, static_value[ch])) {
+      continue;
+    }
+    r_curves.append(std::move(curve));
+  }
+  return r_curves.as_mutable_span().drop_front(first);
+}
+
+static MutableSpan<PropertyCurve> add_property_curves(Vector<PropertyCurve> &r_curves,
+                                                      const ufbx_anim_prop &fprop,
+                                                      ID *target_id,
+                                                      StringRefNull rna_path,
+                                                      int channels,
+                                                      const float *static_value,
+                                                      double scale = 1.0)
+{
+  return add_property_curves(
+      r_curves, fprop, target_id, rna_path, channels, static_value, [&](double v) {
+        return v * scale;
+      });
+}
+
+static void gather_camera_curves(const FbxElementMapping &mapping,
+                                 const ufbx_metadata &metadata,
+                                 const ufbx_anim_layer &flayer,
+                                 const ufbx_anim_prop &fprop,
+                                 Vector<PropertyCurve> &r_curves)
+{
+  const ufbx_camera *fcam = ufbx_as_camera(fprop.element);
+  Camera *cam = id_cast<Camera *>(find_object_data(mapping, *fprop.element, OB_CAMERA));
+  if (fcam == nullptr || cam == nullptr) {
+    return;
+  }
+
+  /* Which FOV property drives the focal length (if any), and the film size along it. */
+  const ufbx_aperture_mode mode = fcam->aperture_mode;
+  const char *fov_name = mode == UFBX_APERTURE_MODE_FOCAL_LENGTH            ? nullptr :
+                         mode == UFBX_APERTURE_MODE_HORIZONTAL_AND_VERTICAL ? "FieldOfViewX" :
+                                                                              "FieldOfView";
+  const double fov_film_mm = 25.4 * (mode == UFBX_APERTURE_MODE_VERTICAL ? fcam->film_size_inch.y :
+                                                                           fcam->film_size_inch.x);
+  const double unit_scale = metadata.geometry_scale * metadata.root_scale;
+
+  const StringRefNull name = fprop.prop_name.data;
+  if (name == "FocalLength") {
+    /* Focal length is used unless camera uses field of view, and that is animated. */
+    if (fov_name == nullptr || find_anim_curve(flayer, *fprop.element, fov_name) == nullptr) {
+      add_property_curves(r_curves, fprop, &cam->id, "lens", 1, &cam->lens);
+    }
+  }
+  else if (fov_name != nullptr && name == fov_name) {
+    add_property_curves(r_curves, fprop, &cam->id, "lens", 1, &cam->lens, [&](double fov) {
+      const double half_tan = math::tan(DEG2RAD(fov) * 0.5);
+      return half_tan > 0.0 ? fov_film_mm * 0.5 / half_tan : 0.0;
+    });
+  }
+  else if (name == "FocusDistance") {
+    /* Animation curves containing camera focus distance have values multiplied by 1000.0 */
+    add_property_curves(r_curves,
+                        fprop,
+                        &cam->id,
+                        "dof.focus_distance",
+                        1,
+                        &cam->dof.focus_distance,
+                        unit_scale / 1000.0);
+  }
+  else if (name == "NearPlane") {
+    add_property_curves(r_curves, fprop, &cam->id, "clip_start", 1, &cam->clip_start, unit_scale);
+  }
+  else if (name == "FarPlane") {
+    add_property_curves(r_curves, fprop, &cam->id, "clip_end", 1, &cam->clip_end, unit_scale);
+  }
+  else if (name == "FilmOffsetX" && fcam->film_size_inch.x > 0.0) {
+    /* Blender shift is relative to the sensor width. */
+    add_property_curves(
+        r_curves, fprop, &cam->id, "shift_x", 1, &cam->shiftx, 1.0 / fcam->film_size_inch.x);
+  }
+  else if (name == "FilmOffsetY" && fcam->film_size_inch.x > 0.0) {
+    add_property_curves(
+        r_curves, fprop, &cam->id, "shift_y", 1, &cam->shifty, 1.0 / fcam->film_size_inch.x);
+  }
+  else if (name == "OrthoZoom") {
+    add_property_curves(r_curves, fprop, &cam->id, "ortho_scale", 1, &cam->ortho_scale);
+  }
+}
+
+static void gather_light_curves(const FbxElementMapping &mapping,
+                                const ufbx_anim_layer &flayer,
+                                const ufbx_anim_prop &fprop,
+                                Vector<PropertyCurve> &r_curves)
+{
+  const ufbx_light *flight = ufbx_as_light(fprop.element);
+  Light *lamp = id_cast<Light *>(find_object_data(mapping, *fprop.element, OB_LAMP));
+  if (flight == nullptr || lamp == nullptr) {
+    return;
+  }
+
+  const StringRefNull name = fprop.prop_name.data;
+  if (name == "Color") {
+    add_property_curves(r_curves, fprop, &lamp->id, "color", 3, &lamp->r);
+  }
+  else if (name == "Intensity") {
+    /* FBX intensity is in percent. */
+    add_property_curves(r_curves, fprop, &lamp->id, "energy", 1, &lamp->energy, 0.01);
+  }
+  else if (lamp->type == LA_SPOT && (name == "InnerAngle" || name == "OuterAngle")) {
+    const ufbx_anim_curve *inner = find_anim_curve(flayer, *fprop.element, "InnerAngle");
+    const ufbx_anim_curve *outer = find_anim_curve(flayer, *fprop.element, "OuterAngle");
+    if (name == "OuterAngle") {
+      add_property_curves(
+          r_curves, fprop, &lamp->id, "spot_size", 1, &lamp->spotsize, DEG2RAD(1.0));
+    }
+    /* Spot blend depends on both angles. Create the curve once, when either inner angle
+     * is processed or it is not animated. */
+    if (name == "OuterAngle" && inner != nullptr) {
+      return;
+    }
+    Set<double> key_times;
+    for (const ufbx_anim_curve *input : {inner, outer}) {
+      if (input != nullptr) {
+        for (const ufbx_keyframe &key : input->keyframes) {
+          key_times.add(key.time);
+        }
+      }
+    }
+    PropertyCurve curve;
+    curve.target_id = &lamp->id;
+    curve.rna_path = "spot_blend";
+    for (const double t : key_times) {
+      const double inner_angle = ufbx_evaluate_curve(inner, t, flight->inner_angle);
+      const double outer_angle = ufbx_evaluate_curve(outer, t, flight->outer_angle);
+      const double blend = outer_angle > 0.0 ? 1.0 - inner_angle / outer_angle : 0.0;
+      curve.samples.append({t, float(blend)});
+    }
+    std::ranges::sort(curve.samples, {}, &CurveSample::time_sec);
+    if (!samples_match_value(curve.samples, lamp->spotblend)) {
+      r_curves.append(std::move(curve));
+    }
+  }
+}
+
+static void gather_visibility_curves(const FbxElementMapping &mapping,
+                                     const ufbx_anim_prop &fprop,
+                                     Vector<PropertyCurve> &r_curves)
+{
+  const ufbx_node *fnode = ufbx_as_node(fprop.element);
+  Object *obj = mapping.el_to_object.lookup_default(fprop.element, nullptr);
+  if (fnode == nullptr || obj == nullptr || mapping.node_is_blender_bone.contains(fnode)) {
+    return;
+  }
+  /* Visible when integer part is not zero, same as ufbx `node->visible` logic. Skip curves that
+   * never change the static visibility; these are common in files. */
+  const float static_hidden = fnode->visible ? 0.0f : 1.0f;
+  auto to_hidden = [](double v) { return int64_t(v) == 0 ? 1.0 : 0.0; };
+  for (const char *rna_path : {"hide_viewport", "hide_render"}) {
+    for (PropertyCurve &curve :
+         add_property_curves(r_curves, fprop, &obj->id, rna_path, 1, &static_hidden, to_hidden))
+    {
+      curve.constant_ipo = true;
+    }
   }
 }
 
 /* Figures out Blender curves of an animated non-transform property. */
 static void gather_property_curves(const FbxElementMapping &mapping,
                                    const ufbx_metadata &metadata,
+                                   const ufbx_anim_layer &flayer,
                                    const ufbx_anim_prop &fprop,
                                    Vector<PropertyCurve> &r_curves)
 {
   const StringRefNull name = fprop.prop_name.data;
-  if (name == "DeformPercent") {
-    /* Blend shape weight. */
-    if (const FbxShapeKey *shape_key = mapping.el_to_shape_key.lookup_ptr(fprop.element)) {
-      KeyBlock *block = shape_key->block;
-      std::string rna_path = std::string("key_blocks[\"") + BLI_str_escape(block->name) +
-                             "\"].value";
-      /* Convert FBX percent to a weight. */
-      add_property_curves(r_curves, fprop, &shape_key->key->id, rna_path, 1, 0.01, block);
-    }
-  }
-  else if (name == "FocalLength") {
-    if (Camera *cam = find_camera(mapping, *fprop.element)) {
-      add_property_curves(r_curves, fprop, &cam->id, "lens", 1);
-    }
-  }
-  else if (name == "FocusDistance") {
-    if (Camera *cam = find_camera(mapping, *fprop.element)) {
-      /* Animation curves containing camera focus distance have values multiplied by 1000.0 */
-      const double scale = metadata.geometry_scale * metadata.root_scale / 1000.0;
-      add_property_curves(r_curves, fprop, &cam->id, "dof.focus_distance", 1, scale);
-    }
-  }
-  else if (name == "DiffuseColor") {
-    if (fprop.element->type != UFBX_ELEMENT_MATERIAL) {
-      return;
-    }
-    Material *mat = mapping.mat_to_material.lookup_default(
-        reinterpret_cast<const ufbx_material *>(fprop.element), nullptr);
-    if (mat == nullptr) {
-      return;
-    }
-    add_property_curves(r_curves, fprop, &mat->id, "diffuse_color", 3);
-    /* Also animate the node tree diffuse color input. */
-    if (mat->nodetree != nullptr) {
-      add_property_curves(r_curves,
-                          fprop,
-                          reinterpret_cast<ID *>(mat->nodetree),
-                          "nodes[\"Principled BSDF\"].inputs[0].default_value",
-                          3);
-    }
+  switch (fprop.element->type) {
+    case UFBX_ELEMENT_NODE:
+      if (name == "Visibility") {
+        gather_visibility_curves(mapping, fprop, r_curves);
+      }
+      break;
+    case UFBX_ELEMENT_CAMERA:
+      gather_camera_curves(mapping, metadata, flayer, fprop, r_curves);
+      break;
+    case UFBX_ELEMENT_LIGHT:
+      gather_light_curves(mapping, flayer, fprop, r_curves);
+      break;
+    case UFBX_ELEMENT_MATERIAL:
+      if (name == "DiffuseColor") {
+        Material *mat = mapping.mat_to_material.lookup_default(
+            reinterpret_cast<const ufbx_material *>(fprop.element), nullptr);
+        if (mat == nullptr) {
+          return;
+        }
+        add_property_curves(r_curves, fprop, &mat->id, "diffuse_color", 3, nullptr);
+        /* Also animate the node tree diffuse color input. */
+        if (mat->nodetree != nullptr) {
+          add_property_curves(r_curves,
+                              fprop,
+                              reinterpret_cast<ID *>(mat->nodetree),
+                              "nodes[\"Principled BSDF\"].inputs[0].default_value",
+                              3,
+                              nullptr);
+        }
+      }
+      break;
+    default:
+      if (name == "DeformPercent") {
+        /* Blend shape weight, converted from FBX percent. */
+        if (const FbxShapeKey *shape_key = mapping.el_to_shape_key.lookup_ptr(fprop.element)) {
+          KeyBlock *block = shape_key->block;
+          std::string rna_path = std::string("key_blocks[\"") + BLI_str_escape(block->name) +
+                                 "\"].value";
+          for (PropertyCurve &curve : add_property_curves(
+                   r_curves, fprop, &shape_key->key->id, rna_path, 1, nullptr, 0.01))
+          {
+            curve.shape_key_block = block;
+          }
+        }
+      }
+      break;
   }
 }
 
@@ -196,7 +402,7 @@ static Vector<ElementAnimations> gather_animated_properties(const FbxElementMapp
     if (!is_position && !is_rotation && !is_scale) {
       /* Non-transform property. */
       property_curves.clear();
-      gather_property_curves(mapping, metadata, fprop, property_curves);
+      gather_property_curves(mapping, metadata, flayer, fprop, property_curves);
       if (property_curves.is_empty()) {
         continue;
       }
@@ -511,19 +717,17 @@ static void create_property_curve(const PropertyCurve &prop_curve,
                                   const double fps,
                                   const float anim_offset)
 {
-  const ufbx_anim_curve *input_curve = prop_curve.input;
   FCurve *curve = create_fcurve(
-      channelbag, {prop_curve.rna_path, prop_curve.array_index}, input_curve->keyframes.count);
+      channelbag, {prop_curve.rna_path, prop_curve.array_index}, prop_curve.samples.size());
+  const eBezTriple_Interpolation ipo = prop_curve.constant_ipo ? BEZT_IPO_CONST : BEZT_IPO_LIN;
   KeyBlock *block = prop_curve.shape_key_block;
   float min_value = block ? block->slidermin : 0.0f;
   float max_value = block ? block->slidermax : 0.0f;
   for (int64_t i = 0; i < curve->totvert; i++) {
-    const ufbx_keyframe &fkey = input_curve->keyframes[i];
-    float tf = float(fkey.time * fps + anim_offset);
-    float val = float(fkey.value * prop_curve.scale);
-    set_curve_sample(curve, i, tf, val);
-    min_value = std::min(min_value, val);
-    max_value = std::max(max_value, val);
+    const CurveSample &sample = prop_curve.samples[i];
+    set_curve_sample(curve, i, float(sample.time_sec * fps + anim_offset), sample.value, ipo);
+    min_value = std::min(min_value, sample.value);
+    max_value = std::max(max_value, sample.value);
   }
   if (block != nullptr) {
     expand_shape_key_range(*block, min_value, max_value);
