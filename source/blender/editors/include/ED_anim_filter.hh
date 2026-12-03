@@ -806,6 +806,16 @@ class FCurveChannel : public DataChannel {
    * the NLA this is not a problem yet because only one strip at a time can be in "edit mode". */
   TimeMapping fcurve_to_scene_time_;
 
+  /**
+   * This priority ensures that when they appear under the same SummaryChannel, F-Curves are
+   * sorted lower than Groups (which use DEFAULT_SORTING). This can happen when some but not all
+   * F-Curves are in groups.
+   *
+   * It is the 'base' priority, because certain RNA properties will get a higher priority to ensure
+   * location/rotation/scale is always sorted that way.
+   */
+  constexpr static int BASE_SORTING_PRIORITY = DEFAULT_SORTING - 10000;
+
  public:
   FCurveChannel(const PointerRNA &fcurve_ptr, ParsedSourcePath source_rna_path);
 

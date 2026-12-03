@@ -1117,10 +1117,8 @@ FCurveChannel::FCurveChannel(const PointerRNA &fcurve_ptr, const ParsedSourcePat
 
   this->source_set(fcurve_ptr);
 
-  /* This base priority ensures that when they appear under the same SummaryChannel, F-Curves are
-   * sorted lower than Groups. This can happen when some but not all F-Curves are in groups. */
-  FCurve &fcurve = *fcurve_ptr.data_as<FCurve>();
-  sorting_priority_ = -10000;
+  const FCurve &fcurve = *fcurve_ptr.data_as<FCurve>();
+  sorting_priority_ = BASE_SORTING_PRIORITY;
 
   const ParsedRNAPathRef rna_path = fcurve.rna_path_parsed();
   const std::optional<StringRefNull> last_member = last_rna_path_member(rna_path);
