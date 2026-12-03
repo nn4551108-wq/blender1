@@ -767,7 +767,6 @@ class DataChannel : public AnimationChannel {
   /* While this could read the AnimationChannel::source_ for its type, the RNA types can't be put
    * into a switch statement which is why I (christoph) ended up keeping this. */
   DataChannelType data_type_;
-  Set<ChannelTag> tags_;
   DataChannelFlags datachannel_flags_ = DataChannelFlags(0);
 
  public:
