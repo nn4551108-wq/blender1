@@ -1,1 +1,2 @@
 Referenced by commit 7d729f32780701648e148ecf121df0a1504cee6e, Fix #167625: Area outside of stencil texture is painted black
+Referenced by commit 3ed3ba1865526b4d201faf6be8a3958e2ded9032, Fix: Paint: Mask texture uses various incorrect values
