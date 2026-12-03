@@ -16,8 +16,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Float>("Duration"_ustr)
       .subtype(PROP_TIME_ABSOLUTE)
       .description("The duration of the sound file in seconds");
-  b.add_output<decl::Int>("Sample Rate"_ustr)
-      .description("The sample rate of the sound file");
+  b.add_output<decl::Int>("Sample Rate"_ustr).description("The sample rate of the sound file");
 }
 
 static void node_geo_exec(GeoNodeExecParams params)

@@ -8,8 +8,8 @@
  * \ingroup bke
  */
 
-#include <string>
 #include <optional>
+#include <string>
 
 #include "BKE_sound_types.hh"
 
