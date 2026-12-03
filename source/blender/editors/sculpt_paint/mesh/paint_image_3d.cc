@@ -711,24 +711,30 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
   else if (const uint8_t *buffer = orig_buffer.byte_data()) {
     const Span<uchar4> orig_pixels = Span<uchar4>(reinterpret_cast<const uchar4 *>(buffer),
                                                   SCRATCH_TILE_AREA);
-    for (const int y : IndexRange(size.y)) {
-      const int row_start = y * SCRATCH_TILE_SIZE;
-      const MutableSpan<float4> row = r_pixels.slice(row_start, size.x);
-      const Span<uchar4> src = orig_pixels.slice(row_start, size.x);
-      if (processors.is_srgb_byte) {
+    if (processors.is_srgb_byte) {
+      for (const int y : IndexRange(size.y)) {
+        const int row_start = y * SCRATCH_TILE_SIZE;
+        const MutableSpan<float4> row = r_pixels.slice(row_start, size.x);
+        const Span<uchar4> src = orig_pixels.slice(row_start, size.x);
+
         for (const int i : row.index_range()) {
           srgb_to_linearrgb_uchar4(row[i], src[i]);
           IMB_colormanagement_rec709_to_scene_linear(row[i], row[i]);
         }
       }
-      else {
+    }
+    else {
+      for (const int y : IndexRange(size.y)) {
+        const int row_start = y * SCRATCH_TILE_SIZE;
+        const MutableSpan<float4> row = r_pixels.slice(row_start, size.x);
+        const Span<uchar4> src = orig_pixels.slice(row_start, size.x);
         for (const int i : row.index_range()) {
           rgba_uchar_to_float(row[i], src[i]);
         }
       }
     }
   }
-  if (!processors.is_noop && !processors.is_srgb_byte) {
+  if (!processors.is_noop) {
     processors.buffer_to_linear_processor.apply(
         reinterpret_cast<float *>(r_pixels.data()), SCRATCH_TILE_SIZE, size.y, 4, false);
   }
