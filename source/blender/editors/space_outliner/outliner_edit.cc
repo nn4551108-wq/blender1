@@ -801,6 +801,25 @@ static wmOperatorStatus outliner_id_remap_exec(bContext *C, wmOperator *op)
                 old_id->name);
   }
 
+  if (BKE_object_parent_loop_check(id_old, id_new)) {
+    BKE_reportf(op->reports,
+                RPT_ERROR_INVALID_INPUT,
+                "Id '%s' can't be remapped to one of it's children ('%s')",
+                old_id->name,
+                new_id->name);
+    return OPERATOR_CANCELLED;
+  }
+
+  if (BKE_object_parent_loop_check(id_new, id_old)) {
+    BKE_reportf(op->reports,
+                RPT_ERROR_INVALID_INPUT,
+                "Id '%s' can't be remapped to one of it's parents ('%s')",
+                old_id->name,
+                new_id->name);
+    return OPERATOR_CANCELLED;
+  }
+
+
   BKE_libblock_remap(
       bmain, old_id, new_id, ID_REMAP_SKIP_INDIRECT_USAGE | ID_REMAP_SKIP_NEVER_NULL_USAGE);
 
