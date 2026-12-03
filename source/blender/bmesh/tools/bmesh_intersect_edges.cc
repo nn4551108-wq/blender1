@@ -859,7 +859,9 @@ bool BM_mesh_intersect_edges(BMesh *bm,
           v_val = v_target;
         }
         if (v_val != (*pair_iter)[1].vert) {
-          r_targetmap->lookup(v_key) = (*pair_iter)[1].vert = v_val;
+          BMVert **v_val_p = r_targetmap->lookup_ptr(v_key);
+          *v_val_p = v_val;
+          (*pair_iter)[1].vert = v_val;
         }
         if (split_faces) {
           /* The vertex index indicates its position in the pair_array flat. */
