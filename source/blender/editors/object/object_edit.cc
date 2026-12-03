@@ -1281,17 +1281,15 @@ void motion_paths_recalc(bContext *C, Scene *scene, const Span<Object *> objects
   Depsgraph *dg = CTX_data_ensure_evaluated_depsgraph(C);
 
   for (Object *ob : objects) {
-    DEG_foreach_dependent_component(
-        dg,
-        &ob->id,
-        DEG_OB_COMP_TRANSFORM,
-        "",
-        [&](ID *id, const eDepsObjectComponentType type, const StringRef component_name) {
-          if (!blender::motionpath::deg_component_has_motion_path(*id, type, component_name)) {
-            return true;
-          }
-          targets.add({id, component_name});
-          return true;
+    EvaluationTarget ob_target(&ob->id, "");
+    if (ob->mpath) {
+      targets.add(ob_target);
+    }
+    blender::motionpath::foreach_dependent_motion_path_owner(
+        *dg,
+        ob_target,
+        [&targets](ID &id, const StringRef component_name, bMotionPath & /* motion_path */) {
+          targets.add({&id, component_name});
         });
   }
 

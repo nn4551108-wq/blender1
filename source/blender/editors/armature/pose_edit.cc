@@ -188,18 +188,15 @@ void ED_pose_update_motion_paths(bContext *C)
       if (!animrig::bone_is_selected(arm, {&pchan, pchan.bone_get(*ob_iter)})) {
         continue;
       }
-      /* Iterate the dependency graph to find all motion paths dependent on the selection. */
-      DEG_foreach_dependent_component(
-          dg,
-          &ob_iter->id,
-          DEG_OB_COMP_BONE,
-          pchan.name,
-          [&](ID *id, const eDepsObjectComponentType type, const StringRef component_name) {
-            if (!motionpath::deg_component_has_motion_path(*id, type, component_name)) {
-              return true;
-            }
-            targets.add({id, component_name});
-            return true;
+      EvaluationTarget bone_target(&ob_iter->id, pchan.name);
+      if (pchan.mpath) {
+        targets.add(bone_target);
+      }
+      motionpath::foreach_dependent_motion_path_owner(
+          *dg,
+          bone_target,
+          [&targets](ID &id, const StringRef component_name, bMotionPath & /* motion_path */) {
+            targets.add({&id, component_name});
           });
     }
   }

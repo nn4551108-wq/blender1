@@ -719,27 +719,49 @@ void register_motionpath_async(Main &bmain,
                                          finish_callback);
 }
 
-bool deg_component_has_motion_path(ID &id, const uint8_t type, const StringRef component_name)
+static bMotionPath *get_motionpath_from_deg_component(ID &id,
+                                                      const eDepsObjectComponentType type,
+                                                      const StringRef component_name)
 {
   if (!ELEM(type, DEG_OB_COMP_TRANSFORM, DEG_OB_COMP_BONE)) {
-    return false;
+    return nullptr;
   }
   if (id.id_type() != ID_OB) {
-    return false;
+    return nullptr;
   }
   Object &ob = id_cast<Object &>(id);
   if (component_name.is_empty()) {
-    return ob.mpath != nullptr;
+    return ob.mpath;
   }
   if (!ob.pose) {
-    return false;
+    return nullptr;
   }
   bPoseChannel *pose_bone = BKE_pose_channel_find_name(ob.pose, component_name.data());
   if (!pose_bone) {
-    return false;
+    return nullptr;
   }
 
-  return pose_bone->mpath != nullptr;
+  return pose_bone->mpath;
+}
+
+void foreach_dependent_motion_path_owner(
+    const Depsgraph &dg,
+    const bke::animviz::EvaluationTarget &target,
+    FunctionRef<void(ID &id, StringRef component_name, bMotionPath &motion_path)> callback)
+{
+  /* Iterate the dependency graph to find all motion paths dependent on the selection. */
+  DEG_foreach_dependent_component(
+      &dg,
+      target.id,
+      target.component_name.empty() ? DEG_OB_COMP_TRANSFORM : DEG_OB_COMP_BONE,
+      target.component_name,
+      [&](ID *id, const eDepsObjectComponentType type, const StringRef component_name) {
+        bMotionPath *motion_path = get_motionpath_from_deg_component(*id, type, component_name);
+        if (motion_path) {
+          callback(*id, component_name, *motion_path);
+        }
+        return true;
+      });
 }
 
 }  // namespace motionpath

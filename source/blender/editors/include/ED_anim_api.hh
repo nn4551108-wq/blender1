@@ -1412,7 +1412,10 @@ void register_motionpath_async(Main &bmain,
                                ViewLayer &view_layer,
                                Span<bke::animviz::EvaluationTarget> targets);
 
-bool deg_component_has_motion_path(ID &id, const uint8_t type, const StringRef component_name);
+void foreach_dependent_motion_path_owner(
+    const Depsgraph &dg,
+    const bke::animviz::EvaluationTarget &target,
+    FunctionRef<void(ID &id, StringRef component_name, bMotionPath &motion_path)> callback);
 
 }  // namespace motionpath
 
