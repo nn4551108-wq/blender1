@@ -20,6 +20,8 @@
 #include "BKE_mesh.hh"
 #include "BKE_object.hh"
 
+#include "ED_uvedit.hh"
+
 #include "bmesh.hh"
 
 #include "GPU_vertex_buffer.hh"
@@ -66,6 +68,8 @@ struct MeshRenderData {
   bool use_subsurf_fdots;
   bool hide_unmapped_edges;
   bool use_simplify_normals;
+  /** The object is in edit mode, whether its data is in #bm or in the original #Mesh. */
+  bool is_edit_mode;
 
   const ToolSettings *toolsettings;
   /** Edit Mesh */
@@ -93,6 +97,10 @@ struct MeshRenderData {
   int freestyle_face_ofs;
   /** Mesh */
   const Mesh *mesh;
+  /* Paint-mode selection flags from the *original* mesh: the evaluated mesh's copy is a CoW
+   * snapshot that can be stale when the flag toggles without a modifier re-eval (see #167215).
+   * The overlay's draw decision (overlay_paint.hh) already reads the original mesh's flag. */
+  eMesh_EditFlag orig_editflag = eMesh_EditFlag(0);
   Span<float3> vert_positions;
   Span<int2> edges;
   OffsetIndices<int> faces;
@@ -122,6 +130,20 @@ struct MeshRenderData {
 
   const char *active_color_name;
   const char *default_color_name;
+
+  /**
+   * Edit mode without a #BMesh: the original mesh, and the parts of its state that are not
+   * propagated to the evaluated mesh. Indexed by original element.
+   */
+  const Mesh *orig_mesh;
+  VArraySpan<bool> orig_select_vert;
+  VArraySpan<bool> orig_select_edge;
+  VArraySpan<bool> orig_select_poly;
+  VArraySpan<bool> orig_hide_edge;
+  VArraySpan<bool> orig_hide_poly;
+  int orig_act_vert = -1;
+  int orig_act_edge = -1;
+  int orig_act_face = -1;
 };
 
 inline const Mesh &editmesh_final_or_this(const Object &object, const Mesh &mesh)
@@ -137,11 +159,12 @@ inline const Mesh &editmesh_final_or_this(const Object &object, const Mesh &mesh
 
 /**
  * Index of the original element an evaluated one came from, or -1 without an original.
- * Without an original index layer the evaluated mesh's topology matches the original.
+ * Without an original index layer there is no mapping: modifiers like Ocean and Remesh create
+ * new topology without original indices, but keep the edit mesh pointer.
  */
 inline int orig_index_get(const int *orig_index, const int index)
 {
-  return orig_index ? orig_index[index] : index;
+  return orig_index ? orig_index[index] : ORIGINDEX_NONE;
 }
 
 BLI_INLINE BMFace *bm_original_face_get(const MeshRenderData &mr, int idx)
@@ -224,6 +247,36 @@ struct EditLoopData {
   uchar crease;
   uchar bweight;
 };
+
+inline EditLoopData operator|(const EditLoopData a, const EditLoopData b)
+{
+  return {uchar(a.v_flag | b.v_flag),
+          uchar(a.e_flag | b.e_flag),
+          uchar(a.crease | b.crease),
+          uchar(a.bweight | b.bweight)};
+}
+
+/** Face flags (active, selected) of an original face, for edit mode without a #BMesh. */
+void mesh_render_data_face_flag_mesh(const MeshRenderData &mr, int face, EditLoopData &eattr);
+
+/**
+ * The UV editor flags of the original mesh for edit mode without a #BMesh, the counterparts of the
+ * UV parts of #mesh_render_data_face_flag and the loop flag functions. Face and corner indices are
+ * into the original mesh.
+ */
+void mesh_render_data_face_flag_uv_mesh(const MeshRenderData &mr,
+                                        const ed::uv::MeshUVSelectState &uv_state,
+                                        int face,
+                                        EditLoopData &eattr);
+void mesh_render_data_loop_flag_mesh(const MeshRenderData &mr,
+                                     const ed::uv::MeshUVSelectState &uv_state,
+                                     Span<bool> uv_pin,
+                                     int corner,
+                                     EditLoopData &eattr);
+void mesh_render_data_loop_edge_flag_mesh(const MeshRenderData &mr,
+                                          const ed::uv::MeshUVSelectState &uv_state,
+                                          int corner,
+                                          EditLoopData &eattr);
 
 void mesh_render_data_face_flag(const MeshRenderData &mr,
                                 const BMFace *efa,
@@ -335,7 +388,8 @@ gpu::VertBufPtr extract_normals_subdiv(const MeshRenderData &mr,
                                        bool use_hq);
 gpu::VertBufPtr extract_vert_normals(const MeshRenderData &mr, MeshBufferCache &cache);
 gpu::VertBufPtr extract_vert_normals_subdiv(const MeshRenderData &mr,
-                                            const DRWSubdivCache &subdiv_cache);
+                                            const DRWSubdivCache &subdiv_cache,
+                                            gpu::VertBuf &pos);
 gpu::VertBufPtr extract_face_dot_normals(const MeshRenderData &mr, bool use_hq);
 gpu::VertBufPtr extract_edge_factor(const MeshRenderData &mr);
 gpu::VertBufPtr extract_edge_factor_subdiv(const DRWSubdivCache &subdiv_cache,

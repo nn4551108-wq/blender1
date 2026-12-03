@@ -17,7 +17,6 @@
 #include "eevee_light_lib.bsl.hh"
 #include "eevee_lightprobe_volume.bsl.hh"
 #include "eevee_reverse_z_lib.bsl.hh"
-#include "eevee_sampling_lib.bsl.hh"
 #include "eevee_shadow.bsl.hh"
 #include "eevee_shadow_shared.hh"
 #include "eevee_shadow_tilemap_lib.bsl.hh"
@@ -25,6 +24,7 @@
 #include "gpu_shader_fullscreen.bsl.hh"
 #include "gpu_shader_math_matrix_construct.bsl.hh"
 #include "gpu_shader_math_vector_compare.bsl.hh"
+#include "gpu_shader_sampling.bsl.hh"
 
 namespace eevee {
 
@@ -609,6 +609,7 @@ void frag_main([[resource_table]] Resources &srt,
     switch (gbuf.layer[i].type) {
       case CLOSURE_BSDF_DIFFUSE_ID:
       case CLOSURE_BSDF_OREN_NAYAR_ID:
+      case CLOSURE_BSDF_SHEEN_ID:
       case CLOSURE_BSDF_TRANSLUCENT_ID:
       case CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID:
       case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:

@@ -225,6 +225,11 @@ larger struct (crash).
 
 An area with 3D viewport space data, but its space type changed to Info.
 
+`invalid_bone_collection_root_count.blend`
+------------------------------------------
+
+An armature with a negative bone collection root count (buffer overflow).
+
 `invalid_screen_edge_vertex.blend`
 ----------------------------------
 
@@ -245,3 +250,33 @@ A node group interface with its root panel changed to socket type (buffer overfl
 
 A screen with a scene custom property, failing to read due to an edge without first vertex.
 Freeing the screen decremented users of the unresolved scene pointer (crash).
+
+`invalid_pointer_map_key.blend`
+-------------------------------
+
+An image's preview pointer set to all ones, the hash map's empty key (crash).
+
+`invalid_list_last_pointer.blend`
+---------------------------------
+
+An image's empty packed files list with an arbitrary last pointer (crash).
+
+`invalid_id_property_array_type.blend`
+--------------------------------------
+
+A scene custom property array with an unknown subtype, keeping its unresolved data pointer (crash).
+
+`invalid_scene_tool_settings_missing.blend`
+-------------------------------------------
+
+A scene with an unresolvable tool settings pointer (crash).
+
+`invalid_custom_data_active_layer.blend`
+----------------------------------------
+
+A mesh vertex group layer with an out of range active layer offset (buffer overflow).
+
+`invalid_struct_size_view_layer.blend`
+--------------------------------------
+
+A view layer retyped to `ListBase` and truncated (buffer overflow) - tests also handling of GLOB data.

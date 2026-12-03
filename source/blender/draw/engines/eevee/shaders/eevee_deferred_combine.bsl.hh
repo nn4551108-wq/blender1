@@ -150,7 +150,7 @@ void combine_frag([[resource_table]] Combine &srt,
             float roughness_sq = square(closure_roughness);
             float diffuse_weight = smoothstep(0.0f, 0.15f, roughness_sq);
             diffuse_albedo += diffuse_weight * cl.color;
-            specular_albedo += (1.0 - diffuse_weight) * cl.color;
+            specular_albedo += (1.0f - diffuse_weight) * cl.color;
           }
         }
 
@@ -159,6 +159,7 @@ void combine_frag([[resource_table]] Combine &srt,
           case CLOSURE_BSSRDF_BURLEY_ID:
           case CLOSURE_BSDF_DIFFUSE_ID:
           case CLOSURE_BSDF_OREN_NAYAR_ID:
+          case CLOSURE_BSDF_SHEEN_ID:
             diffuse_color += cl.color;
             diffuse_direct += closure_direct_light * cl.color;
             diffuse_indirect += closure_indirect_light * cl.color;
