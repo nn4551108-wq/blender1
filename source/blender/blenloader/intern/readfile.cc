@@ -3974,12 +3974,12 @@ static void link_global(FileData *fd, BlendFileData *bfd)
   bfd->cur_view_layer = static_cast<ViewLayer *>(
       blo_read_get_new_globaldata_address(fd, bfd->cur_view_layer));
   /* The ID map contains all ID types, check the type. */
-  const auto lookup_id = [&](const void *old_address, const short id_code) -> void * {
+  const auto lookup_id = [&](const void *old_address, const short id_code) -> ID * {
     ID *id = static_cast<ID *>(newlibadr(fd, nullptr, false, old_address));
-    return (id && GS(id->name) == id_code) ? id : nullptr;
+    return (id && id->id_type() == id_code) ? id : nullptr;
   };
-  bfd->curscreen = static_cast<bScreen *>(lookup_id(bfd->curscreen, ID_SCR));
-  bfd->curscene = static_cast<Scene *>(lookup_id(bfd->curscene, ID_SCE));
+  bfd->curscreen = id_cast<bScreen *>(lookup_id(bfd->curscreen, ID_SCR));
+  bfd->curscene = id_cast<Scene *>(lookup_id(bfd->curscene, ID_SCE));
   /* this happens in files older than 2.35 */
   if (bfd->curscene == nullptr) {
     if (bfd->curscreen) {
