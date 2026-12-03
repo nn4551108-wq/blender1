@@ -223,7 +223,8 @@ template<typename TexT, typename OutT = float4> struct ImageInterpolator {
     frac(x, &ix);
     frac(y, &iy);
 
-    if (!wrap_closest(info.extension, ix, width) || !wrap_closest(info.extension_t, iy, height)) {
+    if (!wrap_closest(info.extension_s, ix, width) || !wrap_closest(info.extension_t, iy, height))
+    {
       return zero();
     }
 
@@ -245,13 +246,13 @@ template<typename TexT, typename OutT = float4> struct ImageInterpolator {
     const float ty = frac(y - 0.5f, &iy);
     const ccl_global TexT *data = (const ccl_global TexT *)info.data;
 
-    if (!wrap_linear(info.extension, ix, nix, width) ||
+    if (!wrap_linear(info.extension_s, ix, nix, width) ||
         !wrap_linear(info.extension_t, iy, niy, height))
     {
       return zero();
     }
 
-    if (info.extension == EXTENSION_CLIP || info.extension_t == EXTENSION_CLIP) {
+    if (info.extension_s == EXTENSION_CLIP || info.extension_t == EXTENSION_CLIP) {
       return (1.0f - ty) * (1.0f - tx) * read_clip(data, ix, iy, width, height) +
              (1.0f - ty) * tx * read_clip(data, nix, iy, width, height) +
              ty * (1.0f - tx) * read_clip(data, ix, niy, width, height) +
@@ -280,7 +281,7 @@ template<typename TexT, typename OutT = float4> struct ImageInterpolator {
     int nix, niy;
     int nnix, nniy;
 
-    if (!wrap_cubic(info.extension, ix, pix, nix, nnix, width) ||
+    if (!wrap_cubic(info.extension_s, ix, pix, nix, nnix, width) ||
         !wrap_cubic(info.extension_t, iy, piy, niy, nniy, height))
     {
       return zero();
@@ -342,7 +343,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
   if (tex.tile_descriptor_offset != UINT_MAX) {
     /* Wrapping. */
     if (!kernel_image_tile_wrap(
-            ExtensionType(tex.extension), ExtensionType(tex.extension_t), uv.val))
+            ExtensionType(tex.extension_s), ExtensionType(tex.extension_t), uv.val))
     {
       return zero_float4();
     }

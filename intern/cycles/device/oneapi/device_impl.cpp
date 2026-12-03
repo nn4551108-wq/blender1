@@ -730,9 +730,9 @@ void OneapiDevice::image_alloc(device_image &mem)
 #  ifndef WITH_CYCLES_ONEAPI_SOFTWARE_TEXTURING
   size_t size = mem.memory_size();
 
-  sycl::addressing_mode address_mode[3] = {oneapi_address_mode(mem.info.extension),
+  sycl::addressing_mode address_mode[3] = {oneapi_address_mode(mem.info.extension_s),
                                            oneapi_address_mode(mem.info.extension_t),
-                                           oneapi_address_mode(mem.info.extension)};
+                                           oneapi_address_mode(mem.info.extension_s)};
 
   sycl::filtering_mode filter_mode;
   if (mem.info.interpolation == INTERPOLATION_CLOSEST) {

@@ -39,7 +39,7 @@ class ImageParams {
  public:
   bool animated = false;
   InterpolationType interpolation = INTERPOLATION_LINEAR;
-  ExtensionType extension = EXTENSION_CLIP;
+  ExtensionType extension_s = EXTENSION_CLIP;
   ExtensionType extension_t = EXTENSION_CLIP;
   ImageAlphaType alpha_type = IMAGE_ALPHA_AUTO;
   ustring colorspace;
@@ -50,7 +50,7 @@ class ImageParams {
   bool operator==(const ImageParams &other) const
   {
     return (animated == other.animated && interpolation == other.interpolation &&
-            extension == other.extension && extension_t == other.extension_t &&
+            extension_s == other.extension_s && extension_t == other.extension_t &&
             alpha_type == other.alpha_type && colorspace == other.colorspace &&
             frame == other.frame);
   }

@@ -726,7 +726,7 @@ void HIPDevice::image_alloc(device_image &mem)
 {
   HIPContextScope scope(this);
 
-  const hipTextureAddressMode address_mode_s = hip_address_mode(mem.info.extension);
+  const hipTextureAddressMode address_mode_s = hip_address_mode(mem.info.extension_s);
   const hipTextureAddressMode address_mode_t = hip_address_mode(mem.info.extension_t);
 
   hipTextureFilterMode filter_mode;

@@ -127,7 +127,7 @@ void ImageCache::device_free(DeviceScene &dscene)
 device_image &ImageCache::alloc_full(Device &device,
                                      ImageDataType type,
                                      InterpolationType interpolation,
-                                     ExtensionType extension,
+                                     ExtensionType extension_s,
                                      ExtensionType extension_t,
                                      const int64_t width,
                                      const int64_t height,
@@ -138,7 +138,7 @@ device_image &ImageCache::alloc_full(Device &device,
   image_info_id = images.size();
 
   unique_ptr<DeviceImage> img = make_unique<DeviceImage>(
-      &device, "full_image", image_info_id, type, interpolation, extension, extension_t);
+      &device, "full_image", image_info_id, type, interpolation, extension_s, extension_t);
 
   img->occupancy = ~uint64_t(0);
   img->alloc(width, height);
@@ -195,7 +195,7 @@ device_image *ImageCache::load_full(Device &device,
                                     ImageLoader &loader,
                                     const ImageMetaData &metadata,
                                     const InterpolationType interpolation,
-                                    const ExtensionType extension,
+                                    const ExtensionType extension_s,
                                     const ExtensionType extension_t,
                                     const float texture_resolution,
                                     uint &image_info_id)
@@ -235,7 +235,7 @@ device_image *ImageCache::load_full(Device &device,
     mem = &alloc_full(device,
                       metadata.type,
                       interpolation,
-                      extension,
+                      extension_s,
                       extension_t,
                       width,
                       height,
@@ -271,7 +271,7 @@ device_image *ImageCache::load_full(Device &device,
     mem = &alloc_full(device,
                       metadata.type,
                       interpolation,
-                      extension,
+                      extension_s,
                       extension_t,
                       scaled_width,
                       scaled_height,
@@ -291,7 +291,7 @@ device_image *ImageCache::load_image_full(Device &device,
 {
   const ImageDataType type = metadata.type;
   const InterpolationType interpolation = InterpolationType(tex.interpolation);
-  const ExtensionType extension = ExtensionType(tex.extension);
+  const ExtensionType extension_s = ExtensionType(tex.extension_s);
   const ExtensionType extension_t = ExtensionType(tex.extension_t);
   device_image *mem = nullptr;
   uint image_info_id = KERNEL_IMAGE_NONE;
@@ -303,7 +303,7 @@ device_image *ImageCache::load_image_full(Device &device,
                                               loader,
                                               metadata,
                                               interpolation,
-                                              extension,
+                                              extension_s,
                                               extension_t,
                                               texture_resolution,
                                               image_info_id);
@@ -313,7 +313,7 @@ device_image *ImageCache::load_image_full(Device &device,
                                               loader,
                                               metadata,
                                               interpolation,
-                                              extension,
+                                              extension_s,
                                               extension_t,
                                               texture_resolution,
                                               image_info_id);
@@ -323,7 +323,7 @@ device_image *ImageCache::load_image_full(Device &device,
                                               loader,
                                               metadata,
                                               interpolation,
-                                              extension,
+                                              extension_s,
                                               extension_t,
                                               texture_resolution,
                                               image_info_id);
@@ -333,7 +333,7 @@ device_image *ImageCache::load_image_full(Device &device,
                                               loader,
                                               metadata,
                                               interpolation,
-                                              extension,
+                                              extension_s,
                                               extension_t,
                                               texture_resolution,
                                               image_info_id);
@@ -343,7 +343,7 @@ device_image *ImageCache::load_image_full(Device &device,
                                             loader,
                                             metadata,
                                             interpolation,
-                                            extension,
+                                            extension_s,
                                             extension_t,
                                             texture_resolution,
                                             image_info_id);
@@ -353,7 +353,7 @@ device_image *ImageCache::load_image_full(Device &device,
                                             loader,
                                             metadata,
                                             interpolation,
-                                            extension,
+                                            extension_s,
                                             extension_t,
                                             texture_resolution,
                                             image_info_id);
@@ -363,7 +363,7 @@ device_image *ImageCache::load_image_full(Device &device,
                                                   loader,
                                                   metadata,
                                                   interpolation,
-                                                  extension,
+                                                  extension_s,
                                                   extension_t,
                                                   texture_resolution,
                                                   image_info_id);
@@ -373,7 +373,7 @@ device_image *ImageCache::load_image_full(Device &device,
                                                   loader,
                                                   metadata,
                                                   interpolation,
-                                                  extension,
+                                                  extension_s,
                                                   extension_t,
                                                   texture_resolution,
                                                   image_info_id);
@@ -388,7 +388,7 @@ device_image *ImageCache::load_image_full(Device &device,
       mem = &alloc_full(device,
                         type,
                         interpolation,
-                        extension,
+                        extension_s,
                         extension_t,
                         metadata.nanovdb_byte_size,
                         0,
@@ -669,7 +669,7 @@ void ImageCache::load_tile(Device &device,
                            ImageLoader &loader,
                            const ImageMetaData &metadata,
                            const InterpolationType interpolation,
-                           const ExtensionType extension,
+                           const ExtensionType extension_s,
                            const ExtensionType extension_t,
                            const int miplevel,
                            const int x,
@@ -710,7 +710,7 @@ void ImageCache::load_tile(Device &device,
                                  x_stride,
                                  y_stride,
                                  KERNEL_IMAGE_TEX_PADDING,
-                                 extension,
+                                 extension_s,
                                  extension_t,
                                  pixels);
   });
@@ -798,7 +798,7 @@ void ImageCache::load_requested_tiles(Device &device,
 {
   const int tile_size = metadata.tile_size;
   const InterpolationType interpolation = InterpolationType(tex.interpolation);
-  const ExtensionType extension = ExtensionType(tex.extension);
+  const ExtensionType extension_s = ExtensionType(tex.extension_s);
   const ExtensionType extension_t = ExtensionType(tex.extension_t);
   const size_t base_offset = tex.tile_descriptor_offset + tex.tile_levels;
 
@@ -833,7 +833,7 @@ void ImageCache::load_requested_tiles(Device &device,
               loader,
               metadata,
               interpolation,
-              extension,
+              extension_s,
               extension_t,
               miplevel + miplevel_offset,
               x,
@@ -872,7 +872,7 @@ void ImageCache::load_requested_tile(Device &device,
   }
 
   const InterpolationType interpolation = InterpolationType(tex.interpolation);
-  const ExtensionType extension = ExtensionType(tex.extension);
+  const ExtensionType extension_s = ExtensionType(tex.extension_s);
   const ExtensionType extension_t = ExtensionType(tex.extension_t);
   const size_t bit_index = &r_tile_descriptor - dscene.image_texture_tile_descriptors.data();
 
@@ -881,7 +881,7 @@ void ImageCache::load_requested_tile(Device &device,
             loader,
             metadata,
             interpolation,
-            extension,
+            extension_s,
             extension_t,
             miplevel + miplevel_offset,
             x,

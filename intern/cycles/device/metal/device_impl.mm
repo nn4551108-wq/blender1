@@ -1161,7 +1161,7 @@ void MetalDevice::image_alloc(device_image &mem)
     size_t size = mem.memory_size();
 
     /* sampler_index maps into the GPU's 'sampler_states' array */
-    uint64_t sampler_index = mem.info.extension + mem.info.extension_t * 4;
+    uint64_t sampler_index = mem.info.extension_s + mem.info.extension_t * 4;
     if (mem.info.interpolation != INTERPOLATION_CLOSEST) {
       sampler_index += 16;
     }

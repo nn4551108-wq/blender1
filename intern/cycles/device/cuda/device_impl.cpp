@@ -848,7 +848,7 @@ void CUDADevice::image_alloc(device_image &mem)
 {
   CUDAContextScope scope(this);
 
-  const CUaddress_mode address_mode_s = cuda_address_mode(mem.info.extension);
+  const CUaddress_mode address_mode_s = cuda_address_mode(mem.info.extension_s);
   const CUaddress_mode address_mode_t = cuda_address_mode(mem.info.extension_t);
 
   CUfilter_mode filter_mode;
