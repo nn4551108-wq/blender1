@@ -1505,9 +1505,12 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
     // !!!: PathRayVisibility path_visibility
     const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
 
-    global_reservoir_finalize(&reservoir);
+    global_reservoir_finalize(&reservoir); 
 
     Spectrum radiance = reservoir.radiance;
+    Spectrum diffuse_weight = zero_spectrum();
+    Spectrum glossy_weight  = zero_spectrum();
+    bool has_pass_weights   = false;
 
     if (reservoir.pdf > 0.0f) {
       /* The sample carries a gather direction: shade the receiver at `x1` toward `x2` with its
@@ -1548,16 +1551,26 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
           const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
           radiance = throughput * bsdf_eval_sum(&receiver_eval) * reservoir.radiance *
                      (1.0f / reservoir.pdf);
+
+          diffuse_weight = bsdf_eval_pass_diffuse_weight(&receiver_eval);
+          glossy_weight  = bsdf_eval_pass_glossy_weight(&receiver_eval);
+          has_pass_weights = true;
         }
         else {
           radiance = zero_spectrum();
         }
       }
     }
-
     film_clamp_light(kg, &radiance, 1);
-    // TODO(Tri): Change this maybe?
+
     film_write_combined_pass(kg, path_visibility, reservoir.path_flag, sample, radiance, buffer);
+
+    /* Paths without a gather sample have no lobe weights to split by. */
+    if (has_pass_weights) {
+      /* Adds the pass split on top of film_write_combined_pass(). */
+      film_write_gi_final_passes(
+          kg, reservoir.path_flag, diffuse_weight, glossy_weight, radiance, buffer);
+    }
   }
 
 const float3 rad_ = reservoir.radiance;

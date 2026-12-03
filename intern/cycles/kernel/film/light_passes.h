@@ -645,7 +645,60 @@ ccl_device_inline void film_write_pass_reservoir_pt(KernelGlobals kg,
   film_overwrite_pass_float(ptr + RESTIR_PT_PDF, reservoir->pdf);
 }
 
-// !!!: GI written into combine pass here? probably not
+/* Write the indirect light passes of a final GI sample. Mirrors the pass split at the end of
+ * `film_write_direct_light`, with the lobe weights taken from the receiver's BSDF evaluated
+ * toward the gather point. GI samples always have bounce >= 1, so only indirect passes apply.
+ *
+ * Lightgroups are not written. The light that produced the sample is not recorded. */
+ccl_device_inline void film_write_gi_final_passes(KernelGlobals kg,
+                                                  const uint32_t path_flag,
+                                                  const Spectrum diffuse_weight,
+                                                  const Spectrum glossy_weight,
+                                                  Spectrum contribution,
+                                                  ccl_global float *ccl_restrict buffer)
+{
+#ifdef __PASSES__
+  if (!(kernel_data.film.light_pass_flag & PASS_ANY) ||
+      !(kernel_data.kernel_features & KERNEL_FEATURE_LIGHT_PASSES))
+  {
+    return;
+  }
+
+  /* Like the legacy writer, keep light passes out of the shadow catcher. */
+  if (path_flag & PATH_RAY_SHADOW_CATCHER_HIT) {
+    return;
+  }
+
+  int pass_offset = PASS_UNUSED;
+
+  if (path_flag & PATH_RAY_SURFACE_PASS) {
+    if (kernel_data.film.pass_glossy_indirect != PASS_UNUSED) {
+      film_write_pass_spectrum(buffer + kernel_data.film.pass_glossy_indirect,
+                               glossy_weight * contribution);
+    }
+
+    // TODO(Tri) Transmission is what remains after diffuse and glossy
+    if (kernel_data.film.pass_transmission_indirect != PASS_UNUSED) {
+      const Spectrum transmission_weight = one_spectrum() - diffuse_weight - glossy_weight;
+      film_write_pass_spectrum(buffer + kernel_data.film.pass_transmission_indirect,
+                               transmission_weight * contribution);
+    }
+
+    pass_offset = kernel_data.film.pass_diffuse_indirect;
+    if (pass_offset != PASS_UNUSED) {
+      contribution *= diffuse_weight;
+    }
+  }
+  else if (path_flag & PATH_RAY_VOLUME_PASS) {
+    pass_offset = kernel_data.film.pass_volume_indirect;
+  }
+
+  if (pass_offset != PASS_UNUSED) {
+    film_write_pass_spectrum(buffer + pass_offset, contribution);
+  }
+#endif
+}
+
 /* Write light contribution to render buffer. */
 ccl_device_inline void film_write_direct_light(KernelGlobals kg,
                                                ConstIntegratorShadowState state,
