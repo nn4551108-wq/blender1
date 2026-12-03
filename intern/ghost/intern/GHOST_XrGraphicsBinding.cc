@@ -218,8 +218,8 @@ class GHOST_XrGraphicsBindingOpenGL : public GHOST_IXrGraphicsBinding {
         GL_RGB10_A2,
         GL_RGBA16,
 #  endif
-        GL_RGBA8,
         GL_SRGB8_ALPHA8,
+        GL_RGBA8,
     };
 
     std::optional result = choose_swapchain_format_from_candidates(gpu_binding_formats,
