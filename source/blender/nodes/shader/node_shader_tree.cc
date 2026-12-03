@@ -1160,9 +1160,10 @@ void ntreeGPUMaterialNodes(bNodeTree *localtree, GPUMaterial *mat)
     if (output != nullptr) {
       ntree_shader_shader_to_rgba_branches(localtree);
       ntree_shader_weight_tree_invert(localtree, output);
-      if (ntree_shader_setup_custom_lighting_zone(localtree)) {
-        GPU_material_flag_set(mat, GPU_MATFLAG_LIGHTING);
-      }
+    }
+    /* AOVs may need a lighting zone even when there's no Material Output node. */
+    if (ntree_shader_setup_custom_lighting_zone(localtree)) {
+      GPU_material_flag_set(mat, GPU_MATFLAG_LIGHTING);
     }
   }
 
