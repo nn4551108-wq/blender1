@@ -782,7 +782,6 @@ static void sound_load_audio(Main *bmain, bSound *sound, bool free_waveform)
   auto generation = std::make_shared<bke::SoundRuntimeGeneration>();
   generation->handle = runtime->handle;
   generation->reader_cache = std::make_shared<bke::SoundReaderCache>(generation->handle);
-  generation->info = bke::sound_info_get(generation->handle);
   sound_runtime_generation_replace(sound, std::move(generation));
 }
 
@@ -2200,6 +2199,10 @@ std::optional<SoundInfo> sound_info_get_cached(const bSound &sound)
   }
 
   std::lock_guard lock(generation->info_mutex);
+
+  if (!generation->info) {
+    generation->info = sound_info_get(generation->handle);
+  }
   return generation->info;
 #else
   UNUSED_VARS(sound);
