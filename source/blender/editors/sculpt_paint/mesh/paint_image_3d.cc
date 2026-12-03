@@ -62,12 +62,6 @@ using namespace blender::bke::image;
 
 ImageData::~ImageData()
 {
-  for (Array<StrokeTile *> &tiles : stroke_tiles.values()) {
-    for (StrokeTile *tile : tiles) {
-      MEM_delete(tile);
-    }
-  }
-
   if (!image) {
     return;
   }
@@ -142,7 +136,7 @@ static void fetch_image_buffers(ImageData &image_data,
                                 ED_IMAGE_UNDO_TILE_BITS;
         const int64_t tiles_y = (buffer->y + ED_IMAGE_UNDO_TILE_SIZE - 1) >>
                                 ED_IMAGE_UNDO_TILE_BITS;
-        return Array<StrokeTile *>(tiles_x * tiles_y, nullptr);
+        return StrokeTiles(tiles_x * tiles_y);
       });
       image_data.seam_tile_modified.lookup_or_add_cb(tile.tile_number, [&]() {
         const int tiles_x = (buffer->x + SEAM_TILE_SIZE - 1) >> SEAM_TILE_BITS;
@@ -709,7 +703,7 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
   PRF_scope(ProfileCategory::Editor);
   if (const float *buffer = orig_buffer.float_data()) {
     const Span<float4> orig_pixels = Span<float4>(reinterpret_cast<const float4 *>(buffer),
-                                                  STROKE_TILE_AREA);
+                                                  SCRATCH_TILE_AREA);
     for (const int y : IndexRange(size.y)) {
       const int row_start = y * ED_IMAGE_UNDO_TILE_SIZE;
       const MutableSpan<float4> row = r_pixels.slice(row_start, size.x);
@@ -718,7 +712,7 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
   }
   else if (const uint8_t *buffer = orig_buffer.byte_data()) {
     const Span<uchar4> orig_pixels = Span<uchar4>(reinterpret_cast<const uchar4 *>(buffer),
-                                                  STROKE_TILE_AREA);
+                                                  SCRATCH_TILE_AREA);
     for (const int y : IndexRange(size.y)) {
       const int row_start = y * ED_IMAGE_UNDO_TILE_SIZE;
       const MutableSpan<float4> row = r_pixels.slice(row_start, size.x);
@@ -742,28 +736,30 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
   }
 }
 
-static void stroke_tile_ensure(StrokeTile *&stroke_tile,
+static void stroke_tile_ensure(ImageData &image_data,
+                               StrokeTiles &stroke_tiles,
+                               const int tile_index,
                                const ImBuf &orig_buffer,
                                const TileColorspaceProcessor &processor,
                                const int2 size)
 {
-  std::atomic_ref<StrokeTile *> ref(stroke_tile);
-  if (ref.load(std::memory_order_acquire)) {
-    /* Tile already exists. */
+  std::atomic_ref<uint32_t> allocated(stroke_tiles.allocated[tile_index]);
+  /* This atomic load is free on x86_64, and cheap on arm64. */
+  if (allocated.load(std::memory_order_acquire)) {
     return;
   }
 
-  StrokeTile *new_data = MEM_new<StrokeTile>(__func__);
-  orig_pixels_to_scene_linear(orig_buffer, processor, size, new_data->orig_pixels);
-
-  StrokeTile *existing_data = nullptr;
-  if (!ref.compare_exchange_strong(
-          existing_data, new_data, std::memory_order_acq_rel, std::memory_order_acquire))
-  {
-    /* We shouldn't hit this case often but it can happend that another thread created the same
-     * tile. So we have to delete the data here and exit. */
-    MEM_delete(new_data);
+  /* TODO: Unfortunately, this means we're basically running this whole function single-threaded.
+   * Make sure this doesn't have a big performance impact. */
+  std::scoped_lock allocate_lock(image_data.stroke_tiles_mutex);
+  if (allocated.load(std::memory_order_relaxed)) {
+    return;
   }
+  stroke_tiles.orig_pixels[tile_index].resize(SCRATCH_TILE_AREA, float4(0.0f));
+  stroke_tiles.colors[tile_index].resize(SCRATCH_TILE_AREA, float4(0.0f));
+  orig_pixels_to_scene_linear(orig_buffer, processor, size, stroke_tiles.orig_pixels[tile_index]);
+
+  allocated.store(1, std::memory_order_release);
 }
 
 /**
@@ -774,7 +770,7 @@ static void push_undo_tiles(ImageData &image_data,
                             const image::TileNumber tile_number,
                             ImBuf &image_buffer,
                             MutableSpan<uint32_t> tile_pushed,
-                            MutableSpan<StrokeTile *> stroke_tiles,
+                            StrokeTiles &stroke_tiles,
                             const int img_x_start,
                             const int img_x_end,
                             const int img_y)
@@ -802,8 +798,12 @@ static void push_undo_tiles(ImageData &image_data,
       const int2 tile_start = int2(tile_x, tile_y) << ED_IMAGE_UNDO_TILE_BITS;
       const int2 size = math::min(int2(ED_IMAGE_UNDO_TILE_SIZE),
                                   int2(image_buffer.x, image_buffer.y) - tile_start);
-      stroke_tile_ensure(
-          stroke_tiles[tile_index], *orig_buffer, image_data.processors.lookup(tile_number), size);
+      stroke_tile_ensure(image_data,
+                         stroke_tiles,
+                         tile_index,
+                         *orig_buffer,
+                         image_data.processors.lookup(tile_number),
+                         size);
     }
     pushed.store(1, std::memory_order_release);
   }
@@ -827,7 +827,7 @@ static IndexRange scratch_tiles_range(const int img_width,
 
 /** Allocate the scratch tiles covering a pixel row if needed, and tag them as modified. */
 static void activate_scratch_tiles(ImageData &image_data,
-                                   ScratchTiles &scratch,
+                                   SmearScratchTiles &scratch,
                                    const int img_width,
                                    const int img_x_start,
                                    const int img_x_end,
@@ -985,7 +985,7 @@ struct PaintTileData : NonCopyable, NonMovable {
                 ImBuf &image_buffer,
                 BufferType buffer,
                 const TileColorspaceProcessor &processors,
-                MutableSpan<StrokeTile *> stroke_tiles)
+                StrokeTiles &stroke_tiles)
       : pixels(pixels),
         image_buffer(image_buffer),
         buffer(buffer),
@@ -998,7 +998,7 @@ struct PaintTileData : NonCopyable, NonMovable {
   ImBuf &image_buffer;
   BufferType buffer;
   const TileColorspaceProcessor &processors;
-  MutableSpan<StrokeTile *> stroke_tiles;
+  StrokeTiles &stroke_tiles;
 };
 
 /** Run of pixels affect by a brush. Note some factors can be zero. */
@@ -1185,8 +1185,7 @@ static void foreach_run(const PaintStepContext &ctx,
 
     const MutableSpan<uint32_t> undo_tile_pushed = image_data.undo_tile_pushed.lookup(
         tile_data.tile_number);
-    const MutableSpan<StrokeTile *> stroke_tiles = image_data.stroke_tiles.lookup(
-        tile_data.tile_number);
+    StrokeTiles &stroke_tiles = image_data.stroke_tiles.lookup(tile_data.tile_number);
 
     const PaintTileData tile(tile_data, *image_buffer, mutable_buffer, *processors, stroke_tiles);
 
@@ -1417,28 +1416,6 @@ static void foreach_run(const PaintStepContext &ctx,
   pixel_node.flags.dirty |= pixels_updated;
 }
 
-/**
- * The stroke tile containing an image pixel, which must have been pushed with #push_undo_tiles
- * before. Either by this thread, or by another one before setting the pushed flag.
- */
-static StrokeTile &stroke_tile_get(const MutableSpan<StrokeTile *> stroke_tiles,
-                                   const int img_width,
-                                   const int img_x,
-                                   const int img_y)
-{
-  const int tiles_x = (img_width + ED_IMAGE_UNDO_TILE_SIZE - 1) >> ED_IMAGE_UNDO_TILE_BITS;
-  StrokeTile *tile = stroke_tiles[(img_y >> ED_IMAGE_UNDO_TILE_BITS) * tiles_x +
-                                  (img_x >> ED_IMAGE_UNDO_TILE_BITS)];
-  BLI_assert(tile);
-  return *tile;
-}
-
-static int stroke_tile_pixel_index(const int img_x, const int img_y)
-{
-  const int mask = ED_IMAGE_UNDO_TILE_SIZE - 1;
-  return ((img_y & mask) << ED_IMAGE_UNDO_TILE_BITS) + (img_x & mask);
-}
-
 template<typename Fn> static void foreach_non_zero_span(const Span<float> factors, Fn &&fn)
 {
   int start = 0;
@@ -1505,26 +1482,32 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
   PRF_scope(ProfileCategory::Editor);
   BLI_assert(run.opacities.size() == run.size);
 
+  StrokeTiles &stroke_tiles = tile.stroke_tiles;
   const float brush_alpha = settings.brush_alpha;
   const bool is_mix = settings.blend_mode == IMB_BLEND_MIX;
   const IMB_BlendMode blend_mode = settings.blend_mode;
   const bool lock_alpha = settings.lock_alpha;
+  const int img_y = run.y;
+  const int tiles_x = (tile.image_buffer.x + SCRATCH_TILE_SIZE - 1) >> SCRATCH_TILE_BITS;
+  const int pixel_row_start = (img_y % SCRATCH_TILE_SIZE) * SCRATCH_TILE_SIZE;
 
   /* Split the run at stroke tile boundaries. */
   int run_offset = 0;
   while (run_offset < run.size) {
     const int img_x = run.x + run_offset;
-    const int tile_index = stroke_tile_pixel_index(img_x, run.y);
-    const int next_tile_x = ((img_x >> ED_IMAGE_UNDO_TILE_BITS) + 1) << ED_IMAGE_UNDO_TILE_BITS;
+    const int next_tile_x = ((img_x >> SCRATCH_TILE_BITS) + 1) << SCRATCH_TILE_BITS;
     const int size = std::min(run.x + run.size, next_tile_x) - img_x;
     const IndexRange range(run_offset, size);
     run_offset += size;
 
-    StrokeTile &stroke_tile = stroke_tile_get(
-        tile.stroke_tiles, tile.image_buffer.x, img_x, run.y);
-    const Span<float4> orig_pixels = Span<float4>(stroke_tile.orig_pixels).slice(tile_index, size);
+    /* The stroke tile must have been created by #push_undo_tiles before. */
+    const int tile_index = (img_y >> SCRATCH_TILE_BITS) * tiles_x + (img_x >> SCRATCH_TILE_BITS);
+    BLI_assert(stroke_tiles.allocated[tile_index]);
+    const int pixel_index = pixel_row_start + (img_x % SCRATCH_TILE_SIZE);
+    const Span<float4> orig_pixels =
+        Span<float4>(stroke_tiles.orig_pixels[tile_index]).slice(pixel_index, size);
     const MutableSpan<float4> stroke_colors =
-        MutableSpan<float4>(stroke_tile.colors).slice(tile_index, size);
+        MutableSpan<float4>(stroke_tiles.colors[tile_index]).slice(pixel_index, size);
     const Span<float> flows = run.factors.slice(range);
     const Span<float> opacities = run.opacities.slice(range);
 
@@ -1704,10 +1687,10 @@ static void prepare_scratch_tiles(ImageData &image_data)
     if (image_buffer == nullptr) {
       continue;
     }
-    ScratchTiles &scratch = image_data.scratch_tiles.lookup_or_add_cb(item.key, [&]() {
+    SmearScratchTiles &scratch = image_data.scratch_tiles.lookup_or_add_cb(item.key, [&]() {
       const int64_t tiles_x = (image_buffer->x + SCRATCH_TILE_SIZE - 1) >> SCRATCH_TILE_BITS;
       const int64_t tiles_y = (image_buffer->y + SCRATCH_TILE_SIZE - 1) >> SCRATCH_TILE_BITS;
-      return ScratchTiles(tiles_x * tiles_y);
+      return SmearScratchTiles(tiles_x * tiles_y);
     });
 
     /* Only tiles modified by the previous step can have non-zero factors. */
@@ -1748,7 +1731,7 @@ static void calc_pixel_factors(const PaintStepContext &ctx,
         const int img_x_end = run.x + run.size - 1;
         const int img_y = run.y;
 
-        ScratchTiles &scratch = image_data.scratch_tiles.lookup(tile.pixels.tile_number);
+        SmearScratchTiles &scratch = image_data.scratch_tiles.lookup(tile.pixels.tile_number);
 
         activate_scratch_tiles(
             image_data, scratch, tile.image_buffer.x, img_x_start, img_x_end, img_y);
@@ -1918,7 +1901,7 @@ static void find_nearest_colors(ImageData &image_data,
     return;
   }
 
-  ScratchTiles &scratch = image_data.scratch_tiles.lookup(tile_number);
+  SmearScratchTiles &scratch = image_data.scratch_tiles.lookup(tile_number);
 
   const float delta_sq = math::length_squared(delta);
   const float delta_length = math::sqrt(delta_sq);
@@ -2041,7 +2024,7 @@ static void do_apply_tile(const PaintBlendSettings &blend_settings,
 
   const TileColorspaceProcessor *processors = image_data.processors.lookup_ptr(tile_number);
 
-  const ScratchTiles &scratch = image_data.scratch_tiles.lookup(tile_number);
+  const SmearScratchTiles &scratch = image_data.scratch_tiles.lookup(tile_number);
 
   IndexMaskMemory memory;
   const IndexMask modified_tiles = IndexMask::from_predicate(
@@ -2109,7 +2092,7 @@ static void fix_non_manifold_seam_bleeding(bke::pbvh::Tree &pbvh,
       continue;
     }
     const MutableSpan<uint32_t> undo_tile_pushed = image_data.undo_tile_pushed.lookup(tile_number);
-    const MutableSpan<StrokeTile *> stroke_tiles = image_data.stroke_tiles.lookup(tile_number);
+    StrokeTiles &stroke_tiles = image_data.stroke_tiles.lookup(tile_number);
     const MutableSpan<bool> seam_tile_modified = image_data.seam_tile_modified.lookup(tile_number);
 
     bke::pbvh::pixels::copy_pixels(pbvh,
