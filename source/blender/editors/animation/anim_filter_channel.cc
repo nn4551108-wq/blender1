@@ -984,26 +984,33 @@ static bool animation_channel_compare_function(const AnimationChannel *channel_a
   }
 
   /* Sort datablocks by type first, before sorting by their label. */
-  if (channel_a->source_is_id() && channel_b->source_is_id()) {
+  const bool a_source_is_id = channel_a->source_is_id();
+  const bool b_source_is_id = channel_b->source_is_id();
+  /* When A and B are mixed, sort IDs above non-IDs. */
+  if (a_source_is_id != b_source_is_id) {
+    return a_source_is_id;
+  }
+  if (a_source_is_id && b_source_is_id) {
+    /* When both are IDs, sort them by type. Fall through if the type is also the same. */
     const ID_Type id_type_a = channel_a->source_id_type();
     const ID_Type id_type_b = channel_b->source_id_type();
     if (id_type_a != id_type_b) {
       const int order_a = id_type_order.as_span().first_index_try(id_type_a);
       const int order_b = id_type_order.as_span().first_index_try(id_type_b);
-      if (order_a != order_b) {
-        if (order_b < 0) {
-          return true;
-        }
-        return order_a < order_b;
+      if (order_a == order_b) {
+        /* Sort by numerical ID type. */
+        return id_type_a < id_type_b;
       }
+      if (order_a < 0) {
+        /* If A's order cannot be found (-1), sort it below B. */
+        return false;
+      }
+      if (order_b < 0) {
+        /* If B's order cannot be found (-1), sort it below A. */
+        return true;
+      }
+      return order_a < order_b;
     }
-  }
-  /* When A and B are mixed, sort IDs above non-IDs. */
-  if (channel_a->source_is_id()) {
-    return true;
-  }
-  if (channel_b->source_is_id()) {
-    return false;
   }
 
   /* Sort by RNA path, if those are available. */
