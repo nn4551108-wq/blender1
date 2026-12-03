@@ -30,10 +30,16 @@ struct ReportList;
 struct Scene;
 struct UndoStep;
 struct UndoType;
+struct wmGizmoGroupType;
 struct wmKeyConfig;
 struct wmOperator;
 
 void ED_paint_cursor_start(Paint *paint, bool (*poll)(bContext *C));
+
+/* `paint_stencil_gizmo.cc` */
+
+void VIEW3D_GGT_paint_stencil(wmGizmoGroupType *gzgt);
+void IMAGE_GGT_paint_stencil(wmGizmoGroupType *gzgt);
 
 /* `paint_ops.cc` */
 
