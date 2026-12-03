@@ -203,8 +203,7 @@ class AvailableUpdatesListDownloader:
             "cycle": bpy.app.version_cycle,
         }
         import urllib.parse
-        # Note: Rigth now `http://` is used for local testing, this should be merged as `https://`.
-        url = "http://download.blender.org/api/releases/?" + urllib.parse.urlencode(query_params)
+        url = "https://download.blender.org/api/releases/?" + urllib.parse.urlencode(query_params)
         save_to: Path = Path(self._temp_dir.name) / "updates.json"
         self._status = DownloadStatus.DOWNLOADING
         self._queue_download(url, save_to)
