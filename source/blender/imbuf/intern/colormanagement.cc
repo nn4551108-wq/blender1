@@ -1831,7 +1831,7 @@ static void display_buffer_apply_threaded(ImBuf *ibuf,
       }
     }
 
-    /* Byte input has straight alpha; float input may need predivision. */
+    /* Byte input has straight alpha; float input may need pre-division. */
     const bool output_predivide = predivide && use_display_buffer;
     const char *from_colorspace = use_display_buffer ? float_colorspace : byte_colorspace;
     if (from_colorspace && !is_data && !is_data_display) {
@@ -1957,9 +1957,7 @@ static void colormanage_display_buffer_process(ImBuf *ibuf,
       (processor || flatten_alpha))
   {
     source_buffer = ibuf->float_buffer;
-    float *output = MEM_new_array_uninitialized<float>(size_t(ibuf->x) * ibuf->y * ibuf->channels,
-                                                       __func__);
-    ibuf->assign_float_data(output);
+    IMB_alloc_float_pixels(ibuf, ibuf->channels, false);
     ibuf->float_buffer.colorspace = source_buffer.colorspace;
   }
   float *display_buffer = ibuf->float_data_for_write();

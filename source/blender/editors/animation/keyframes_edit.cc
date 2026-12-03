@@ -745,7 +745,7 @@ static short ok_bezier_channel_circle(KeyframeEditData *ked, BezTriple *bezt)
   return 0;
 }
 
-KeyframeEditFunc ANIM_editkeyframes_ok(short mode)
+KeyframeEditFunc ANIM_editkeyframes_ok(const eEditKeyframes_Validate mode)
 {
   /* eEditKeyframes_Validate */
   switch (mode) {
@@ -1315,6 +1315,11 @@ void ANIM_fcurve_equalize_keyframes_loop(FCurve *fcu,
                                          const float handle_length,
                                          const bool flatten)
 {
+  /* F-Curve must not have samples - samples are mutually exclusive of keyframes. */
+  if (fcu->fpt) {
+    return;
+  }
+
   uint i;
   BezTriple *bezt;
   const float flat_direction_left[2] = {-handle_length, 0.0f};

@@ -2342,7 +2342,6 @@ static void pe_select_cache_init_with_generic_userdata(bContext *C, wmGenericUse
   PEData *data = MEM_new_zeroed<PEData>(__func__);
   wm_userdata->data = data;
   wm_userdata->free_fn = pe_select_cache_free_generic_userdata;
-  wm_userdata->use_free = true;
   PE_set_view3d_data(C, data);
 }
 
@@ -3401,11 +3400,11 @@ static void toggle_particle_cursor(Scene *scene, bool enable)
   ParticleEditSettings *pset = PE_settings(scene);
 
   if (pset->paintcursor && !enable) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(pset->paintcursor));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(pset->paintcursor));
     pset->paintcursor = nullptr;
   }
   else if (enable) {
-    pset->paintcursor = WM_paint_cursor_activate(
+    pset->paintcursor = WM_cursor_overlay_activate(
         SPACE_VIEW3D, RGN_TYPE_WINDOW, PE_poll_view3d, brush_drawcursor, nullptr);
   }
 }
