@@ -405,7 +405,10 @@ std::unique_ptr<AbstractChannelAPI> create_channel_api(const AnimationChannel &c
 
 bool ChannelIdentifier::operator==(const ChannelIdentifier &other) const
 {
-  if (other.owner_session_uid != this->owner_session_uid) {
+  /* Note: keep these in sync with #ChannelIdentifier::hash(). */
+  if (other.owner_session_uid != this->owner_session_uid ||
+      other.parent_session_uid != this->parent_session_uid)
+  {
     return false;
   }
   return this->source_rna_path.items == other.source_rna_path.items;
@@ -413,6 +416,7 @@ bool ChannelIdentifier::operator==(const ChannelIdentifier &other) const
 
 uint64_t ChannelIdentifier::hash() const
 {
+  /* Note: keep these in sync with #ChannelIdentifier::operator==(). */
   return get_default_hash(
       this->owner_session_uid, this->source_rna_path.items, this->parent_session_uid);
 }
