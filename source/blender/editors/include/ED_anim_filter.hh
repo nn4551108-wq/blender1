@@ -389,9 +389,9 @@ class ChannelIdentifier {
   bool operator==(const ChannelIdentifier &other) const;
   uint64_t hash() const;
 
-  /** Stream operator, which needs a bmain for looking up the session UID. */
+  /** Stream operator for debug prints, which needs a bmain for looking up the session UID. */
   void stream_to(std::ostream &stream, Main *bmain) const;
-  /** Stream operator, which needs an idmap for looking up the session UID. */
+  /** Stream operator for debug prints, which needs an idmap for looking up the session UID. */
   void stream_to(std::ostream &stream, IDNameLib_Map *idmap) const;
 };
 
