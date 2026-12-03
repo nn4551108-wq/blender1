@@ -3,3 +3,4 @@ Referenced by issue #141871, Blender LTS: Maintenance Task 4.5
 Referenced by issue #166139, 5.3: Candidates for corrective releases
 Referenced by pull request #167475, Fix: Readfile: Impossible to read IDProps arrays of groups.
 Referenced by commit 68781451a1ff995656f19f0c225a8acdc44f7d8f, Fix: Readfile: Impossible to read IDProps arrays of groups.
+Referenced by commit 9a7fd773791c32707c13a9d113aeb043aa98d1a2, Cleanup: Docs: Restore lost description of an invalid test file.
