@@ -2259,7 +2259,7 @@ def brush_tip_orientation_settings(layout, mode, brush):
     if has_rake:
         layout.prop(tip_settings, "use_rake", text="Rake")
 
-    if supports_tip_angle(mode):
+    if supports_shape_panel(mode):
         layout.prop(tip_settings, "angle", text="Angle")
 
     if has_rake:
@@ -2272,10 +2272,6 @@ def brush_tip_orientation_settings(layout, mode, brush):
 
 
 def supports_shape_panel(mode):
-    return mode in {'SCULPT', 'PAINT_VERTEX', 'PAINT_WEIGHT', 'PAINT_TEXTURE'}
-
-
-def supports_tip_angle(mode):
     return mode in {'SCULPT', 'PAINT_VERTEX', 'PAINT_WEIGHT', 'PAINT_TEXTURE', 'PAINT_2D'}
 
 
