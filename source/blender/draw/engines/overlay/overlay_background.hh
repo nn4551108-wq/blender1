@@ -40,6 +40,11 @@ class Background : Overlay {
       background_type = BG_SOLID;
       color_override[3] = 1.0f;
     }
+    else if (state.v3d && (state.v3d->flag2 & V3D_XR_SHOW_PASSTHROUGH)) {
+      /* The XR layer is submitted as premultiplied alpha, so transparent pixels must be black. */
+      background_type = BG_SOLID;
+      color_override[3] = 1.0f;
+    }
     else if (state.is_space_image()) {
       background_type = BG_SOLID_CHECKER;
     }
