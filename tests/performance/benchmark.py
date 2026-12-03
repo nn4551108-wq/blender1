@@ -150,7 +150,87 @@ def status_rows(config: api.TestConfig, layout: dict) -> list:
     return [groups[key] for key in sorted(groups)]
 
 
-def init_table(config: api.TestConfig, layout: dict = None) -> api.MarkdownTable:
+def resolve_delta_baselines(config: api.TestConfig, layout: dict,
+                            baseline_arg: str, mode: str):
+    # Resolve the --delta baseline argument: which column each result column
+    # is compared against. Returns a dict describing the baselines, a warning
+    # string when the baseline is absent from this config, or None when
+    # --delta does not apply.
+    if config.benchmark_type != 'comparison':
+        return None
+
+    dims = layout['dims']
+    if not dims:
+        sys.stderr.write("Delta needs a result column: pass --columns "
+                         f"(valid fields: {', '.join(STATUS_FIELDS)}).\n")
+        sys.exit(1)
+
+    # Deltas iterate over the baseline dimension: revision when it is a
+    # result column, else device.
+    dim = 'revision' if 'revision' in dims else 'device'
+    other = 'device' if dim == 'revision' else 'revision'
+
+    # A baseline naming a value of a field that is not a result column is a
+    # common mistake: point at --columns instead of failing to match.
+    other_values = {value.casefold()
+                    for value in field_values(config, config.queue.entries, other)}
+    if other not in dims and baseline_arg.casefold() in other_values:
+        sys.stderr.write(
+            f"Delta baseline '{baseline_arg}' is a {other}, which is not a result column; "
+            f"add '{other}' to --columns.\n")
+        sys.exit(1)
+
+    # Match the argument case-insensitively against the value of one of the
+    # result column dimensions. Device names are accepted as
+    # aliases for their normalized device id.
+    device_aliases = {}
+    for device in config.devices:
+        normalized = api.normalize_device_id(device.id)
+        device_aliases[normalized.casefold()] = normalized
+        device_aliases[device.name.casefold()] = normalized
+
+    target = baseline_arg.casefold()
+    matched_dim = None
+    matched_value = None
+    for field in dims:
+        lookup = {value.casefold(): value
+                  for value in field_values(config, config.queue.entries, field)}
+        if field == 'device':
+            for alias, value in device_aliases.items():
+                lookup.setdefault(alias, value)
+        if target in lookup:
+            matched_dim = field
+            matched_value = lookup[target]
+            break
+
+    if matched_dim is None:
+        names = []
+        for field in dims:
+            for value in field_values(config, config.queue.entries, field):
+                if value not in names:
+                    names.append(value)
+        sys.stderr.write(f"Unknown delta baseline: '{baseline_arg}' (valid: {', '.join(names)})\n")
+        sys.exit(1)
+
+    pos = dims.index(matched_dim)
+    baseline_combos = {combo for combo in layout['combos'] if combo[pos] == matched_value}
+    if not baseline_combos:
+        return (f"warning: delta baseline '{matched_value}' not present in config "
+                f"'{config.name}'; deltas omitted")
+
+    baselines = {}
+    for combo in layout['combos']:
+        base_combo = combo[:pos] + (matched_value,) + combo[pos + 1:]
+        # A column never deltas against itself.
+        baselines[combo] = base_combo if base_combo in layout['combos'] and base_combo != combo else None
+
+    return {
+        'mode': mode,
+        'baselines': baselines,
+    }
+
+
+def init_table(config: api.TestConfig, layout: dict = None, delta: dict = None) -> api.MarkdownTable:
     if layout is None:
         layout = resolve_status_layout(config, [])
 
@@ -159,12 +239,29 @@ def init_table(config: api.TestConfig, layout: dict = None) -> api.MarkdownTable
         table.add_column(STATUS_FIELD_NAMES[field])
     table.add_column("Test", width=40)
     if layout['dims']:
+        # Pre-size result columns for merged delta cells, so print_row never
+        # grows a column width after the header has been printed.
+        width = 20
+        if delta is not None:
+            width = {'relative': 28, 'absolute': 34}[delta['mode']]
         for combo in layout['combos']:
-            table.add_column(' / '.join(combo), width=20, alignment='RIGHT',
+            table.add_column(' / '.join(combo), width=width, alignment='RIGHT',
                              key=list(zip(layout['dims'], combo)))
     else:
         table.add_column("Result", width=20, alignment='RIGHT')
     return table
+
+
+def entry_metric(entry: api.TestEntry):
+    # Numeric result of an entry as (value, unit), or None when not runnable.
+    # 'time' results have unit 's', 'fps' results unit 'fps'.
+    if entry is None or entry.status not in {'done', 'outdated'} or not entry.output:
+        return None
+    if 'time' in entry.output:
+        return (entry.output['time'], 's')
+    if 'fps' in entry.output:
+        return (entry.output['fps'], 'fps')
+    return None
 
 
 def entry_result(entry: api.TestEntry) -> str:
@@ -172,12 +269,13 @@ def entry_result(entry: api.TestEntry) -> str:
     status = entry.status
     output = entry.output
     if status in {'done', 'outdated'} and output:
-        if 'time' in output:
-            result = '%7.4f s' % output['time']
-        elif 'fps' in output:
-            result = '%8.3f fps' % output['fps']
-        else:
+        metric = entry_metric(entry)
+        if metric is None:
             result = ''
+        elif metric[1] == 's':
+            result = '%7.4f s' % metric[0]
+        else:
+            result = '%8.3f fps' % metric[0]
         if status == 'outdated':
             result += " (outdated)"
     elif status == 'failed':
@@ -187,7 +285,28 @@ def entry_result(entry: api.TestEntry) -> str:
     return result
 
 
-def print_row(table: api.MarkdownTable, entries: list, end='\n') -> None:
+def format_delta(entry: api.TestEntry, base_entry: api.TestEntry, mode: str) -> str:
+    # Delta of an entry's result against its baseline entry: '-34.7%' for
+    # mode 'relative', '-6.888 fps' for mode 'absolute'. The sign is the
+    # raw difference (value - base), also for time metrics: '+' means slower.
+    # Returns '' when no delta can be computed.
+    metric = entry_metric(entry)
+    base_metric = entry_metric(base_entry)
+    if metric is None or base_metric is None or metric[1] != base_metric[1]:
+        return ''
+    value, unit = metric
+    base_value = base_metric[0]
+
+    if mode == 'relative':
+        if base_value == 0:
+            return ''
+        return '%+.1f%%' % (100.0 * (value - base_value) / base_value)
+    if unit == 's':
+        return '%+.4f s' % (value - base_value)
+    return '%+.3f fps' % (value - base_value)
+
+
+def print_row(table: api.MarkdownTable, entries: list, end='\n', delta: dict = None) -> None:
     # Print one or more test entries on a row.
     row = []
     for column in table.columns:
@@ -207,7 +326,20 @@ def print_row(table: api.MarkdownTable, entries: list, end='\n') -> None:
             # Result column: the entry matching all (field, value) pairs of its key.
             entry = next((e for e in entries
                           if all(field_value(e, field) == value for field, value in column.key)), None)
-            row.append(entry_result(entry) if entry else '')
+            cell = entry_result(entry) if entry else ''
+            if delta is not None:
+                combo = tuple(value for _, value in column.key)
+                base_combo = delta['baselines'].get(combo)
+                if base_combo is not None and cell:
+                    # The baseline entry is in the same row: row grouping
+                    # excludes every result column field.
+                    base_entry = next((e for e in entries
+                                       if all(field_value(e, field) == value
+                                              for (field, _), value in zip(column.key, base_combo))), None)
+                    text = format_delta(entry, base_entry, delta['mode'])
+                    if text:
+                        cell += ' (' + text + ')'
+            row.append(cell)
     table.print_row(row, end=end)
 
 
@@ -396,6 +528,15 @@ def cmd_status(env: api.TestEnvironment, argv: list):
         '--columns',
         default=None,
         help="Fields to reorientate into result columns, comma-separated (valid fields: device, revision).")
+    parser.add_argument('--delta', default=None, metavar='BASELINE',
+                        help="Add a delta to each result cell, relative to a baseline "
+                             "column value (revision name or device). Comparison "
+                             "benchmarks only; requires the baseline field to be a "
+                             "result column via --columns (default layout already has "
+                             "revision).")
+    parser.add_argument('--delta-mode', default='relative',
+                        choices=('relative', 'absolute'),
+                        help="Delta format: '%%' (default) or value with unit.")
     args = parser.parse_args(argv)
 
     columns = parse_status_columns(args.columns)
@@ -411,11 +552,17 @@ def cmd_status(env: api.TestEnvironment, argv: list):
                 print("")
             print(config.name.upper())
 
-        table = init_table(config, layout)
+        delta = resolve_delta_baselines(config, layout, args.delta, args.delta_mode) \
+            if args.delta else None
+        if isinstance(delta, str):
+            print(delta)
+            delta = None
+
+        table = init_table(config, layout, delta)
         table.print_header()
         for row in status_rows(config, layout):
             if match_entry(row[0], args):
-                print_row(table, row)
+                print_row(table, row, delta=delta)
 
 
 def cmd_reset(env: api.TestEnvironment, argv: list):
