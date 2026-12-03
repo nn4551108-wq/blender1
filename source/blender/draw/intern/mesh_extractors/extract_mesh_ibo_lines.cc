@@ -7,6 +7,7 @@
  */
 
 #include "BLI_array_utils.hh"
+#include "BLI_ranked_bit_span.hh"
 
 #include "GPU_index_buffer.hh"
 
@@ -132,8 +133,8 @@ static void extract_lines_mesh(const MeshRenderData &mr,
         });
   }
   else if (!visible_non_loose_edges.is_empty()) {
-    const CompactIndexLookup edge_to_ibo = CompactIndexLookup::from_mask(visible_non_loose_edges,
-                                                                         mr.edges_num);
+    const RankedBitSpan edge_to_ibo = RankedBitSpan::from_mask(
+        visible_non_loose_edges, mr.edges_num, memory);
     threading::memory_bandwidth_bound_task(
         data.size_in_bytes() + corner_edges.size_in_bytes(), [&]() {
           threading::parallel_for(faces.index_range(), 2048, [&](const IndexRange range) {

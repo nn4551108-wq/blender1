@@ -6,6 +6,8 @@
  * \ingroup draw
  */
 
+#include "BLI_ranked_bit_span.hh"
+
 #include <atomic>
 
 #include "GPU_index_buffer.hh"
@@ -74,8 +76,10 @@ gpu::IndexBufPtr extract_lines_paint_mask(const MeshRenderData &mr)
   const Span<bool> select_poly = mr.select_poly;
 
   const Array<uint8_t> selected_faces_num = count_selected_faces_per_edge(mr);
-  const CompactIndexLookup edge_to_ibo = CompactIndexLookup::from_predicate(
-      mr.edges_num, [&](const int edge) { return selected_faces_num[edge] < 2; });
+
+  IndexMaskMemory memory;
+  const RankedBitSpan edge_to_ibo = RankedBitSpan::from_predicate(
+      mr.edges_num, memory, [&](const int edge) { return selected_faces_num[edge] < 2; });
 
   GPUIndexBufBuilder builder;
   const int max_index = mr.corners_num;
@@ -117,8 +121,10 @@ gpu::IndexBufPtr extract_lines_paint_mask_subdiv(const MeshRenderData &mr,
 
   /* Visibility and selection come from the base mesh. */
   const Array<uint8_t> selected_faces_num = count_selected_faces_per_edge(mr);
-  const CompactIndexLookup edge_to_ibo = CompactIndexLookup::from_predicate(
-      mr.edges_num, [&](const int edge) { return selected_faces_num[edge] < 2; });
+
+  IndexMaskMemory memory;
+  const RankedBitSpan edge_to_ibo = RankedBitSpan::from_predicate(
+      mr.edges_num, memory, [&](const int edge) { return selected_faces_num[edge] < 2; });
 
   GPU_indexbuf_init(&builder, GPU_PRIM_LINES, edge_to_ibo.size() * edges_per_edge, max_index);
   MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();

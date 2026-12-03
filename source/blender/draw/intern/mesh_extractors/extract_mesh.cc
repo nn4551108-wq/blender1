@@ -8,9 +8,6 @@
  * \brief Extraction of Mesh data into VBO to feed to GPU.
  */
 
-#include "BLI_math_base_c.hh"
-#include "BLI_offset_indices.hh"
-
 #include "DNA_meshdata_types.h"
 
 #include "ED_uvedit.hh"
@@ -20,35 +17,6 @@
 #include "draw_cache_impl.hh"
 
 namespace blender::draw {
-
-void CompactIndexLookup::build(const int64_t universe_size,
-                               const FunctionRef<void(IndexRange ints_range)> fill_ints)
-{
-  ints_.reinitialize(divide_ceil_ul(universe_size, bits::BitsPerInt));
-  int_offsets_.reinitialize(ints_.size() + 1);
-  threading::parallel_for(ints_.index_range(), 1024, [&](const IndexRange range) {
-    fill_ints(range);
-    for (const int64_t i : range) {
-      int_offsets_[i] = count_bits_uint64(ints_[i]);
-    }
-  });
-  offset_indices::accumulate_counts_to_offsets(int_offsets_);
-}
-
-CompactIndexLookup CompactIndexLookup::from_mask(const IndexMask &mask,
-                                                 const int64_t universe_size)
-{
-  CompactIndexLookup lookup;
-  lookup.build(universe_size, [&](const IndexRange ints_range) {
-    lookup.ints_.as_mutable_span().slice(ints_range).fill(0);
-    const IndexRange bit_range = IndexRange::from_begin_end(
-        ints_range.start() * bits::BitsPerInt,
-        std::min(ints_range.one_after_last() * bits::BitsPerInt, universe_size));
-    mask.slice_content(bit_range).set_bits(MutableBitSpan(lookup.ints_.data(), bit_range),
-                                           -bit_range.start());
-  });
-  return lookup;
-}
 
 /* ---------------------------------------------------------------------- */
 /** \name Extract Edit Flag Utils
