@@ -151,7 +151,6 @@ static void stencil_set_target(StencilControlData *scd)
 {
   Brush *br = scd->br;
   float mdiff[2];
-
   if (scd->mask) {
     copy_v2_v2(scd->init_sdim, br->mask_stencil_dimension);
     copy_v2_v2(scd->init_spos, br->mask_stencil_pos);
