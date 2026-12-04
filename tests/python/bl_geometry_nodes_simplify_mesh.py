@@ -83,9 +83,9 @@ def simplify(obj, **inputs):
     return tree.evaluate(obj)
 
 
-def target_for(obj, ratio):
-    """The Target input (an index count) that keeps about this share of the triangles."""
-    return 3 * max(1, round(triangle_count(obj.data) * ratio))
+def triangles_for(obj, ratio):
+    """The number of triangles that Ratio asks for."""
+    return round(triangle_count(obj.data) * ratio)
 
 
 def add_uv_sphere(segments=64, rings=32):
@@ -226,41 +226,39 @@ class SimplifyMeshTestBase(unittest.TestCase):
 
 class SimplifyMeshTest(SimplifyMeshTestBase):
 
-    def test_target_reached(self):
+    def test_ratio_reached(self):
         obj = add_uv_sphere()
-        target = target_for(obj, 0.25)
-        mesh = simplify(obj, Target=target, Error=1.0)
+        target = triangles_for(obj, 0.25)
+        mesh = simplify(obj, Ratio=0.25, Error=1.0)
         self.assertValid(mesh)
-        self.assertLessEqual(triangle_count(mesh), target // 3)
-        self.assertGreater(triangle_count(mesh), 0.8 * target // 3)
+        self.assertLessEqual(triangle_count(mesh), target)
+        self.assertGreater(triangle_count(mesh), 0.8 * target)
 
     def test_error_limits_reduction(self):
         obj = add_uv_sphere()
-        target = target_for(obj, 0.05)
-        loose = simplify(obj, Target=target, Error=1.0)
-        strict = simplify(obj, Target=target, Error=0.0001)
+        loose = simplify(obj, Ratio=0.05, Error=1.0)
+        strict = simplify(obj, Ratio=0.05, Error=0.0001)
         self.assertGreater(triangle_count(strict), triangle_count(loose))
 
     def test_all_vertices_locked(self):
         obj = add_uv_sphere(16, 8)
         tree = SimplifyTree()
-        tree.set_inputs(Target=3, Error=1.0)
+        tree.set_inputs(Ratio=0.0, Error=1.0)
         tree.link_value("Lock Vertex", True, 'FunctionNodeInputBool')
         mesh = tree.evaluate(obj)
         self.assertEqual(len(mesh.polygons), len(obj.data.polygons))
 
     def test_options(self):
         obj = add_uv_sphere(32, 16)
-        target = target_for(obj, 0.2)
         for name, value in (("Regularize", True), ("Keep UV Islands", False), ("Absolute Error", True)):
-            mesh = simplify(obj, Target=target, Error=1.0, **{name.replace(" ", "_"): value})
+            mesh = simplify(obj, Ratio=0.2, Error=1.0, **{name.replace(" ", "_"): value})
             self.assertValid(mesh, name)
             self.assertLessEqual(triangle_count(mesh), triangle_count(obj.data), name)
 
     def test_instances(self):
         obj = add_uv_sphere(32, 16)
         tree = SimplifyTree()
-        tree.set_inputs(Target=target_for(obj, 0.25), Error=1.0)
+        tree.set_inputs(Ratio=0.25, Error=1.0)
         to_instance = tree.nodes.new('GeometryNodeGeometryToInstance')
         realize = tree.nodes.new('GeometryNodeRealizeInstances')
         tree.links.new(tree.group_in.outputs[0], to_instance.inputs[0])
@@ -290,7 +288,7 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         """Every result corner has a UV that its vertex had in the input."""
         obj = add_monkey()
         add_index_attribute(obj)
-        mesh = simplify(obj, Target=target_for(obj, 0.2), Error=1.0)
+        mesh = simplify(obj, Ratio=0.2, Error=1.0)
         self.assertEqual(mesh.uv_layers.active.name, obj.data.uv_layers.active.name)
         ids = [0] * len(mesh.vertices)
         mesh.attributes["orig_index"].data.foreach_get("value", ids)
@@ -302,12 +300,12 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         add_index_attribute(obj)
         islands = uv_islands(obj.data)
         for ratio in (0.5, 0.2, 0.05):
-            mesh = simplify(obj, Target=target_for(obj, ratio), Error=1.0)
+            mesh = simplify(obj, Ratio=ratio, Error=1.0)
             self.assertEqual(cross_island_faces(mesh, islands), 0, f"ratio {ratio}")
 
     def test_no_new_loose_vertices(self):
         obj = add_uv_sphere()
-        mesh = simplify(obj, Target=target_for(obj, 0.1), Error=1.0)
+        mesh = simplify(obj, Ratio=0.1, Error=1.0)
         self.assertValid(mesh)
         self.assertEqual(faces_without_vertices(mesh), 0)
         self.assertLess(len(mesh.vertices), len(obj.data.vertices))
@@ -325,7 +323,7 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         weight = me.attributes.new("weight", 'FLOAT', 'POINT')
         weight.data.foreach_set("value", [float(i) for i in range(len(me.vertices))])
         me.update()
-        mesh = simplify(obj, Target=target_for(obj, 0.3), Error=1.0)
+        mesh = simplify(obj, Ratio=0.3, Error=1.0)
         self.assertValid(mesh)
         loose = {tuple(round(c, 5) for c in v.co): mesh.attributes["weight"].data[v.index].value
                  for v in mesh.vertices if v.co.x > 2.0}
@@ -352,7 +350,7 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         input_edges = {tuple(sorted(e.vertices)) for e in me.edges}
         sharp_verts = {v for key in sharp_input for v in key}
         add_index_attribute(obj)
-        mesh = simplify(obj, Target=target_for(obj, 0.2), Error=1.0)
+        mesh = simplify(obj, Ratio=0.2, Error=1.0)
         self.assertEqual(len(mesh.materials), 2)
         self.assertEqual({p.material_index for p in mesh.polygons}, {0, 1})
         for poly in mesh.polygons:
@@ -374,7 +372,7 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
 
         def build(store_before):
             tree = SimplifyTree()
-            tree.set_inputs(Target=3 * 400, Error=1.0)
+            tree.set_inputs(Ratio=0.2, Error=1.0)
             sphere = tree.nodes.new('GeometryNodeMeshUVSphere')
             sphere.inputs["Segments"].default_value = 48
             sphere.inputs["Rings"].default_value = 24
@@ -395,7 +393,8 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
 
         named = build(store_before=True)
         anonymous = build(store_before=False)
-        self.assertEqual(triangle_count(named), 400)
+        # 48 * 2 * 22 + 2 * 48 = 2208 triangles, a fifth of them is 442.
+        self.assertEqual(triangle_count(named), 442)
         self.assertEqual(mesh_hash(named, "UVMap"), mesh_hash(anonymous, "UVMap"))
 
 
@@ -435,25 +434,24 @@ class SimplifyMeshUVWeightTest(SimplifyMeshTestBase):
 
     def test_uv_weight_reduces_texture_distortion(self):
         obj = self.add_plane_with_curved_uvs()
-        target = target_for(obj, 0.1)
-        ignored = simplify(obj, Target=target, Error=1.0, UV_Weight=0.0)
-        weighted = simplify(obj, Target=target, Error=1.0, UV_Weight=4.0)
+        ignored = simplify(obj, Ratio=0.1, Error=1.0, UV_Weight=0.0)
+        weighted = simplify(obj, Ratio=0.1, Error=1.0, UV_Weight=4.0)
         self.assertValid(weighted)
-        self.assertLessEqual(triangle_count(weighted), target // 3)
+        self.assertLessEqual(triangle_count(weighted), triangles_for(obj, 0.1))
         self.assertLess(self.max_uv_error(obj, weighted), self.max_uv_error(obj, ignored) * 0.5)
 
 
 class SimplifyMeshSelectionTest(SimplifyMeshTestBase):
 
     def test_unselected_faces_kept(self):
-        """Unselected faces stay exactly as they are, Target counts the selected triangles."""
+        """Unselected faces stay exactly as they are, Ratio applies to the selected triangles."""
         obj = add_monkey()
         selected = [p for p in obj.data.polygons if p.center.x > 0.001]
         unselected = [p for p in obj.data.polygons if p.center.x <= 0.001]
         selected_tris = sum(len(p.vertices) - 2 for p in selected)
-        target = 3 * round(selected_tris * 0.25)
+        target = round(selected_tris * 0.25)
         tree = SimplifyTree()
-        tree.set_inputs(Target=target, Error=1.0)
+        tree.set_inputs(Ratio=0.25, Error=1.0)
         tree.link_selection_x_greater(0.001)
         mesh = tree.evaluate(obj)
         self.assertValid(mesh)
@@ -463,8 +461,8 @@ class SimplifyMeshSelectionTest(SimplifyMeshTestBase):
         simplified_tris = sum(len(p.vertices) - 2 for p in mesh.polygons
                               if frozenset(tuple(round(c, 5) for c in mesh.vertices[v].co)
                                            for v in p.vertices) not in kept)
-        self.assertLessEqual(simplified_tris, target // 3)
-        self.assertGreater(simplified_tris, 0.8 * target // 3)
+        self.assertLessEqual(simplified_tris, target)
+        self.assertGreater(simplified_tris, 0.8 * target)
         self.assertEqual(faces_without_vertices(mesh), 0)
 
     def test_vertex_group_selection(self):
@@ -478,7 +476,7 @@ class SimplifyMeshSelectionTest(SimplifyMeshTestBase):
         in_group = {v.index for v in obj.data.vertices if v.co.x > 0.3}
         unselected = [p for p in obj.data.polygons if not set(p.vertices) & in_group]
         tree = SimplifyTree()
-        tree.set_inputs(Target=target_for(obj, 0.05), Error=1.0)
+        tree.set_inputs(Ratio=0.05, Error=1.0)
         named = tree.nodes.new('GeometryNodeInputNamedAttribute')
         named.data_type = 'FLOAT'
         named.inputs["Name"].default_value = "Group"
@@ -494,7 +492,7 @@ class SimplifyMeshSelectionTest(SimplifyMeshTestBase):
     def test_empty_selection(self):
         obj = add_monkey()
         tree = SimplifyTree()
-        tree.set_inputs(Target=3, Error=1.0)
+        tree.set_inputs(Ratio=0.0, Error=1.0)
         tree.link_selection_x_greater(100.0)
         mesh = tree.evaluate(obj)
         self.assertEqual(mesh_hash(mesh), mesh_hash(obj.data))
@@ -530,10 +528,9 @@ class SimplifyMeshProtectedTest(SimplifyMeshTestBase):
     def test_protected_line_inside_uv_island(self):
         """A protected line where the UVs are not split stays a line: no face crosses it."""
         obj = self.add_sphere_with_line(lambda co: True)
-        target = target_for(obj, 0.1)
-        unprotected = simplify(obj, Target=target, Error=1.0)
+        unprotected = simplify(obj, Ratio=0.1, Error=1.0)
         self.assertGreater(self.faces_across_equator(unprotected), 0)
-        protected = self.protected_tree("sharp_edge", Target=target).evaluate(obj)
+        protected = self.protected_tree("sharp_edge", Ratio=0.1).evaluate(obj)
         self.assertValid(protected)
         self.assertEqual(self.faces_across_equator(protected), 0)
         self.assertLess(triangle_count(protected), triangle_count(obj.data) * 0.3)
@@ -547,7 +544,7 @@ class SimplifyMeshProtectedTest(SimplifyMeshTestBase):
         obj = self.add_sphere_with_line(lambda co: co.y > -1e-5)
         ends = [v.co.copy() for v in obj.data.vertices if abs(v.co.z) < 1e-5 and abs(v.co.y) < 1e-5]
         self.assertEqual(len(ends), 2)
-        protected = self.protected_tree("sharp_edge", Target=target_for(obj, 0.1)).evaluate(obj)
+        protected = self.protected_tree("sharp_edge", Ratio=0.1).evaluate(obj)
         self.assertValid(protected)
         for end in ends:
             self.assertTrue(any((v.co - end).length < 1e-5 for v in protected.vertices), f"{end}")
@@ -560,11 +557,10 @@ class SimplifyMeshProtectedTest(SimplifyMeshTestBase):
         add_index_attribute(obj)
         islands = uv_islands(obj.data)
         for ratio in (0.2, 0.05):
-            target = target_for(obj, ratio)
-            strict = simplify(obj, Target=target, Error=1.0)
-            unprotected = simplify(obj, Target=target, Error=1.0, Keep_UV_Islands=False)
+            strict = simplify(obj, Ratio=ratio, Error=1.0)
+            unprotected = simplify(obj, Ratio=ratio, Error=1.0, Keep_UV_Islands=False)
             self.assertNotEqual(mesh_hash(unprotected), mesh_hash(strict), f"ratio {ratio}")
-            protected = self.protected_tree("uv_seam", Target=target, Keep_UV_Islands=False).evaluate(obj)
+            protected = self.protected_tree("uv_seam", Ratio=ratio, Keep_UV_Islands=False).evaluate(obj)
             self.assertValid(protected)
             self.assertEqual(cross_island_faces(protected, islands), 0, f"ratio {ratio}")
 
@@ -574,27 +570,27 @@ class SimplifyMeshCornerCaseTest(SimplifyMeshTestBase):
     def test_no_faces(self):
         for edges in ((), ((0, 1), (1, 2))):
             obj = add_mesh_object([(0, 0, 0), (1, 0, 0), (1, 1, 0)], [], edges)
-            mesh = simplify(obj, Target=3, Error=1.0)
+            mesh = simplify(obj, Ratio=0.0, Error=1.0)
             self.assertValid(mesh)
             self.assertEqual(len(mesh.polygons), 0)
 
     def test_empty_mesh(self):
         obj = add_mesh_object([], [])
-        mesh = simplify(obj, Target=3, Error=1.0)
+        mesh = simplify(obj, Ratio=0.0, Error=1.0)
         self.assertEqual(len(mesh.vertices), 0)
 
     def test_non_finite_positions(self):
         obj = add_uv_sphere(16, 8)
         obj.data.vertices[3].co = (math.nan, 0.0, 0.0)
         obj.data.vertices[7].co = (math.inf, -math.inf, 0.0)
-        mesh = simplify(obj, Target=target_for(obj, 0.3), Error=1.0)
+        mesh = simplify(obj, Ratio=0.3, Error=1.0)
         self.assertValid(mesh)
 
     def test_all_vertices_at_one_point(self):
         obj = add_uv_sphere(16, 8)
         for vert in obj.data.vertices:
             vert.co = (1.0, 2.0, 3.0)
-        mesh = simplify(obj, Target=target_for(obj, 0.3), Error=1.0)
+        mesh = simplify(obj, Ratio=0.3, Error=1.0)
         self.assertValid(mesh)
 
     def test_non_manifold(self):
@@ -602,18 +598,19 @@ class SimplifyMeshCornerCaseTest(SimplifyMeshTestBase):
         obj = add_mesh_object(
             [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (1, 1, 1)],
             [(0, 1, 2), (1, 0, 3), (0, 1, 4), (2, 1, 5), (1, 2, 5)])
-        mesh = simplify(obj, Target=3, Error=1.0)
+        mesh = simplify(obj, Ratio=0.0, Error=1.0)
         self.assertValid(mesh)
 
     def test_out_of_range_linked_values(self):
         obj = add_uv_sphere(32, 16)
         tris = triangle_count(obj.data)
-        cases = (("Target", -5, 'FunctionNodeInputInt'), ("Target", 0, 'FunctionNodeInputInt'),
+        cases = (("Ratio", -5.0, 'ShaderNodeValue'), ("Ratio", 2.0, 'ShaderNodeValue'),
+                 ("Ratio", math.nan, 'ShaderNodeValue'),
                  ("Error", -1.0, 'ShaderNodeValue'), ("Error", math.nan, 'ShaderNodeValue'),
                  ("Error", math.inf, 'ShaderNodeValue'))
         for socket, value, node_type in cases:
             tree = SimplifyTree()
-            tree.set_inputs(Target=target_for(obj, 0.3), Error=1.0)
+            tree.set_inputs(Ratio=0.3, Error=1.0)
             tree.link_value(socket, value, node_type)
             mesh = tree.evaluate(obj)
             self.assertValid(mesh, f"{socket}={value}")

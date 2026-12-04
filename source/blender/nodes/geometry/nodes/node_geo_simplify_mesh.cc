@@ -43,7 +43,15 @@ static void node_declare(NodeDeclarationBuilder &b)
       .is_default_link_socket()
       .description("Mesh to simplify");
   b.add_output<decl::Geometry>("Mesh"_ustr).propagate_all().align_with_previous();
-  b.add_input<decl::Int>("Target"_ustr).default_value(100).min(1);
+  b.add_input<decl::Float>("Ratio"_ustr)
+      .default_value(0.5f)
+      .min(0.0f)
+      .max(1.0f)
+      .subtype(PROP_FACTOR)
+      .description(
+          "Share of the triangles of the selected faces to keep. The result can have more when "
+          "the Error limit is reached first or when locked and protected parts cannot be "
+          "simplified further");
   b.add_input<decl::Float>("Error"_ustr).default_value(0.1f);
   b.add_input<decl::Float>("UV Weight"_ustr)
       .default_value(4.0f)
@@ -469,7 +477,7 @@ static void add_kept_faces(const Mesh &mesh, const IndexMask &kept_faces, Result
 static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const IndexMask &selection,
                            const bke::AttributeFilter &attribute_filter,
-                           const int target_index_count,
+                           const float ratio,
                            const float error,
                            const float uv_weight,
                            const Field<bool> &lock_vertex_field,
@@ -520,7 +528,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   for (const int wedge : IndexRange(wedges_num)) {
     wedge_positions[wedge] = positions[corner_verts[wedges.wedge_to_corner[wedge]]];
   }
-  /* Only the triangles of selected faces are simplified, so the target applies to them. */
+  /* Only the triangles of selected faces are simplified, so the ratio applies to them. */
   Vector<int> src_indices;
   selection.foreach_index([&](const int face) {
     for (const int tri : bke::mesh::face_triangles_range(src_faces, face)) {
@@ -608,7 +616,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       uv_weights.is_empty() ? nullptr : uv_weights.data(),
       uv_weights.size(),
       wedge_flags.is_empty() ? nullptr : wedge_flags.data(),
-      std::clamp<int64_t>(target_index_count, 0, src_indices.size()),
+      3 * int64_t(std::round(ratio * (src_indices.size() / 3))),
       error,
       options,
       nullptr);
@@ -627,9 +635,10 @@ static void node_geo_exec(GeoNodeExecParams params)
 #ifdef WITH_MESHOPTIMIZER
   Field<bool> selection_field = params.extract_input<Field<bool>>("Selection"_ustr);
   const AttributeFilter &attribute_filter = params.get_attribute_filter("Mesh"_ustr);
-  const int target_index_count = params.extract_input<int>("Target"_ustr);
+  /* Linked and typed values are not limited to the soft range of the sockets. */
+  const float ratio_input = params.extract_input<float>("Ratio"_ustr);
+  const float ratio = std::isnan(ratio_input) ? 1.0f : std::clamp(ratio_input, 0.0f, 1.0f);
   const float error = params.extract_input<float>("Error"_ustr);
-  /* Linked and typed values are not limited to the soft range of the socket. */
   const float uv_weight_input = params.extract_input<float>("UV Weight"_ustr);
   const float uv_weight = std::isfinite(uv_weight_input) ?
                               std::clamp(uv_weight_input, 0.0f, 100.0f) :
@@ -659,7 +668,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     Mesh *mesh = simplify_mesh(*src_mesh,
                                selection,
                                attribute_filter,
-                               target_index_count,
+                               ratio,
                                error,
                                uv_weight,
                                lock_vertex_field,
