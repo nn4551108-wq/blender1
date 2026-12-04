@@ -96,11 +96,8 @@ ExrReadHandle *IMB_exr_open_multilayer(const char *filepath);
  */
 ExrReadHandle *IMB_exr_open_multilayer_from_memory(const uchar *mem, size_t size);
 
-/** Get pixels per meter metadata. */
-bool IMB_exr_get_ppm(ExrReadHandle *handle, double ppm[2]);
-
-/** Get frames per second metadata. */
-bool IMB_exr_get_fps(ExrReadHandle *handle, int *frs, float *frs_base);
+/** Get metadata struct. Includes ppm and fps information. */
+bool IMB_exr_get_image_metadata(ExrReadHandle *handle, ImBufMetadata *meta);
 
 /* Get display window metadata. The information is in the same structure
  * specified in ImBuf, see its documentation for more information. */

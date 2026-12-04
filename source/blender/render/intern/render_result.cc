@@ -595,8 +595,7 @@ RenderResult *render_result_new_from_exr(
 
   rr->rectx = rectx;
   rr->recty = recty;
-  IMB_exr_get_ppm(exrhandle, rr->meta.ppm);
-  IMB_exr_get_fps(exrhandle, &rr->meta.frs_sec, &rr->meta.frs_sec_base);
+  IMB_exr_get_image_metadata(exrhandle, &rr->meta);
 
   Vector<ExrPassInfo> entries = IMB_exr_get_passes(exrhandle);
 
@@ -1260,7 +1259,7 @@ RenderResult *RE_DuplicateRenderResult(RenderResult *rr)
 
   new_rr->stamp_data = BKE_stamp_data_copy(new_rr->stamp_data);
 
-  copy_v2_v2_db(new_rr->meta.ppm, rr->meta.ppm);
+  new_rr->meta = rr->meta;
 
   return new_rr;
 }

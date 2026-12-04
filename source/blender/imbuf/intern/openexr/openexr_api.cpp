@@ -2295,11 +2295,6 @@ static bool exr_get_ppm(MultiPartInputFile &file, double ppm[2])
   }
 }
 
-bool IMB_exr_get_ppm(ExrReadHandle *handle, double ppm[2])
-{
-  return exr_get_ppm(*handle->ifile, ppm);
-}
-
 static bool exr_get_fps(const MultiPartInputFile &file, int *frs, float *frs_base)
 {
   try {
@@ -2308,6 +2303,9 @@ static bool exr_get_fps(const MultiPartInputFile &file, int *frs, float *frs_bas
       return false;
     }
     const Imf::Rational fps = framesPerSecond(header);
+    if (fps.n <= 0 || fps.d == 0) {
+      return false;
+    }
     *frs = fps.n;
     *frs_base = float(fps.d);
     return true;
@@ -2322,9 +2320,16 @@ static bool exr_get_fps(const MultiPartInputFile &file, int *frs, float *frs_bas
   }
 }
 
-bool IMB_exr_get_fps(ExrReadHandle *handle, int *frs, float *frs_base)
+bool IMB_exr_get_image_metadata(ExrReadHandle *handle, ImBufMetadata *meta)
 {
-  return exr_get_fps(*handle->ifile, frs, frs_base);
+  if (handle == nullptr || meta == nullptr) {
+    return false;
+  }
+
+  exr_get_ppm(*handle->ifile, meta->ppm);
+  exr_get_fps(*handle->ifile, &meta->frs_sec, &meta->frs_sec_base);
+
+  return true;
 }
 
 static void get_exr_display_window(const MultiPartInputFile &file,
