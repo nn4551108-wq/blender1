@@ -295,6 +295,17 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         mesh.attributes["orig_index"].data.foreach_get("value", ids)
         self.assertTrue(vertex_uvs(mesh, ids) <= vertex_uvs(obj.data))
 
+    def test_uv_rounding_noise(self):
+        """UVs that differ only by rounding noise at a vertex are not seams."""
+        obj = add_uv_sphere(32, 16)
+        uv = obj.data.uv_layers.active.uv
+        for i, value in enumerate(uv):
+            offset = 4e-6 if i % 2 else -4e-6
+            value.vector = (value.vector.x + offset, value.vector.y - offset)
+        mesh = simplify(obj, Ratio=0.1)
+        self.assertValid(mesh)
+        self.assertLessEqual(triangle_count(mesh), triangles_for(obj, 0.1))
+
     def test_faces_stay_in_uv_islands(self):
         """With Keep UV Islands, no face takes its corners from different UV islands."""
         obj = add_monkey()

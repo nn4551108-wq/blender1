@@ -12,6 +12,7 @@
 #include "BKE_deform.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_mapping.hh"
+#include "BLI_color_types.hh"
 #include "BLI_disjoint_set.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
@@ -103,8 +104,9 @@ static void node_declare(NodeDeclarationBuilder &b)
 #ifdef WITH_MESHOPTIMIZER
 
 /**
- * Corners of a vertex that have the same values in all corner attributes, the same material and
- * the same fan (see #calc_corner_fans) share a "wedge". meshoptimizer gets one vertex per wedge.
+ * Corners of a vertex that have the same values in all corner attributes (floats within
+ * #wedge_float_tolerance), the same material and the same fan (see #calc_corner_fans) share a
+ * "wedge". meshoptimizer gets one vertex per wedge.
  * It treats vertices with the same position as one vertex with an attribute discontinuity, so UV
  * seams, material borders and protected edges are kept, and every result corner can copy its
  * values from an input corner.
@@ -183,12 +185,39 @@ static Vector<GVArraySpan> wedge_values(const Mesh &mesh,
   return values;
 }
 
+/**
+ * Float values that differ by at most this are the same wedge. Imported meshes often have UVs that
+ * differ only by rounding noise at a vertex, which would count as seams and prevent most of the
+ * simplification. Every corner of a wedge gets the values of its first corner.
+ */
+static constexpr float wedge_float_tolerance = 1e-5f;
+
+static bool values_match(const GVArraySpan &values, const int a, const int b)
+{
+  const CPPType &type = values.type();
+  if (type.is_equal_or_false(values[a], values[b])) {
+    return true;
+  }
+  if (!type.is_any<float, float2, float3, ColorGeometry4f>()) {
+    return false;
+  }
+  const float *value_a = static_cast<const float *>(values[a]);
+  const float *value_b = static_cast<const float *>(values[b]);
+  for (const int i : IndexRange(type.size / sizeof(float))) {
+    /* Written so that NaN never matches. */
+    if (!(std::abs(value_a[i] - value_b[i]) <= wedge_float_tolerance)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static Wedges build_wedges(const Mesh &mesh, const Span<GVArraySpan> values)
 {
   const GroupedSpan<int> vert_to_corner = mesh.vert_to_corner_map();
   auto corners_match = [&](const int a, const int b) {
     return std::all_of(values.begin(), values.end(), [&](const GVArraySpan &attribute) {
-      return attribute.type().is_equal_or_false(attribute[a], attribute[b]);
+      return values_match(attribute, a, b);
     });
   };
   Wedges wedges;
