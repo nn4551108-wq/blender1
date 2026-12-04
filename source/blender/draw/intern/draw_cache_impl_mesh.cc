@@ -772,14 +772,14 @@ Batch *DRW_mesh_batch_cache_get_edge_detection(Mesh &mesh, bool *r_is_manifold)
   return DRW_batch_request(&cache.batch.edge_detection);
 }
 
-Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh, float threshold)
+Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh, const float threshold_value)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
+  const WireframeThreshold threshold(threshold_value);
   if (threshold >= 1.0f) {
     cache.batch_requested |= MBC_WIRE_EDGES;
     return DRW_batch_request(&cache.batch.wire_edges);
   }
-  threshold = std::max(threshold, 0.0f);
   MeshBatchCache::WireframeBatch &entry = cache.wire_edges_by_threshold.lookup_or_add_default(
       threshold);
   entry.used_since_gc = true;
@@ -1168,10 +1168,10 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
   DRWBatchFlag batch_requested = cache.batch_requested;
   cache.batch_requested = DRWBatchFlag(0);
 
-  VectorSet<float> wire_edges_requested = std::move(cache.wire_edges_requested);
+  VectorSet<WireframeThreshold> wire_edges_requested = std::move(cache.wire_edges_requested);
   cache.wire_edges_requested.clear();
-  Vector<float, 4> wire_edges_to_create;
-  for (const float threshold : wire_edges_requested) {
+  Vector<WireframeThreshold, 4> wire_edges_to_create;
+  for (const WireframeThreshold threshold : wire_edges_requested) {
     const MeshBatchCache::WireframeBatch &entry = cache.wire_edges_by_threshold.lookup(threshold);
     if (!entry.ready) {
       wire_edges_to_create.append(threshold);
@@ -1297,7 +1297,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
   /* Evict least-recently-used thresholded wireframe entries beyond the cache limit. */
   while (cache.wire_edges_by_threshold.size() > WIRE_EDGES_THRESHOLD_CACHE_MAX) {
     /* Find and remove the batch with the lowest use counter. */
-    std::optional<float> lru_threshold;
+    std::optional<WireframeThreshold> lru_threshold;
     uint64_t lru_order = std::numeric_limits<uint64_t>::max();
     for (const auto &item : cache.wire_edges_by_threshold.items()) {
       if (wire_edges_requested.contains(item.key)) {
@@ -1857,7 +1857,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
     }
   }
 
-  for (const float threshold : wire_edges_to_create) {
+  for (const WireframeThreshold threshold : wire_edges_to_create) {
     MeshBatchCache::WireframeBatch &entry = cache.wire_edges_by_threshold.lookup(threshold);
     gpu::IndexBuf *ibo = cache.final.buff.lines_with_threshold.lookup(threshold).get();
     gpu::Batch *gpu_batch = entry.batch->gpu_batch();

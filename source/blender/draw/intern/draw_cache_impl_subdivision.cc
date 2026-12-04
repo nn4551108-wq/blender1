@@ -1560,21 +1560,22 @@ static uint64_t g_subdiv_evaluator_users = 0;
 /* The evaluator cache is global, so we cannot allow concurrent usage and need synchronization. */
 static Mutex g_subdiv_eval_mutex;
 
-static bool draw_subdiv_create_requested_buffers(Object &ob,
-                                                 Mesh &mesh,
-                                                 const Scene &scene,
-                                                 MeshBatchCache &batch_cache,
-                                                 MeshBufferCache &mbc,
-                                                 const Span<IBOType> ibo_requests,
-                                                 const Span<VBOType> vbo_requests,
-                                                 const Span<float> lines_threshold_requests,
-                                                 const bool is_editmode,
-                                                 const bool is_paint_mode,
-                                                 const bool do_final,
-                                                 const bool do_uvedit,
-                                                 const bool do_cage,
-                                                 const ToolSettings *ts,
-                                                 const bool use_hide)
+static bool draw_subdiv_create_requested_buffers(
+    Object &ob,
+    Mesh &mesh,
+    const Scene &scene,
+    MeshBatchCache &batch_cache,
+    MeshBufferCache &mbc,
+    const Span<IBOType> ibo_requests,
+    const Span<VBOType> vbo_requests,
+    const Span<WireframeThreshold> lines_threshold_requests,
+    const bool is_editmode,
+    const bool is_paint_mode,
+    const bool do_final,
+    const bool do_uvedit,
+    const bool do_cage,
+    const ToolSettings *ts,
+    const bool use_hide)
 {
   SubsurfRuntimeData *runtime_data = mesh.runtime->subsurf_runtime_data;
   BLI_assert(runtime_data && runtime_data->has_gpu_subdiv);
@@ -1752,7 +1753,7 @@ void DRW_create_subdivision(Object &ob,
                             MeshBufferCache &mbc,
                             const Span<IBOType> ibo_requests,
                             const Span<VBOType> vbo_requests,
-                            const Span<float> lines_threshold_requests,
+                            const Span<WireframeThreshold> lines_threshold_requests,
                             const bool is_editmode,
                             const bool is_paint_mode,
                             const bool do_final,

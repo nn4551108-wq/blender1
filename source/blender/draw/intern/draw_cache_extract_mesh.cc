@@ -116,7 +116,7 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
                                         MeshBufferCache &mbc,
                                         const Span<IBOType> ibo_requests,
                                         const Span<VBOType> vbo_requests,
-                                        const Span<float> lines_threshold_requests,
+                                        const Span<WireframeThreshold> lines_threshold_requests,
                                         Object &object,
                                         Mesh &mesh,
                                         const bool is_editmode,
@@ -145,8 +145,8 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
     }
   }
 
-  Vector<float, 4> lines_thresholds_to_create;
-  for (const float threshold : lines_threshold_requests) {
+  Vector<WireframeThreshold, 4> lines_thresholds_to_create;
+  for (const WireframeThreshold threshold : lines_threshold_requests) {
     if (!buffers.lines_with_threshold.contains(threshold)) {
       lines_thresholds_to_create.append(threshold);
     }
@@ -379,14 +379,15 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
 /** \name Subdivision Extract Loop
  * \{ */
 
-void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
-                                               MeshBufferCache &mbc,
-                                               const Scene &scene,
-                                               const Span<IBOType> ibo_requests,
-                                               const Span<VBOType> vbo_requests,
-                                               const Span<float> lines_threshold_requests,
-                                               DRWSubdivCache &subdiv_cache,
-                                               MeshRenderData &mr)
+void mesh_buffer_cache_create_requested_subdiv(
+    MeshBatchCache &cache,
+    MeshBufferCache &mbc,
+    const Scene &scene,
+    const Span<IBOType> ibo_requests,
+    const Span<VBOType> vbo_requests,
+    const Span<WireframeThreshold> lines_threshold_requests,
+    DRWSubdivCache &subdiv_cache,
+    MeshRenderData &mr)
 {
   if (ibo_requests.is_empty() && vbo_requests.is_empty() && lines_threshold_requests.is_empty()) {
     return;
@@ -414,8 +415,8 @@ void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
     }
   }
 
-  Vector<float> lines_thresholds_to_create;
-  for (const float threshold : lines_threshold_requests) {
+  Vector<WireframeThreshold, 4> lines_thresholds_to_create;
+  for (const WireframeThreshold threshold : lines_threshold_requests) {
     if (!buffers.lines_with_threshold.contains(threshold)) {
       lines_thresholds_to_create.append(threshold);
     }

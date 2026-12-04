@@ -11,6 +11,7 @@
 #include "BLI_array.hh"
 #include "BLI_enum_flags.hh"
 #include "BLI_map.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_matrix_types.hh"
 
 #include "DNA_view3d_enums.h"
@@ -139,6 +140,35 @@ enum class IBOType : int8_t {
   EditUVFaceDots,
 };
 
+/**
+ * Edge angle threshold for the wireframe overlay, used as a key for buffers. Quantized to limit
+ * the number of distinct buffers cached to reduce memory usage and potentially improve performance
+ * during interactive changes to a viewport's threshold.
+ */
+struct WireframeThreshold {
+ private:
+  /** The threshold in hundredths, in [0, 100]. */
+  int value_;
+
+ public:
+  explicit WireframeThreshold(const float threshold)
+      : value_(int(math::round(math::clamp(threshold, 0.0f, 1.0f) * 100.0f)))
+  {
+  }
+
+  operator float() const
+  {
+    return float(value_) / 100.0f;
+  }
+
+  uint64_t hash() const
+  {
+    return uint64_t(value_);
+  }
+
+  friend bool operator==(const WireframeThreshold &a, const WireframeThreshold &b) = default;
+};
+
 struct MeshBufferList {
   /* Though using maps here may add some overhead compared to just indexed arrays, it's a bit more
    * convenient currently, because the "buffer exists" test is very clear, it's just whether the
@@ -148,7 +178,7 @@ struct MeshBufferList {
   Map<VBOType, std::unique_ptr<gpu::VertBuf, gpu::VertBufDeleter>> vbos;
   Map<IBOType, std::unique_ptr<gpu::IndexBuf, gpu::IndexBufDeleter>> ibos;
   /** Lines index buffers with edge angle thresholds (< 1.0f) baked in. */
-  Map<float, gpu::IndexBufPtr, 0> lines_with_threshold;
+  Map<WireframeThreshold, gpu::IndexBufPtr, 0> lines_with_threshold;
 };
 
 struct MeshBatchList {
@@ -310,9 +340,9 @@ struct MeshBatchCache {
    * Wireframe batches keyed by edge factor threshold (< 1.0f).
    * Threshold >= 1.0f uses #MeshBatchList::wire_edges and #IBOType::Lines directly.
    */
-  Map<float, WireframeBatch, 0> wire_edges_by_threshold;
-  VectorSet<float, 0> wire_edges_requested;
-  uint64_t wire_edges_use_counter;
+  Map<WireframeThreshold, WireframeBatch, 0> wire_edges_by_threshold;
+  VectorSet<WireframeThreshold, 0> wire_edges_requested;
+  uint64_t wire_edges_use_counter = 0;
 
   DRWSubdivCache *subdiv_cache;
 
@@ -364,7 +394,7 @@ void mesh_buffer_cache_create_requested(TaskGraph &task_graph,
                                         MeshBufferCache &mbc,
                                         Span<IBOType> ibo_requests,
                                         Span<VBOType> vbo_requests,
-                                        Span<float> lines_threshold_requests,
+                                        Span<WireframeThreshold> lines_threshold_requests,
                                         Object &object,
                                         Mesh &mesh,
                                         bool is_editmode,
@@ -378,7 +408,7 @@ void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
                                                const Scene &scene,
                                                Span<IBOType> ibo_requests,
                                                Span<VBOType> vbo_requests,
-                                               Span<float> lines_threshold_requests,
+                                               Span<WireframeThreshold> lines_threshold_requests,
                                                DRWSubdivCache &subdiv_cache,
                                                MeshRenderData &mr);
 

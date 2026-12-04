@@ -417,7 +417,7 @@ void extract_lines_subdiv(const DRWSubdivCache &subdiv_cache,
 void extract_lines_with_threshold_subdiv(const DRWSubdivCache &subdiv_cache,
                                          const MeshRenderData &mr,
                                          gpu::VertBuf &pos,
-                                         Span<float> thresholds,
+                                         Span<WireframeThreshold> thresholds,
                                          MutableSpan<gpu::IndexBufPtr> r_ibos,
                                          bool &no_loose_wire);
 
