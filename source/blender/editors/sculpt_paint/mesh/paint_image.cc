@@ -671,15 +671,23 @@ static std::optional<float3> clone_source_raycast(const Depsgraph &depsgraph,
   return math::transform_point(ob_eval.object_to_world(), hit->position(ray));
 }
 
-static bool clone_source_location_set(
+static void clone_source_location_set(
     bContext *C, SculptSession &ss, ARegion &region, const View3D &v3d, const float2 &position)
 {
   const Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
   const Object &ob = *CTX_data_active_object(C);
-  ss.paint_clone_source_location = clone_source_raycast(depsgraph, region, v3d, ob, position);
+  if (const std::optional<float3> hit = clone_source_raycast(depsgraph, region, v3d, ob, position))
+  {
+    ss.paint_clone_source_location = *hit;
+  }
+  else {
+    const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
+    float3 location;
+    ED_view3d_win_to_3d(&v3d, &region, -float3(rv3d.ofs), position, location);
+    ss.paint_clone_source_location = location;
+  }
   ss.paint_clone_source_offset.reset();
   ED_region_tag_redraw(&region);
-  return ss.paint_clone_source_location.has_value();
 }
 
 static void paint_clone_source_set_end(bContext *C)
@@ -700,11 +708,7 @@ static wmOperatorStatus paint_clone_source_set_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
   const float2 position(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
-  if (!clone_source_location_set(
-          C, *paint_clone_source_sculpt_session(C), *region, *v3d, position))
-  {
-    return OPERATOR_CANCELLED;
-  }
+  clone_source_location_set(C, *paint_clone_source_sculpt_session(C), *region, *v3d, position);
   return OPERATOR_FINISHED;
 }
 
@@ -759,9 +763,7 @@ static wmOperatorStatus paint_clone_source_set_modal(bContext *C,
       const float2 position(event->xy[0] - region->winrct.xmin,
                             event->xy[1] - region->winrct.ymin);
       const View3D &v3d = *reinterpret_cast<const View3D *>(area->spacedata.first());
-      if (!clone_source_location_set(C, *ss, *region, v3d, position)) {
-        return OPERATOR_CANCELLED;
-      }
+      clone_source_location_set(C, *ss, *region, v3d, position);
       return OPERATOR_FINISHED;
     }
   }
