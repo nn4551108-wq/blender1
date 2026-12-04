@@ -9,6 +9,7 @@
 #include "BKE_attribute_filter.hh"
 #include "BKE_deform.hh"
 #include "BKE_mesh.hh"
+#include "BLI_disjoint_set.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_ordered_edge.hh"
@@ -48,6 +49,13 @@ static void node_declare(NodeDeclarationBuilder &b)
       .default_value(false)
       .evaluated_geometry_field()
       .hide_value();
+  b.add_input<decl::Bool>("Protected Edges"_ustr)
+      .default_value(false)
+      .evaluated_geometry_field()
+      .hide_value()
+      .description(
+          "Edges that keep their place, like UV seams, sharp edges or creases. They are only "
+          "simplified along their own lines, and the ends of the lines do not move");
   b.add_input<decl::Bool>("Regularize"_ustr);
   b.add_input<decl::Bool>("Permissive"_ustr);
   b.add_input<decl::Bool>("Absolute Error"_ustr);
@@ -56,10 +64,11 @@ static void node_declare(NodeDeclarationBuilder &b)
 #ifdef WITH_MESHOPTIMIZER
 
 /**
- * Corners of a vertex that have the same values in all corner attributes and the same material
- * share a "wedge". meshoptimizer gets one vertex per wedge. It treats vertices with the same
- * position as one vertex with an attribute discontinuity, so UV seams and material borders are
- * kept, and every result corner can copy its values from an input corner.
+ * Corners of a vertex that have the same values in all corner attributes, the same material and
+ * the same fan (see #calc_corner_fans) share a "wedge". meshoptimizer gets one vertex per wedge.
+ * It treats vertices with the same position as one vertex with an attribute discontinuity, so UV
+ * seams, material borders and protected edges are kept, and every result corner can copy its
+ * values from an input corner.
  */
 struct Wedges {
   /** The wedge of every corner. */
@@ -68,8 +77,48 @@ struct Wedges {
   Vector<int> wedge_to_corner;
 };
 
+/**
+ * For every corner, an identifier of its fan: the corners of a vertex between two protected
+ * edges. Corners in different fans get different wedges, so meshoptimizer treats protected edges
+ * like UV seams.
+ */
+static Array<int> calc_corner_fans(const Mesh &mesh, const Span<bool> edge_protected)
+{
+  const OffsetIndices<int> faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int> corner_edges = mesh.corner_edges();
+  const Span<int2> edges = mesh.edges();
+  DisjointSet<int> fans(mesh.corners_num);
+  /* The first corner found at each end of each unprotected edge. */
+  Array<int> edge_end_corner(int64_t(mesh.edges_num) * 2, -1);
+  for (const int face : faces.index_range()) {
+    for (const int corner : faces[face]) {
+      const int vert = corner_verts[corner];
+      const int prev_corner = bke::mesh::face_corner_prev(faces[face], corner);
+      for (const int edge : {corner_edges[corner], corner_edges[prev_corner]}) {
+        if (edge_protected[edge]) {
+          continue;
+        }
+        int &first = edge_end_corner[int64_t(edge) * 2 + (edges[edge][0] == vert ? 0 : 1)];
+        if (first == -1) {
+          first = corner;
+        }
+        else {
+          fans.join(first, corner);
+        }
+      }
+    }
+  }
+  Array<int> corner_fans(mesh.corners_num);
+  for (const int corner : corner_fans.index_range()) {
+    corner_fans[corner] = fans.find_root(corner);
+  }
+  return corner_fans;
+}
+
 static Vector<GVArraySpan> wedge_values(const Mesh &mesh,
-                                        const bke::AttributeFilter &attribute_filter)
+                                        const bke::AttributeFilter &attribute_filter,
+                                        const Span<int> corner_fans)
 {
   const bke::AttributeAccessor attributes = mesh.attributes();
   Vector<GVArraySpan> values;
@@ -88,6 +137,9 @@ static Vector<GVArraySpan> wedge_values(const Mesh &mesh,
   });
   if (GVArray material = *attributes.lookup("material_index", bke::AttrDomain::Corner)) {
     values.append(std::move(material));
+  }
+  if (!corner_fans.is_empty()) {
+    values.append(GVArraySpan(VArray<int>::from_span(corner_fans)));
   }
   return values;
 }
@@ -287,6 +339,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const int target_index_count,
                            const float error,
                            const Field<bool> &lock_vertex_field,
+                           const Field<bool> &protected_edges_field,
                            const bool regularize,
                            const bool permissive,
                            const bool absolute_error)
@@ -299,12 +352,34 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   if (locked_vertices.size() == src_mesh.verts_num) {
     return BKE_mesh_copy_for_eval(src_mesh);
   }
+  bke::MeshFieldContext edge_context(src_mesh, bke::AttrDomain::Edge);
+  fn::FieldEvaluator edge_evaluator{edge_context, src_mesh.edges_num};
+  edge_evaluator.add(protected_edges_field);
+  edge_evaluator.evaluate();
+  const IndexMask protected_edges = edge_evaluator.get_evaluated_as_mask(0);
 
   const Span<float3> positions = src_mesh.vert_positions();
   const OffsetIndices<int> src_faces = src_mesh.faces();
   const Span<int> corner_verts = src_mesh.corner_verts();
   const Span<int3> corner_tris = src_mesh.corner_tris();
-  const Wedges wedges = build_wedges(src_mesh, wedge_values(src_mesh, attribute_filter));
+
+  /* Protected edges split wedges like UV seams. Their vertices keep that split with
+   * #meshopt_SimplifyPermissive, and the ends of their lines are locked so the lines do not get
+   * shorter. */
+  Array<int> corner_fans;
+  Array<int> vert_protected_edges(src_mesh.verts_num, 0);
+  if (!protected_edges.is_empty()) {
+    Array<bool> edge_protected(src_mesh.edges_num, false);
+    protected_edges.to_bools(edge_protected);
+    corner_fans = calc_corner_fans(src_mesh, edge_protected);
+    const Span<int2> edges = src_mesh.edges();
+    protected_edges.foreach_index([&](const int edge) {
+      vert_protected_edges[edges[edge][0]]++;
+      vert_protected_edges[edges[edge][1]]++;
+    });
+  }
+  const Wedges wedges = build_wedges(src_mesh,
+                                     wedge_values(src_mesh, attribute_filter, corner_fans));
   const int wedges_num = wedges.wedge_to_corner.size();
 
   Array<float3> wedge_positions(wedges_num);
@@ -332,12 +407,16 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     }
   });
 
-  Array<uchar> wedge_lock;
-  if (!locked_vertices.is_empty() || !kept_faces.is_empty()) {
-    wedge_lock = Array<uchar>(wedges_num, 0);
+  Array<uchar> wedge_flags;
+  if (!locked_vertices.is_empty() || !kept_faces.is_empty() || !protected_edges.is_empty()) {
+    wedge_flags = Array<uchar>(wedges_num, 0);
     for (const int wedge : IndexRange(wedges_num)) {
-      if (vert_locked[corner_verts[wedges.wedge_to_corner[wedge]]]) {
-        wedge_lock[wedge] = meshopt_SimplifyVertex_Lock;
+      const int vert = corner_verts[wedges.wedge_to_corner[wedge]];
+      if (vert_locked[vert] || vert_protected_edges[vert] == 1) {
+        wedge_flags[wedge] |= meshopt_SimplifyVertex_Lock;
+      }
+      if (vert_protected_edges[vert] > 0) {
+        wedge_flags[wedge] |= meshopt_SimplifyVertex_Protect;
       }
     }
   }
@@ -365,7 +444,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       0,
       nullptr,
       0,
-      wedge_lock.is_empty() ? nullptr : wedge_lock.data(),
+      wedge_flags.is_empty() ? nullptr : wedge_flags.data(),
       std::clamp<int64_t>(target_index_count, 0, src_indices.size()),
       error,
       options,
@@ -388,6 +467,8 @@ static void node_geo_exec(GeoNodeExecParams params)
   const int target_index_count = params.extract_input<int>("Target"_ustr);
   const float error = params.extract_input<float>("Error"_ustr);
   const Field<bool> lock_vertex_field = params.extract_input<Field<bool>>("Lock Vertex"_ustr);
+  const Field<bool> protected_edges_field = params.extract_input<Field<bool>>(
+      "Protected Edges"_ustr);
   const bool regularize = params.extract_input<bool>("Regularize"_ustr);
   const bool permissive = params.extract_input<bool>("Permissive"_ustr);
   const bool absolute_error = params.extract_input<bool>("Absolute Error"_ustr);
@@ -413,6 +494,7 @@ static void node_geo_exec(GeoNodeExecParams params)
                                target_index_count,
                                error,
                                lock_vertex_field,
+                               protected_edges_field,
                                regularize,
                                permissive,
                                absolute_error);

@@ -149,6 +149,37 @@ def uv_islands(mesh):
     return {key: find(key) for key in list(parent)}
 
 
+def cross_island_faces(mesh, islands):
+    """Result faces whose corners come from different UV islands of the input."""
+    ids = [0] * len(mesh.vertices)
+    mesh.attributes["orig_index"].data.foreach_get("value", ids)
+    uv = mesh.uv_layers.active.data
+    count = 0
+    for poly in mesh.polygons:
+        face_islands = {islands[(ids[mesh.loops[i].vertex_index], tuple(round(c, 6) for c in uv[i].uv))]
+                        for i in poly.loop_indices}
+        count += len(face_islands) > 1
+    return count
+
+
+def mark_uv_seams(mesh):
+    """Set `uv_seam` on edges where the faces on both sides have different UVs."""
+    uv = mesh.uv_layers.active.data
+    sides = {}
+    for poly in mesh.polygons:
+        loops = list(poly.loop_indices)
+        for i, loop in enumerate(loops):
+            nxt = loops[(i + 1) % len(loops)]
+            a, b = mesh.loops[loop].vertex_index, mesh.loops[nxt].vertex_index
+            uvs = {a: tuple(uv[loop].uv), b: tuple(uv[nxt].uv)}
+            key = (min(a, b), max(a, b))
+            sides.setdefault(key, []).append((uvs[key[0]], uvs[key[1]]))
+    seam = mesh.attributes.new("uv_seam", 'BOOLEAN', 'EDGE')
+    for edge in mesh.edges:
+        values = sides.get(tuple(sorted(edge.vertices)), [])
+        seam.data[edge.index].value = len(values) > 1 and any(v != values[0] for v in values[1:])
+
+
 def mesh_hash(mesh, uv_name=None):
     co = [tuple(round(c, 5) for c in v.co) for v in mesh.vertices]
     uv_layer = mesh.uv_layers[uv_name] if uv_name else mesh.uv_layers.active
@@ -262,13 +293,7 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         islands = uv_islands(obj.data)
         for ratio in (0.5, 0.2, 0.05):
             mesh = simplify(obj, Target=target_for(obj, ratio), Error=1.0)
-            ids = [0] * len(mesh.vertices)
-            mesh.attributes["orig_index"].data.foreach_get("value", ids)
-            uv = mesh.uv_layers.active.data
-            for poly in mesh.polygons:
-                face_islands = {islands[(ids[mesh.loops[i].vertex_index],
-                                         tuple(round(c, 6) for c in uv[i].uv))] for i in poly.loop_indices}
-                self.assertEqual(len(face_islands), 1, f"ratio {ratio}")
+            self.assertEqual(cross_island_faces(mesh, islands), 0, f"ratio {ratio}")
 
     def test_no_new_loose_vertices(self):
         obj = add_uv_sphere()
@@ -411,6 +436,70 @@ class SimplifyMeshSelectionTest(SimplifyMeshTestBase):
         tree.link_selection_x_greater(100.0)
         mesh = tree.evaluate(obj)
         self.assertEqual(mesh_hash(mesh), mesh_hash(obj.data))
+
+
+class SimplifyMeshProtectedTest(SimplifyMeshTestBase):
+
+    def protected_tree(self, attribute, **inputs):
+        tree = SimplifyTree()
+        tree.set_inputs(Error=1.0, **inputs)
+        named = tree.nodes.new('GeometryNodeInputNamedAttribute')
+        named.data_type = 'BOOLEAN'
+        named.inputs["Name"].default_value = attribute
+        tree.links.new(named.outputs["Attribute"], tree.simplify.inputs["Protected Edges"])
+        return tree
+
+    def add_sphere_with_line(self, keep_vertex):
+        """A UV sphere with `sharp_edge` on the equator edges whose vertices pass `keep_vertex`."""
+        obj = add_uv_sphere(32, 16)
+        mesh = obj.data
+        sharp = mesh.attributes.new("sharp_edge", 'BOOLEAN', 'EDGE')
+        on_line = [abs(v.co.z) < 1e-5 and keep_vertex(v.co) for v in mesh.vertices]
+        for edge in mesh.edges:
+            sharp.data[edge.index].value = all(on_line[v] for v in edge.vertices)
+        return obj
+
+    @staticmethod
+    def faces_across_equator(mesh):
+        return sum(1 for poly in mesh.polygons
+                   if min(mesh.vertices[v].co.z for v in poly.vertices) < -1e-5 and
+                   max(mesh.vertices[v].co.z for v in poly.vertices) > 1e-5)
+
+    def test_protected_line_inside_uv_island(self):
+        """A protected line where the UVs are not split stays a line: no face crosses it."""
+        obj = self.add_sphere_with_line(lambda co: True)
+        target = target_for(obj, 0.1)
+        unprotected = simplify(obj, Target=target, Error=1.0)
+        self.assertGreater(self.faces_across_equator(unprotected), 0)
+        protected = self.protected_tree("sharp_edge", Target=target).evaluate(obj)
+        self.assertValid(protected)
+        self.assertEqual(self.faces_across_equator(protected), 0)
+        self.assertLess(triangle_count(protected), triangle_count(obj.data) * 0.3)
+
+    def test_protected_line_ends_kept(self):
+        """The ends of an open protected line do not move, so the line does not get shorter."""
+        obj = self.add_sphere_with_line(lambda co: co.y > -1e-5)
+        ends = [v.co.copy() for v in obj.data.vertices if abs(v.co.z) < 1e-5 and abs(v.co.y) < 1e-5]
+        self.assertEqual(len(ends), 2)
+        protected = self.protected_tree("sharp_edge", Target=target_for(obj, 0.1)).evaluate(obj)
+        self.assertValid(protected)
+        for end in ends:
+            self.assertTrue(any((v.co - end).length < 1e-5 for v in protected.vertices), f"{end}")
+
+    def test_protected_seams_with_permissive(self):
+        """Permissive collapses across UV seams, but not across protected ones."""
+        obj = add_monkey()
+        mark_uv_seams(obj.data)
+        add_index_attribute(obj)
+        islands = uv_islands(obj.data)
+        for ratio in (0.2, 0.05):
+            target = target_for(obj, ratio)
+            strict = simplify(obj, Target=target, Error=1.0)
+            unprotected = simplify(obj, Target=target, Error=1.0, Permissive=True)
+            self.assertNotEqual(mesh_hash(unprotected), mesh_hash(strict), f"ratio {ratio}")
+            protected = self.protected_tree("uv_seam", Target=target, Permissive=True).evaluate(obj)
+            self.assertValid(protected)
+            self.assertEqual(cross_island_faces(protected, islands), 0, f"ratio {ratio}")
 
 
 class SimplifyMeshCornerCaseTest(SimplifyMeshTestBase):
