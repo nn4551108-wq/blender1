@@ -1,3 +1,4 @@
 Referenced by commit e4ffb0dd8c8, Fix: blendfile/linking related tests after recent changes.
 Referenced by issue #163844, Linked node groups do not show up in add menu
 Referenced by issue #167416, Make Local fails on datablock without user
+Referenced by pull request #167678, Fix #167416: Cannot make unused linked data-blocks local
