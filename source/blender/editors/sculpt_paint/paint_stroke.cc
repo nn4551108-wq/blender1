@@ -232,13 +232,148 @@ static bool paint_brush_type_require_inbetween_mouse_events(const Brush &brush,
   return true;
 }
 
+PaintStroke::TextureRandomizationSupport PaintStroke::update_texture_coords(const Brush &brush,
+                                                                            const PaintMode mode,
+                                                                            const float2 mouse)
+{
+  TextureRandomizationSupport result;
+  if (!paint_supports_dynamic_tex_coords(brush, mode)) {
+    return result;
+  }
+
+  bke::PaintRuntime &paint_runtime = *this->paint->runtime;
+  result.do_random = ELEM(
+      brush.mtex.brush_map_mode, MTEX_MAP_MODE_VIEW, MTEX_MAP_MODE_AREA, MTEX_MAP_MODE_RANDOM);
+  if (brush.mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
+    BKE_brush_randomize_texture_coords(this->paint, false);
+  }
+  else {
+    copy_v2_v2(paint_runtime.tex_mouse, mouse);
+  }
+
+  /* take care of mask texture, if any */
+  if (brush.mask_mtex.tex) {
+    result.do_random_mask = ELEM(brush.mask_mtex.brush_map_mode,
+                                 MTEX_MAP_MODE_VIEW,
+                                 MTEX_MAP_MODE_AREA,
+                                 MTEX_MAP_MODE_RANDOM);
+    if (brush.mask_mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
+      BKE_brush_randomize_texture_coords(this->paint, true);
+    }
+    else {
+      copy_v2_v2(paint_runtime.mask_tex_mouse, mouse);
+    }
+  }
+
+  return result;
+}
+
+void PaintStroke::apply_texture_randomization(const Brush &brush,
+                                              const TextureRandomizationSupport &randomization)
+{
+  if ((randomization.do_random || randomization.do_random_mask) && !rng_) {
+    /* Lazy initialization. */
+    rng_ = RandomNumberGenerator::from_random_seed();
+  }
+
+  bke::PaintRuntime &paint_runtime = *this->paint->runtime;
+  if (randomization.do_random) {
+    if (brush.mtex.brush_angle_mode & MTEX_ANGLE_RANDOM) {
+      paint_runtime.brush_rotation += -brush.mtex.random_angle / 2.0f +
+                                      brush.mtex.random_angle * rng_->get_float();
+    }
+  }
+
+  if (randomization.do_random_mask) {
+    if (brush.mask_mtex.brush_angle_mode & MTEX_ANGLE_RANDOM) {
+      paint_runtime.brush_rotation_sec += -brush.mask_mtex.random_angle / 2.0f +
+                                          brush.mask_mtex.random_angle * rng_->get_float();
+    }
+  }
+}
+
+std::optional<float3> PaintStroke::update_anchored_stroke(const Brush &brush,
+                                                          const PaintMode mode,
+                                                          float2 &mouse)
+{
+  bke::PaintRuntime &paint_runtime = *this->paint->runtime;
+  std::optional<float3> result;
+  bool hit = false;
+  float2 halfway;
+
+  const float dx = mouse[0] - initial_mouse_[0];
+  const float dy = mouse[1] - initial_mouse_[1];
+
+  paint_runtime.anchored_size = paint_runtime.pixel_radius = sqrtf(dx * dx + dy * dy);
+
+  paint_runtime.brush_rotation = paint_runtime.brush_rotation_sec = atan2f(dy, dx) +
+                                                                    float(0.5f * M_PI);
+
+  if (brush.flag & BRUSH_EDGE_TO_EDGE) {
+    halfway[0] = dx * 0.5f + initial_mouse_[0];
+    halfway[1] = dy * 0.5f + initial_mouse_[1];
+
+    if (mode != PaintMode::Texture2D) {
+      if (std::optional<float3> location = this->get_location(halfway, original_)) {
+        result = location;
+        hit = true;
+      }
+      else if (!paint_brush_type_require_location(brush, mode)) {
+        hit = true;
+      }
+    }
+    else {
+      hit = true;
+    }
+  }
+  if (hit) {
+    copy_v2_v2(paint_runtime.anchored_initial_mouse, halfway);
+    copy_v2_v2(paint_runtime.tex_mouse, halfway);
+    copy_v2_v2(paint_runtime.mask_tex_mouse, halfway);
+    copy_v2_v2(mouse, halfway);
+    paint_runtime.anchored_size /= 2.0f;
+    paint_runtime.pixel_radius /= 2.0f;
+    stroke_distance_ = paint_runtime.pixel_radius;
+  }
+  else {
+    copy_v2_v2(paint_runtime.anchored_initial_mouse, initial_mouse_);
+    copy_v2_v2(mouse, initial_mouse_);
+    stroke_distance_ = paint_runtime.pixel_radius;
+  }
+  paint_runtime.pixel_radius /= zoom_2d_;
+  paint_runtime.draw_anchored = true;
+
+  return result;
+}
+
+bool PaintStroke::update_rake_rotation(const Brush &brush,
+                                       const PaintMode mode,
+                                       const float2 mouse_init)
+{
+  /* curve strokes do their own rake calculation */
+  if (brush.stroke_method == BRUSH_STROKE_CURVE) {
+    return true;
+  }
+
+  if (!BKE_paint_calculate_rake_rotation(
+          *this->paint, brush, mouse_init, mode, true, !rake_started_))
+  {
+    /* Not enough motion to define an angle. If we haven't started the rake yet, we can't continue.
+     */
+    return rake_started_;
+  }
+
+  rake_started_ = true;
+  return true;
+}
+
 bool PaintStroke::update(bContext *C,
                          const Brush &brush,
                          const PaintMode mode,
-                         const float mouse_init[2],
-                         float mouse[2],
+                         const float2 mouse_init,
+                         float2 &mouse,
                          const float pressure,
-                         float r_location[3],
+                         float3 &r_location,
                          bool *r_location_is_set)
 {
   PRF_scope(ProfileCategory::Editor);
@@ -250,8 +385,6 @@ bool PaintStroke::update(bContext *C,
   /* Use to perform all operations except applying the stroke,
    * needed for operations that require cursor motion (rake). */
   bool is_dry_run = false;
-  bool do_random = false;
-  bool do_random_mask = false;
   *r_location_is_set = false;
   /* XXX: Use pressure value from first brush step for brushes which don't
    *      support strokes (grab, thumb). They depends on initial state and
@@ -288,127 +421,22 @@ bool PaintStroke::update(bContext *C,
                                paint_runtime.size_pressure_value;
   paint_runtime.initial_pixel_radius = BKE_brush_radius_get(paint, &brush);
 
-  if (paint_supports_dynamic_tex_coords(brush, mode)) {
-
-    if (ELEM(brush.mtex.brush_map_mode,
-             MTEX_MAP_MODE_VIEW,
-             MTEX_MAP_MODE_AREA,
-             MTEX_MAP_MODE_RANDOM))
-    {
-      do_random = true;
-    }
-
-    if (brush.mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
-      BKE_brush_randomize_texture_coords(paint, false);
-    }
-    else {
-      copy_v2_v2(paint_runtime.tex_mouse, mouse);
-    }
-
-    /* take care of mask texture, if any */
-    if (brush.mask_mtex.tex) {
-
-      if (ELEM(brush.mask_mtex.brush_map_mode,
-               MTEX_MAP_MODE_VIEW,
-               MTEX_MAP_MODE_AREA,
-               MTEX_MAP_MODE_RANDOM))
-      {
-        do_random_mask = true;
-      }
-
-      if (brush.mask_mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
-        BKE_brush_randomize_texture_coords(paint, true);
-      }
-      else {
-        copy_v2_v2(paint_runtime.mask_tex_mouse, mouse);
-      }
-    }
-  }
+  const TextureRandomizationSupport texture_randomization = this->update_texture_coords(
+      brush, mode, mouse);
 
   if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
-    bool hit = false;
-    float2 halfway;
-
-    const float dx = mouse[0] - initial_mouse_[0];
-    const float dy = mouse[1] - initial_mouse_[1];
-
-    paint_runtime.anchored_size = paint_runtime.pixel_radius = sqrtf(dx * dx + dy * dy);
-
-    paint_runtime.brush_rotation = paint_runtime.brush_rotation_sec = atan2f(dy, dx) +
-                                                                      float(0.5f * M_PI);
-
-    if (brush.flag & BRUSH_EDGE_TO_EDGE) {
-      halfway[0] = dx * 0.5f + initial_mouse_[0];
-      halfway[1] = dy * 0.5f + initial_mouse_[1];
-
-      if (mode != PaintMode::Texture2D) {
-        if (std::optional<float3> location = this->get_location(halfway, original_)) {
-          copy_v3_v3(r_location, *location);
-          hit = true;
-          location_sampled = true;
-          location_success = true;
-          *r_location_is_set = true;
-        }
-        else if (!paint_brush_type_require_location(brush, mode)) {
-          hit = true;
-        }
-      }
-      else {
-        hit = true;
-      }
+    if (std::optional<float3> location = this->update_anchored_stroke(brush, mode, mouse)) {
+      copy_v3_v3(r_location, *location);
+      location_sampled = true;
+      location_success = true;
+      *r_location_is_set = true;
     }
-    if (hit) {
-      copy_v2_v2(paint_runtime.anchored_initial_mouse, halfway);
-      copy_v2_v2(paint_runtime.tex_mouse, halfway);
-      copy_v2_v2(paint_runtime.mask_tex_mouse, halfway);
-      copy_v2_v2(mouse, halfway);
-      paint_runtime.anchored_size /= 2.0f;
-      paint_runtime.pixel_radius /= 2.0f;
-      stroke_distance_ = paint_runtime.pixel_radius;
-    }
-    else {
-      copy_v2_v2(paint_runtime.anchored_initial_mouse, initial_mouse_);
-      copy_v2_v2(mouse, initial_mouse_);
-      stroke_distance_ = paint_runtime.pixel_radius;
-    }
-    paint_runtime.pixel_radius /= zoom_2d_;
-    paint_runtime.draw_anchored = true;
   }
   else {
-    /* curve strokes do their own rake calculation */
-    if (brush.stroke_method != BRUSH_STROKE_CURVE) {
-      if (!BKE_paint_calculate_rake_rotation(
-              *paint, brush, mouse_init, mode, true, !rake_started_))
-      {
-        /* Not enough motion to define an angle. */
-        if (!rake_started_) {
-          is_dry_run = true;
-        }
-      }
-      else {
-        rake_started_ = true;
-      }
-    }
+    is_dry_run = !this->update_rake_rotation(brush, mode, mouse_init);
   }
 
-  if ((do_random || do_random_mask) && !rng_) {
-    /* Lazy initialization. */
-    rng_ = RandomNumberGenerator::from_random_seed();
-  }
-
-  if (do_random) {
-    if (brush.mtex.brush_angle_mode & MTEX_ANGLE_RANDOM) {
-      paint_runtime.brush_rotation += -brush.mtex.random_angle / 2.0f +
-                                      brush.mtex.random_angle * rng_->get_float();
-    }
-  }
-
-  if (do_random_mask) {
-    if (brush.mask_mtex.brush_angle_mode & MTEX_ANGLE_RANDOM) {
-      paint_runtime.brush_rotation_sec += -brush.mask_mtex.random_angle / 2.0f +
-                                          brush.mask_mtex.random_angle * rng_->get_float();
-    }
-  }
+  this->apply_texture_randomization(brush, texture_randomization);
 
   if (!location_sampled) {
     if (mode != PaintMode::Texture2D) {
@@ -1702,7 +1730,7 @@ wmOperatorStatus PaintStroke::exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    /* This mimics `add_step` to update various properties on PaintRuntime. */
+    /* This mimics `sample_step` to update various properties on PaintRuntime. */
     StrokeStep step;
     RNA_float_get_array(&itemptr, "location", step.location);
     RNA_float_get_array(&itemptr, "mouse_event", step.mouse_event);
@@ -1714,7 +1742,7 @@ wmOperatorStatus PaintStroke::exec(bContext *C, wmOperator *op)
     /* TODO: Note, this misses both `time` and `is_start`, but neither of those systems
      * (UV / Annotations) use this base class */
 
-    /* TODO: This process misses updating some values at the moment, see `add_step` */
+    /* TODO: This process misses updating some values at the moment, see `sample_step` */
     float3 dummy_location;
     bool dummy_is_set;
     this->update(

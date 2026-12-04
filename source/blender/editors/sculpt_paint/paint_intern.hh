@@ -282,13 +282,39 @@ struct PaintStroke : NonCopyable, NonMovable {
 
  private:
   void done(bContext *C, bool is_cancel);
+  struct TextureRandomizationSupport {
+    bool do_random = false;
+    bool do_random_mask = false;
+  };
+
+  /**
+   * Update texture coordinates and report which brush textures use random directions.
+   */
+  TextureRandomizationSupport update_texture_coords(const Brush &brush,
+                                                    PaintMode mode,
+                                                    const float2 mouse);
+  /**
+   * Apply random brush rotations after the stroke-specific rotation was calculated.
+   */
+  void apply_texture_randomization(const Brush &brush,
+                                   const TextureRandomizationSupport &randomization);
+  /**
+   * Update the anchored stroke position.
+   *
+   * \returns the sampled location when the anchored stroke hit.
+   */
+  std::optional<float3> update_anchored_stroke(const Brush &brush, PaintMode mode, float2 &mouse);
+  /**
+   * Update rake rotation. Returns true when rake can be calculated.
+   * */
+  bool update_rake_rotation(const Brush &brush, PaintMode mode, const float2 mouse_init);
   bool update(bContext *C,
               const Brush &brush,
               PaintMode mode,
-              const float mouse_init[2],
-              float mouse[2],
+              const float2 mouse_init,
+              float2 &mouse,
               float pressure,
-              float r_location[3],
+              float3 &r_location,
               bool *r_location_is_set);
   /**
    * Sample the current stroke input and prepare a new step when one should be emitted.
