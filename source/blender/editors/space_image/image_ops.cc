@@ -2934,8 +2934,8 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
         const int source_pixel_y = use_flip_y ? size_y - y - 1 : y;
 
         const float *source_pixel =
-            &orig_float_pixels[4 * (source_pixel_x + source_pixel_y * size_x)];
-        float *target_pixel = &float_pixels[4 * (x + y * size_x)];
+            &orig_float_pixels[ibuf->channels * (source_pixel_x + source_pixel_y * size_x)];
+        float *target_pixel = &float_pixels[ibuf->channels * (x + y * size_x)];
 
         copy_v4_v4(target_pixel, source_pixel);
       }
@@ -2954,8 +2954,8 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
         const int source_pixel_y = use_flip_y ? size_y - y - 1 : y;
 
         const uchar *source_pixel =
-            &orig_char_pixels[4 * (source_pixel_x + source_pixel_y * size_x)];
-        uchar *target_pixel = &char_pixels[4 * (x + y * size_x)];
+            &orig_char_pixels[ibuf->channels * (source_pixel_x + source_pixel_y * size_x)];
+        uchar *target_pixel = &char_pixels[ibuf->channels * (x + y * size_x)];
 
         copy_v4_v4_uchar(target_pixel, source_pixel);
       }
