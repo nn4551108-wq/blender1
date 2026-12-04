@@ -98,7 +98,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetNURBSDegree"_ustr);
+  geo_node_type_base(&ntype, "GeometryNodeSetNURBSOrder"_ustr);
   ntype.ui_name = "Set NURBS Degree";
   ntype.ui_description =
       "Control how many curve control points influence each evaluated point by changing the "
