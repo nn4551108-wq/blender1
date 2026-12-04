@@ -2,3 +2,4 @@ Referenced by commit cf61be61900, Cleanup: Use new IDProperty creation API for g
 Referenced by issue #92306, AssetBrowser: Add IDProperties to Asset Indexer.
 Referenced by pull request #167563, Fix: Core: Out of bounds read serializing ID property array of groups
 Referenced by commit bfd1748f4fd6c4351e838f896edb9986ed811587, Fix: Core: Out of bounds read serializing ID property array of groups
+Referenced by pull request #167682, Fix: Core: Crash indexing asset with list of dicts in metadata
