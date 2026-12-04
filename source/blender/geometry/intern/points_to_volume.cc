@@ -382,10 +382,11 @@ inline float kernel_eval_component(const KernelType kernel_type, const float t)
 }
 
 /* Evaluate a kernel weight function in three dimensions. */
-inline float kernel_eval(const KernelType kernel_type, const float3 &v)
+inline float3 kernel_eval(const KernelType kernel_type, const float3 &v)
 {
-  return kernel_eval_component(kernel_type, v.x) * kernel_eval_component(kernel_type, v.y) *
-         kernel_eval_component(kernel_type, v.z);
+  return {kernel_eval_component(kernel_type, v.x),
+          kernel_eval_component(kernel_type, v.y),
+          kernel_eval_component(kernel_type, v.z)};
 }
 
 }  // namespace kernel_functions
@@ -532,14 +533,20 @@ struct KernelTransferBase : public openvdb::points::TransformTransfer,
         for (c.y() = a.y(); c.y() <= b.y(); ++c.y()) {
           const openvdb::Index j = ((c.y() & (DIM - 1u)) << LOG2DIM);
           for (c.z() = a.z(); c.z() <= b.z(); ++c.z()) {
+            const openvdb::Index k = c.z() & (DIM - 1u);
             BLI_assert(target_bounds.isInside(c));
-            const openvdb::Index offset = i + j + /*k*/ (c.z() & (DIM - 1u));
+            const openvdb::Index offset = i + j + k;
             if (!mask.isOn(offset)) {
               continue;
             }
 
+            /* Note: Sign of the distance is important for the discontinuous nearest-point kernel:
+             * The kernel includes -0.5f but excludes +0.5f. Using "distance of the grid node"
+             * rather than "distance of the point" ensures that the exact same factor is added to
+             * the grid node that would result from computing influence of the point on this node.
+             */
             const float3 kernel_distance = float3(
-                openvdb::Vec3f(target_position - c.asVec3d()).asV());
+                openvdb::Vec3f(c.asVec3d() - target_position).asV());
             data[offset] += value_fn(point_index, kernel_distance);
           }
         }
@@ -580,8 +587,9 @@ struct ValueTransfer : public KernelTransferBase<AttributeT, GridValueT> {
         target_bounds,
         [&](const openvdb::Index point_index, const float3 &kernel_distance) {
           const AttributeType source_value = this->get_value(point_index);
-          const float weight = kernel_functions::kernel_eval(this->kernel_type(), kernel_distance);
-          return weight * source_value;
+          const float3 weight = kernel_functions::kernel_eval(this->kernel_type(),
+                                                              kernel_distance);
+          return (weight.x * weight.y * weight.z) * source_value;
         });
   }
 };

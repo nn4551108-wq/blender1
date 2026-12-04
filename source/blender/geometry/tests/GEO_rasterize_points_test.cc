@@ -102,19 +102,18 @@ struct RasterizeGridSpec {
   template<typename KernelT> void add_kernel_weights(const float3 &index_pos, const float weight)
   {
     const float support_range = KernelT::support_range;
-    // const int range_left = math::floor(support_range - 0.5f);
-    // const int range_right = math::floor(support_range);
-    // const int3 index_min = center - range_left;
-    // const int3 index_max = center - range_right;
     const int3 index_min = int3(math::floor(index_pos - support_range + 1.0f));
     const int3 index_max = int3(math::floor(index_pos + support_range));
 
     for (int x = index_min.x; x <= index_max.x; ++x) {
       for (int y = index_min.y; y <= index_max.y; ++y) {
         for (int z = index_min.z; z <= index_max.z; ++z) {
-          const float factor_x = KernelT::weight(index_pos.x - float(x));
-          const float factor_y = KernelT::weight(index_pos.y - float(y));
-          const float factor_z = KernelT::weight(index_pos.z - float(z));
+          /* Note: Important to use same definition of "kernel distance" here as the rasterization
+           * function: Distance of the grid node from the point. Otherwise this can yield a
+           * different weight for the discontinuous nearest-point kernel depending on the sign! */
+          const float factor_x = KernelT::weight(float(x) - index_pos.x);
+          const float factor_y = KernelT::weight(float(y) - index_pos.y);
+          const float factor_z = KernelT::weight(float(z) - index_pos.z);
           const float factor = factor_x * factor_y * factor_z;
           this->add_expected(x, y, z, weight * factor, float3(weight) * factor);
         }
@@ -128,13 +127,13 @@ static void test_case(const geometry::KernelType kernel_type, const RasterizeGri
   /* Small rounding errors in rasterization can add up, use a more relaxed threshold. */
   const float tolerance = 1e-3f;
 
-  Vector<float3> positions = {
+  const Vector<float3> positions = {
       float3(0.1f, 0.1f, 0.1f),
       float3(3.0f, 0.0f, 0.0f),
       float3(3.1f, 0.0f, 0.0f),
   };
-  Vector<float> values_f = {1.0f, 1.0f, 1.0f};
-  Vector<float3> values_v = {float3(1.0f), float3(1.0f), float3(1.0f)};
+  const Vector<float> values_f = {1.0f, 1.0f, 1.0f};
+  const Vector<float3> values_v = {float3(1.0f), float3(1.0f), float3(1.0f)};
 
   Vector<geometry::PointDataGridAttributeInfo> point_data_grid_attributes;
   point_data_grid_attributes.append({"values_f", values_f.as_span()});
