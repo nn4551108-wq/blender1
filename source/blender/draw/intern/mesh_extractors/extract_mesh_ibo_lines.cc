@@ -123,27 +123,23 @@ static IndexMask filter_mesh_edges_by_threshold(const MeshRenderData &mr,
         threading::parallel_for(faces.index_range(), 2048, [&](const IndexRange range) {
           for (const int face : range) {
             for (const int corner : faces[face]) {
-              const int edge = corner_edges[corner];
-              std::atomic_ref<int> state_atomic(edge_state[edge]);
-              int expected = state_atomic.load(std::memory_order_relaxed);
-              while (expected != EDGE_VISIBLE) {
-                int desired;
-                if (expected == EDGE_UNSEEN) {
-                  desired = face;
+              std::atomic_ref<int> state(edge_state[corner_edges[corner]]);
+              int prev = EDGE_UNSEEN;
+              if (state.compare_exchange_strong(prev, face, std::memory_order_relaxed)) {
+                /* First face of the edge. */
+                continue;
+              }
+              if (prev >= 0) {
+                const float cosine = math::dot(face_normals[prev], face_normals[face]);
+                const int result = cosine <= cos_threshold ? EDGE_VISIBLE : EDGE_HIDDEN;
+                if (state.compare_exchange_strong(prev, result, std::memory_order_relaxed)) {
+                  /* Second face of the edge. */
+                  continue;
                 }
-                else if (expected >= 0) {
-                  const float cosine = math::dot(face_normals[expected], face_normals[face]);
-                  desired = (cosine <= cos_threshold) ? EDGE_VISIBLE : EDGE_HIDDEN;
-                }
-                else {
-                  /* Non-manifold edge (3+ faces): always visible. */
-                  desired = EDGE_VISIBLE;
-                }
-                if (state_atomic.compare_exchange_weak(
-                        expected, desired, std::memory_order_relaxed, std::memory_order_relaxed))
-                {
-                  break;
-                }
+              }
+              /* Third or later face: non-manifold edge, always visible. */
+              if (prev != EDGE_VISIBLE) {
+                state.store(EDGE_VISIBLE, std::memory_order_relaxed);
               }
             }
           }

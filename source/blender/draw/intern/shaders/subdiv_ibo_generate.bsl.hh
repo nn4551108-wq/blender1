@@ -171,7 +171,6 @@ void lines_threshold_main([[resource_table]] const SubdivResources &srt,
   for (uint i = 0; i < 4; i++) {
     uint line_offset = start_line_index + i * 2u;
     uint vertex_index = start_loop_index + i;
-    /* Mod 4 so we loop back at the first vertex on the last loop index (3). */
     uint next_vertex_index = start_loop_index + (i + 1) % 4;
 
     if (face_hidden || (res.input_edge_draw_flag[vertex_index] == 0) ||

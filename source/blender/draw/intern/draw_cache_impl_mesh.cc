@@ -59,10 +59,10 @@ namespace blender::draw {
 
 #define TRIS_PER_MAT_INDEX BUFFER_LEN
 
-/* Maximum number of thresholded (< 1.0) wireframe IBOs/batches cached per mesh.
- * Keeps multiple viewports with different thresholds cached while bounding VRAM during slider
- * drags. */
-static constexpr int WIRE_EDGES_THRESHOLD_CACHE_MAX = 8;
+/* Maximum number of thresholded (< 1.0) wireframe IBOs/batches cached per mesh. The value is tuned
+ * to keep multiple viewports with different thresholds cached while avoiding excessive VRAM usage
+ * during interactive editing of the threshold value. */
+static constexpr int WIRE_EDGES_THRESHOLD_CACHE_MAX = 4;
 
 static void mesh_batch_cache_clear(MeshBatchCache &cache);
 
@@ -1295,6 +1295,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
 
   /* Evict least-recently-used thresholded wireframe entries beyond the cache limit. */
   while (cache.wire_edges_by_threshold.size() > WIRE_EDGES_THRESHOLD_CACHE_MAX) {
+    /* Find and remove the batch with the lowest use counter. */
     std::optional<float> lru_threshold;
     uint64_t lru_order = std::numeric_limits<uint64_t>::max();
     for (const auto &item : cache.wire_edges_by_threshold.items()) {

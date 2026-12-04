@@ -148,7 +148,7 @@ struct MeshBufferList {
   Map<VBOType, std::unique_ptr<gpu::VertBuf, gpu::VertBufDeleter>> vbos;
   Map<IBOType, std::unique_ptr<gpu::IndexBuf, gpu::IndexBufDeleter>> ibos;
   /** Lines index buffers with edge angle thresholds (< 1.0f) baked in. */
-  Map<float, gpu::IndexBufPtr> lines_with_threshold;
+  Map<float, gpu::IndexBufPtr, 0> lines_with_threshold;
 };
 
 struct MeshBatchList {
@@ -310,8 +310,8 @@ struct MeshBatchCache {
    * Wireframe batches keyed by edge factor threshold (< 1.0f).
    * Threshold >= 1.0f uses #MeshBatchList::wire_edges and #IBOType::Lines directly.
    */
-  Map<float, WireframeBatch> wire_edges_by_threshold;
-  VectorSet<float> wire_edges_requested;
+  Map<float, WireframeBatch, 0> wire_edges_by_threshold;
+  VectorSet<float, 0> wire_edges_requested;
   uint64_t wire_edges_use_counter;
 
   DRWSubdivCache *subdiv_cache;

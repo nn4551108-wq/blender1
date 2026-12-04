@@ -242,11 +242,9 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
   }
 
   Array<gpu::IndexBufPtr> created_lines_with_threshold(lines_thresholds_to_create.size());
-  if (!lines_thresholds_to_create.is_empty()) {
-    for (const int i : lines_thresholds_to_create.index_range()) {
-      created_lines_with_threshold[i] = extract_lines_with_threshold(
-          mr, lines_thresholds_to_create[i], cache.no_loose_wire);
-    }
+  for (const int i : lines_thresholds_to_create.index_range()) {
+    created_lines_with_threshold[i] = extract_lines_with_threshold(
+        mr, lines_thresholds_to_create[i], cache.no_loose_wire);
   }
 
   Array<gpu::VertBufPtr, 16> created_vbos(vbos_to_create.size());
