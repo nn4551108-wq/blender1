@@ -8433,10 +8433,10 @@ class VIEW3D_PT_active_spline(Panel):
                     subsub.prop(act_spline, "use_endpoint_v", text="V")
 
                 sub = col.column(align=True)
-                sub.prop(act_spline, "order_u", text="Order U")
+                sub.prop(act_spline, "degree_u", text="Degree U")
 
                 if is_surf:
-                    sub.prop(act_spline, "order_v", text="V")
+                    sub.prop(act_spline, "degree_v", text="V")
 
             sub = col.column(align=True)
             sub.prop(act_spline, "resolution_u", text="Resolution U")

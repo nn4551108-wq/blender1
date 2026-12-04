@@ -872,7 +872,7 @@ TEST_F(KnotVectorTest, KnotVectorBezierClampedCyclicUnevenDeg4)
 
 TEST_F(KnotVectorTest, KnotVectorBezierSegmentDeg2)
 {
-  constexpr int8_t order = 4;
+  constexpr int8_t degree = 3; /* Typo ? Not matching KnotVectorBezierSegmentDeg2*/
   constexpr int points_num = 4;
 
   Vector<float> knots(curves::nurbs::knots_num(points_num, degree, false));

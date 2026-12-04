@@ -843,8 +843,8 @@ struct CurvesSelectionStatus {
   int cyclic_count = 0;
   int nurbs_knot_mode_sum = 0;
   int nurbs_knot_mode_max = 0;
-  int order_sum = 0;
-  int order_max = 0;
+  int degree_sum = 0;
+  int degree_max = 0;
   int resolution_sum = 0;
   int resolution_max = 0;
 
@@ -869,8 +869,8 @@ struct CurvesSelectionStatus {
         a.cyclic_count + b.cyclic_count,
         a.nurbs_knot_mode_sum + b.nurbs_knot_mode_sum,
         std::max(a.nurbs_knot_mode_max, b.nurbs_knot_mode_max),
-        a.order_sum + b.order_sum,
-        std::max(a.order_max, b.order_max),
+        a.degree_sum + b.degree_sum,
+        std::max(a.degree_max, b.degree_max),
         a.resolution_sum + b.resolution_sum,
         std::max(a.resolution_max, b.resolution_max),
         StatusValue<float>::sum(a.fill_opacity, b.fill_opacity),
@@ -893,7 +893,7 @@ static CurvesSelectionStatus init_curves_selection_status(const bke::CurvesGeome
   const VArray<int8_t> curve_types = curves.curve_types();
   const VArray<bool> cyclic = curves.cyclic();
   const VArray<int8_t> nurbs_knot_modes = curves.nurbs_knots_modes();
-  const VArray<int8_t> orders = curves.nurbs_orders();
+  const VArray<int8_t> degrees = curves.nurbs_degrees();
   const VArray<int> resolution = curves.resolution();
 
   IndexMaskMemory memory;
@@ -919,9 +919,9 @@ static CurvesSelectionStatus init_curves_selection_status(const bke::CurvesGeome
 
           value.cyclic_count += cyclic[curve];
 
-          const int order = is_nurbs ? orders[curve] : 0;
-          value.order_sum += order;
-          value.order_max = std::max(value.order_max, order);
+          const int degree = is_nurbs ? degrees[curve] : 0;
+          value.degree_sum += degree;
+          value.degree_max = std::max(value.degree_max, degree);
 
           const int nurbs_knot_mode = is_nurbs ? nurbs_knot_modes[curve] : 0;
           value.nurbs_knot_mode_sum += nurbs_knot_mode;
@@ -2843,7 +2843,7 @@ static void update_custom_knots(const OffsetIndices<int> &src_custom_knots_by_cu
   if (!custom_knot_curves.is_empty()) {
     const OffsetIndices points_by_curve = curves.points_by_curve();
     const OffsetIndices<int> custom_knots_by_curve = curves.nurbs_custom_knots_by_curve();
-    const VArray<int8_t> orders = curves.nurbs_orders();
+    const VArray<int8_t> degrees = curves.nurbs_degrees();
     const VArray<bool> cyclic = curves.cyclic();
     MutableSpan<float> custom_knots = curves.nurbs_custom_knots_for_write();
 
@@ -2853,11 +2853,11 @@ static void update_custom_knots(const OffsetIndices<int> &src_custom_knots_by_cu
           const IndexRange src_knots = src_custom_knots_by_curve[curve];
           if (src_knots.is_empty()) {
             const int points_num = points_by_curve[curve].size();
-            const int order = orders[curve];
+            const int degree = degrees[curve];
             const bool is_cyclic = cyclic[curve];
-            Array<float> knots_buffer(bke::curves::nurbs::knots_num(points_num, order, is_cyclic));
+            Array<float> knots_buffer(bke::curves::nurbs::knots_num(points_num, degree, is_cyclic));
             bke::curves::nurbs::calculate_knots(
-                points_num, KnotsMode(src_knot_modes[curve]), order, is_cyclic, knots_buffer);
+                points_num, KnotsMode(src_knot_modes[curve]), degree, is_cyclic, knots_buffer);
             custom_knots.slice(dst_knots).copy_from(
                 knots_buffer.as_span().take_front(dst_knots.size()));
           }
@@ -2910,7 +2910,7 @@ static void handle_curves_knot_mode(bContext *C, void * /*arg1*/, void * /*arg2*
       });
 }
 
-static void handle_curves_order(bContext *C, void * /*arg1*/, void * /*arg2*/)
+static void handle_curves_degree(bContext *C, void * /*arg1*/, void * /*arg2*/)
 {
   apply_to_active_object(
       C,
@@ -2918,7 +2918,7 @@ static void handle_curves_order(bContext *C, void * /*arg1*/, void * /*arg2*/)
          const IndexMask &selection,
          bke::CurvesGeometry &curves) {
         const MutableSpan<int8_t> nurbs_knot_modes = curves.nurbs_knots_modes_for_write();
-        const MutableSpan<int8_t> orders = curves.nurbs_orders_for_write();
+        const MutableSpan<int8_t> degrees = curves.nurbs_degrees_for_write();
 
         const OffsetIndices<int> src_custom_knots_by_curve = curves.nurbs_custom_knots_by_curve();
         /* Ensure `src_custom_knots_by_curve` will not get deleted. */
@@ -2934,13 +2934,13 @@ static void handle_curves_order(bContext *C, void * /*arg1*/, void * /*arg2*/)
 
         selection.foreach_index(
             [&](const int curve) {
-              if (orders[curve] != modified_state.order &&
+              if (degrees[curve] != modified_state.degree &&
                   nurbs_knot_modes[curve] == NURBS_KNOT_MODE_CUSTOM)
               {
                 nurbs_knot_modes[curve] = NURBS_KNOT_MODE_NORMAL;
                 knot_modes_changed = true;
               }
-              orders[curve] = modified_state.order;
+              degrees[curve] = modified_state.degree;
             },
             exec_mode::grain_size(512));
 
@@ -3229,7 +3229,7 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
   current.cyclic = status.cyclic_count > 0;
   current.nurbs_knot_mode = KnotsMode(
       math::safe_divide(status.nurbs_knot_mode_sum, status.nurbs_count));
-  current.order = math::safe_divide(status.order_sum, status.nurbs_count);
+  current.degree = math::safe_divide(status.degree_sum, status.nurbs_count);
   current.resolution = math::safe_divide(status.resolution_sum, status.curve_count);
 
   current.fill_opacity = math::safe_divide(status.fill_opacity.value_sum,
@@ -3302,12 +3302,12 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
                       });
 
     add_labeled_field(
-        IFACE_("Order"), status.order_max * status.nurbs_count == status.order_sum, [&]() {
+        IFACE_("Degree"), status.degree_max * status.nurbs_count == status.degree_sum, [&]() {
           ui::Button *but = uiDefButV(
-              block, ui::ButtonType::Num, "", 0, 0, butw, buth, &modified.order, 2, 6, "");
+              block, ui::ButtonType::Num, "", 0, 0, butw, buth, &modified.degree, 1, 5, "");
           button_number_step_size_set(but, 1);
           button_number_precision_set(but, -1);
-          button_func_set(but, handle_curves_order, nullptr, nullptr);
+          button_func_set(but, handle_curves_degree, nullptr, nullptr);
           return but;
         });
   }

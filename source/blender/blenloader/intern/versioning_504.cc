@@ -9,6 +9,7 @@
 #define DNA_DEPRECATED_ALLOW
 
 #include "DNA_ID.h"
+#include "DNA_curve_types.h"
 
 #include "BLI_listbase.hh"
 #include "BLI_sys_types.hh"
@@ -53,6 +54,17 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
             input.default_value_typed<bNodeSocketValueBoolean>()->value = false;
           }
         }
+      }
+    }
+  }
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 2)) {
+    for (Curve &curve : bmain->curves){
+      if (curve.nurb.is_empty()){
+        continue;
+      }
+      for (Nurb &nurb : curve.nurb){
+        nurb.degree_u -=1;
+        nurb.degree_v -=1;
       }
     }
   }

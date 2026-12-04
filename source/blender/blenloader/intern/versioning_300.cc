@@ -3246,8 +3246,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
           nurb.flagu = CU_NURB_CYCLIC | (nurb.flagu & CU_NURB_BEZIER);
           BKE_nurb_knot_calc_u(&nurb);
         }
-        /* Bezier NURBS of order 3 were clamped to first control point. */
-        if (nurb.orderu == 3 && (nurb.flagu & CU_NURB_BEZIER)) {
+        /* Bezier NURBS of degree 2 were clamped to first control point. */
+        if (nurb.degree_u == 2 && (nurb.flagu & CU_NURB_BEZIER)) {
           nurb.flagu |= CU_NURB_ENDPOINT;
           BKE_nurb_knot_calc_u(&nurb);
         }
@@ -3261,8 +3261,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
           nurb.flagv = CU_NURB_CYCLIC | (nurb.flagv & CU_NURB_BEZIER);
           BKE_nurb_knot_calc_v(&nurb);
         }
-        /* Bezier NURBS of order 3 were clamped to first control point. */
-        if (nurb.orderv == 3 && (nurb.flagv & CU_NURB_BEZIER)) {
+        /* Bezier NURBS of degree 2 were clamped to first control point. */
+        if (nurb.degree_v == 2 && (nurb.flagv & CU_NURB_BEZIER)) {
           nurb.flagv |= CU_NURB_ENDPOINT;
           BKE_nurb_knot_calc_v(&nurb);
         }

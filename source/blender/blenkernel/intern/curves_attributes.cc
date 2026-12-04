@@ -68,7 +68,7 @@ static const auto &changed_tags()
       {"handle_type_left", tag_topology_changed},
       {"handle_type_right", tag_topology_changed},
       {"nurbs_weight", tag_positions_changed},
-      {"nurbs_order", tag_topology_changed},
+      {"nurbs_degree", tag_topology_changed},
       {"normal_mode", tag_normals_changed},
       {"custom_normal", tag_normals_changed},
       {"curve_type", tag_curve_types_changed},
@@ -196,15 +196,15 @@ static const auto &builtin_attributes()
     nurbs_weight.default_value = &default_nurbs_weight;
     map.add_new("nurbs_weight", std::move(nurbs_weight));
 
-    static const auto nurbs_order_clamp = mf::build::SI1_SO<int8_t, int8_t>(
-        "NURBS Order Validate",
-        [](int8_t value) { return std::max<int8_t>(value, 1); },
+    static const auto nurbs_degree_clamp = mf::build::SI1_SO<int8_t, int8_t>(
+        "NURBS Degree Validate",
+        [](int8_t value) { return std::max<int8_t>(value, 0); },
         mf::build::exec_presets::AllSpanOrSingle());
-    static int nurbs_order_default = 4;
-    AttrBuiltinInfo nurbs_order(AttrDomain::Curve, AttrType::Int8);
-    nurbs_order.default_value = &nurbs_order_default;
-    nurbs_order.validator = AttributeValidator{&nurbs_order_clamp};
-    map.add_new("nurbs_order", std::move(nurbs_order));
+    static int nurbs_degree_default = 3;
+    AttrBuiltinInfo nurbs_degree(AttrDomain::Curve, AttrType::Int8);
+    nurbs_degree.default_value = &nurbs_degree_default;
+    nurbs_degree.validator = AttributeValidator{&nurbs_degree_clamp};
+    map.add_new("nurbs_degree", std::move(nurbs_degree));
 
     static const auto normal_mode_clamp = mf::build::SI1_SO<int8_t, int8_t>(
         "Normal Mode Validate",

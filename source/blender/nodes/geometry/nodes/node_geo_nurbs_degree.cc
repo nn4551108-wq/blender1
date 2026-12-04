@@ -6,25 +6,25 @@
 
 #include "node_geometry_util.hh"
 
-namespace blender::nodes::node_geo_nurbs_order__cc {
+namespace blender::nodes::node_geo_nurbs_degree__cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_output<decl::Int>("Order"_ustr).structure_type(StructureType::Field);
+  b.add_output<decl::Int>("Degree"_ustr).structure_type(StructureType::Field);
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Field<int> nurbs_order = AttributeFieldInput::get_field<int, "nurbs_order">();
-  params.set_output("Order"_ustr, std::move(nurbs_order));
+  Field<int> nurbs_degree = AttributeFieldInput::get_field<int, "nurbs_degree">();
+  params.set_output("Degree"_ustr, std::move(nurbs_degree));
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeNURBSOrder"_ustr);
-  ntype.ui_name = "NURBS Order";
+  geo_node_type_base(&ntype, "GeometryNodeNURBSDegree"_ustr);
+  ntype.ui_name = "NURBS Degree";
   ntype.ui_description = "Retrieve how many curve control points influence each evaluated point";
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = node_declare;
@@ -33,4 +33,4 @@ static void node_register()
 }
 NOD_REGISTER_NODE(node_register)
 
-}  // namespace blender::nodes::node_geo_nurbs_order__cc
+}  // namespace blender::nodes::node_geo_nurbs_degree__cc

@@ -470,12 +470,12 @@ MutableSpan<float3> CurvesGeometry::handle_positions_right_for_write()
 VArray<int8_t> CurvesGeometry::nurbs_degrees() const
 {
   return get_varray_attribute<int8_t>(
-      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_DEGREE, this->curves_num(), 4);
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_DEGREE, this->curves_num(), 3);
 }
 MutableSpan<int8_t> CurvesGeometry::nurbs_degrees_for_write()
 {
   return get_mutable_attribute<int8_t>(
-      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_DEGREE, this->curves_num(), 4);
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_DEGREE, this->curves_num(), 3);
 }
 
 std::optional<Span<float>> CurvesGeometry::nurbs_weights() const
