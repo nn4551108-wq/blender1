@@ -59,6 +59,10 @@ static void node_shader_buts_normal_map(ui::Layout &layout, bContext *C, Pointer
 {
   layout.prop(ptr, "space", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
   layout.prop(ptr, "convention", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
+
+  if (RNA_enum_get(ptr, "space") == SHD_SPACE_TANGENT) {
+    layout.prop(ptr, "base", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
+  }
 }
 
 static void node_shader_init_normal_map(bNodeTree * /*ntree*/, bNode *node)
