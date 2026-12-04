@@ -70,6 +70,11 @@ struct SearchItems {
   void *active;
 };
 
+struct MMBPanning {
+  int last_y;
+  wmTimer *auto_scroll = nullptr;
+};
+
 struct uiSearchboxData {
   rcti bbox;
   uiFontStyle fstyle;
@@ -97,9 +102,9 @@ struct uiSearchboxData {
   /* Owned by ButtonSearch */
   void *search_arg;
   ButtonSearchListenFn search_listener;
-  bool mmb_panning;
-  int mmb_panning_last_y;
-  wmTimer *mmb_panning_auto_scroll;
+
+  /** Set when there is an active MMB Panning action. */
+  std::optional<MMBPanning> mmb_panning;
 };
 
 #define SEARCH_ITEMS 10
@@ -405,6 +410,43 @@ static ARegion *wm_searchbox_tooltip_init(
   return nullptr;
 }
 
+static void searchbox_mmb_panning_ensure(uiSearchboxData *data,
+                                         const wmEvent *event,
+                                         const ARegion *region,
+                                         const bContext *C)
+{
+  data->mmb_panning = data->mmb_panning.value_or({});
+
+  WM_cursor_set(CTX_wm_window(C), WM_CURSOR_NS_SCROLL);
+  if (U.uiflag & USER_CONTINUOUS_MOUSE && !WM_event_is_tablet(event)) {
+    WM_cursor_grab_enable(CTX_wm_window(C), WM_CURSOR_WRAP_XY, &region->winrct, false);
+    return;
+  }
+  /* Check if the timer already exists (just in case window lost focus and new middle mouse
+   * event got triggered).*/
+  if (data->mmb_panning->auto_scroll) {
+    return;
+  }
+  static constexpr double MMB_PANNING_AUTO_SCROLL = 0.1;
+  data->mmb_panning->auto_scroll = WM_event_timer_add(
+      CTX_wm_manager(C), CTX_wm_window(C), TIMER, MMB_PANNING_AUTO_SCROLL);
+}
+
+static void searchbox_mmb_panning_end(uiSearchboxData *data, const bContext *C)
+{
+  if (!data->mmb_panning) {
+    return;
+  }
+  wmWindow *win = CTX_wm_window(C);
+  wmWindowManager *wm = CTX_wm_manager(C);
+  WM_cursor_set(CTX_wm_window(C), WM_CURSOR_TEXT_EDIT);
+  WM_cursor_grab_disable(win, nullptr);
+  if (data->mmb_panning->auto_scroll) {
+    WM_event_timer_remove(wm, win, data->mmb_panning->auto_scroll);
+  }
+  data->mmb_panning = std::nullopt;
+}
+
 bool searchbox_event(
     bContext *C, ARegion *region, Button *but, ARegion *butregion, const wmEvent *event)
 {
@@ -416,56 +458,50 @@ bool searchbox_event(
 
   BLI_assert(but->type == ButtonType::SearchMenu);
 
-  if (type == MOUSEPAN) {
-    pan_to_scroll(event, &type, &val);
-  }
-  else if (type == MIDDLEMOUSE) {
-    data->mmb_panning = val == KM_PRESS;
-    data->mmb_panning_last_y = event->xy[1];
-    handled = true;
-    if (data->mmb_panning) {
-      WM_cursor_set(CTX_wm_window(C), WM_CURSOR_NS_SCROLL);
-      if (U.uiflag & USER_CONTINUOUS_MOUSE && !WM_event_is_tablet(event)) {
-        WM_cursor_grab_enable(CTX_wm_window(C), WM_CURSOR_WRAP_XY, &region->winrct, false);
+  switch (type) {
+    case MOUSEPAN: {
+      pan_to_scroll(event, &type, &val);
+      break;
+    }
+    case MIDDLEMOUSE: {
+      handled = true;
+      if (val == KM_PRESS) {
+        searchbox_mmb_panning_ensure(data, event, region, C);
+        data->mmb_panning->last_y = event->xy[1];
       }
       else {
-        /* Check if the timer already exists (just in case window lost focus and new middle mouse
-         * event got triggered).*/
-        if (!data->mmb_panning_auto_scroll) {
-          static constexpr double MMB_PANNING_AUTO_SCROLL = 0.01;
-          data->mmb_panning_auto_scroll = WM_event_timer_add(
-              CTX_wm_manager(C), CTX_wm_window(C), TIMER, MMB_PANNING_AUTO_SCROLL);
-        }
+        searchbox_mmb_panning_end(data, C);
       }
+      break;
     }
-    else {
-      WM_cursor_set(CTX_wm_window(C), WM_CURSOR_TEXT_EDIT);
-      WM_cursor_grab_disable(CTX_wm_window(C), nullptr);
-      if (data->mmb_panning_auto_scroll) {
-        WM_event_timer_remove(CTX_wm_manager(C), CTX_wm_window(C), data->mmb_panning_auto_scroll);
-        data->mmb_panning_auto_scroll = nullptr;
+    case MOUSEMOVE: {
+      if (!data->mmb_panning) {
+        break;
       }
+      handled = true;
+      const int delta = (data->mmb_panning->last_y - event->xy[1]) / UI_UNIT_Y *
+                        (event->flag & WM_EVENT_SCROLL_INVERT ? -1 : 1);
+      if (delta &&
+          (!data->mmb_panning->auto_scroll || BLI_rcti_isect_y(&region->winrct, event->xy[1])))
+      {
+        searchbox_select(C, region, but, delta);
+        data->mmb_panning->last_y = event->xy[1];
+      }
+      break;
     }
-  }
-  else if (data->mmb_panning && type == MOUSEMOVE) {
-    const int delta = (data->mmb_panning_last_y - event->xy[1]) / UI_UNIT_Y *
-                      (event->flag & WM_EVENT_SCROLL_INVERT ? -1 : 1);
-    if (delta &&
-        (!data->mmb_panning_auto_scroll || BLI_rcti_isect_y(&region->winrct, event->xy[1])))
-    {
-      searchbox_select(C, region, but, delta);
-      data->mmb_panning_last_y = event->xy[1];
+    case TIMER: {
+      if (!data->mmb_panning || event->customdata != data->mmb_panning->auto_scroll) {
+        break;
+      }
+      if (!BLI_rcti_isect_y(&region->winrct, event->xy[1])) {
+        int delta = (event->xy[1] > region->winrct.ymax ? -1 : 1) *
+                    (event->flag & WM_EVENT_SCROLL_INVERT ? -1 : 1);
+        searchbox_select(C, region, but, delta);
+        data->mmb_panning->last_y = event->xy[1];
+      }
+      handled = true;
+      break;
     }
-    handled = true;
-  }
-  else if (event->type == TIMER && event->customdata == data->mmb_panning_auto_scroll) {
-    if (!BLI_rcti_isect_y(&region->winrct, event->xy[1])) {
-      int delta = (event->xy[1] > region->winrct.ymax ? -1 : 1) *
-                  (event->flag & WM_EVENT_SCROLL_INVERT ? -1 : 1);
-      searchbox_select(C, region, but, delta);
-      data->mmb_panning_last_y = event->xy[1];
-    }
-    handled = true;
   }
   if (handled) {
     wmWindow *win = CTX_wm_window(C);
@@ -1072,8 +1108,6 @@ static ARegion *searchbox_create_generic_ex(bContext *C,
   data->size_set = false;
   data->search_listener = but->listen_fn;
   data->zoom = 1.0f / aspect;
-  data->mmb_panning = false;
-  data->mmb_panning_auto_scroll = nullptr;
 
   /* Set font, get the bounding-box. */
   data->fstyle = style->widget; /* copy struct */
@@ -1267,8 +1301,8 @@ void searchbox_free(bContext *C, ARegion *region)
     WM_cursor_set(CTX_wm_window(C), WM_CURSOR_TEXT_EDIT);
     WM_cursor_grab_disable(CTX_wm_window(C), nullptr);
   }
-  if (data->mmb_panning_auto_scroll) {
-    WM_event_timer_remove(CTX_wm_manager(C), CTX_wm_window(C), data->mmb_panning_auto_scroll);
+  if (data->mmb_panning && data->mmb_panning->auto_scroll) {
+    WM_event_timer_remove(CTX_wm_manager(C), CTX_wm_window(C), data->mmb_panning->auto_scroll);
   }
   region_temp_remove(C, CTX_wm_screen(C), region);
 }
