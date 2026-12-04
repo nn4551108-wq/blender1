@@ -511,8 +511,8 @@ class FBXExportTest(unittest.TestCase):
         key_location_x(mover, ((1, 0), (3, 2)))
         mover.animation_data.action.name = 'MoverAction'
         clip(rig, 'Wag', ((1, 0), (9, 2)), bone='Head')
-        # Fits both animated objects, so it becomes a single take animating both. 'Static' has no
-        # animation data and is never bound.
+        # Also fits the rig, but its slot is only picked for the object it was keyed on. 'Static' has
+        # no animation data and is never bound.
         clip(mover, 'Slide', ((1, 0), (4, 3)))
         # Animates a bone that does not exist on any exported armature.
         missing = clip(rig, 'Missing', ((1, 0), (2, 1)), bone='Head')
@@ -529,11 +529,53 @@ class FBXExportTest(unittest.TestCase):
         self.import_exported(anim_offset=0)
         actions = bpy.data.actions
         self.assertEqual(set(actions.keys()), {'Active', 'MoverAction', 'Slide', 'Wag'})
-        self.assertEqual({slot.identifier for slot in actions['Slide'].slots}, {'OBRig', 'OBMover'})
+        self.assertEqual({slot.identifier for slot in actions['Slide'].slots}, {'OBMover'})
         self.assertEqual({slot.identifier for slot in actions['Wag'].slots}, {'OBRig'})
         wag_fcurves = actions['Wag'].layers[0].strips[0].channelbags[0].fcurves
         wag_paths = {fcurve.data_path for fcurve in wag_fcurves}
         self.assertIn('pose.bones["Head"].location', wag_paths)
+
+    def test_action_takes_unassigned_actions_use_assignable_slot(self):
+        def clip(name, slot_name, keys):
+            """Action keying location X in a slot named ``slot_name``, kept only by a fake user."""
+            action = bpy.data.actions.new(name)
+            slot = action.slots.new(id_type='OBJECT', name=slot_name)
+            strip = action.layers.new("Layer").strips.new(type='KEYFRAME')
+            fcurve = strip.channelbags.new(slot).fcurves.new('location', index=0)
+            for frame, x in keys:
+                fcurve.keyframe_points.insert(frame, x)
+            action.use_fake_user = True
+            return action
+
+        # Clips converted from legacy Actions share the "Legacy Slot" identifier with the Action
+        # assigned to the rig, so they are picked through the rig's last used slot identifier.
+        rig = self.empty('Rig')
+        current = clip('Current', 'Legacy Slot', ((1, 0), (5, 1)))
+        current.use_fake_user = False
+        rig.animation_data_create().action = current
+        rig.animation_data.action_slot = current.slots[0]
+        self.assertEqual(rig.animation_data.last_slot_identifier, 'OBLegacy Slot')
+        clip('Run', 'Legacy Slot', ((1, 0), (9, 2)))
+        # A slot named after an object is picked for that object.
+        clip('Spin', 'Prop', ((1, 0), (3, 1)))
+        # Animation data without any assignment so far: transform-only clips fit it, but none of
+        # their slots would be picked for it.
+        prop = self.empty('Prop')
+        prop.animation_data_create()
+        lone = self.empty('Lone')
+        lone.animation_data_create()
+        clip('Elsewhere', 'Other', ((1, 0), (2, 1)))
+
+        self.assertEqual(bpy.ops.wm.fbx_export(filepath=str(self.filepath), ascii_format=True,
+                                               add_leaf_bones=False), {'FINISHED'})
+        text = self.filepath.read_text(encoding='utf-8')
+        stacks = re.findall(r'AnimationStack: \d+, "AnimStack::([^"]*)"', text)
+        self.assertEqual(stacks, ['Current', 'Run', 'Spin'])
+
+        self.import_exported(anim_offset=0)
+        actions = bpy.data.actions
+        self.assertEqual({slot.identifier for slot in actions['Run'].slots}, {'OBRig'})
+        self.assertEqual({slot.identifier for slot in actions['Spin'].slots}, {'OBProp'})
 
     def test_action_takes_include_driven_shape_keys(self):
         # A shape key driven by a bone (e.g. a corrective shape) is animated by the armature's

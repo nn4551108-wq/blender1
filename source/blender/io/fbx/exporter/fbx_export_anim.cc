@@ -417,9 +417,9 @@ static bool slot_paths_resolve(const animrig::Action &action,
   return true;
 }
 
-/* Unused Actions (typically with a fake user) are bound to every target with animation data
- * that the action fits: a slot of a suitable ID type, with all F-Curve paths resolving on the
- * target. */
+/* Unused Actions (typically clips with a fake user) are bound to targets with animation data,
+ * using the slot that assigning the Action to the target would pick, with all F-Curve paths
+ * resolving on the target. */
 static void collect_unassigned_bindings(Main &bmain,
                                         Span<const ID *> targets,
                                         Map<bAction *, int64_t> &take_indices,
@@ -429,16 +429,16 @@ static void collect_unassigned_bindings(Main &bmain,
     if (ID_REFCOUNTING_USERS(&dna_action.id) > 0 || take_indices.contains(&dna_action)) {
       continue;
     }
-    const animrig::Action &action = dna_action.wrap();
+    animrig::Action &action = dna_action.wrap();
     for (const ID *id : targets) {
-      if (!BKE_animdata_from_id(id)) {
+      const AnimData *adt = BKE_animdata_from_id(id);
+      if (!adt) {
         continue;
       }
-      for (const animrig::Slot *slot : action.slots()) {
-        if (slot->is_suitable_for(*id) && slot_paths_resolve(action, slot->handle, *id)) {
-          add_action_binding(&dna_action, slot->handle, *id, take_indices, takes);
-          break;
-        }
+      const animrig::Slot *slot = animrig::generic_slot_for_autoassign(
+          *id, action, adt->last_slot_identifier);
+      if (slot && slot_paths_resolve(action, slot->handle, *id)) {
+        add_action_binding(&dna_action, slot->handle, *id, take_indices, takes);
       }
     }
   }
