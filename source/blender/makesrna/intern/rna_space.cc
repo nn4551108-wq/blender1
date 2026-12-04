@@ -2051,6 +2051,26 @@ static void rna_SpaceImageEditor_mode_update(Main *bmain, Scene *scene, PointerR
   rna_space_active_tool_reset(ptr);
 }
 
+static const EnumPropertyItem *rna_SpaceImageEditor_ui_mode_itemf(bContext * /*C*/,
+                                                                  PointerRNA *ptr,
+                                                                  PropertyRNA * /*prop*/,
+                                                                  bool *r_free)
+{
+  const SpaceImage *sima = ptr->data_as<SpaceImage>();
+  if (!(sima->flag & SI_RENDER_VIEWER)) {
+    return rna_enum_space_image_mode_ui_items;
+  }
+
+  /* Painting is not supported in the Render Viewer. */
+  EnumPropertyItem *items = nullptr;
+  int totitem = 0;
+  RNA_enum_items_add_value(&items, &totitem, rna_enum_space_image_mode_ui_items, SI_MODE_VIEW);
+  RNA_enum_items_add_value(&items, &totitem, rna_enum_space_image_mode_ui_items, SI_MODE_MASK);
+  RNA_enum_item_end(&items, &totitem);
+  *r_free = true;
+  return items;
+}
+
 static void rna_SpaceImageEditor_show_stereo_set(PointerRNA *ptr, bool value)
 {
   SpaceImage *sima = static_cast<SpaceImage *>(ptr->data);
@@ -6665,6 +6685,7 @@ static void rna_def_space_image(BlenderRNA *brna)
   prop = RNA_def_property(srna, "ui_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mode");
   RNA_def_property_enum_items(prop, rna_enum_space_image_mode_ui_items);
+  RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_SpaceImageEditor_ui_mode_itemf");
   RNA_def_property_ui_text(prop, "Mode", "Editing context being displayed");
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_mode_update");
 

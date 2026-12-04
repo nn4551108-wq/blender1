@@ -109,9 +109,11 @@ void ED_space_image_render_viewer_set(SpaceImage *sima, const bool render_viewer
     if (sima->mode != SI_MODE_UV) {
       sima->mode_prev = sima->mode;
     }
-    /* Paint and mask modes are not supported in the Render Viewer yet. */
+    /* Paint mode is not supported in the Render Viewer. */
     sima->flag |= SI_RENDER_VIEWER;
-    sima->mode = SI_MODE_VIEW;
+    if (sima->mode != SI_MODE_MASK) {
+      sima->mode = SI_MODE_VIEW;
+    }
   }
   else {
     sima->flag &= ~SI_RENDER_VIEWER;

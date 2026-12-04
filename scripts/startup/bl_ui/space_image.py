@@ -865,8 +865,7 @@ class IMAGE_HT_header(Header):
 
         layout.template_header()
 
-        # Paint and mask modes are not supported in the Render Viewer yet.
-        if sima.mode != 'UV' and not sima.is_render_viewer:
+        if sima.mode != 'UV':
             layout.prop(sima, "ui_mode", text="")
 
         # UV editing.
