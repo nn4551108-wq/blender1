@@ -1703,7 +1703,14 @@ void RNA_struct_override_apply(Main *bmain,
       rnaapply_ctx.liboverride_property = &op;
 
       /* Refine the RNA type of the destination ID again, as a previously applied operation may
-       * have changed its subtype (e.g. light type). */
+       * have changed its subtype (e.g. light type).
+       *
+       * NOTE: This assumes that type-changing data is overridden first, which should typically be
+       * the case.
+       * This is weak though (similar to other cases with some custom apply callbacks). At some
+       * point, we probably need to find a way to define/enforce order for some liboverride
+       * operations...
+       */
       *id_ptr_dst = RNA_pointer_recast(id_ptr_dst);
 
       if (!(RNA_path_resolve_property_and_item_pointer(id_ptr_dst,
