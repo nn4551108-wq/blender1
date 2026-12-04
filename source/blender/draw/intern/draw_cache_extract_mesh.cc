@@ -169,7 +169,7 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
   mr.use_simplify_normals = use_normals_simplify(scene, mr);
 
   ensure_dependency_data(
-      mr, ibos_to_create, vbos_to_create, !lines_thresholds_to_create.is_empty(), mbc);
+      mr, ibo_requests, vbo_requests, !lines_thresholds_to_create.is_empty(), mbc);
 
   Array<gpu::IndexBufPtr, 16> created_ibos(ibos_to_create.size());
 
