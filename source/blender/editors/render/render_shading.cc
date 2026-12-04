@@ -2160,7 +2160,7 @@ static wmOperatorStatus freestyle_linestyle_new_exec(bContext *C, wmOperator *op
   else {
     lineset->linestyle = BKE_linestyle_new(bmain, DATA_("LineStyle"));
   }
-  DEG_id_tag_update(&lineset->linestyle->id, 0);
+  DEG_id_tag_update(&lineset->linestyle->id, ID_RECALC_SYNC_TO_EVAL);
   WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
@@ -2203,7 +2203,7 @@ static wmOperatorStatus freestyle_color_modifier_add_exec(bContext *C, wmOperato
     BKE_report(op->reports, RPT_ERROR, "Unknown line color modifier type");
     return OPERATOR_CANCELLED;
   }
-  DEG_id_tag_update(&lineset->linestyle->id, 0);
+  DEG_id_tag_update(&lineset->linestyle->id, ID_RECALC_SYNC_TO_EVAL);
   WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
@@ -2252,7 +2252,7 @@ static wmOperatorStatus freestyle_alpha_modifier_add_exec(bContext *C, wmOperato
     BKE_report(op->reports, RPT_ERROR, "Unknown alpha transparency modifier type");
     return OPERATOR_CANCELLED;
   }
-  DEG_id_tag_update(&lineset->linestyle->id, 0);
+  DEG_id_tag_update(&lineset->linestyle->id, ID_RECALC_SYNC_TO_EVAL);
   WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
@@ -2301,7 +2301,7 @@ static wmOperatorStatus freestyle_thickness_modifier_add_exec(bContext *C, wmOpe
     BKE_report(op->reports, RPT_ERROR, "Unknown line thickness modifier type");
     return OPERATOR_CANCELLED;
   }
-  DEG_id_tag_update(&lineset->linestyle->id, 0);
+  DEG_id_tag_update(&lineset->linestyle->id, ID_RECALC_SYNC_TO_EVAL);
   WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
@@ -2350,7 +2350,7 @@ static wmOperatorStatus freestyle_geometry_modifier_add_exec(bContext *C, wmOper
     BKE_report(op->reports, RPT_ERROR, "Unknown stroke geometry modifier type");
     return OPERATOR_CANCELLED;
   }
-  DEG_id_tag_update(&lineset->linestyle->id, 0);
+  DEG_id_tag_update(&lineset->linestyle->id, ID_RECALC_SYNC_TO_EVAL);
   WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
@@ -2429,7 +2429,7 @@ static wmOperatorStatus freestyle_modifier_remove_exec(bContext *C, wmOperator *
           op->reports, RPT_ERROR, "The object the data pointer refers to is not a valid modifier");
       return OPERATOR_CANCELLED;
   }
-  DEG_id_tag_update(&lineset->linestyle->id, 0);
+  DEG_id_tag_update(&lineset->linestyle->id, ID_RECALC_SYNC_TO_EVAL);
   WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
@@ -2485,7 +2485,7 @@ static wmOperatorStatus freestyle_modifier_copy_exec(bContext *C, wmOperator *op
           op->reports, RPT_ERROR, "The object the data pointer refers to is not a valid modifier");
       return OPERATOR_CANCELLED;
   }
-  DEG_id_tag_update(&lineset->linestyle->id, 0);
+  DEG_id_tag_update(&lineset->linestyle->id, ID_RECALC_SYNC_TO_EVAL);
   WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
@@ -2545,7 +2545,7 @@ static wmOperatorStatus freestyle_modifier_move_exec(bContext *C, wmOperator *op
   }
 
   if (changed) {
-    DEG_id_tag_update(&lineset->linestyle->id, 0);
+    DEG_id_tag_update(&lineset->linestyle->id, ID_RECALC_SYNC_TO_EVAL);
     WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
   }
 
@@ -2717,7 +2717,7 @@ static wmOperatorStatus texture_slot_move_exec(bContext *C, wmOperator *op)
       }
     }
 
-    DEG_id_tag_update(id, 0);
+    DEG_id_tag_update(id, ID_RECALC_SYNC_TO_EVAL);
     WM_event_add_notifier(C, NC_TEXTURE, CTX_data_scene(C));
   }
 
