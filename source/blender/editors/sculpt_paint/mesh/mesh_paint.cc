@@ -25,6 +25,7 @@
 #include "DNA_mesh_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
+#include "DNA_userdef_types.h"
 
 #include "ED_image.hh"
 #include "ED_paint.hh"
@@ -65,6 +66,10 @@ static void init_session(
   BLI_assert(ob.runtime->sculpt_session == nullptr);
   ob.runtime->sculpt_session = MEM_new<SculptSession>(__func__);
   ob.runtime->sculpt_session->mode_type = object_mode;
+
+  if (object_mode == OB_MODE_TEXTURE_PAINT) {
+    ob.runtime->sculpt_session->paint_clone_source_offset = float2(-80.0f, 80.0f) * UI_SCALE_FAC;
+  }
 
   DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   BKE_scene_graph_evaluated_ensure(&depsgraph, &bmain);

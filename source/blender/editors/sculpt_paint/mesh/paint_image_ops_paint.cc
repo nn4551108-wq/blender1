@@ -538,7 +538,7 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
   SculptSession &ss = *this->object->runtime->sculpt_session;
   std::optional<float2> clone_source_position;
   if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
-    if (!ss.paint_clone_source_location) {
+    if (!ss.paint_clone_source_location && !ss.paint_clone_source_offset) {
       /* Clone brush needs a source to clone from. */
       BKE_report(op->reports, RPT_WARNING, "Set a clone source before painting");
       return false;
