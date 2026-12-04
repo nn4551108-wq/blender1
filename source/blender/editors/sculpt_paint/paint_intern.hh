@@ -283,7 +283,7 @@ struct PaintStroke : NonCopyable, NonMovable {
  private:
   void done(bContext *C, bool is_cancel);
   /**
-   * Update texture coordinates for the current stroke input.
+   * Update texture coordinates.
    */
   void update_texture_coords(const Brush &brush, PaintMode mode, const float2 mouse);
   /**
@@ -292,8 +292,6 @@ struct PaintStroke : NonCopyable, NonMovable {
   void apply_texture_randomization(const Brush &brush, PaintMode mode);
   /**
    * Update the anchored stroke position.
-   *
-   * \returns the sampled location when the anchored stroke hit.
    */
   std::optional<float3> update_anchored_stroke(const Brush &brush, PaintMode mode, float2 &mouse);
   /**
@@ -309,9 +307,9 @@ struct PaintStroke : NonCopyable, NonMovable {
               float3 &r_location,
               bool *r_location_is_set);
   /**
-   * Sample the current stroke input and prepare a new step when one should be emitted.
+   * Sample the current stroke input and prepare a new step when one should be added.
    *
-   * Returns an unset value when there is no valid location, when smooth-stroke is still
+   * Returns an nothing when there is no valid location, when stroke is still
    * waiting for enough motion, or when the sample falls inside a dash gap.
    */
   std::optional<StrokeStep> sample_step(bContext *C, float2 mval, float pressure);
