@@ -1,2 +1,3 @@
 Referenced by issue #99058, Regression: Geometry nodes: Object info does not care if referenced obejcts subdivision surface modifier is disabled
 Referenced by issue #98661, 3.2: Potential candidates for corrective releases
+Referenced by pull request #167669, Fix #129335: Subdivision modifier "Use Custom Normals" was not handling lack of actual custom normals
