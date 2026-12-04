@@ -137,6 +137,7 @@ static int gpu_shader_normal_map(GPUMaterial *mat,
                  &out[0].link);
         return true;
       }
+      break;
     case SHD_SPACE_OBJECT:
     case SHD_SPACE_BLENDER_OBJECT:
       GPU_link(mat,
