@@ -663,8 +663,6 @@ NODE_SHADER_MATERIALX_BEGIN
 
     switch (data->blend_type) {
       /* Native MaterialX blend nodes. */
-      case MA_RAMP_BURN:
-      case MA_RAMP_DODGE:
       case MA_RAMP_SCREEN:
       case MA_RAMP_OVERLAY:
       case MA_RAMP_DIFF:
@@ -698,7 +696,45 @@ NODE_SHADER_MATERIALX_BEGIN
             category, NodeItem::Type::Color3, {{"bg", value1}, {"fg", value2}, {"mix", factor}});
         break;
       }
+      /* Burn and Dodge have native MaterialX blend nodes (but their clamping behavior differs from
+       * other blender implementations). */
+      case MA_RAMP_BURN:
+      case MA_RAMP_DODGE: {
+        const auto mix_dodge = [&](const NodeItem &a, const NodeItem &b) {
+          NodeItem denom = val(1.0f) - factor * b;
+          NodeItem result = (a / denom).min(val(1.0f));
+          /* Match svm_mix_dodge(): preserve zero channels and return 1 when
+           * the denominator is zero or negative. */
+          result = denom.if_else(NodeItem::CompareOp::Greater, val(0.0f), result, val(1.0f));
+          return a.if_else(NodeItem::CompareOp::NotEq, val(0.0f), result, val(0.0f));
+        };
+        const auto mix_burn = [&](const NodeItem &a, const NodeItem &b) {
+          NodeItem denom = val(1.0f) - factor + factor * b;
+          NodeItem result = (val(1.0f) - (val(1.0f) - a) / denom).clamp(0.0f, 1.0f);
+          /* Match svm_mix_burn(): return zero when the denominator is
+           * zero or negative. */
+          return denom.if_else(NodeItem::CompareOp::Greater, val(0.0f), result, val(0.0f));
+        };
 
+        NodeItem r = empty();
+        NodeItem g = empty();
+        NodeItem b = empty();
+        for (int i = 0; i < 3; i++) {
+          NodeItem channel = data->blend_type == MA_RAMP_DODGE ? mix_dodge(value1[i], value2[i]) :
+                                                                 mix_burn(value1[i], value2[i]);
+          if (i == 0) {
+            r = channel;
+          }
+          else if (i == 1) {
+            g = channel;
+          }
+          else {
+            b = channel;
+          }
+        }
+        res = combine(r, g, b);
+        break;
+      }
       case MA_RAMP_MULT:
         res = value1 * (val(1.0f) - factor + factor * value2);
         break;
