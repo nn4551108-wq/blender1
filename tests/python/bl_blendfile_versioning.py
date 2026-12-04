@@ -526,11 +526,11 @@ class TestBlendFileOpenLinkSaveAllTestFiles(TestHelper):
             # Data owned by multiple pointers.
             "invalid_shared_material_bits.blend": (
                 (OSError, RuntimeError),
-                "Corrupt .blend file, data referenced by multiple owners"
+                "Read block of data unexpectedly used more than once"
             ),
             "invalid_shared_socket_default_value.blend": (
                 (OSError, RuntimeError),
-                "Corrupt .blend file, data referenced by multiple owners"
+                "Read block of data unexpectedly used more than once"
             ),
         }
 

@@ -209,6 +209,7 @@ static void *read_struct_and_validate_size(FileData *fd,
                                            const int id_type_index,
                                            const int64_t min_size);
 static BHead *find_bhead_from_code_name(FileData *fd, const short idcode, const char *name);
+static void blo_readfile_invalidate_current(FileData *fd, const char *message);
 
 struct BHeadN {
   BHeadN *next, *prev;
@@ -289,18 +290,20 @@ struct NewAddress {
 };
 ENUM_OPERATORS(NewAddress::Tag);
 
-static bool newdataadr_entry_increase_user(NewAddress *entry, const bool allow_multi_users)
+static bool newdataadr_entry_increase_user(FileData *fd,
+                                           NewAddress *entry,
+                                           const bool allow_multi_users)
 {
   entry->nr++;
   if (allow_multi_users) {
     entry->tag |= NewAddress::Tag::IS_SHARED;
   }
   else if (entry->nr > 1 && !flag_is_set(entry->tag, NewAddress::Tag::IS_SHARED)) {
-    CLOG_ERROR(&LOG, "Read block of data unexpectedly used more than once.");
+    blo_readfile_invalidate_current(fd, "Read block of data unexpectedly used more than once");
     return false;
   }
   else if (entry->nr < 0) {
-    CLOG_ERROR(&LOG, "Read block of data unexpectedly used more than MAX_INT times.");
+    blo_readfile_invalidate_current(fd, "Read block of data unexpectedly used more MAX_INT times");
     return false;
   }
   return true;
@@ -378,7 +381,8 @@ void blo_do_versions_oldnewmap_insert(OldNewMap *onm,
   oldnewmap_insert(onm, oldaddr, newaddr, nr);
 }
 
-static void *oldnewmap_lookup_and_inc(OldNewMap *onm,
+static void *oldnewmap_lookup_and_inc(FileData *fd,
+                                      OldNewMap *onm,
                                       const void *addr,
                                       const bool increase_users,
                                       const bool allow_multi_users,
@@ -388,7 +392,7 @@ static void *oldnewmap_lookup_and_inc(OldNewMap *onm,
   if (entry == nullptr) {
     return nullptr;
   }
-  if (increase_users && !newdataadr_entry_increase_user(entry, allow_multi_users)) {
+  if (increase_users && !newdataadr_entry_increase_user(fd, entry, allow_multi_users)) {
     return nullptr;
   }
   if (r_alloc_len) {
@@ -398,14 +402,17 @@ static void *oldnewmap_lookup_and_inc(OldNewMap *onm,
 }
 
 /* for libdata, NewAddress.nr has ID code, no increment */
-static void *oldnewmap_liblookup(OldNewMap *onm, const void *addr, const bool is_linked_only)
+static void *oldnewmap_liblookup(FileData *fd,
+                                 OldNewMap *onm,
+                                 const void *addr,
+                                 const bool is_linked_only)
 {
   if (addr == nullptr) {
     return nullptr;
   }
 
   ID *id = static_cast<ID *>(
-      oldnewmap_lookup_and_inc(onm, addr, false, /*allow_multi_users=*/false));
+      oldnewmap_lookup_and_inc(fd, onm, addr, false, /*allow_multi_users=*/false));
   if (id == nullptr) {
     return nullptr;
   }
@@ -1591,14 +1598,14 @@ short BLO_version_from_file(const char *filepath)
 static void *newdataadr(FileData *fd, const void *adr, int64_t *r_alloc_len = nullptr)
 {
   return oldnewmap_lookup_and_inc(
-      fd->datamap, adr, true, /*allow_multi_users=*/false, r_alloc_len);
+      fd, fd->datamap, adr, true, /*allow_multi_users=*/false, r_alloc_len);
 }
 
 /* Only direct data-blocks. */
 static void *newdataadr_no_us(FileData *fd, const void *adr, int64_t *r_alloc_len = nullptr)
 {
   return oldnewmap_lookup_and_inc(
-      fd->datamap, adr, false, /*allow_multi_users=*/false, r_alloc_len);
+      fd, fd->datamap, adr, false, /*allow_multi_users=*/false, r_alloc_len);
 }
 
 /**
@@ -1612,13 +1619,13 @@ static NewAddress *newdataadr_entry(FileData *fd, const void *adr)
 
 void *blo_read_get_new_globaldata_address(FileData *fd, const void *adr)
 {
-  return oldnewmap_lookup_and_inc(fd->globmap, adr, true, /*allow_multi_users=*/true);
+  return oldnewmap_lookup_and_inc(fd, fd->globmap, adr, true, /*allow_multi_users=*/true);
 }
 
 /* only lib data */
 static void *newlibadr(FileData *fd, ID * /*self_id*/, const bool is_linked_only, const void *adr)
 {
-  return oldnewmap_liblookup(fd->libmap, adr, is_linked_only);
+  return oldnewmap_liblookup(fd, fd->libmap, adr, is_linked_only);
 }
 
 void *blo_do_versions_newlibadr(FileData *fd,
@@ -6657,7 +6664,7 @@ void *blo_read_struct_impl(BlendDataReader *reader,
   }
   void *new_address = blo_verify_data_address(
       reader->fd, entry->newp, old_address, entry->alloc_len, expected_size);
-  if (new_address && !newdataadr_entry_increase_user(entry, allow_multi_users)) {
+  if (new_address && !newdataadr_entry_increase_user(reader->fd, entry, allow_multi_users)) {
     return nullptr;
   }
   return new_address;
@@ -6735,7 +6742,7 @@ bool blo_read_array_impl(BlendDataReader *reader,
     }
   }
   BLI_assert((reader->fd->flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
-  if (!newdataadr_entry_increase_user(entry, allow_multi_users)) {
+  if (!newdataadr_entry_increase_user(reader->fd, entry, allow_multi_users)) {
     *ptr_p = nullptr;
     return false;
   }
@@ -6847,7 +6854,7 @@ void BLO_read_struct_list_with_type_size(BlendDataReader *reader,
       continue;
     }
 
-    newdataadr_entry_increase_user(entry, false);
+    newdataadr_entry_increase_user(fd, entry, false);
     ln->next = nullptr;
     ln->prev = prev;
     if (prev) {
@@ -6877,7 +6884,7 @@ void *blo_read_struct_with_type_size_impl(BlendDataReader *reader,
   {
     return nullptr;
   }
-  newdataadr_entry_increase_user(entry, false);
+  newdataadr_entry_increase_user(fd, entry, false);
   return new_address;
 }
 
@@ -6965,7 +6972,7 @@ bool blo_read_pointer_array_impl(BlendDataReader *reader, const int64_t array_si
     return false;
   }
 
-  newdataadr_entry_increase_user(entry, false);
+  newdataadr_entry_increase_user(fd, entry, false);
   void *orig_array = entry->newp;
   void *final_array = nullptr;
 
