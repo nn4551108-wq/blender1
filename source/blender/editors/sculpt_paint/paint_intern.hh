@@ -305,6 +305,16 @@ struct PaintStroke : NonCopyable, NonMovable {
 
   void line_end(bContext *C, wmOperator *op, float2 mouse);
   bool curve_end(bContext *C, wmOperator *op);
+  void update_line_stroke(const wmEvent *event,
+                          const Brush &brush,
+                          PaintMode mode,
+                          bool first_modal);
+  bool update_stroke_step(bContext *C,
+                          wmOperator *op,
+                          const Brush &brush,
+                          const PaintSample &sample_average,
+                          float pressure,
+                          PaintMode mode);
 };
 
 float2 paint_stroke_jitter_pos(Paint *paint,
