@@ -1,6 +1,6 @@
 Referenced by issue #154501, Regression: Sequencer: proxies of EXR files are too dark
 Referenced by issue #141780, Images rotate bacwards
-Referenced by issue #141577, UVs are destroyed when exporting FBX with subdivision modifier
+Referenced by issue #141577, IO: Exporting meshes with subdivision adds random UV overlaps (FBX, but also others)
 Referenced by issue #141568, Compositor Levels Node Bug
 Referenced by issue #141560, Grease Pencil Z Pass not affecting Realtime Viewport
 Referenced by issue #141550, Editor outline blurry at normal DPI
