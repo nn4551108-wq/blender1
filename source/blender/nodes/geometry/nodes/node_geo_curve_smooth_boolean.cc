@@ -626,6 +626,32 @@ static Array<float2> ab_to_xy_line_point(const float2 ab,
   return {float2(x0, y0), float2(x1, y1)};
 }
 
+static Array<float2> ab_to_xy_site(const float2 ab, const SiteInfo &site_i, const SiteInfo &site_j)
+{
+  if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Line) {
+    const float2 &e00 = site_i.vert.co;
+    const float2 &e01 = site_i.other_vert.co;
+    const float2 &e10 = site_j.vert.co;
+    const float2 &e11 = site_j.other_vert.co;
+    return {ab_to_xy_2_line(ab, e00, e01, e10, e11)};
+  }
+  else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Line) {
+    const float2 &p0 = site_i.vert.co;
+    const float2 &e10 = site_j.vert.co;
+    const float2 &e11 = site_j.other_vert.co;
+    return ab_to_xy_line_point(ab, e10, e11, p0);
+  }
+  else if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Point) {
+    return {};
+  }
+  else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Point) {
+    return {};
+  }
+
+  BLI_assert_unreachable();
+  return {};
+};
+
 static Vector<SiteInfo> create_sites(const bke::CurvesGeometry &curves,
                                      const IndexMask &strokes,
                                      const float4x4 &transform)
@@ -810,36 +836,17 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
     const SiteInfo &site_i = vori_a.sites[cell_i];
     const SiteInfo &site_j = vori_b.sites[cell_j];
 
-    auto add_ab_to_xy = [&](const float2 ab) {
-      if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Line) {
-        const float2 &e00 = site_i.vert.co;
-        const float2 &e01 = site_i.other_vert.co;
-        const float2 &e10 = site_j.vert.co;
-        const float2 &e11 = site_j.other_vert.co;
-        points.append(ab_to_xy_2_line(ab, e00, e01, e10, e11));
-        point_offset++;
-        return;
-      }
-      else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Line) {
-        const float2 &p0 = site_i.vert.co;
-        const float2 &e10 = site_j.vert.co;
-        const float2 &e11 = site_j.other_vert.co;
-        Array<float2> xy = ab_to_xy_line_point(ab, e10, e11, p0);
-        points.extend(xy);
-        point_offset += xy.size();
-        return;
-      }
-      else {
-        return;
-      }
-      BLI_assert_unreachable();
-    };
-
     if (points_offsets.is_empty() || points_offsets.last() != point_offset) {
       points_offsets.append(point_offset);
     }
-    for (const int i : ab_points.index_range()) {
-      add_ab_to_xy(ab_points[i]);
+
+    for (const int n : ab_points.index_range()) {
+      const Array<float2> xy_points = ab_to_xy_site(ab_points[n], site_i, site_j);
+
+      for (const int k : xy_points.index_range()) {
+        points.append(xy_points[k]);
+        point_offset++;
+      }
     }
   };
 
@@ -1537,9 +1544,9 @@ static void node_geo_exec(GeoNodeExecParams params)
         }
 
         const algo::VoronoiDiagram vori_a = algo::create_curves_center_line(
-            curves, IndexRange::from_single(0), viewinv);
+            curves, curves.curves_range().take_front(1), viewinv);
         const algo::VoronoiDiagram vori_b = algo::create_curves_center_line(
-            curves, IndexRange::from_single(1), viewinv);
+            curves, curves.curves_range().drop_front(1), viewinv);
 
         const float smooth_k = 1.0f;
         curves = algo::create_smooth_curves(vori_a, vori_b, smooth_k);
