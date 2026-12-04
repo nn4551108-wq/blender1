@@ -1549,8 +1549,16 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
     }
   }
 
+  const bool is_start_button_event = (event->type == event_type_) && !first_modal;
+  const bool is_confirm_event = ELEM(event->type, EVT_RETKEY, EVT_SPACEKEY);
+  const bool is_motion_event = ISMOUSE_MOTION(event->type);
+  const bool is_airbrush = br->stroke_method == BRUSH_STROKE_AIRBRUSH;
+  const bool is_airbrush_timer_event = is_airbrush && (event->type == TIMER) &&
+                                       (event->customdata == timer_);
+  const bool is_line_stroke = br->stroke_method == BRUSH_STROKE_LINE;
+
   float2 mouse;
-  if (event->type == event_type_ && !first_modal) {
+  if (is_start_button_event) {
     if (event->val == KM_RELEASE) {
       mouse = {float(event->mval[0]), float(event->mval[1])};
       if (this->constrain_line) {
@@ -1561,12 +1569,12 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
       return OPERATOR_FINISHED;
     }
   }
-  else if (ELEM(event->type, EVT_RETKEY, EVT_SPACEKEY)) {
+  else if (is_confirm_event) {
     this->line_end(C, op, sample_average.mouse);
     this->done(C, false);
     return OPERATOR_FINISHED;
   }
-  else if (br->stroke_method == BRUSH_STROKE_LINE) {
+  else if (is_line_stroke) {
     if (event->modifier & KM_ALT) {
       this->constrain_line = true;
     }
@@ -1578,7 +1586,7 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
     if (this->constrain_line) {
       paint_stroke_line_constrain(this->last_mouse_position, this->constrained_pos, mouse);
     }
-    if (stroke_started_ && (first_modal || ISMOUSE_MOTION(event->type))) {
+    if (stroke_started_ && (first_modal || is_motion_event)) {
       if ((br->mtex.brush_angle_mode & MTEX_ANGLE_RAKE) ||
           (br->mask_mtex.brush_angle_mode & MTEX_ANGLE_RAKE))
       {
@@ -1587,35 +1595,28 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
       BKE_paint_calculate_rake_rotation(*paint, *br, mouse, mode, true, true);
     }
   }
-  else if (first_modal ||
-           /* regular dabs */
-           (!(br->stroke_method == BRUSH_STROKE_AIRBRUSH) && ISMOUSE_MOTION(event->type)) ||
-           /* airbrush */
-           ((br->stroke_method == BRUSH_STROKE_AIRBRUSH) && event->type == TIMER &&
-            event->customdata == timer_))
-  {
-    if (paint_smooth_stroke(*this->brush,
-                            &sample_average,
-                            mode,
-                            brush_switch_mode_,
-                            zoom_2d_,
-                            this->last_mouse_position,
-                            last_pressure_,
-                            mouse,
-                            pressure))
-    {
-      if (stroke_started_) {
-        if (paint_space_stroke_enabled(*br, mode)) {
-          if (this->space_stroke(C, op, mouse, pressure)) {
-            needs_redraw = true;
-          }
-        }
-        else {
-          const float2 mouse_delta = mouse - this->last_mouse_position;
-          stroke_distance_ += math::length(mouse_delta);
-          this->add_step(C, op, mouse, pressure);
+  else if (first_modal || (!is_airbrush && is_motion_event) || is_airbrush_timer_event) {
+    const bool has_stroke_sample = paint_smooth_stroke(*this->brush,
+                                                       &sample_average,
+                                                       mode,
+                                                       brush_switch_mode_,
+                                                       zoom_2d_,
+                                                       this->last_mouse_position,
+                                                       last_pressure_,
+                                                       mouse,
+                                                       pressure) &&
+                                   stroke_started_;
+    if (has_stroke_sample) {
+      if (paint_space_stroke_enabled(*br, mode)) {
+        if (this->space_stroke(C, op, mouse, pressure)) {
           needs_redraw = true;
         }
+      }
+      else {
+        const float2 mouse_delta = mouse - this->last_mouse_position;
+        stroke_distance_ += math::length(mouse_delta);
+        this->add_step(C, op, mouse, pressure);
+        needs_redraw = true;
       }
     }
   }
