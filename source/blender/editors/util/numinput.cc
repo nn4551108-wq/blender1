@@ -617,8 +617,7 @@ bool handleNumInput(bContext *C, NumInput *n, const wmEvent *event)
     if (error) {
       ReportList *reports = CTX_wm_reports(C);
       printf("%s\n", error);
-      BKE_report(reports, RPT_ERROR, error);
-      BKE_report(reports, RPT_ERROR, "Numeric input evaluation");
+      BKE_reportf(reports, RPT_ERROR_INVALID_INPUT, "Numeric input evaluation: %s", error);
       MEM_delete(error);
     }
 
