@@ -124,7 +124,7 @@ static const EnumPropertyItem fbx_animation_mode[] = {
      0,
      "Actions",
      "Export one take per Action: assigned directly, through NLA strips, or unused Actions with a "
-     "slot for an exported object"},
+     "slot for an exported object. NLA strips that use part of an Action get their own take"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 

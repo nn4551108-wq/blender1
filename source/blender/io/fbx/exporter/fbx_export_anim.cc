@@ -12,6 +12,8 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <optional>
+#include <string>
 
 #include "ANIM_action.hh"
 #include "BKE_action.hh"
@@ -28,8 +30,8 @@
 #include "BLI_math_constants.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_memory_utils.hh"
-#include "BLI_string.hh"
 #include "BLI_set.hh"
+#include "BLI_string.hh"
 #include "BLI_vector_set.hh"
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -44,6 +46,8 @@
 #include "DNA_scene_types.h"
 #include "RNA_access.hh"
 #include "RNA_path.hh"
+
+#include <fmt/format.h>
 
 #include "fbx_export.hh"
 #include "fbx_export_camera.hh"
@@ -360,37 +364,68 @@ using ActionBindings = Map<const ID *, animrig::slot_handle_t>;
 struct ActionTake {
   bAction *action;
   ActionBindings bindings;
+  /* The Action name, or the strip name for NLA strips that use part of the Action. */
+  std::string name;
+  /* Action frame range of such strips. */
+  std::optional<float2> strip_range;
+};
+
+struct TakeCollection {
+  Vector<ActionTake> takes;
+  Map<const bAction *, int64_t> action_takes;
+  /* Strips that use the same part of an Action share a take. */
+  Map<std::pair<const bAction *, float2>, int64_t> strip_takes;
+  /* Targets with strips that use part of an Action: these strips are their clips, so the target
+   * is not animated by the whole Action take. */
+  Set<std::pair<const bAction *, const ID *>> partial_strip_targets;
 };
 
 static void add_action_binding(bAction *action,
                                animrig::slot_handle_t slot,
                                const ID &id,
-                               Map<bAction *, int64_t> &take_indices,
-                               Vector<ActionTake> &takes)
+                               TakeCollection &collection)
 {
   if (!action || !action->wrap().is_slot_animated(slot)) {
     return;
   }
-  const int64_t take_index = take_indices.lookup_or_add_cb(action, [&]() {
-    takes.append({action, {}});
-    return takes.size() - 1;
+  const int64_t take_index = collection.action_takes.lookup_or_add_cb(action, [&]() {
+    collection.takes.append({action, {}, BKE_id_name(action->id)});
+    return collection.takes.size() - 1;
   });
   /* A take can animate each target once. Keep the active binding, or the first strip binding. */
-  takes[take_index].bindings.add(&id, slot);
+  collection.takes[take_index].bindings.add(&id, slot);
 }
 
+/* Strips that use part of their Action (e.g. clips cut from one long Action) get their own takes,
+ * named after the strip. Strip timing and blending belong to Scene mode. */
 static void collect_strip_bindings(const ListBaseT<NlaStrip> &strips,
                                    const ID &id,
-                                   Map<bAction *, int64_t> &take_indices,
-                                   Vector<ActionTake> &takes)
+                                   TakeCollection &collection)
 {
   for (const NlaStrip &strip : strips) {
-    if (strip.type == NLASTRIP_TYPE_CLIP) {
-      add_action_binding(strip.act, strip.action_slot_handle, id, take_indices, takes);
+    if (strip.type == NLASTRIP_TYPE_META) {
+      collect_strip_bindings(strip.strips, id, collection);
+      continue;
     }
-    else if (strip.type == NLASTRIP_TYPE_META) {
-      collect_strip_bindings(strip.strips, id, take_indices, takes);
+    bAction *action = strip.act;
+    if (strip.type != NLASTRIP_TYPE_CLIP || !action ||
+        !action->wrap().is_slot_animated(strip.action_slot_handle))
+    {
+      continue;
     }
+    const float2 range = action->wrap().get_frame_range();
+    const float2 strip_range(strip.actstart, strip.actend);
+    if (strip_range.x <= range.x + 1e-4f && strip_range.y >= range.y - 1e-4f) {
+      add_action_binding(action, strip.action_slot_handle, id, collection);
+      continue;
+    }
+    collection.partial_strip_targets.add({action, &id});
+    const int64_t take_index = collection.strip_takes.lookup_or_add_cb(
+        {action, strip_range}, [&]() {
+          collection.takes.append({action, {}, strip.name, strip_range});
+          return collection.takes.size() - 1;
+        });
+    collection.takes[take_index].bindings.add(&id, strip.action_slot_handle);
   }
 }
 
@@ -424,11 +459,11 @@ static bool slot_paths_resolve(const animrig::Action &action,
  * resolving on the target. */
 static void collect_unassigned_bindings(Main &bmain,
                                         Span<const ID *> targets,
-                                        Map<bAction *, int64_t> &take_indices,
-                                        Vector<ActionTake> &takes)
+                                        TakeCollection &collection)
 {
   for (bAction &dna_action : bmain.actions) {
-    if (ID_REFCOUNTING_USERS(&dna_action.id) > 0 || take_indices.contains(&dna_action)) {
+    if (ID_REFCOUNTING_USERS(&dna_action.id) > 0 || collection.action_takes.contains(&dna_action))
+    {
       continue;
     }
     animrig::Action &action = dna_action.wrap();
@@ -440,7 +475,7 @@ static void collect_unassigned_bindings(Main &bmain,
       const animrig::Slot *slot = animrig::generic_slot_for_autoassign(
           *id, action, adt->last_slot_identifier);
       if (slot && slot_paths_resolve(action, slot->handle, *id)) {
-        add_action_binding(&dna_action, slot->handle, *id, take_indices, takes);
+        add_action_binding(&dna_action, slot->handle, *id, collection);
       }
     }
   }
@@ -798,7 +833,7 @@ static bool bake_animation(FbxExportContext &ctx,
 
   const ufbxw_anim_stack stack = action ? ufbxw_create_anim_stack(ctx.fbx) :
                                           ufbxw_get_default_anim_stack(ctx.fbx);
-  ufbxw_set_name(ctx.fbx, stack.id, action ? BKE_id_name(action->id) : BKE_id_name(scene.id));
+  ufbxw_set_name(ctx.fbx, stack.id, take ? take->name.c_str() : BKE_id_name(scene.id));
   ufbxw_anim_stack_set_time_range(ctx.fbx, stack, times.first(), times.last());
   ufbxw_anim_stack_set_reference_time_range(ctx.fbx, stack, times.first(), times.last());
   const ufbxw_anim_layer layer = action ? ufbxw_create_anim_layer(ctx.fbx, stack) :
@@ -874,7 +909,7 @@ bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
     }
   };
   ActionIsolation isolation(ctx);
-  
+
   /* Switch armatures out of Rest Position display mode, so that we can actually evaluate
    * their animation. They are restored back after sampling. */
   Set<bArmature *> rest_armatures;
@@ -938,8 +973,7 @@ bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
   for (const FbxExportShapeKey &shape_key : ctx.shape_keys) {
     targets.add(&shape_key.key->id);
   }
-  Map<bAction *, int64_t> take_indices;
-  Vector<ActionTake> takes;
+  TakeCollection collection;
   /* Keep takes from active assignments ahead of takes found only in strips or unassigned Actions,
    * and order each group by name. Importers often use the first take that animates an object. */
   for (const ID *id : targets) {
@@ -948,22 +982,45 @@ bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
       add_action_binding(tweaking ? adt->tmpact : adt->action,
                          tweaking ? adt->tmp_slot_handle : adt->slot_handle,
                          *id,
-                         take_indices,
-                         takes);
+                         collection);
     }
   }
-  const int64_t active_takes = takes.size();
-  /* Muted tracks can contain stashed Actions. Strip timing and blending belong to Scene mode. */
+  const int64_t active_takes = collection.takes.size();
+  /* Muted tracks can contain stashed Actions. */
   for (const ID *id : targets) {
     if (const AnimData *adt = BKE_animdata_from_id(id)) {
       for (const NlaTrack &track : adt->nla_tracks) {
-        collect_strip_bindings(track.strips, *id, take_indices, takes);
+        collect_strip_bindings(track.strips, *id, collection);
       }
     }
   }
-  collect_unassigned_bindings(*ctx.bmain, targets, take_indices, takes);
+  collect_unassigned_bindings(*ctx.bmain, targets, collection);
+  Vector<ActionTake> &takes = collection.takes;
+  for (ActionTake &take : takes) {
+    if (!take.strip_range) {
+      take.bindings.remove_if([&](const auto item) {
+        return collection.partial_strip_targets.contains({take.action, item.key});
+      });
+    }
+  }
+  /* Strip takes get a number suffix when their name is already used. Takes without bindings are
+   * not written. */
+  Set<std::string> names;
+  for (const ActionTake &take : takes) {
+    if (!take.strip_range && !take.bindings.is_empty()) {
+      names.add(take.name);
+    }
+  }
+  for (ActionTake &take : takes) {
+    if (take.strip_range && !take.bindings.is_empty()) {
+      const std::string name = take.name;
+      for (int i = 1; !names.add(take.name); i++) {
+        take.name = fmt::format("{}.{:03}", name, i);
+      }
+    }
+  }
   const auto by_name = [](const ActionTake &a, const ActionTake &b) {
-    return BLI_strcasecmp_natural(BKE_id_name(a.action->id), BKE_id_name(b.action->id)) < 0;
+    return BLI_strcasecmp_natural(a.name.c_str(), b.name.c_str()) < 0;
   };
   std::stable_sort(takes.begin(), takes.begin() + active_takes, by_name);
   std::stable_sort(takes.begin() + active_takes, takes.end(), by_name);
@@ -971,7 +1028,7 @@ bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
   /* Actions are evaluated in their own time, without scene time remapping. */
   scene.r.framelen = 1.0f;
   for (const ActionTake &take : takes) {
-    float2 range = take.action->wrap().get_frame_range();
+    float2 range = take.strip_range ? *take.strip_range : take.action->wrap().get_frame_range();
     if (range.x > range.y) {
       continue;
     }

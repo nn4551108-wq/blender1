@@ -535,6 +535,51 @@ class FBXExportTest(unittest.TestCase):
         wag_paths = {fcurve.data_path for fcurve in wag_fcurves}
         self.assertIn('pose.bones["Head"].location', wag_paths)
 
+    def test_action_takes_partial_nla_strips(self):
+        def strips(obj, ranges):
+            """One NLA track per ``(name, action start, action end)`` strip of the object's Action."""
+            action = obj.animation_data.action
+            for name, start, end in ranges:
+                strip = obj.animation_data.nla_tracks.new().strips.new(name, int(start), action)
+                strip.action_frame_start, strip.action_frame_end = start, end
+
+        # One Action cut into clips by strips: a take per clip, and no take for the whole Action,
+        # even though it is also assigned directly.
+        bird = self.empty('Bird')
+        key_location_x(bird, ((0, 0), (2, 1), (38, 5), (40, 6)))
+        bird.animation_data.action.name = 'Perch'
+        strips(bird, (('FlightIdle', 0, 2), ('FlightTransition', 2, 38), ('perchIdle', 38, 40)))
+        # A strip named like another take gets a suffix.
+        walker = self.empty('Walker')
+        key_location_x(walker, ((1, 0), (10, 3)))
+        walker.animation_data.action.name = 'Walk'
+        strips(walker, (('Dance', 1, 5),))
+        # Strips using the whole Action do not add takes.
+        dancer = self.empty('Dancer')
+        key_location_x(dancer, ((1, 0), (4, 1)))
+        dancer.animation_data.action.name = 'Dance'
+        strips(dancer, (('DanceStrip', 1, 4),))
+        dancer.animation_data.action = None
+
+        text = self.export(ascii=True, animation_mode='ACTIONS')
+        stacks = re.findall(r'AnimationStack: \d+, "AnimStack::([^"]*)"', text)
+        self.assertEqual(stacks, ['Dance', 'Dance.001', 'FlightIdle', 'FlightTransition', 'perchIdle'])
+
+        self.import_exported(anim_offset=0)
+        actions = bpy.data.actions
+        for name, (start, end) in {'FlightIdle': (0, 1), 'FlightTransition': (1, 5),
+                                   'perchIdle': (5, 6), 'Dance.001': (0, None)}.items():
+            with self.subTest(take=name):
+                fcurves = actions[name].layers[0].strips[0].channelbags[0].fcurves
+                fcurve = fcurves.find('location', index=0)
+                first, last = fcurve.range()
+                self.assertAlmostEqual(fcurve.evaluate(first), start, places=4)
+                if end is not None:
+                    self.assertAlmostEqual(fcurve.evaluate(last), end, places=4)
+        self.assertAlmostEqual(actions['Dance.001'].frame_range[1] - actions['Dance.001'].frame_range[0], 4)
+        self.assertAlmostEqual(actions['FlightTransition'].frame_range[1] -
+                               actions['FlightTransition'].frame_range[0], 36)
+
     def test_action_takes_unassigned_actions_use_assignable_slot(self):
         def clip(name, slot_name, keys):
             """Action keying location X in a slot named ``slot_name``, kept only by a fake user."""
