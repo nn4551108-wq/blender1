@@ -29,8 +29,6 @@
 
 namespace blender {
 
-#define VFONT_BLF_SIZE 16
-
 extern const void *builtin_font_data;
 extern int builtin_font_size;
 
@@ -65,7 +63,7 @@ VFontData *BKE_vfontdata_from_freetypefont(PackedFile *pf)
     BKE_vfontdata_metrics_get_defaults(&vfd->metrics);
   }
 
-  BLF_size(fontid, VFONT_BLF_SIZE);
+  BLF_size(fontid, 16);
   vfd->variations_num = BLF_get_variation_coords(
       fontid, vfd->variation_tags, vfd->variation_values, BLF_VARIATIONS_MAX);
 
@@ -138,7 +136,7 @@ VChar *BKE_vfontdata_char_from_freetypefont(VFont *vfont, uint character)
   VChar *che = MEM_new_zeroed<VChar>("objfnt_char");
 
   /* need to set a size for embolden, etc. */
-  BLF_size(font_id, VFONT_BLF_SIZE);
+  BLF_size(font_id, 16);
 
   if (!BLF_character_to_curves(font_id,
                                character,
@@ -183,7 +181,7 @@ VChar *BKE_vfontdata_glyph_from_freetypefont(VFont *vfont, uint glyph_index)
   VChar *che = MEM_new_zeroed<VChar>("objfnt_char");
 
   /* need to set a size for embolden, etc. */
-  BLF_size(font_id, VFONT_BLF_SIZE);
+  BLF_size(font_id, 16);
 
   if (!BLF_glyph_to_curves(font_id,
                            glyph_index,

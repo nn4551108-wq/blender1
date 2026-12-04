@@ -308,12 +308,6 @@ void BKE_vfont_builtin_register(const void *mem, int size)
 
 Span<uint8_t> BKE_vfont_file_data(const VFont *vfont)
 {
-  if (BKE_vfont_is_builtin(vfont)) {
-    if (builtin_font_data == nullptr) {
-      return {};
-    }
-    return {static_cast<const uint8_t *>(builtin_font_data), builtin_font_size};
-  }
   if (vfont->temp_pf) {
     return {static_cast<const uint8_t *>(vfont->temp_pf->data), vfont->temp_pf->size};
   }
