@@ -543,16 +543,19 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
       BKE_report(op->reports, RPT_WARNING, "Set a clone source before painting");
       return false;
     }
-    float2 position;
-    if (ED_view3d_project_float_global(
-            this->vc.region, *ss.paint_clone_source_location, position, V3D_PROJ_TEST_CLIP_NEAR) !=
-        V3D_PROJ_RET_OK)
-    {
-      /* TODO: What should happen in this case? Is an error fine? */
-      BKE_report(op->reports, RPT_WARNING, "Clone source is not in view");
-      return false;
+    if (!ss.paint_clone_source_offset) {
+      float2 position;
+      if (ED_view3d_project_float_global(this->vc.region,
+                                         *ss.paint_clone_source_location,
+                                         position,
+                                         V3D_PROJ_TEST_CLIP_NEAR) != V3D_PROJ_RET_OK)
+      {
+        /* TODO: What should happen in this case? Is an error fine? */
+        BKE_report(op->reports, RPT_WARNING, "Clone source is not in view");
+        return false;
+      }
+      clone_source_position = position;
     }
-    clone_source_position = position;
   }
 
   StrokeCache &cache = *ss.cache;
@@ -821,10 +824,6 @@ void ExperimentalTexturePaintStroke::done(bool is_cancel, bool stroke_started)
     WM_event_add_notifier(this->evil_C, NC_IMAGE | NA_PAINTING, image);
 
     DEG_id_tag_update(&image->id, ID_RECALC_SYNC_TO_EVAL);
-  }
-
-  if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
-    ss.paint_clone_source_offset.reset();
   }
 }
 
