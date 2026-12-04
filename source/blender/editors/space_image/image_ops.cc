@@ -2937,7 +2937,7 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
             &orig_float_pixels[ibuf->channels * (source_pixel_x + source_pixel_y * size_x)];
         float *target_pixel = &float_pixels[ibuf->channels * (x + y * size_x)];
 
-        copy_v4_v4(target_pixel, source_pixel);
+        std::copy(source_pixel, source_pixel + ibuf->channels, target_pixel);
       }
     }
     MEM_delete(orig_float_pixels);
@@ -2957,7 +2957,7 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
             &orig_char_pixels[ibuf->channels * (source_pixel_x + source_pixel_y * size_x)];
         uchar *target_pixel = &char_pixels[ibuf->channels * (x + y * size_x)];
 
-        copy_v4_v4_uchar(target_pixel, source_pixel);
+        std::copy(source_pixel, source_pixel + ibuf->channels, target_pixel);
       }
     }
     MEM_delete(orig_char_pixels);
