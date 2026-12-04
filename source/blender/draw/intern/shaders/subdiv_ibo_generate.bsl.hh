@@ -130,20 +130,6 @@ struct LinesThresholdResources {
     }
     return other_quad;
   }
-
-  bool is_edge_hidden_by_threshold(uint quad_index,
-                                   uint corner_index,
-                                   uint next_corner_index,
-                                   float3 face_normal) const
-  {
-    const int quad_other = find_other_quad(quad_index, corner_index, next_corner_index);
-    if (quad_other == -1) {
-      /* Boundary or non-manifold edge: always visible. */
-      return false;
-    }
-    const float3 face_normal_other = quad_face_normal(uint(quad_other * 4));
-    return dot(face_normal, face_normal_other) > cos_threshold;
-  }
 };
 
 [[compute, local_size(SUBDIV_GROUP_SIZE)]]
@@ -173,15 +159,31 @@ void lines_threshold_main([[resource_table]] const SubdivResources &srt,
     uint vertex_index = start_loop_index + i;
     uint next_vertex_index = start_loop_index + (i + 1) % 4;
 
-    if (face_hidden || (res.input_edge_draw_flag[vertex_index] == 0) ||
-        res.is_edge_hidden_by_threshold(quad_index, vertex_index, next_vertex_index, face_normal))
-    {
-      res.output_lines[line_offset + 0] = 0xffffffff;
-      res.output_lines[line_offset + 1] = 0xffffffff;
+    bool visible = !face_hidden && res.input_edge_draw_flag[vertex_index] != 0;
+    if (visible) {
+      const int quad_other = res.find_other_quad(quad_index, vertex_index, next_vertex_index);
+      /* Boundary and non-manifold edges are always visible. */
+      if (quad_other != -1) {
+        if (uint(quad_other) < quad_index) {
+          /* To avoid drawing a line twice, use the lowest index unless the other is hidden. */
+          const uint coarse_quad_other = poly_ofs.coarse_face_index_from_subdiv_quad_index(
+              uint(quad_other), uint(srt.shader_data.coarse_face_count));
+          visible = srt.shader_data.use_hide && res.is_face_hidden(coarse_quad_other);
+        }
+        if (visible) {
+          const float3 face_normal_other = res.quad_face_normal(uint(quad_other) * 4u);
+          visible = dot(face_normal, face_normal_other) <= res.cos_threshold;
+        }
+      }
     }
-    else {
+
+    if (visible) {
       res.output_lines[line_offset + 0] = vertex_index;
       res.output_lines[line_offset + 1] = next_vertex_index;
+    }
+    else {
+      res.output_lines[line_offset + 0] = 0xffffffff;
+      res.output_lines[line_offset + 1] = 0xffffffff;
     }
   }
 }
