@@ -141,7 +141,7 @@ static void reset_uv_map(Mesh *mesh, const StringRef name)
     uv_map.finish();
   }
 
-  DEG_id_tag_update(&mesh->id, 0);
+  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
 }
 
 void ED_mesh_uv_loop_reset(bContext *C, Mesh *mesh)
@@ -218,7 +218,7 @@ std::optional<std::string> ED_mesh_uv_add(
     reset_uv_map(mesh, unique_name);
   }
 
-  DEG_id_tag_update(&mesh->id, 0);
+  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
   WM_main_add_notifier(NC_GEOM | ND_DATA, mesh);
 
   return unique_name;
@@ -623,7 +623,7 @@ static wmOperatorStatus mesh_customdata_skin_add_exec(bContext *C, wmOperator * 
 
   BKE_mesh_ensure_skin_customdata(mesh);
 
-  DEG_id_tag_update(&mesh->id, 0);
+  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
   WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
 
   return OPERATOR_FINISHED;
