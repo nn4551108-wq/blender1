@@ -536,10 +536,23 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
   }
 
   SculptSession &ss = *this->object->runtime->sculpt_session;
-  if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE && !ss.clone_source_position) {
-    /* Clone brush needs a source to clone from. */
-    BKE_report(op->reports, RPT_WARNING, "Set a clone source before painting");
-    return false;
+  std::optional<float2> clone_source_position;
+  if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
+    if (!ss.paint_clone_source_location) {
+      /* Clone brush needs a source to clone from. */
+      BKE_report(op->reports, RPT_WARNING, "Set a clone source before painting");
+      return false;
+    }
+    float2 position;
+    if (ED_view3d_project_float_global(
+            this->vc.region, *ss.paint_clone_source_location, position, V3D_PROJ_TEST_CLIP_NEAR) !=
+        V3D_PROJ_RET_OK)
+    {
+      /* TODO: What should happen in this case? Is an error fine? */
+      BKE_report(op->reports, RPT_WARNING, "Clone source is not in view");
+      return false;
+    }
+    clone_source_position = position;
   }
 
   StrokeCache &cache = *ss.cache;
@@ -585,9 +598,9 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
 
   cursor_geometry_info_update(*this->depsgraph, *paint, nullptr, this->vc, base_, mouse, false);
 
-  if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE && !ss.clone_source_mouse) {
-    /* The picked source stays in place until the first stroke, then follows the mouse. */
-    ss.clone_source_mouse = mouse;
+  if (clone_source_position) {
+    /* The picked source stays in place until the stroke starts, then follows the mouse. */
+    ss.paint_clone_source_offset = *clone_source_position - mouse;
   }
 
   ED_image_undo_push_begin(op->type->name, PaintMode::Texture3D);
@@ -810,8 +823,8 @@ void ExperimentalTexturePaintStroke::done(bool is_cancel, bool stroke_started)
     DEG_id_tag_update(&image->id, ID_RECALC_SYNC_TO_EVAL);
   }
 
-  if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE && ss.clone_source_mouse) {
-    ss.clone_source_mouse.reset();
+  if (this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
+    ss.paint_clone_source_offset.reset();
   }
 }
 

@@ -17,6 +17,7 @@
 
 #include "BLI_listbase.hh"
 #include "BLI_math_color_c.hh"
+#include "BLI_math_matrix.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_rand.hh"
 #include "BLI_string.hh"
@@ -34,6 +35,7 @@
 #include "DNA_scene_types.h"
 
 #include "BKE_brush.hh"
+#include "BKE_bvh.hh"
 #include "BKE_colorband.hh"
 #include "BKE_context.hh"
 #include "BKE_image.hh"
@@ -62,6 +64,7 @@
 #include "ED_object.hh"
 #include "ED_paint.hh"
 #include "ED_screen.hh"
+#include "ED_view3d.hh"
 
 #include "WM_api.hh"
 #include "WM_message.hh"
@@ -621,7 +624,7 @@ void PAINT_OT_grab_clone(wmOperatorType *ot)
 /** \name Set Clone Source Operator
  * \{ */
 
-static bool clone_source_set_poll(bContext *C)
+static bool paint_clone_source_set_poll(bContext *C)
 {
   if (!USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
     return false;
@@ -634,58 +637,95 @@ static bool clone_source_set_poll(bContext *C)
   return brush && brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE;
 }
 
-static SculptSession *clone_source_sculpt_session(bContext *C)
+static SculptSession *paint_clone_source_sculpt_session(bContext *C)
 {
   Object *ob = CTX_data_active_object(C);
   return ob ? ob->runtime->sculpt_session : nullptr;
 }
 
-static void clone_source_position_set(SculptSession &ss, ARegion *region, const float2 &position)
+static std::optional<float3> clone_source_raycast(const Depsgraph &depsgraph,
+                                                  const ARegion &region,
+                                                  const View3D &v3d,
+                                                  const Object &ob,
+                                                  const float2 &position)
 {
-  ss.clone_source_position = position;
-  ss.clone_source_mouse.reset();
-  if (region) {
-    ED_region_tag_redraw(region);
+  float3 start;
+  float3 end;
+  if (!ED_view3d_win_to_segment_clipped(&depsgraph, &region, &v3d, position, start, end, true)) {
+    return std::nullopt;
   }
+  const Object &ob_eval = *DEG_get_evaluated(&depsgraph, &ob);
+  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(&ob_eval);
+  if (mesh_eval == nullptr || mesh_eval->faces_num == 0) {
+    return std::nullopt;
+  }
+  const float4x4 &world_to_object = ob_eval.world_to_object();
+  start = math::transform_point(world_to_object, start);
+  end = math::transform_point(world_to_object, end);
+
+  const bke::bvh::Ray ray(start, end - start, 1.0f);
+  const std::optional<bke::bvh::RayHit> hit = mesh_eval->bvh_tris().ray_intersect(ray);
+  if (!hit) {
+    return std::nullopt;
+  }
+  return math::transform_point(ob_eval.object_to_world(), hit->position(ray));
 }
 
-static void clone_source_set_end(bContext *C)
+static bool clone_source_location_set(
+    bContext *C, SculptSession &ss, ARegion &region, const View3D &v3d, const float2 &position)
+{
+  const Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
+  const Object &ob = *CTX_data_active_object(C);
+  ss.paint_clone_source_location = clone_source_raycast(depsgraph, region, v3d, ob, position);
+  ss.paint_clone_source_offset.reset();
+  ED_region_tag_redraw(&region);
+  return ss.paint_clone_source_location.has_value();
+}
+
+static void paint_clone_source_set_end(bContext *C)
 {
   wmWindow *win = CTX_wm_window(C);
   WM_cursor_modal_restore(win);
-  if (SculptSession *ss = clone_source_sculpt_session(C)) {
+  if (SculptSession *ss = paint_clone_source_sculpt_session(C)) {
     ss->is_clone_source_picking = false;
   }
   WM_cursor_overlay_tag_redraw(win, nullptr);
 }
 
-static wmOperatorStatus clone_source_set_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus paint_clone_source_set_exec(bContext *C, wmOperator *op)
 {
+  ARegion *region = CTX_wm_region(C);
+  const View3D *v3d = CTX_wm_view3d(C);
+  if (region == nullptr || region->regiontype != RGN_TYPE_WINDOW || v3d == nullptr) {
+    return OPERATOR_CANCELLED;
+  }
   const float2 position(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
-  clone_source_position_set(*clone_source_sculpt_session(C), CTX_wm_region(C), position);
+  if (!clone_source_location_set(C, *paint_clone_source_sculpt_session(C), *region, *v3d, position)) {
+    return OPERATOR_CANCELLED;
+  }
   return OPERATOR_FINISHED;
 }
 
-static wmOperatorStatus clone_source_set_invoke(bContext *C,
-                                                wmOperator *op,
-                                                const wmEvent * /*event*/)
+static wmOperatorStatus paint_clone_source_set_invoke(bContext *C,
+                                                      wmOperator *op,
+                                                      const wmEvent * /*event*/)
 {
   /* Wait for a click, both when invoked from a shortcut or from a button. */
   wmWindow *win = CTX_wm_window(C);
-  clone_source_sculpt_session(C)->is_clone_source_picking = true;
+  paint_clone_source_sculpt_session(C)->is_clone_source_picking = true;
   WM_cursor_modal_set(win, WM_CURSOR_CROSS);
   WM_cursor_overlay_tag_redraw(win, nullptr);
   WM_event_add_modal_handler(C, op);
   return OPERATOR_RUNNING_MODAL;
 }
 
-static wmOperatorStatus clone_source_set_modal(bContext *C,
-                                               wmOperator * /*op*/,
-                                               const wmEvent *event)
+static wmOperatorStatus paint_clone_source_set_modal(bContext *C,
+                                                     wmOperator * /*op*/,
+                                                     const wmEvent *event)
 {
-  SculptSession *ss = clone_source_sculpt_session(C);
+  SculptSession *ss = paint_clone_source_sculpt_session(C);
   if (ss == nullptr) {
-    clone_source_set_end(C);
+    paint_clone_source_set_end(C);
     return OPERATOR_CANCELLED;
   }
 
@@ -701,10 +741,10 @@ static wmOperatorStatus clone_source_set_modal(bContext *C,
 
   switch (event->val) {
     case CLONE_SOURCE_SET_MODAL_CANCEL:
-      clone_source_set_end(C);
+      paint_clone_source_set_end(C);
       return OPERATOR_CANCELLED;
     case CLONE_SOURCE_SET_MODAL_CONFIRM: {
-      clone_source_set_end(C);
+      paint_clone_source_set_end(C);
       bScreen *screen = CTX_wm_screen(C);
       ScrArea *area = BKE_screen_find_area_xy(screen, SPACE_VIEW3D, event->xy);
       ARegion *region = area ? BKE_area_find_region_xy(area, RGN_TYPE_WINDOW, event->xy) : nullptr;
@@ -713,19 +753,22 @@ static wmOperatorStatus clone_source_set_modal(bContext *C,
       }
       const float2 position(event->xy[0] - region->winrct.xmin,
                             event->xy[1] - region->winrct.ymin);
-      clone_source_position_set(*ss, region, position);
+      const View3D &v3d = *reinterpret_cast<const View3D *>(area->spacedata.first());
+      if (!clone_source_location_set(C, *ss, *region, v3d, position)) {
+        return OPERATOR_CANCELLED;
+      }
       return OPERATOR_FINISHED;
     }
   }
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void clone_source_set_cancel(bContext *C, wmOperator * /*op*/)
+static void paint_clone_source_set_cancel(bContext *C, wmOperator * /*op*/)
 {
-  clone_source_set_end(C);
+  paint_clone_source_set_end(C);
 }
 
-wmKeyMap *clone_source_set_modal_keymap(wmKeyConfig *keyconf)
+wmKeyMap *paint_clone_source_set_modal_keymap(wmKeyConfig *keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {CLONE_SOURCE_SET_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -752,13 +795,13 @@ void PAINT_OT_clone_source_set(wmOperatorType *ot)
 {
   ot->name = "Set Clone Source";
   ot->idname = "PAINT_OT_clone_source_set";
-  ot->description = "Set the screen position the clone brush samples from";
+  ot->description = "Set the location on the mesh surface the clone brush samples from";
 
-  ot->invoke = clone_source_set_invoke;
-  ot->modal = clone_source_set_modal;
-  ot->exec = clone_source_set_exec;
-  ot->cancel = clone_source_set_cancel;
-  ot->poll = clone_source_set_poll;
+  ot->invoke = paint_clone_source_set_invoke;
+  ot->modal = paint_clone_source_set_modal;
+  ot->exec = paint_clone_source_set_exec;
+  ot->cancel = paint_clone_source_set_cancel;
+  ot->poll = paint_clone_source_set_poll;
 
   RNA_def_float(ot->srna,
                 "mouse_x",

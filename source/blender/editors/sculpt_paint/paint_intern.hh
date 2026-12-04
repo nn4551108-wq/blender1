@@ -495,7 +495,7 @@ enum {
   CLONE_SOURCE_SET_MODAL_CANCEL = 1,
   CLONE_SOURCE_SET_MODAL_CONFIRM = 2,
 };
-wmKeyMap *clone_source_set_modal_keymap(wmKeyConfig *keyconf);
+wmKeyMap *paint_clone_source_set_modal_keymap(wmKeyConfig *keyconf);
 namespace ed::sculpt_paint {
 void PAINT_OT_sample_color(wmOperatorType *ot);
 }

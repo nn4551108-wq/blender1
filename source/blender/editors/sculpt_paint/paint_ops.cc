@@ -715,7 +715,7 @@ void ED_keymap_paint(wmKeyConfig *keyconf)
   WM_modalkeymap_assign(keymap, "PAINT_OT_weight_paint");
   WM_modalkeymap_assign(keymap, "PAINT_OT_image_paint");
 
-  clone_source_set_modal_keymap(keyconf);
+  paint_clone_source_set_modal_keymap(keyconf);
 
   /* Curves Sculpt mode. */
   keymap = WM_keymap_ensure(keyconf, "Sculpt Curves", SPACE_EMPTY, RGN_TYPE_WINDOW);

@@ -1348,8 +1348,18 @@ static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, v
   if (is_3d_clone_brush) {
     const rcti &winrct = pcontext.region->winrct;
     const float2 mouse(pcontext.mval - int2(winrct.xmin, winrct.ymin));
-    if (const std::optional<float2> source = pcontext.ss->paint_clone_source_position_get(mouse)) {
-      paint_cursor_draw_clone_source(pcontext, *source);
+    const SculptSession &ss = *pcontext.ss;
+    if (ss.paint_clone_source_offset) {
+      paint_cursor_draw_clone_source(pcontext, mouse + *ss.paint_clone_source_offset);
+    }
+    else if (ss.paint_clone_source_location) {
+      float2 source;
+      if (ED_view3d_project_float_global(
+              pcontext.region, *ss.paint_clone_source_location, source, V3D_PROJ_TEST_CLIP_NEAR) ==
+          V3D_PROJ_RET_OK)
+      {
+        paint_cursor_draw_clone_source(pcontext, source);
+      }
     }
   }
 }
