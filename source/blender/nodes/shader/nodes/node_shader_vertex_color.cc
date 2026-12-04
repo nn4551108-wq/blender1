@@ -65,20 +65,15 @@ static int node_shader_gpu_vertex_color(GPUMaterial *mat,
 
   GPUNodeLink *vertexColorLink;
 
-  for (bNodeSocket &sock : node->inputs) {
-    if (sock.typeinfo->type != SOCK_STRING) {
-      continue;
-    }
+  const bNodeSocket &sock = *node->input_by_identifier("Color Attribute"_ustr);
+  bNodeSocketValueString *value = (bNodeSocketValueString *)sock.default_value;
+  const char *layer_name = value->value;
 
-    bNodeSocketValueString *value = (bNodeSocketValueString *)sock.default_value;
-    const char *layer_name = value->value;
-
-    if (layer_name[0]) {
-      vertexColorLink = GPU_attribute(mat, CD_AUTO_FROM_NAME, layer_name);
-    }
-    else { /* Fall back on active render color attribute. */
-      vertexColorLink = GPU_attribute_default_color(mat);
-    }
+  if (layer_name[0]) {
+    vertexColorLink = GPU_attribute(mat, CD_AUTO_FROM_NAME, layer_name);
+  }
+  else { /* Fall back on active render color attribute. */
+    vertexColorLink = GPU_attribute_default_color(mat);
   }
 
   GPU_stack_link(mat, node, "node_vertex_color", in, out, vertexColorLink);

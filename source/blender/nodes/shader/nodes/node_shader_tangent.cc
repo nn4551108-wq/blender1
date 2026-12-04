@@ -80,19 +80,16 @@ static int node_shader_gpu_tangent(GPUMaterial *mat,
                                    GPUNodeStack *out)
 {
   NodeShaderTangent *attr = static_cast<NodeShaderTangent *>(node->storage);
-  for (bNodeSocket &sock : node->inputs) {
-    if (sock.typeinfo->type != SOCK_STRING) {
-      continue;
-    }
 
+  if (attr->direction_type == SHD_TANGENT_UVMAP) {
+    const bNodeSocket &sock = *node->input_by_identifier("UV Map"_ustr);
     bNodeSocketValueString *value = (bNodeSocketValueString *)sock.default_value;
     const char *uv_map = value->value;
 
-    if (attr->direction_type == SHD_TANGENT_UVMAP) {
-      return GPU_stack_link(
-          mat, node, "node_tangentmap", in, out, GPU_attribute(mat, CD_TANGENT, uv_map));
-    }
+    return GPU_stack_link(
+        mat, node, "node_tangentmap", in, out, GPU_attribute(mat, CD_TANGENT, uv_map));
   }
+
   GPUNodeLink *orco = GPU_attribute(mat, CD_ORCO, "");
 
   if (attr->axis == SHD_TANGENT_AXIS_X) {

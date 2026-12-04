@@ -60,21 +60,16 @@ static int node_shader_gpu_uvmap(GPUMaterial *mat,
 {
   NodeShaderUVMap *attr = static_cast<NodeShaderUVMap *>(node->storage);
 
-  for (bNodeSocket &sock : node->inputs) {
-    if (sock.typeinfo->type != SOCK_STRING) {
-      continue;
-    }
+  const bNodeSocket &sock = *node->input_by_identifier("UV Map"_ustr);
+  bNodeSocketValueString *value = (bNodeSocketValueString *)sock.default_value;
+  const char *uv_map = value->value;
 
-    bNodeSocketValueString *value = (bNodeSocketValueString *)sock.default_value;
-    const char *uv_map = value->value;
-
-    /* NOTE: using CD_AUTO_FROM_NAME instead of CD_MTFACE as geometry nodes may overwrite data
-     * which will also change the eCustomDataType. This will also make EEVEE and Cycles consistent.
-     * See #93179. */
-    GPUNodeLink *mtface = GPU_attribute(mat, CD_AUTO_FROM_NAME, uv_map);
-    GPU_stack_link(mat, node, "node_uvmap", in, out, mtface);
-    node_shader_gpu_bump_tex_coord(mat, node, &out[0].link);
-  }
+  /* NOTE: using CD_AUTO_FROM_NAME instead of CD_MTFACE as geometry nodes may overwrite data
+   * which will also change the eCustomDataType. This will also make EEVEE and Cycles consistent.
+   * See #93179. */
+  GPUNodeLink *mtface = GPU_attribute(mat, CD_AUTO_FROM_NAME, uv_map);
+  GPU_stack_link(mat, node, "node_uvmap", in, out, mtface);
+  node_shader_gpu_bump_tex_coord(mat, node, &out[0].link);
 
   return 1;
 }

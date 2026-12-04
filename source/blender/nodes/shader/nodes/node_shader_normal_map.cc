@@ -114,30 +114,25 @@ static int gpu_shader_normal_map(GPUMaterial *mat,
   GPU_link(mat, input_fn_name, GPU_shading_data(), &input_normal);
 
   switch (nm->space) {
-    case SHD_SPACE_TANGENT:
-      for (bNodeSocket &sock : node->inputs) {
-        if (sock.typeinfo->type != SOCK_STRING) {
-          continue;
-        }
+    case SHD_SPACE_TANGENT: {
+      const bNodeSocket &sock = *node->input_by_identifier("UV Map"_ustr);
+      bNodeSocketValueString *value = (bNodeSocketValueString *)sock.default_value;
+      const char *uv_map = value->value;
 
-        bNodeSocketValueString *value = (bNodeSocketValueString *)sock.default_value;
-        const char *uv_map = value->value;
-
-        GPU_material_flag_set(mat, GPU_MATFLAG_OBJECT_INFO);
-        /* We return directly from the node_normal_map as strength
-         * has already been applied for the tangent case */
-        GPU_link(mat,
-                 "node_normal_map",
-                 GPU_attribute(mat, CD_TANGENT, uv_map),
-                 strength,
-                 newnormal,
-                 input_normal,
-                 GPU_kernel_globals(),
-                 GPU_shading_data(),
-                 &out[0].link);
-        return true;
-      }
+      GPU_material_flag_set(mat, GPU_MATFLAG_OBJECT_INFO);
+      /* We return directly from the node_normal_map as strength
+       * has already been applied for the tangent case */
+      GPU_link(mat,
+               "node_normal_map",
+               GPU_attribute(mat, CD_TANGENT, uv_map),
+               strength,
+               newnormal,
+               input_normal,
+               GPU_kernel_globals(),
+               GPU_shading_data(),
+               &out[0].link);
       break;
+    }
     case SHD_SPACE_OBJECT:
     case SHD_SPACE_BLENDER_OBJECT:
       GPU_link(mat,
