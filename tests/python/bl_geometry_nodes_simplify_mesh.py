@@ -56,6 +56,18 @@ class SimplifyTree:
             node.outputs[0].default_value = value
         self.links.new(node.outputs[0], self.simplify.inputs[socket_name])
 
+    def link_selection_x_greater(self, value):
+        """Select faces whose center has an X coordinate greater than `value`."""
+        position = self.nodes.new('GeometryNodeInputPosition')
+        separate = self.nodes.new('ShaderNodeSeparateXYZ')
+        compare = self.nodes.new('FunctionNodeCompare')
+        compare.data_type = 'FLOAT'
+        compare.operation = 'GREATER_THAN'
+        compare.inputs["B"].default_value = value
+        self.links.new(position.outputs[0], separate.inputs[0])
+        self.links.new(separate.outputs["X"], compare.inputs["A"])
+        self.links.new(compare.outputs[0], self.simplify.inputs["Selection"])
+
     def evaluate(self, obj):
         mod = obj.modifiers.new("Simplify", 'NODES')
         mod.node_group = self.tree
@@ -142,6 +154,12 @@ def mesh_hash(mesh, uv_name=None):
     uv_layer = mesh.uv_layers[uv_name] if uv_name else mesh.uv_layers.active
     uv = [tuple(round(c, 5) for c in d.uv) for d in uv_layer.data] if uv_layer else []
     return hash((tuple(co), tuple(uv), tuple(tuple(p.vertices) for p in mesh.polygons)))
+
+
+def face_keys(mesh, faces=None):
+    """The faces as sets of rounded vertex positions, comparable between meshes."""
+    faces = mesh.polygons if faces is None else faces
+    return {frozenset(tuple(round(c, 5) for c in mesh.vertices[v].co) for v in poly.vertices) for poly in faces}
 
 
 def faces_without_vertices(mesh):
@@ -336,6 +354,63 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         anonymous = build(store_before=False)
         self.assertEqual(triangle_count(named), 400)
         self.assertEqual(mesh_hash(named, "UVMap"), mesh_hash(anonymous, "UVMap"))
+
+
+class SimplifyMeshSelectionTest(SimplifyMeshTestBase):
+
+    def test_unselected_faces_kept(self):
+        """Unselected faces stay exactly as they are, Target counts the selected triangles."""
+        obj = add_monkey()
+        selected = [p for p in obj.data.polygons if p.center.x > 0.001]
+        unselected = [p for p in obj.data.polygons if p.center.x <= 0.001]
+        selected_tris = sum(len(p.vertices) - 2 for p in selected)
+        target = 3 * round(selected_tris * 0.25)
+        tree = SimplifyTree()
+        tree.set_inputs(Target=target, Error=1.0)
+        tree.link_selection_x_greater(0.001)
+        mesh = tree.evaluate(obj)
+        self.assertValid(mesh)
+        result = face_keys(mesh)
+        kept = face_keys(obj.data, unselected)
+        self.assertTrue(kept <= result)
+        simplified_tris = sum(len(p.vertices) - 2 for p in mesh.polygons
+                              if frozenset(tuple(round(c, 5) for c in mesh.vertices[v].co)
+                                           for v in p.vertices) not in kept)
+        self.assertLessEqual(simplified_tris, target // 3)
+        self.assertGreater(simplified_tris, 0.8 * target // 3)
+        self.assertEqual(faces_without_vertices(mesh), 0)
+
+    def test_vertex_group_selection(self):
+        """
+        A vertex group as selection: the weights are averaged on the faces, so faces with any
+        vertex in the group are simplified. The others are kept, and so is the group.
+        """
+        obj = add_monkey()
+        group = obj.vertex_groups.new(name="Group")
+        group.add([v.index for v in obj.data.vertices if v.co.x > 0.3], 1.0, 'REPLACE')
+        in_group = {v.index for v in obj.data.vertices if v.co.x > 0.3}
+        unselected = [p for p in obj.data.polygons if not set(p.vertices) & in_group]
+        tree = SimplifyTree()
+        tree.set_inputs(Target=target_for(obj, 0.05), Error=1.0)
+        named = tree.nodes.new('GeometryNodeInputNamedAttribute')
+        named.data_type = 'FLOAT'
+        named.inputs["Name"].default_value = "Group"
+        tree.links.new(named.outputs["Attribute"], tree.simplify.inputs["Selection"])
+        mesh = tree.evaluate(obj)
+        self.assertValid(mesh)
+        self.assertTrue(face_keys(obj.data, unselected) <= face_keys(mesh))
+        self.assertLess(len(mesh.polygons), len(obj.data.polygons))
+        self.assertEqual(faces_without_vertices(mesh), 0)
+        result_group = {tuple(round(c, 5) for c in v.co) for v in mesh.vertices if len(v.groups) > 0}
+        self.assertEqual(result_group, {tuple(round(c, 5) for c in v.co) for v in mesh.vertices if v.co.x > 0.3})
+
+    def test_empty_selection(self):
+        obj = add_monkey()
+        tree = SimplifyTree()
+        tree.set_inputs(Target=3, Error=1.0)
+        tree.link_selection_x_greater(100.0)
+        mesh = tree.evaluate(obj)
+        self.assertEqual(mesh_hash(mesh), mesh_hash(obj.data))
 
 
 class SimplifyMeshCornerCaseTest(SimplifyMeshTestBase):

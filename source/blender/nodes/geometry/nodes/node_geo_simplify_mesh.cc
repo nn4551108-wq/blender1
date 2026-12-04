@@ -42,7 +42,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Bool>("Selection"_ustr)
       .default_value(true)
       .evaluated_geometry_field()
-      .hide_value();
+      .hide_value()
+      .description("Faces to simplify. Other faces are kept as they are");
   b.add_input<decl::Bool>("Lock Vertex"_ustr)
       .default_value(false)
       .evaluated_geometry_field()
@@ -267,7 +268,21 @@ static Mesh *build_result(const Mesh &src_mesh,
   return dst_mesh;
 }
 
+/** Unselected faces are copied as they are. */
+static void add_kept_faces(const Mesh &mesh, const IndexMask &kept_faces, ResultFaces &faces)
+{
+  const OffsetIndices<int> src_faces = mesh.faces();
+  kept_faces.foreach_index([&](const int face) {
+    for (const int corner : src_faces[face]) {
+      faces.src_corners.append(corner);
+    }
+    faces.src_faces.append(face);
+    faces.offsets.append(faces.src_corners.size());
+  });
+}
+
 static Mesh *simplify_mesh(const Mesh &src_mesh,
+                           const IndexMask &selection,
                            const bke::AttributeFilter &attribute_filter,
                            const int target_index_count,
                            const float error,
@@ -286,6 +301,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   }
 
   const Span<float3> positions = src_mesh.vert_positions();
+  const OffsetIndices<int> src_faces = src_mesh.faces();
   const Span<int> corner_verts = src_mesh.corner_verts();
   const Span<int3> corner_tris = src_mesh.corner_tris();
   const Wedges wedges = build_wedges(src_mesh, wedge_values(src_mesh, attribute_filter));
@@ -295,17 +311,29 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   for (const int wedge : IndexRange(wedges_num)) {
     wedge_positions[wedge] = positions[corner_verts[wedges.wedge_to_corner[wedge]]];
   }
-  Array<int> src_indices(corner_tris.size() * 3);
-  for (const int tri : corner_tris.index_range()) {
-    for (const int i : IndexRange(3)) {
-      src_indices[tri * 3 + i] = wedges.corner_to_wedge[corner_tris[tri][i]];
+  /* Only the triangles of selected faces are simplified, so the target applies to them. */
+  Vector<int> src_indices;
+  selection.foreach_index([&](const int face) {
+    for (const int tri : bke::mesh::face_triangles_range(src_faces, face)) {
+      for (const int i : IndexRange(3)) {
+        src_indices.append(wedges.corner_to_wedge[corner_tris[tri][i]]);
+      }
     }
-  }
+  });
+
+  /* The vertices of unselected faces stay where they are, so their faces stay connected. */
+  IndexMaskMemory memory;
+  const IndexMask kept_faces = selection.complement(src_faces.index_range(), memory);
+  Array<bool> vert_locked(src_mesh.verts_num, false);
+  locked_vertices.to_bools(vert_locked);
+  kept_faces.foreach_index([&](const int face) {
+    for (const int vert : corner_verts.slice(src_faces[face])) {
+      vert_locked[vert] = true;
+    }
+  });
 
   Array<uchar> wedge_lock;
-  if (!locked_vertices.is_empty()) {
-    Array<bool> vert_locked(src_mesh.verts_num);
-    locked_vertices.to_bools(vert_locked);
+  if (!locked_vertices.is_empty() || !kept_faces.is_empty()) {
     wedge_lock = Array<uchar>(wedges_num, 0);
     for (const int wedge : IndexRange(wedges_num)) {
       if (vert_locked[corner_verts[wedges.wedge_to_corner[wedge]]]) {
@@ -338,12 +366,13 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       nullptr,
       0,
       wedge_lock.is_empty() ? nullptr : wedge_lock.data(),
-      target_index_count,
+      std::clamp<int64_t>(target_index_count, 0, src_indices.size()),
       error,
       options,
       nullptr);
 
   ResultFaces faces;
+  add_kept_faces(src_mesh, kept_faces, faces);
   add_triangles(src_mesh, wedges, dst_indices.as_span().take_front(dst_indices_num), faces);
   return build_result(src_mesh, faces, attribute_filter);
 }
@@ -379,6 +408,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     }
 
     Mesh *mesh = simplify_mesh(*src_mesh,
+                               selection,
                                attribute_filter,
                                target_index_count,
                                error,
