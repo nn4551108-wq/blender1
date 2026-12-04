@@ -420,10 +420,10 @@ static void searchbox_mmb_panning_ensure(uiSearchboxData *data,
   WM_cursor_set(CTX_wm_window(C), WM_CURSOR_NS_SCROLL);
   if (U.uiflag & USER_CONTINUOUS_MOUSE && !WM_event_is_tablet(event)) {
     WM_cursor_grab_enable(CTX_wm_window(C), WM_CURSOR_WRAP_XY, &region->winrct, false);
+    /* Continuous grab doesn't require auto scroll timer. */
     return;
   }
-  /* Check if the timer already exists (just in case window lost focus and new middle mouse
-   * event got triggered).*/
+  /* The timer might be already initialized (after the window lost focus).*/
   if (data->mmb_panning->auto_scroll) {
     return;
   }
@@ -475,15 +475,13 @@ bool searchbox_event(
       break;
     }
     case MOUSEMOVE: {
-      if (!data->mmb_panning) {
+      if (!data->mmb_panning || data->mmb_panning->auto_scroll) {
         break;
       }
       handled = true;
       const int delta = (data->mmb_panning->last_y - event->xy[1]) / UI_UNIT_Y *
                         (event->flag & WM_EVENT_SCROLL_INVERT ? -1 : 1);
-      if (delta &&
-          (!data->mmb_panning->auto_scroll || BLI_rcti_isect_y(&region->winrct, event->xy[1])))
-      {
+      if (delta) {
         searchbox_select(C, region, but, delta);
         data->mmb_panning->last_y = event->xy[1];
       }
@@ -493,12 +491,14 @@ bool searchbox_event(
       if (!data->mmb_panning || event->customdata != data->mmb_panning->auto_scroll) {
         break;
       }
-      if (!BLI_rcti_isect_y(&region->winrct, event->xy[1])) {
-        int delta = (event->xy[1] > region->winrct.ymax ? -1 : 1) *
-                    (event->flag & WM_EVENT_SCROLL_INVERT ? -1 : 1);
-        searchbox_select(C, region, but, delta);
-        data->mmb_panning->last_y = event->xy[1];
+      if (BLI_rcti_isect_y(&region->winrct, event->xy[1])) {
+        /* Select the item at the mouse position when the cursor is within the region. */
+        break;
       }
+      int delta = (event->xy[1] > region->winrct.ymax ? -1 : 1) *
+                  (event->flag & WM_EVENT_SCROLL_INVERT ? -1 : 1);
+      searchbox_select(C, region, but, delta);
+      data->mmb_panning->last_y = event->xy[1];
       handled = true;
       break;
     }
