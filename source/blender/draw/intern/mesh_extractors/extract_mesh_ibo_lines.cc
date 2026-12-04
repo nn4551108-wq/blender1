@@ -108,46 +108,59 @@ static IndexMask filter_mesh_edges_by_threshold(const MeshRenderData &mr,
   const Span<int> corner_edges = mr.corner_edges;
   const Span<float3> face_normals = mr.face_normals;
 
-  /* Edge has not been processed yet.*/
-  constexpr int EDGE_UNSEEN = -1;
-  /* The edge is visible: it's non-manifold, or a sharp-enough manifold edge. */
-  constexpr int EDGE_VISIBLE = -2;
-  /* Edge is manifold (as seen by faces so far) and marked as flat. */
-  constexpr int EDGE_HIDDEN = -3;
+  const auto store = [](auto &dst, const auto value) {
+    std::atomic_ref(dst).store(value, std::memory_order_relaxed);
+  };
+  const auto load = [](auto &src) { return std::atomic_ref(src).load(std::memory_order_relaxed); };
 
-  Array<int> edge_state(mr.edges_num, EDGE_UNSEEN);
-  threading::memory_bandwidth_bound_task(
-      edge_state.as_span().size_in_bytes() + corner_edges.size_in_bytes() +
-          face_normals.size_in_bytes(),
-      [&]() {
-        threading::parallel_for(faces.index_range(), 2048, [&](const IndexRange range) {
-          for (const int face : range) {
-            for (const int corner : faces[face]) {
-              std::atomic_ref<int> state(edge_state[corner_edges[corner]]);
-              int prev = EDGE_UNSEEN;
-              if (state.compare_exchange_strong(prev, face, std::memory_order_relaxed)) {
-                /* First face of the edge. */
-                continue;
-              }
-              if (prev >= 0) {
-                const float cosine = math::dot(face_normals[prev], face_normals[face]);
-                const int result = cosine <= cos_threshold ? EDGE_VISIBLE : EDGE_HIDDEN;
-                if (state.compare_exchange_strong(prev, result, std::memory_order_relaxed)) {
-                  /* Second face of the edge. */
-                  continue;
-                }
-              }
-              /* Third or later face: non-manifold edge, always visible. */
-              if (prev != EDGE_VISIBLE) {
-                state.store(EDGE_VISIBLE, std::memory_order_relaxed);
-              }
-            }
-          }
-        });
-      });
+  Array<int> edge_first_face(mr.edges_num, NoInitialization());
+  Array<int> edge_second_face(mr.edges_num, NoInitialization());
+  Array<bool> edge_hidden(mr.edges_num, false);
 
-  return IndexMask::from_predicate(
-      mask, memory, [&](const int edge) { return edge_state[edge] != EDGE_HIDDEN; });
+  /* Choose an arbitrary face of each edge as its first face. */
+  threading::parallel_for(faces.index_range(), 2048, [&](const IndexRange range) {
+    for (const int face : range) {
+      for (const int corner : faces[face]) {
+        store(edge_first_face[corner_edges[corner]], face);
+      }
+    }
+  });
+
+  /* Every other face of the edge compares its normal with the first face, and also stores itself
+   * as the edge's second face. When there are multiple other faces, only one of them is kept. */
+  threading::parallel_for(faces.index_range(), 2048, [&](const IndexRange range) {
+    for (const int face : range) {
+      for (const int corner : faces[face]) {
+        const int edge = corner_edges[corner];
+        const int first_face = load(edge_first_face[edge]);
+        if (first_face == face) {
+          continue;
+        }
+        store(edge_second_face[edge], face);
+        const float cosine = math::dot(face_normals[first_face], face_normals[face]);
+        store(edge_hidden[edge], cosine > cos_threshold);
+      }
+    }
+  });
+
+  /* For a manifold edge, the only other face finds itself stored as the second face. If one of
+   * the other faces finds a different face there, the edge has at least three faces. Such
+   * non-manifold edges are always visible. */
+  threading::parallel_for(faces.index_range(), 2048, [&](const IndexRange range) {
+    for (const int face : range) {
+      for (const int corner : faces[face]) {
+        const int edge = corner_edges[corner];
+        if (load(edge_first_face[edge]) == face) {
+          continue;
+        }
+        if (load(edge_second_face[edge]) != face) {
+          store(edge_hidden[edge], false);
+        }
+      }
+    }
+  });
+
+  return IndexMask::from_bools_inverse(mask, edge_hidden, memory);
 }
 
 static void extract_lines_mesh(const MeshRenderData &mr,
