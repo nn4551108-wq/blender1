@@ -1585,7 +1585,7 @@ static void finish_images(MultiresBakeRender &bake,
     IMB_mark_dirty(ibuf);
 
     BKE_image_release_ibuf(image, ibuf, nullptr);
-    DEG_id_tag_update(&image->id, 0);
+    DEG_id_tag_update(&image->id, ID_RECALC_EDITORS);
   }
 }
 
