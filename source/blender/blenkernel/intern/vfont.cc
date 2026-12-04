@@ -12,10 +12,6 @@
 #include <cwctype>
 #include <optional>
 
-#ifdef WITH_HARFBUZZ
-#  include <harfbuzz/hb.h>
-#endif
-
 #include "CLG_log.h"
 
 #include "MEM_guardedalloc.h"
@@ -277,11 +273,6 @@ void BKE_vfont_data_free(VFont *vfont)
     if (vfont->data->glyphs) {
       vfontdata_chars_free(vfont->data->glyphs);
     }
-#ifdef WITH_HARFBUZZ
-    if (vfont->data->hb_font) {
-      hb_font_destroy(vfont->data->hb_font);
-    }
-#endif
 
     MEM_delete(vfont->data);
     vfont->data = nullptr;

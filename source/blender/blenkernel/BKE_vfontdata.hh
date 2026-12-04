@@ -18,8 +18,6 @@
 
 #include "DNA_vec_types.h"
 
-struct hb_font_t;
-
 namespace blender {
 
 struct Nurb;
@@ -77,15 +75,6 @@ struct VFontData {
   int variations_num;
   uint32_t variation_tags[BLF_VARIATIONS_MAX];
   float variation_values[BLF_VARIATIONS_MAX];
-
-  /**
-   * HarfBuzz font for shaping, reading the font file data (see #BKE_vfont_file_data).
-   * Created on first use, as it's only needed for shaping, and kept so shaping
-   * (especially for compressed WOFF/WOFF2 fonts) doesn't recreate it for every layout.
-   * Null when not yet created; `hb_font_get_empty()` when the font can't be shaped so
-   * creation isn't attempted again.
-   */
-  hb_font_t *hb_font;
 };
 
 struct VChar {

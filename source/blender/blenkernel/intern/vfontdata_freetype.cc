@@ -93,7 +93,6 @@ static Map<uint, VChar *> *vfontdata_chars_copy(const Map<uint, VChar *> *chars_
 VFontData *BKE_vfontdata_copy(const VFontData *vfont_src, const int /*flag*/)
 {
   VFontData *vfont_dst = MEM_dupalloc(vfont_src);
-  vfont_dst->hb_font = nullptr;
 
   if (vfont_src->characters != nullptr) {
     vfont_dst->characters = vfontdata_chars_copy(vfont_src->characters);

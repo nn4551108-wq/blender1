@@ -827,34 +827,7 @@ static hb_font_t *vfont_hb_font_create(const VFont *vfont, const VFontData *vfd)
     }
     hb_font_set_variations(font, variations.data(), uint(variations.size()));
   }
-  hb_font_make_immutable(font);
   return font;
-}
-
-/**
- * The HarfBuzz font of `vfont` (see #VFontData::hb_font), created on first use.
- * Null when the font can't be shaped.
- */
-static hb_font_t *vfont_hb_font_ensure(VFont *vfont)
-{
-  VFontData *vfd = vfont->data;
-
-  BLI_rw_mutex_lock(&vfont_rwlock, THREAD_LOCK_READ);
-  hb_font_t *hb_font = vfd->hb_font;
-  BLI_rw_mutex_unlock(&vfont_rwlock);
-
-  if (hb_font == nullptr) {
-    BLI_rw_mutex_lock(&vfont_rwlock, THREAD_LOCK_WRITE);
-    /* Check again, another thread may have created it between the locks. */
-    if (vfd->hb_font == nullptr) {
-      hb_font_t *created = vfont_hb_font_create(vfont, vfd);
-      vfd->hb_font = created ? created : hb_font_get_empty();
-    }
-    hb_font = vfd->hb_font;
-    BLI_rw_mutex_unlock(&vfont_rwlock);
-  }
-
-  return (hb_font != hb_font_get_empty()) ? hb_font : nullptr;
 }
 
 static bool vfont_hb_char_is_default_ignorable(hb_font_t *font,
@@ -1137,6 +1110,7 @@ static VFontShapeData vfont_text_shape(const Curve &cu,
                                               (custrinfo[i].flag & CU_CHINFO_SMALLCAPS) != 0);
   }
 
+  Map<VFont *, hb_font_t *> hb_font_by_vfont;
   hb_unicode_funcs_t *unicode_funcs = hb_unicode_funcs_get_default();
 
   Vector<VFontShapeRun> runs;
@@ -1169,7 +1143,8 @@ static VFontShapeData vfont_text_shape(const Curve &cu,
     if (is_end || (vfont != run.vfont) || (is_smallcaps != run.is_smallcaps) || script_differs) {
       if ((run.start < i) && (run.vfont != nullptr)) {
         if (const VFontData *vfd = vfont_data_ensure(run.vfont)) {
-          run.hb_font = vfont_hb_font_ensure(run.vfont);
+          run.hb_font = hb_font_by_vfont.lookup_or_add_cb(
+              run.vfont, [&]() { return vfont_hb_font_create(run.vfont, vfd); });
           if (run.hb_font) {
             run.end = i;
             run.scale = vfd->metrics.scale;
@@ -1283,6 +1258,11 @@ static VFontShapeData vfont_text_shape(const Curve &cu,
                          shape_data);
   }
 
+  for (hb_font_t *hb_font : hb_font_by_vfont.values()) {
+    if (hb_font) {
+      hb_font_destroy(hb_font);
+    }
+  }
   return shape_data;
 }
 
