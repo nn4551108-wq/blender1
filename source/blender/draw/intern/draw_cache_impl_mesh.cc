@@ -124,6 +124,7 @@ static void discard_buffers(MeshBatchCache &cache,
     Batch *batch = item.value.batch;
     if (batch && batch_contains_data(*batch->gpu_batch())) {
       MEM_SAFE_DELETE(batch);
+      cache.final.buff.lines_with_threshold.remove(item.key);
       return true;
     }
     return false;
