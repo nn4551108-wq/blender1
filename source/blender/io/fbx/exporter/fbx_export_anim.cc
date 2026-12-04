@@ -29,10 +29,12 @@
 #include "BLI_math_vector.hh"
 #include "BLI_memory_utils.hh"
 #include "BLI_string.hh"
+#include "BLI_set.hh"
 #include "BLI_vector_set.hh"
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
 #include "DNA_anim_types.h"
+#include "DNA_armature_types.h"
 #include "DNA_camera_types.h"
 #include "DNA_key_types.h"
 #include "DNA_light_types.h"
@@ -872,12 +874,29 @@ bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
     }
   };
   ActionIsolation isolation(ctx);
+  
+  /* Switch armatures out of Rest Position display mode, so that we can actually evaluate
+   * their animation. They are restored back after sampling. */
+  Set<bArmature *> rest_armatures;
+  for (const FbxExportNode &record : ctx.nodes) {
+    if (record.export_data && record.object->type == OB_ARMATURE) {
+      bArmature *armature = id_cast<bArmature *>(record.object->data);
+      if ((armature->flag & ARM_RESTPOS) && rest_armatures.add(armature)) {
+        armature->flag &= ~ARM_RESTPOS;
+        DEG_graph_id_tag_update(ctx.bmain, ctx.depsgraph, &armature->id, 0);
+      }
+    }
+  }
   bool evaluated = false;
   BLI_SCOPED_DEFER([&]() {
     ctx.shape_keys.clear();
     ctx.shape_key_indices.clear();
     scene.r.framelen = original_frame_length;
-    if (!isolation.restore() && !evaluated) {
+    for (bArmature *armature : rest_armatures) {
+      armature->flag |= ARM_RESTPOS;
+      DEG_graph_id_tag_update(ctx.bmain, ctx.depsgraph, &armature->id, 0);
+    }
+    if (!isolation.restore() && rest_armatures.is_empty() && !evaluated) {
       return;
     }
     /* Object data and bind geometry are written at the original scene frame. */

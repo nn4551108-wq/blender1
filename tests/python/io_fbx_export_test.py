@@ -952,6 +952,27 @@ class FBXExportTest(unittest.TestCase):
                 bpy.ops.wm.read_factory_settings(use_empty=True)
                 self.skeleton_with_pose()
 
+    def test_rest_position_armature_animation(self):
+        # Rest Position is a display setting: takes still contain the animation.
+        for mode in ('SCENE', 'ACTIONS'):
+            with self.subTest(mode=mode):
+                bpy.ops.wm.read_factory_settings(use_empty=True)
+                rig = self.skeleton_with_pose()
+                spine_tails = sample_frames((1, 9), lambda: tuple(
+                    rig.matrix_world @ rig.pose.bones['Spine'].tail))
+                rig.data.pose_position = 'REST'
+                self.export(animation_mode=mode)
+                self.assertEqual(rig.data.pose_position, 'REST')
+                bpy.context.view_layer.update()
+                self.assert_close(rig.pose.bones['Spine'].tail, (0, 0, 2))
+
+                self.import_exported(anim_offset=0 if mode == 'SCENE' else 1)
+                self.assert_rig_rest_pose()
+                rig = bpy.data.objects['Rig']
+                for frame, tail in spine_tails.items():
+                    bpy.context.scene.frame_set(frame)
+                    self.assert_close(rig.matrix_world @ rig.pose.bones['Spine'].tail, tail)
+
     def test_skinned_armature_has_single_bind_pose(self):
         rig = self.skeleton_with_pose()
         body = self.mesh_object('Body', quad_mesh('BodyMesh'), parent=rig)
