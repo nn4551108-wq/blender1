@@ -555,10 +555,6 @@ void *BLO_read_struct_by_name_array(BlendDataReader *reader,
                                     StringRef struct_name,
                                     int64_t items_num,
                                     const void *old_address);
-void *BLO_read_struct_by_name_array_multi_users(BlendDataReader *reader,
-                                                StringRef struct_name,
-                                                int64_t items_num,
-                                                const void *old_address);
 
 /* Read all elements in list
  *

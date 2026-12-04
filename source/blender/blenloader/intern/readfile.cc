@@ -6773,14 +6773,6 @@ void *BLO_read_struct_by_name_array(BlendDataReader *reader,
   return read_struct_by_name_array(reader, struct_name, items_num, old_address, false);
 }
 
-void *BLO_read_struct_by_name_array_multi_users(BlendDataReader *reader,
-                                                const StringRef struct_name,
-                                                const int64_t items_num,
-                                                const void *old_address)
-{
-  return read_struct_by_name_array(reader, struct_name, items_num, old_address, true);
-}
-
 ID *BLO_read_get_new_id_address(BlendLibReader *reader,
                                 ID *self_id,
                                 const bool is_linked_only,

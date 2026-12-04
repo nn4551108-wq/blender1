@@ -4899,8 +4899,7 @@ static void blend_read_layer_data(BlendDataReader *reader, CustomDataLayer &laye
    * #CustomData_layer_ensure_data_exists allocates the array if missing. */
   switch (layer.type) {
     case CD_MDEFORMVERT:
-      if (BLO_read_array_multi_users(reader, reinterpret_cast<MDeformVert **>(&layer.data), count))
-      {
+      if (BLO_read_array(reader, reinterpret_cast<MDeformVert **>(&layer.data), count)) {
         BKE_defvert_blend_read(reader, count, static_cast<MDeformVert *>(layer.data));
       }
       break;
@@ -4929,8 +4928,7 @@ static void blend_read_layer_data(BlendDataReader *reader, CustomDataLayer &laye
       get_type_file_write_info(eCustomDataType(layer.type), &structname, &structnum);
       if (structnum > 0) {
         const int data_num = structnum * count;
-        layer.data = BLO_read_struct_by_name_array_multi_users(
-            reader, structname, data_num, layer.data);
+        layer.data = BLO_read_struct_by_name_array(reader, structname, data_num, layer.data);
       }
       else {
         /* Can happen with deprecated types of customdata. */
