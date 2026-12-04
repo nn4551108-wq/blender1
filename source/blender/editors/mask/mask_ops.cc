@@ -589,7 +589,7 @@ static SlidePointData *slide_point_customdata(bContext *C, wmOperator *op, const
 
     {
       WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
-      DEG_id_tag_update(&mask->id, 0);
+      DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
 
       ED_mask_view_lock_state_restore_no_jump(C, &lock_state);
     }
@@ -903,7 +903,7 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
       }
 
       WM_event_add_notifier(C, NC_MASK | NA_EDITED, data->mask);
-      DEG_id_tag_update(&data->mask->id, 0);
+      DEG_id_tag_update(&data->mask->id, ID_RECALC_GEOMETRY);
 
       break;
     }
@@ -930,7 +930,7 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
         }
 
         WM_event_add_notifier(C, NC_MASK | NA_EDITED, data->mask);
-        DEG_id_tag_update(&data->mask->id, 0);
+        DEG_id_tag_update(&data->mask->id, ID_RECALC_GEOMETRY);
 
         free_slide_point_data(data); /* keep this last! */
         return OPERATOR_FINISHED;
@@ -947,7 +947,7 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
       cancel_slide_point(data);
 
       WM_event_add_notifier(C, NC_MASK | NA_EDITED, data->mask);
-      DEG_id_tag_update(&data->mask->id, 0);
+      DEG_id_tag_update(&data->mask->id, ID_RECALC_GEOMETRY);
 
       free_slide_point_data(data); /* keep this last! */
       return OPERATOR_CANCELLED;
@@ -1138,7 +1138,7 @@ static SlideSplineCurvatureData *slide_spline_curvature_customdata(bContext *C,
   mask_layer->act_point = point;
   ED_mask_select_flush_all(mask);
 
-  DEG_id_tag_update(&mask->id, 0);
+  DEG_id_tag_update(&mask->id, ID_RECALC_SELECT);
   ED_mask_view_lock_state_restore_no_jump(C, &lock_state);
 
   return slide_data;
@@ -1323,7 +1323,7 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
       }
 
       WM_event_add_notifier(C, NC_MASK | NA_EDITED, slide_data->mask);
-      DEG_id_tag_update(&slide_data->mask->id, 0);
+      DEG_id_tag_update(&slide_data->mask->id, ID_RECALC_GEOMETRY);
 
       break;
     }
@@ -1337,7 +1337,7 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
         }
 
         WM_event_add_notifier(C, NC_MASK | NA_EDITED, slide_data->mask);
-        DEG_id_tag_update(&slide_data->mask->id, 0);
+        DEG_id_tag_update(&slide_data->mask->id, ID_RECALC_GEOMETRY);
 
         free_slide_spline_curvature_data(slide_data); /* keep this last! */
         return OPERATOR_FINISHED;
@@ -1349,7 +1349,7 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
       cancel_slide_spline_curvature(slide_data);
 
       WM_event_add_notifier(C, NC_MASK | NA_EDITED, slide_data->mask);
-      DEG_id_tag_update(&slide_data->mask->id, 0);
+      DEG_id_tag_update(&slide_data->mask->id, ID_RECALC_GEOMETRY);
 
       free_slide_spline_curvature_data(slide_data); /* keep this last! */
       return OPERATOR_CANCELLED;
@@ -1395,7 +1395,7 @@ static wmOperatorStatus cyclic_toggle_exec(bContext *C, wmOperator * /*op*/)
     }
   }
 
-  DEG_id_tag_update(&mask->id, 0);
+  DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
   WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
 
   return OPERATOR_FINISHED;
@@ -1762,7 +1762,7 @@ static wmOperatorStatus set_handle_type_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     WM_event_add_notifier(C, NC_MASK | ND_DATA, mask);
-    DEG_id_tag_update(&mask->id, 0);
+    DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
 
     return OPERATOR_FINISHED;
   }
@@ -1815,7 +1815,7 @@ static wmOperatorStatus mask_hide_view_clear_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     WM_event_add_notifier(C, NC_MASK | ND_DRAW, mask);
-    DEG_id_tag_update(&mask->id, 0);
+    DEG_id_tag_update(&mask->id, ID_RECALC_SYNC_TO_EVAL);
 
     return OPERATOR_FINISHED;
   }
@@ -1876,7 +1876,7 @@ static wmOperatorStatus mask_hide_view_set_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     WM_event_add_notifier(C, NC_MASK | ND_DRAW, mask);
-    DEG_id_tag_update(&mask->id, 0);
+    DEG_id_tag_update(&mask->id, ID_RECALC_SYNC_TO_EVAL);
 
     return OPERATOR_FINISHED;
   }
@@ -1928,7 +1928,6 @@ static wmOperatorStatus mask_feather_weight_clear_exec(bContext *C, wmOperator *
     DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
 
     WM_event_add_notifier(C, NC_MASK | ND_DRAW, mask);
-    DEG_id_tag_update(&mask->id, 0);
 
     return OPERATOR_FINISHED;
   }
