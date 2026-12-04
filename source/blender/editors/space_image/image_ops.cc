@@ -3250,6 +3250,15 @@ static wmOperatorStatus image_invert_exec(bContext *C, wmOperator *op)
     ED_imapaint_clear_partial_redraw();
   }
 
+  if (ibuf->channels != 4) {
+    BKE_reportf(op->reports,
+                RPT_ERROR_INVALID_INPUT,
+                "Expected an Image with 4 channels (found %i)",
+                ibuf->channels);
+    BKE_image_release_ibuf(ima, ibuf, nullptr);
+    return OPERATOR_CANCELLED;
+  }
+
   /* TODO: make this into an IMB_invert_channels(ibuf,r,g,b,a) method!? */
   if (float *float_data = ibuf->float_data_for_write()) {
 
