@@ -626,6 +626,28 @@ static Array<float2> ab_to_xy_line_point(const float2 ab,
   return {float2(x0, y0), float2(x1, y1)};
 }
 
+static Array<float2> ab_to_xy_point_point(const float2 ab, const float2 p0, const float2 p1)
+{
+  const float a = ab.x;
+  const float b = ab.y;
+
+  const float l = math::length(p1 - p0);
+
+  if (l == 0.0f) {
+    return {};
+  }
+
+  const float2 D0 = (p1 - p0) / l;
+  const float2 T0 = math::orthogonal(D0);
+
+  const float T = (a * a - b * b + l * l) / (2.0f * l);
+
+  const float2 O = p0 + T * D0;
+  const float2 N = sqrt(a * a - T * T) * T0;
+
+  return {O + N, O - N};
+}
+
 static Array<float2> ab_to_xy_site(const float2 ab, const SiteInfo &site_i, const SiteInfo &site_j)
 {
   if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Line) {
@@ -648,7 +670,9 @@ static Array<float2> ab_to_xy_site(const float2 ab, const SiteInfo &site_i, cons
     return ab_to_xy_line_point(float2(ab.y, ab.x), e10, e11, p0);
   }
   else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Point) {
-    return {};
+    const float2 &p0 = site_i.vert.co;
+    const float2 &p1 = site_j.vert.co;
+    return ab_to_xy_point_point(ab, p0, p1);
   }
 
   BLI_assert_unreachable();
