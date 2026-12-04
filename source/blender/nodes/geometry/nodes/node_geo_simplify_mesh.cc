@@ -57,7 +57,12 @@ static void node_declare(NodeDeclarationBuilder &b)
           "Edges that keep their place, like UV seams, sharp edges or creases. They are only "
           "simplified along their own lines, and the ends of the lines do not move");
   b.add_input<decl::Bool>("Regularize"_ustr);
-  b.add_input<decl::Bool>("Permissive"_ustr);
+  b.add_input<decl::Bool>("Keep UV Islands"_ustr)
+      .default_value(true)
+      .description(
+          "Do not merge faces across the borders of UV islands, materials and other face corner "
+          "data. When disabled, the mesh can be simplified further, but the texture can stretch "
+          "where islands are merged. Protected Edges are kept either way");
   b.add_input<decl::Bool>("Absolute Error"_ustr);
 }
 
@@ -341,7 +346,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const Field<bool> &lock_vertex_field,
                            const Field<bool> &protected_edges_field,
                            const bool regularize,
-                           const bool permissive,
+                           const bool keep_uv_islands,
                            const bool absolute_error)
 {
   bke::MeshFieldContext context(src_mesh, bke::AttrDomain::Point);
@@ -364,8 +369,8 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   const Span<int3> corner_tris = src_mesh.corner_tris();
 
   /* Protected edges split wedges like UV seams. Their vertices keep that split with
-   * #meshopt_SimplifyPermissive, and the ends of their lines are locked so the lines do not get
-   * shorter. */
+   * #meshopt_SimplifyPermissive (Keep UV Islands disabled), and the ends of their lines are locked
+   * so the lines do not get shorter. */
   Array<int> corner_fans;
   Array<int> vert_protected_edges(src_mesh.verts_num, 0);
   if (!protected_edges.is_empty()) {
@@ -425,7 +430,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   if (regularize) {
     options |= meshopt_SimplifyRegularize;
   }
-  if (permissive) {
+  if (!keep_uv_islands) {
     options |= meshopt_SimplifyPermissive;
   }
   if (absolute_error) {
@@ -470,7 +475,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   const Field<bool> protected_edges_field = params.extract_input<Field<bool>>(
       "Protected Edges"_ustr);
   const bool regularize = params.extract_input<bool>("Regularize"_ustr);
-  const bool permissive = params.extract_input<bool>("Permissive"_ustr);
+  const bool keep_uv_islands = params.extract_input<bool>("Keep UV Islands"_ustr);
   const bool absolute_error = params.extract_input<bool>("Absolute Error"_ustr);
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
@@ -496,7 +501,7 @@ static void node_geo_exec(GeoNodeExecParams params)
                                lock_vertex_field,
                                protected_edges_field,
                                regularize,
-                               permissive,
+                               keep_uv_islands,
                                absolute_error);
     if (!mesh) {
       return;

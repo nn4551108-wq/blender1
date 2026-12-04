@@ -242,8 +242,8 @@ class SimplifyMeshTest(SimplifyMeshTestBase):
     def test_options(self):
         obj = add_uv_sphere(32, 16)
         target = target_for(obj, 0.2)
-        for name in ("Regularize", "Permissive", "Absolute Error"):
-            mesh = simplify(obj, Target=target, Error=1.0, **{name.replace(" ", "_"): True})
+        for name, value in (("Regularize", True), ("Keep UV Islands", False), ("Absolute Error", True)):
+            mesh = simplify(obj, Target=target, Error=1.0, **{name.replace(" ", "_"): value})
             self.assertValid(mesh, name)
             self.assertLessEqual(triangle_count(mesh), triangle_count(obj.data), name)
 
@@ -287,7 +287,7 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         self.assertTrue(vertex_uvs(mesh, ids) <= vertex_uvs(obj.data))
 
     def test_faces_stay_in_uv_islands(self):
-        """Without Permissive, no face takes its corners from different UV islands."""
+        """With Keep UV Islands, no face takes its corners from different UV islands."""
         obj = add_monkey()
         add_index_attribute(obj)
         islands = uv_islands(obj.data)
@@ -486,8 +486,8 @@ class SimplifyMeshProtectedTest(SimplifyMeshTestBase):
         for end in ends:
             self.assertTrue(any((v.co - end).length < 1e-5 for v in protected.vertices), f"{end}")
 
-    def test_protected_seams_with_permissive(self):
-        """Permissive collapses across UV seams, but not across protected ones."""
+    def test_protected_seams_without_keep_uv_islands(self):
+        """Without Keep UV Islands, faces merge across UV seams, but not across protected ones."""
         obj = add_monkey()
         mark_uv_seams(obj.data)
         add_index_attribute(obj)
@@ -495,9 +495,9 @@ class SimplifyMeshProtectedTest(SimplifyMeshTestBase):
         for ratio in (0.2, 0.05):
             target = target_for(obj, ratio)
             strict = simplify(obj, Target=target, Error=1.0)
-            unprotected = simplify(obj, Target=target, Error=1.0, Permissive=True)
+            unprotected = simplify(obj, Target=target, Error=1.0, Keep_UV_Islands=False)
             self.assertNotEqual(mesh_hash(unprotected), mesh_hash(strict), f"ratio {ratio}")
-            protected = self.protected_tree("uv_seam", Target=target, Permissive=True).evaluate(obj)
+            protected = self.protected_tree("uv_seam", Target=target, Keep_UV_Islands=False).evaluate(obj)
             self.assertValid(protected)
             self.assertEqual(cross_island_faces(protected, islands), 0, f"ratio {ratio}")
 
