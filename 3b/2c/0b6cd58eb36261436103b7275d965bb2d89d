@@ -1,4 +1,4 @@
-Referenced by issue #139359, Fbx export changes the length of the bone.
+Referenced by issue #139359, FBX export+import changes length of some bones
 Referenced by issue #137457, [4.4x backport] Fix: integer overflows calculating the number of pixels
 Referenced by issue #137411, Node Change Curve Radius not support when with Curve to Mesh node
 Referenced by issue #137412, When you make local a nested override collection, the data inside it gets out of sync and is automatically deleted.
