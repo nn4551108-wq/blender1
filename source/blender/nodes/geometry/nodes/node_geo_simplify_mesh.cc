@@ -9,6 +9,7 @@
 #include "BKE_attribute_filter.hh"
 #include "BKE_deform.hh"
 #include "BKE_mesh.hh"
+#include "BKE_mesh_mapping.hh"
 #include "BLI_disjoint_set.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
@@ -213,7 +214,70 @@ static void add_triangles(const Mesh &mesh,
   }
 }
 
-/** Edges that existed in the input keep their attributes, new edges get default values. */
+/**
+ * A new edge that replaces a line of marked edges (with values other than the default, like
+ * seams or sharp edges) gets the value of the line. From each kept vertex, the marked edges are
+ * followed through removed vertices to the next kept vertex.
+ */
+static void copy_values_along_lines(const GVArraySpan &src,
+                                    const Span<int2> src_edges,
+                                    const Span<bool> vert_used,
+                                    const Span<int> vert_map,
+                                    const Map<OrderedEdge, int> &dst_edge_map,
+                                    const Span<int> src_edge_indices,
+                                    GMutableSpan dst)
+{
+  const CPPType &type = src.type();
+  Vector<int> marked;
+  for (const int edge : src_edges.index_range()) {
+    if (!type.is_equal_or_false(src[edge], type.default_value())) {
+      marked.append(edge);
+    }
+  }
+  if (marked.is_empty()) {
+    return;
+  }
+  Array<int2> marked_edges(marked.size());
+  for (const int i : marked.index_range()) {
+    marked_edges[i] = src_edges[marked[i]];
+  }
+  Array<int> offsets;
+  Array<int> indices;
+  const GroupedSpan<int> vert_to_marked = bke::mesh::build_vert_to_edge_map(
+      marked_edges, vert_used.size(), offsets, indices);
+
+  for (const int line_edge : marked_edges.index_range()) {
+    for (const int side : IndexRange(2)) {
+      const int start = marked_edges[line_edge][side];
+      int vert = marked_edges[line_edge][1 - side];
+      if (!vert_used[start] || vert_used[vert]) {
+        continue;
+      }
+      int prev_edge = line_edge;
+      int steps = 0;
+      while (!vert_used[vert]) {
+        const Span<int> around = vert_to_marked[vert];
+        if (around.size() != 2 || ++steps > marked_edges.size()) {
+          break;
+        }
+        prev_edge = around[0] == prev_edge ? around[1] : around[0];
+        vert = bke::mesh::edge_other_vert(marked_edges[prev_edge], vert);
+      }
+      if (!vert_used[vert] || vert == start) {
+        continue;
+      }
+      const int *dst_edge = dst_edge_map.lookup_ptr(OrderedEdge(vert_map[start], vert_map[vert]));
+      if (dst_edge && src_edge_indices[*dst_edge] == -1) {
+        type.copy_assign(src[marked[line_edge]], dst[*dst_edge]);
+      }
+    }
+  }
+}
+
+/**
+ * Edges that existed in the input keep their attributes. New edges along marked lines get the
+ * value of the line, other new edges get default values.
+ */
 static void copy_edge_attributes(const Mesh &src_mesh,
                                  const Span<int> vert_map,
                                  const Span<bool> vert_used,
@@ -230,8 +294,10 @@ static void copy_edge_attributes(const Mesh &src_mesh,
   }
   const Span<int2> dst_edges = dst_mesh.edges();
   Array<int> src_edge_indices(dst_edges.size());
+  Map<OrderedEdge, int> dst_edge_map;
   for (const int edge : dst_edges.index_range()) {
     src_edge_indices[edge] = edge_map.lookup_default(OrderedEdge(dst_edges[edge]), -1);
+    dst_edge_map.add(OrderedEdge(dst_edges[edge]), edge);
   }
 
   bke::MutableAttributeAccessor dst_attributes = dst_mesh.attributes_for_write();
@@ -249,6 +315,8 @@ static void copy_edge_attributes(const Mesh &src_mesh,
         src.type().copy_assign(src[src_edge_indices[edge]], dst.span[edge]);
       }
     }
+    copy_values_along_lines(
+        src, src_edges, vert_used, vert_map, dst_edge_map, src_edge_indices, dst.span);
     dst.finish();
   });
 }

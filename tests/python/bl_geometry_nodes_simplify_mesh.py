@@ -180,6 +180,16 @@ def mark_uv_seams(mesh):
         seam.data[edge.index].value = len(values) > 1 and any(v != values[0] for v in values[1:])
 
 
+def marked_lines(mesh, name):
+    """The number of edges with the boolean edge attribute and the number of ends of their lines."""
+    degree = {}
+    marked = [edge for edge, item in zip(mesh.edges, mesh.attributes[name].data) if item.value]
+    for edge in marked:
+        for vert in edge.vertices:
+            degree[vert] = degree.get(vert, 0) + 1
+    return len(marked), sum(1 for d in degree.values() if d == 1)
+
+
 def mesh_hash(mesh, uv_name=None):
     co = [tuple(round(c, 5) for c in v.co) for v in mesh.vertices]
     uv_layer = mesh.uv_layers[uv_name] if uv_name else mesh.uv_layers.active
@@ -326,7 +336,10 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         self.assertEqual(loose_edges, {(3.0, 4.0)})
 
     def test_face_and_edge_attributes(self):
-        """Materials stay on their faces, edges of the input keep their flags, new edges get none."""
+        """
+        Materials stay on their faces and edges of the input keep their flags. A new edge is only
+        marked when it replaces a line of marked edges, so both its vertices were on marked edges.
+        """
         obj = add_monkey()
         me = obj.data
         me.materials.append(bpy.data.materials.new("A"))
@@ -336,6 +349,8 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         sharp = me.attributes.new("sharp_edge", 'BOOLEAN', 'EDGE')
         sharp.data.foreach_set("value", [i % 3 == 0 for i in range(len(me.edges))])
         sharp_input = {tuple(sorted(e.vertices)) for e, s in zip(me.edges, sharp.data) if s.value}
+        input_edges = {tuple(sorted(e.vertices)) for e in me.edges}
+        sharp_verts = {v for key in sharp_input for v in key}
         add_index_attribute(obj)
         mesh = simplify(obj, Target=target_for(obj, 0.2), Error=1.0)
         self.assertEqual(len(mesh.materials), 2)
@@ -347,7 +362,10 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         mesh.attributes["orig_index"].data.foreach_get("value", ids)
         for edge, value in zip(mesh.edges, mesh.attributes["sharp_edge"].data):
             key = tuple(sorted(ids[v] for v in edge.vertices))
-            self.assertEqual(value.value, key in sharp_input)
+            if key in input_edges:
+                self.assertEqual(value.value, key in sharp_input)
+            elif value.value:
+                self.assertTrue(set(key) <= sharp_verts)
 
     def test_anonymous_uv_map(self):
         """A UV map only known as a field (anonymous attribute) keeps its seams like a named one."""
@@ -475,6 +493,10 @@ class SimplifyMeshProtectedTest(SimplifyMeshTestBase):
         self.assertValid(protected)
         self.assertEqual(self.faces_across_equator(protected), 0)
         self.assertLess(triangle_count(protected), triangle_count(obj.data) * 0.3)
+        # New edges along the line are still marked, so the ring stays closed.
+        marked, ends = marked_lines(protected, "sharp_edge")
+        self.assertGreaterEqual(marked, 3)
+        self.assertEqual(ends, 0)
 
     def test_protected_line_ends_kept(self):
         """The ends of an open protected line do not move, so the line does not get shorter."""
@@ -485,6 +507,7 @@ class SimplifyMeshProtectedTest(SimplifyMeshTestBase):
         self.assertValid(protected)
         for end in ends:
             self.assertTrue(any((v.co - end).length < 1e-5 for v in protected.vertices), f"{end}")
+        self.assertEqual(marked_lines(protected, "sharp_edge")[1], 2)
 
     def test_protected_seams_without_keep_uv_islands(self):
         """Without Keep UV Islands, faces merge across UV seams, but not across protected ones."""
