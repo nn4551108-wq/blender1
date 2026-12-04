@@ -242,3 +242,85 @@ def view3d_mesh_edit_snap_skips_selection():
                         co_orig[:]))
 
     yield e.tab()                       # Object mode.
+
+
+def _curves_edit_setup(window):
+    """
+    Three curves: one partially selected, one unselected and one fully selected.
+    Returns the curves and their point positions.
+    """
+    import bpy
+
+    curves = bpy.data.hair_curves.new("Curves")
+    curves.add_curves([3, 2, 2])
+    positions = (
+        (0.0, 0.0, 0.0), (2.0, 0.0, 0.0), (4.0, 0.0, 0.0),
+        (0.0, 2.0, 0.0), (0.0, 4.0, 0.0),
+        (4.0, 4.0, 0.0), (6.0, 4.0, 0.0),
+    )
+    selection = (True, True, False, False, False, True, True)
+    curves.attributes.new(".selection", 'BOOLEAN', 'POINT').data.foreach_set("value", selection)
+
+    ob = bpy.data.objects.new("Curves", curves)
+    window.scene.collection.objects.link(ob)
+    for other in window.view_layer.objects:
+        other.select_set(False)
+    ob.select_set(True)
+    window.view_layer.objects.active = ob
+    return curves, positions
+
+
+def _curves_transform_test(t, window, curves, positions, operator, expected):
+    """Run the operator on the original positions and compare the result with \a expected."""
+    for point, position in zip(curves.points, positions):
+        point.position = position
+    with _view3d_context_override(window):
+        operator()
+    result = [tuple(round(value, 4) for value in point.position) for point in curves.points]
+    t.assertEqual(result, list(expected))
+
+
+def view3d_curves_edit_transform_per_curve():
+    """Transforms that depend on which curve each point belongs to."""
+    import bpy
+    e, t, window = ui.test_window()
+
+    curves, positions = _curves_edit_setup(window)
+    with _view3d_context_override(window):
+        bpy.ops.object.mode_set(mode='EDIT')
+    yield
+
+    # Selected points scale around the mean of the selected points in their curve.
+    window.scene.tool_settings.transform_pivot_point = 'INDIVIDUAL_ORIGINS'
+    _curves_transform_test(
+        t, window, curves, positions,
+        lambda: bpy.ops.transform.resize(value=(2.0, 2.0, 2.0)),
+        (
+            (-1.0, 0.0, 0.0), (3.0, 0.0, 0.0), (4.0, 0.0, 0.0),
+            (0.0, 2.0, 0.0), (0.0, 4.0, 0.0),
+            (3.0, 4.0, 0.0), (7.0, 4.0, 0.0),
+        ),
+    )
+    yield
+
+    # All points of curves with a selection move, other curves stay in place.
+    window.scene.tool_settings.transform_pivot_point = 'MEDIAN_POINT'
+    _curves_transform_test(
+        t, window, curves, positions,
+        lambda: bpy.ops.transform.translate(
+            value=(0.0, 0.0, 1.0),
+            use_proportional_edit=True,
+            use_proportional_connected=True,
+            proportional_edit_falloff='CONSTANT',
+            proportional_size=100.0,
+        ),
+        (
+            (0.0, 0.0, 1.0), (2.0, 0.0, 1.0), (4.0, 0.0, 1.0),
+            (0.0, 2.0, 0.0), (0.0, 4.0, 0.0),
+            (4.0, 4.0, 1.0), (6.0, 4.0, 1.0),
+        ),
+    )
+    yield
+
+    with _view3d_context_override(window):
+        bpy.ops.object.mode_set(mode='OBJECT')
