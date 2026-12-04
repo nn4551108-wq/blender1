@@ -1927,8 +1927,8 @@ static UIBarButtonItem *key_input_bar_item(UIBarButtonItem *item, GHOST_TKey key
 - (void)presentFolderPickerForWindow:(GHOST_WindowIOS *)window
 {
   _pickerRequestingWindow = window;
-  UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
-      initForOpeningContentTypes:@[ UTTypeFolder ]];
+  UIDocumentPickerViewController *picker = [[[UIDocumentPickerViewController alloc]
+      initForOpeningContentTypes:@[ UTTypeFolder ]] autorelease];
   picker.delegate = self;
   picker.allowsMultipleSelection = NO; /* one folder per pick. */
   [self presentViewController:picker animated:YES completion:nil];
