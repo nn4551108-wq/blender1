@@ -40,13 +40,9 @@ class RankedBitSpan {
   /** Create an empty lookup with an empty universe. */
   RankedBitSpan() = default;
 
-  /**
-   * Reference bits and offsets computed before, for example by the #from_group_ends overload that
-   * writes to caller-owned memory.
-   */
   RankedBitSpan(BoundedBitSpan bits, Span<int> int_offsets);
 
-  /** The number of offsets necessary for a universe, which is one more than its integers. */
+  /** The number of offsets necessary for a universe size. */
   static int64_t int_offsets_num(int64_t universe_size);
 
   /**
@@ -61,16 +57,11 @@ class RankedBitSpan {
                                  LinearAllocator<> &allocator);
 
   /**
-   * Create a lookup of the group that contains each index in the groups' total range, which is
-   * #rank of the index. The bits are set at the last index of every group, so groups must not be
-   * empty, and the first offset must be zero.
+   * Create a lookup from the grouped indices to the group each index is part of. Bit at the last
+   * index of every group is set, so groups must not be empty, and the first offset must be zero.
    */
   static RankedBitSpan from_group_ends(offset_indices::OffsetIndices<int> groups,
                                        LinearAllocator<> &allocator);
-  /**
-   * Same as above, but with caller-owned memory: `r_bits` must have one bit for every index, and
-   * `r_int_offsets` must have the size given by #int_offsets_num.
-   */
   static RankedBitSpan from_group_ends(offset_indices::OffsetIndices<int> groups,
                                        MutableBoundedBitSpan r_bits,
                                        MutableSpan<int> r_int_offsets);
@@ -146,23 +137,20 @@ inline RankedBitSpan RankedBitSpan::from_predicate(const int64_t universe_size,
 {
   const MutableSpan<bits::BitInt> ints = allocator.allocate_array<bits::BitInt>(
       (universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift);
-  return RankedBitSpan::build(ints.data(),
-                              universe_size,
-                              allocator.allocate_array<int>(int_offsets_num(universe_size)),
-                              [&](const IndexRange ints_range) {
-                                for (const int64_t int_i : ints_range) {
-                                  const IndexRange range = IndexRange::from_begin_end(
-                                      int_i * bits::BitsPerInt,
-                                      std::min((int_i + 1) * bits::BitsPerInt, universe_size));
-                                  /* Accumulate in a register to avoid read-modify-write for every
-                                   * bit. */
-                                  bits::BitInt value = 0;
-                                  for (const int64_t i : range.index_range()) {
-                                    value |= bits::BitInt(predicate(range[i])) << i;
-                                  }
-                                  ints[int_i] = value;
-                                }
-                              });
+  const MutableSpan<int> offsets = allocator.allocate_array<int>(int_offsets_num(universe_size));
+  return RankedBitSpan::build(
+      ints.data(), universe_size, offsets, [&](const IndexRange ints_range) {
+        for (const int64_t int_i : ints_range) {
+          const IndexRange range = IndexRange::from_begin_end(
+              int_i * bits::BitsPerInt, std::min((int_i + 1) * bits::BitsPerInt, universe_size));
+          /* Accumulate in a register to avoid read-modify-write for every bit. */
+          bits::BitInt value = 0;
+          for (const int64_t i : range.index_range()) {
+            value |= bits::BitInt(predicate(range[i])) << i;
+          }
+          ints[int_i] = value;
+        }
+      });
 }
 
 inline int RankedBitSpan::rank_in_int(const int int_i,
