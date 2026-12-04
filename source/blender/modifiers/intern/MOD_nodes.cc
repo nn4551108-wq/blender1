@@ -6,6 +6,7 @@
  * \ingroup modifiers
  */
 
+#include <algorithm>
 #include <cstring>
 #include <fmt/format.h>
 #include <sstream>
@@ -14,16 +15,15 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_multi_value_map.hh"
 #include "BLI_set.hh"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_utildefines.hh"
 
 #include "DNA_array_utils.hh"
 #include "DNA_collection_types.h"
 #include "DNA_curves_types.h"
-#include "DNA_defaults.h"
 #include "DNA_material_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
@@ -70,6 +70,7 @@
 
 #include "RNA_access.hh"
 #include "RNA_enum_types.hh"
+#include "RNA_path.hh"
 #include "RNA_prototypes.hh"
 
 #include "DEG_depsgraph_build.hh"
@@ -86,39 +87,38 @@
 #include "ED_undo.hh"
 #include "ED_viewer_path.hh"
 
-#include "NOD_geometry_nodes_dependencies.hh"
+#include "NOD_dependencies.hh"
 #include "NOD_geometry_nodes_execute.hh"
 #include "NOD_geometry_nodes_gizmos.hh"
 #include "NOD_geometry_nodes_lazy_function.hh"
+#include "NOD_geometry_nodes_srna.hh"
 #include "NOD_node_declaration.hh"
 #include "NOD_socket_usage_inference.hh"
 
-namespace lf = blender::fn::lazy_function;
-namespace geo_log = blender::nodes::geo_eval_log;
-namespace bake = blender::bke::bake;
-
 namespace blender {
+
+namespace lf = fn::lazy_function;
+namespace bake = bke::bake;
 
 static void init_data(ModifierData *md)
 {
-  NodesModifierData *nmd = (NodesModifierData *)md;
+  NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
 
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(nmd, modifier));
+  INIT_DEFAULT_STRUCT_AFTER(nmd, modifier);
   nmd->modifier.layout_panel_open_flag |= 1 << NODES_MODIFIER_PANEL_WARNINGS;
-
-  MEMCPY_STRUCT_AFTER(nmd, DNA_struct_default_get(NodesModifierData), modifier);
   nmd->runtime = MEM_new<NodesModifierRuntime>(__func__);
   nmd->runtime->cache = std::make_shared<bake::ModifierCache>();
 }
 
-static void find_dependencies_from_settings(const NodesModifierSettings &settings,
-                                            nodes::GeometryNodesEvalDependencies &deps)
+static void find_dependencies_from_settings(const NodesModifierData &nmd,
+                                            nodes::EvalDependencies &deps)
 {
-  IDP_foreach_property(settings.properties, IDP_TYPE_FILTER_ID, [&](IDProperty *property) {
-    if (ID *id = IDP_ID_get(property)) {
-      deps.add_generic_id_full(id);
-    }
-  });
+  IDP_foreach_property(
+      nmd.modifier.system_properties, IDP_TYPE_FILTER_ID, [&](IDProperty *property) {
+        if (ID *id = IDP_ID_get(property)) {
+          deps.add_generic_id_full(id);
+        }
+      });
 }
 
 /* We don't know exactly what attributes from the other object we will need. */
@@ -135,19 +135,21 @@ static void add_collection_relation(const ModifierUpdateDepsgraphContext *ctx,
   DEG_add_collection_geometry_customdata_mask(ctx->node, &collection, &dependency_data_mask);
 }
 
-static void add_object_relation(
-    const ModifierUpdateDepsgraphContext *ctx,
-    Object &object,
-    const nodes::GeometryNodesEvalDependencies::ObjectDependencyInfo &info)
+static void add_object_relation(const ModifierUpdateDepsgraphContext *ctx,
+                                Object &object,
+                                const nodes::EvalDependencies::ObjectDependencyInfo &info)
 {
   if (info.transform) {
     DEG_add_object_relation(ctx->node, &object, DEG_OB_COMP_TRANSFORM, "Nodes Modifier");
   }
-  if (&(ID &)object == &ctx->object->id) {
+  if (&object == ctx->object) {
     return;
   }
   if (info.geometry) {
-    if (object.type == OB_EMPTY && object.instance_collection != nullptr) {
+    const bool is_just_collection_instance = object.type == OB_EMPTY &&
+                                             object.instance_collection != nullptr &&
+                                             object.modifiers.is_empty();
+    if (is_just_collection_instance) {
       add_collection_relation(ctx, *object.instance_collection);
     }
     else if (DEG_object_has_geometry_component(&object)) {
@@ -179,18 +181,10 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
 
   DEG_add_node_tree_output_relation(ctx->node, nmd->node_group, "Nodes Modifier");
 
-  nodes::GeometryNodesEvalDependencies eval_deps =
-      nodes::gather_geometry_nodes_eval_dependencies_recursive(*nmd->node_group);
+  nodes::EvalDependencies eval_deps = nodes::gather_eval_dependencies_recursive(*nmd->node_group);
 
   /* Create dependencies to data-blocks referenced by the settings in the modifier. */
-  find_dependencies_from_settings(nmd->settings, eval_deps);
-
-  if (ctx->object->type == OB_CURVES) {
-    Curves *curves_id = static_cast<Curves *>(ctx->object->data);
-    if (curves_id->surface != nullptr) {
-      eval_deps.add_object(curves_id->surface);
-    }
-  }
+  find_dependencies_from_settings(*nmd, eval_deps);
 
   for (const NodesModifierBake &bake : Span(nmd->bakes, nmd->bakes_num)) {
     for (const NodesModifierDataBlock &data_block : Span(bake.data_blocks, bake.data_blocks_num)) {
@@ -201,7 +195,7 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
   }
 
   for (ID *id : eval_deps.ids.values()) {
-    switch ((ID_Type)GS(id->name)) {
+    switch (ID_Type(GS(id->name))) {
       case ID_OB: {
         Object *object = reinterpret_cast<Object *>(id);
         add_object_relation(
@@ -216,6 +210,14 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
       case ID_IM:
       case ID_TE: {
         DEG_add_generic_id_relation(ctx->node, id, "Nodes Modifier");
+        break;
+      }
+      case ID_VF: {
+        DEG_add_vfont_relation(ctx->node, reinterpret_cast<VFont *>(id), "Nodes Modifier");
+        break;
+      }
+      case ID_SO: {
+        DEG_add_sound_relation(ctx->node, reinterpret_cast<bSound *>(id), "Nodes Modifier");
         break;
       }
       case ID_MA: {
@@ -257,19 +259,23 @@ static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
       return true;
     }
   }
-  nodes::GeometryNodesEvalDependencies eval_deps =
-      nodes::gather_geometry_nodes_eval_dependencies_recursive(*nmd->node_group);
+  nodes::EvalDependencies eval_deps = nodes::gather_eval_dependencies_recursive(*nmd->node_group);
   return eval_deps.time_dependent;
 }
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
 {
   NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
-  walk(user_data, ob, (ID **)&nmd->node_group, IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&nmd->node_group), IDWALK_CB_USER);
 
-  IDP_foreach_property(nmd->settings.properties, IDP_TYPE_FILTER_ID, [&](IDProperty *id_prop) {
-    walk(user_data, ob, (ID **)&id_prop->data.pointer, IDWALK_CB_USER);
-  });
+  if (nmd->settings_legacy.properties) {
+    /* Also walk legacy properties because they are still used at runtime before post linking
+     * versioning. */
+    IDP_foreach_property(
+        nmd->settings_legacy.properties, IDP_TYPE_FILTER_ID, [&](IDProperty *id_prop) {
+          walk(user_data, ob, reinterpret_cast<ID **>(&id_prop->data.pointer), IDWALK_CB_USER);
+        });
+  }
 
   for (NodesModifierBake &bake : MutableSpan(nmd->bakes, nmd->bakes_num)) {
     for (NodesModifierDataBlock &data_block : MutableSpan(bake.data_blocks, bake.data_blocks_num))
@@ -281,7 +287,7 @@ static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void 
 
 static void foreach_tex_link(ModifierData *md, Object *ob, TexWalkFunc walk, void *user_data)
 {
-  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, &RNA_Modifier, md);
+  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Modifier, md);
   PropertyRNA *prop = RNA_struct_find_property(&ptr, "texture");
   walk(user_data, ob, md, &ptr, prop);
 }
@@ -306,29 +312,6 @@ static bool logging_enabled(const ModifierEvalContext *ctx)
     return false;
   }
   return true;
-}
-
-static void update_id_properties_from_node_group(NodesModifierData *nmd)
-{
-  if (nmd->node_group == nullptr) {
-    if (nmd->settings.properties) {
-      IDP_FreeProperty(nmd->settings.properties);
-      nmd->settings.properties = nullptr;
-    }
-    return;
-  }
-
-  IDProperty *old_properties = nmd->settings.properties;
-  nmd->settings.properties = bke::idprop::create_group("Nodes Modifier Settings").release();
-  IDProperty *new_properties = nmd->settings.properties;
-
-  nodes::update_input_properties_from_node_tree(*nmd->node_group, old_properties, *new_properties);
-  nodes::update_output_properties_from_node_tree(
-      *nmd->node_group, old_properties, *new_properties);
-
-  if (old_properties != nullptr) {
-    IDP_FreeProperty(old_properties);
-  }
 }
 
 static void remove_outdated_bake_caches(NodesModifierData &nmd)
@@ -361,7 +344,7 @@ static void update_bakes_from_node_group(NodesModifierData &nmd)
   }
 
   Vector<int> new_bake_ids;
-  if (nmd.node_group) {
+  if (nmd.node_group && !ID_MISSING(nmd.node_group)) {
     for (const bNestedNodeRef &ref : nmd.node_group->nested_node_refs_span()) {
       const bNode *node = nmd.node_group->find_nested_node(ref.id);
       if (node) {
@@ -377,8 +360,8 @@ static void update_bakes_from_node_group(NodesModifierData &nmd)
     }
   }
 
-  NodesModifierBake *new_bake_data = MEM_calloc_arrayN<NodesModifierBake>(new_bake_ids.size(),
-                                                                          __func__);
+  NodesModifierBake *new_bake_data = MEM_new_array<NodesModifierBake>(new_bake_ids.size(),
+                                                                      __func__);
   for (const int i : new_bake_ids.index_range()) {
     const int id = new_bake_ids[i];
     NodesModifierBake *old_bake = old_bake_by_id.lookup_default(id, nullptr);
@@ -402,7 +385,7 @@ static void update_bakes_from_node_group(NodesModifierData &nmd)
   for (NodesModifierBake &old_bake : MutableSpan(nmd.bakes, nmd.bakes_num)) {
     nodes_modifier_bake_destruct(&old_bake, true);
   }
-  MEM_SAFE_FREE(nmd.bakes);
+  MEM_SAFE_DELETE(nmd.bakes);
 
   nmd.bakes = new_bake_data;
   nmd.bakes_num = new_bake_ids.size();
@@ -410,57 +393,42 @@ static void update_bakes_from_node_group(NodesModifierData &nmd)
   remove_outdated_bake_caches(nmd);
 }
 
-static void update_panels_from_node_group(NodesModifierData &nmd)
+static void update_system_properties(Main &bmain, Object &object, NodesModifierData &nmd)
 {
-  Map<int, NodesModifierPanel *> old_panel_by_id;
-  for (NodesModifierPanel &panel : MutableSpan(nmd.panels, nmd.panels_num)) {
-    old_panel_by_id.add(panel.id, &panel);
+  if (!nmd.modifier.system_properties) {
+    nmd.modifier.system_properties =
+        bke::idprop::create_group("NodesModifierProperties").release();
+  }
+  if (!nmd.node_group || ID_MISSING(nmd.node_group)) {
+    return;
+  }
+  PointerRNA properties_ptr = RNA_pointer_create_discrete(
+      &object.id, RNA_NodesModifierProperties, &nmd);
+  RNA_ensure_and_sync_system_properties(bmain, properties_ptr, *nmd.modifier.system_properties);
+
+  PointerRNA inputs_ptr = RNA_pointer_get(&properties_ptr, "inputs");
+  if (!inputs_ptr.data) {
+    return;
   }
 
-  Vector<const bNodeTreeInterfacePanel *> interface_panels;
-  if (nmd.node_group) {
-    nmd.node_group->ensure_interface_cache();
-    nmd.node_group->tree_interface.foreach_item([&](const bNodeTreeInterfaceItem &item) {
-      if (item.item_type != NODE_INTERFACE_PANEL) {
-        return true;
+  nmd.node_group->ensure_interface_cache();
+  for (const bNodeTreeInterfaceSocket *io_socket : nmd.node_group->interface_inputs()) {
+    const bke::bNodeSocketType &stype = io_socket->socket_typeinfo();
+    if (stype.update_props_on_interface_change__geometry_nodes) {
+      PointerRNA input_ptr = RNA_pointer_get(&inputs_ptr, io_socket->identifier);
+      if (!input_ptr.data) {
+        continue;
       }
-      interface_panels.append(reinterpret_cast<const bNodeTreeInterfacePanel *>(&item));
-      return true;
-    });
-  }
-
-  NodesModifierPanel *new_panels = MEM_calloc_arrayN<NodesModifierPanel>(interface_panels.size(),
-                                                                         __func__);
-
-  for (const int i : interface_panels.index_range()) {
-    const bNodeTreeInterfacePanel &interface_panel = *interface_panels[i];
-    const int id = interface_panel.identifier;
-    NodesModifierPanel *old_panel = old_panel_by_id.lookup_default(id, nullptr);
-    NodesModifierPanel &new_panel = new_panels[i];
-    if (old_panel) {
-      new_panel = *old_panel;
-    }
-    else {
-      new_panel.id = id;
-      const bool default_closed = interface_panel.flag & NODE_INTERFACE_PANEL_DEFAULT_CLOSED;
-      SET_FLAG_FROM_TEST(new_panel.flag, !default_closed, NODES_MODIFIER_PANEL_OPEN);
+      const bke::UpdatePropsOnInterfaceChangeParams params{*nmd.node_group, *io_socket, input_ptr};
+      stype.update_props_on_interface_change__geometry_nodes(params);
     }
   }
-
-  MEM_SAFE_FREE(nmd.panels);
-
-  nmd.panels = new_panels;
-  nmd.panels_num = interface_panels.size();
 }
 
-}  // namespace blender
-
-void MOD_nodes_update_interface(Object *object, NodesModifierData *nmd)
+void MOD_nodes_update_interface(Main &bmain, Object *object, NodesModifierData *nmd)
 {
-  using namespace blender;
-  update_id_properties_from_node_group(nmd);
+  update_system_properties(bmain, *object, *nmd);
   update_bakes_from_node_group(*nmd);
-  update_panels_from_node_group(*nmd);
   nmd->runtime->usage_cache.reset();
 
   DEG_id_tag_update(&object->id, ID_RECALC_GEOMETRY);
@@ -473,15 +441,13 @@ NodesModifierBake *NodesModifierData::find_bake(const int id)
 
 const NodesModifierBake *NodesModifierData::find_bake(const int id) const
 {
-  for (const NodesModifierBake &bake : blender::Span{this->bakes, this->bakes_num}) {
+  for (const NodesModifierBake &bake : Span{this->bakes, this->bakes_num}) {
     if (bake.id == id) {
       return &bake;
     }
   }
   return nullptr;
 }
-
-namespace blender {
 
 /**
  * Setup side effects nodes so that the given node in the given compute context will be executed.
@@ -494,7 +460,7 @@ static void try_add_side_effect_node(const ModifierEvalContext &ctx,
                                      const NodesModifierData &nmd,
                                      nodes::GeoNodesSideEffectNodes &r_side_effect_nodes)
 {
-  if (nmd.node_group == nullptr) {
+  if (nmd.node_group == nullptr || ID_MISSING(nmd.node_group)) {
     return;
   }
 
@@ -504,8 +470,8 @@ static void try_add_side_effect_node(const ModifierEvalContext &ctx,
   }
   std::reverse(compute_context_vec.begin(), compute_context_vec.end());
 
-  const auto *modifier_compute_context = dynamic_cast<const bke::ModifierComputeContext *>(
-      compute_context_vec[0]);
+  const auto *modifier_compute_context =
+      dynamic_cast<const bke::GeometryNodesModifierComputeContext *>(compute_context_vec[1]);
   if (modifier_compute_context == nullptr) {
     return;
   }
@@ -520,7 +486,7 @@ static void try_add_side_effect_node(const ModifierEvalContext &ctx,
    * caller. This is easier than changing r_side_effect_nodes directly and then undoing changes in
    * case of errors. */
   nodes::GeoNodesSideEffectNodes local_side_effect_nodes;
-  for (const ComputeContext *compute_context_generic : compute_context_vec.as_span().drop_front(1))
+  for (const ComputeContext *compute_context_generic : compute_context_vec.as_span().drop_front(2))
   {
     const bke::bNodeTreeZones *current_zones = current_tree->zones();
     if (current_zones == nullptr) {
@@ -731,7 +697,10 @@ static void find_side_effect_nodes_for_viewer_path(
   }
 
   bke::ComputeContextCache compute_context_cache;
-  const ComputeContext *current = &compute_context_cache.for_modifier(nullptr, nmd);
+  const ComputeContext *object_context = &compute_context_cache.for_data_block(
+      nullptr, parsed_path->object->id);
+  const ComputeContext *current = &compute_context_cache.for_geometry_nodes_modifier(
+      object_context, nmd);
   for (const ViewerPathElem *elem : parsed_path->node_path) {
     current = ed::viewer_path::compute_context_for_viewer_path_elem(
         *elem, compute_context_cache, current);
@@ -750,7 +719,10 @@ static void find_side_effect_nodes_for_nested_node(
     nodes::GeoNodesSideEffectNodes &r_side_effect_nodes)
 {
   bke::ComputeContextCache compute_context_cache;
-  const ComputeContext *compute_context = &compute_context_cache.for_modifier(nullptr, nmd);
+  const ComputeContext *object_context = &compute_context_cache.for_data_block(nullptr,
+                                                                               ctx.object->id);
+  const ComputeContext *compute_context = &compute_context_cache.for_geometry_nodes_modifier(
+      object_context, nmd);
 
   int nested_node_id = root_nested_node_id;
   const bNodeTree *tree = nmd.node_group;
@@ -816,7 +788,7 @@ static void find_side_effect_nodes_for_active_gizmos(
     const ModifierEvalContext &ctx,
     const wmWindowManager &wm,
     nodes::GeoNodesSideEffectNodes &r_side_effect_nodes,
-    Set<ComputeContextHash> &r_socket_log_contexts)
+    Set<ComputeContextHash> &r_verbose_log_contexts)
 {
   Object *object_orig = DEG_get_original(ctx.object);
   const NodesModifierData &nmd_orig = *reinterpret_cast<const NodesModifierData *>(
@@ -832,13 +804,13 @@ static void find_side_effect_nodes_for_active_gizmos(
           const bNodeSocket &gizmo_socket) {
         try_add_side_effect_node(
             ctx, compute_context, gizmo_node.identifier, nmd, r_side_effect_nodes);
-        r_socket_log_contexts.add(compute_context.hash());
+        r_verbose_log_contexts.add(compute_context.hash());
 
         nodes::gizmos::foreach_compute_context_on_gizmo_path(
             compute_context, gizmo_node, gizmo_socket, [&](const ComputeContext &node_context) {
               /* Make sure that all intermediate sockets are logged. This is necessary to be able
                * to evaluate the nodes in reverse for the gizmo. */
-              r_socket_log_contexts.add(node_context.hash());
+              r_verbose_log_contexts.add(node_context.hash());
             });
       });
 }
@@ -846,19 +818,22 @@ static void find_side_effect_nodes_for_active_gizmos(
 static void find_side_effect_nodes(const NodesModifierData &nmd,
                                    const ModifierEvalContext &ctx,
                                    nodes::GeoNodesSideEffectNodes &r_side_effect_nodes,
-                                   Set<ComputeContextHash> &r_socket_log_contexts)
+                                   Set<ComputeContextHash> &r_verbose_log_contexts)
 {
   Main *bmain = DEG_get_bmain(ctx.depsgraph);
-  wmWindowManager *wm = (wmWindowManager *)bmain->wm.first;
+  wmWindowManager *wm = bmain->wm.first();
   if (wm == nullptr) {
     return;
   }
-  LISTBASE_FOREACH (const wmWindow *, window, &wm->windows) {
-    const bScreen *screen = BKE_workspace_active_screen_get(window->workspace_hook);
-    const WorkSpace *workspace = BKE_workspace_active_get(window->workspace_hook);
+  for (const wmWindow &window : wm->windows) {
+    const bScreen *screen = BKE_workspace_active_screen_get(window.workspace_hook);
+    const WorkSpace *workspace = BKE_workspace_active_get(window.workspace_hook);
     find_side_effect_nodes_for_viewer_path(workspace->viewer_path, nmd, ctx, r_side_effect_nodes);
-    LISTBASE_FOREACH (const ScrArea *, area, &screen->areabase) {
-      const SpaceLink *sl = static_cast<SpaceLink *>(area->spacedata.first);
+    for (const ScrArea &area : screen->areabase) {
+      const SpaceLink *sl = area.spacedata.first_as<SpaceLink>();
+      if (sl == nullptr) {
+        continue;
+      }
       if (sl->spacetype == SPACE_SPREADSHEET) {
         const SpaceSpreadsheet &sspreadsheet = *reinterpret_cast<const SpaceSpreadsheet *>(sl);
         find_side_effect_nodes_for_viewer_path(
@@ -873,23 +848,26 @@ static void find_side_effect_nodes(const NodesModifierData &nmd,
 
   find_side_effect_nodes_for_baking(nmd, ctx, r_side_effect_nodes);
   find_side_effect_nodes_for_active_gizmos(
-      nmd, ctx, *wm, r_side_effect_nodes, r_socket_log_contexts);
+      nmd, ctx, *wm, r_side_effect_nodes, r_verbose_log_contexts);
 }
 
-static void find_socket_log_contexts(const NodesModifierData &nmd,
-                                     const ModifierEvalContext &ctx,
-                                     Set<ComputeContextHash> &r_socket_log_contexts)
+static void find_verbose_log_contexts(const NodesModifierData &nmd,
+                                      const ModifierEvalContext &ctx,
+                                      Set<ComputeContextHash> &r_socket_log_contexts)
 {
   Main *bmain = DEG_get_bmain(ctx.depsgraph);
-  wmWindowManager *wm = (wmWindowManager *)bmain->wm.first;
+  wmWindowManager *wm = bmain->wm.first();
   if (wm == nullptr) {
     return;
   }
   bke::ComputeContextCache compute_context_cache;
-  LISTBASE_FOREACH (const wmWindow *, window, &wm->windows) {
-    const bScreen *screen = BKE_workspace_active_screen_get(window->workspace_hook);
-    LISTBASE_FOREACH (const ScrArea *, area, &screen->areabase) {
-      const SpaceLink *sl = static_cast<SpaceLink *>(area->spacedata.first);
+  for (const wmWindow &window : wm->windows) {
+    const bScreen *screen = BKE_workspace_active_screen_get(window.workspace_hook);
+    for (const ScrArea &area : screen->areabase) {
+      const SpaceLink *sl = area.spacedata.first_as<SpaceLink>();
+      if (sl == nullptr) [[unlikely]] {
+        continue;
+      }
       if (sl->spacetype == SPACE_NODE) {
         const SpaceNode &snode = *reinterpret_cast<const SpaceNode *>(sl);
         if (snode.edittree == nullptr || snode.edittree->type != NTREE_GEOMETRY) {
@@ -899,70 +877,12 @@ static void find_socket_log_contexts(const NodesModifierData &nmd,
           continue;
         }
         const Map<const bke::bNodeTreeZone *, ComputeContextHash> hash_by_zone =
-            geo_log::GeoNodesLog::get_context_hash_by_zone_for_node_editor(snode,
-                                                                           compute_context_cache);
+            nodes::eval_log::NodesEvalLog::get_context_hash_by_zone_for_node_editor(
+                snode, compute_context_cache);
         for (const ComputeContextHash &hash : hash_by_zone.values()) {
           r_socket_log_contexts.add(hash);
         }
       }
-    }
-  }
-}
-
-/**
- * \note This could be done in #initialize_group_input, though that would require adding the
- * the object as a parameter, so it's likely better to this check as a separate step.
- */
-static void check_property_socket_sync(const Object *ob,
-                                       const IDProperty *properties,
-                                       ModifierData *md)
-{
-  NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
-
-  int geometry_socket_count = 0;
-
-  nmd->node_group->ensure_interface_cache();
-  const Span<nodes::StructureType> input_structure_types =
-      nmd->node_group->runtime->structure_type_interface->inputs;
-  for (const int i : nmd->node_group->interface_inputs().index_range()) {
-    const bNodeTreeInterfaceSocket *socket = nmd->node_group->interface_inputs()[i];
-    const bke::bNodeSocketType *typeinfo = socket->socket_typeinfo();
-    const eNodeSocketDatatype type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
-    if (type == SOCK_GEOMETRY) {
-      geometry_socket_count++;
-    }
-    /* The first socket is the special geometry socket for the modifier object. */
-    if (i == 0 && type == SOCK_GEOMETRY) {
-      continue;
-    }
-    if (ELEM(input_structure_types[i], nodes::StructureType::Grid, nodes::StructureType::List)) {
-      continue;
-    }
-
-    IDProperty *property = IDP_GetPropertyFromGroup_null(properties, socket->identifier);
-    if (property == nullptr) {
-      if (!ELEM(type, SOCK_GEOMETRY, SOCK_MATRIX, SOCK_BUNDLE, SOCK_CLOSURE)) {
-        BKE_modifier_set_error(
-            ob, md, "Missing property for input socket \"%s\"", socket->name ? socket->name : "");
-      }
-      continue;
-    }
-
-    if (!nodes::id_property_type_matches_socket(*socket, *property)) {
-      BKE_modifier_set_error(ob,
-                             md,
-                             "Property type does not match input socket \"(%s)\"",
-                             socket->name ? socket->name : "");
-      continue;
-    }
-  }
-
-  if (geometry_socket_count == 1) {
-    const bNodeTreeInterfaceSocket *first_socket = nmd->node_group->interface_inputs()[0];
-    const bke::bNodeSocketType *typeinfo = first_socket->socket_typeinfo();
-    const eNodeSocketDatatype type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
-    if (type != SOCK_GEOMETRY) {
-      BKE_modifier_set_error(ob, md, "Node group's geometry input must be the first");
     }
   }
 }
@@ -1053,7 +973,7 @@ static BakeFrameIndices get_bake_frame_indices(
 
 static void ensure_bake_loaded(bake::NodeBakeCache &bake_cache, bake::FrameCache &frame_cache)
 {
-  if (!frame_cache.state.items_by_id.is_empty()) {
+  if (!frame_cache.values.is_empty()) {
     return;
   }
   if (!frame_cache.meta_data_source.has_value()) {
@@ -1064,12 +984,12 @@ static void ensure_bake_loaded(bake::NodeBakeCache &bake_cache, bake::FrameCache
       const std::string meta_str{reinterpret_cast<const char *>(meta_buffer->data()),
                                  size_t(meta_buffer->size())};
       std::istringstream meta_stream{meta_str};
-      std::optional<bake::BakeState> bake_state = bake::deserialize_bake(
+      std::optional<bake::BakeValues> bake_state = bake::deserialize_bake(
           meta_stream, *bake_cache.memory_blob_reader, *bake_cache.blob_sharing);
       if (!bake_state.has_value()) {
         return;
       }
-      frame_cache.state = std::move(*bake_state);
+      frame_cache.values = std::move(*bake_state);
       return;
     }
   }
@@ -1082,12 +1002,12 @@ static void ensure_bake_loaded(bake::NodeBakeCache &bake_cache, bake::FrameCache
   }
   bake::DiskBlobReader blob_reader{*bake_cache.blobs_dir};
   fstream meta_file{*meta_path};
-  std::optional<bake::BakeState> bake_state = bake::deserialize_bake(
+  std::optional<bake::BakeValues> bake_values = bake::deserialize_bake(
       meta_file, blob_reader, *bake_cache.blob_sharing);
-  if (!bake_state.has_value()) {
+  if (!bake_values.has_value()) {
     return;
   }
-  frame_cache.state = std::move(*bake_state);
+  frame_cache.values = std::move(*bake_values);
 }
 
 static bool try_find_baked_data(const NodesModifierBake &bake,
@@ -1115,9 +1035,11 @@ static bool try_find_baked_data(const NodesModifierBake &bake,
         return false;
       }
     }
+
     /* Make sure frames processed in the right order. */
     Vector<SubFrame> frames;
     frames.extend(file_by_frame.keys().begin(), file_by_frame.keys().end());
+    std::ranges::sort(frames);
 
     for (const SubFrame &frame : frames) {
       const NodesModifierBakeFile &meta_file = *file_by_frame.lookup(frame);
@@ -1335,15 +1257,15 @@ class NodesModifierSimulationParams : public nodes::GeoNodesSimulationParams {
             current_frame_ <= sim_end_frame)
         {
           /* Read the previous frame's data and store the newly computed simulation state. */
-          auto &output_copy_info = zone_behavior.input.emplace<sim_input::OutputCopy>();
+          auto &use_cache_info = zone_behavior.input.emplace<sim_input::UseCache>();
           const bake::FrameCache &prev_frame_cache = *node_cache.bake.frames[*frame_indices.prev];
           const float real_delta_frames = float(current_frame_) - float(prev_frame_cache.frame);
           if (real_delta_frames != 1) {
             node_cache.cache_status = bake::CacheStatus::Invalid;
           }
           const float delta_frames = std::min(max_delta_frames, real_delta_frames);
-          output_copy_info.delta_time = delta_frames / fps_;
-          output_copy_info.state = prev_frame_cache.state;
+          use_cache_info.delta_time = delta_frames / fps_;
+          use_cache_info.values = prev_frame_cache.values;
           this->output_store_frame_cache(node_cache, zone_behavior);
           return;
         }
@@ -1358,19 +1280,19 @@ class NodesModifierSimulationParams : public nodes::GeoNodesSimulationParams {
         /* Do a simulation step. */
         const float delta_frames = std::min(
             max_delta_frames, float(current_frame_) - float(node_cache.prev_cache->frame));
-        auto &output_move_info = zone_behavior.input.emplace<sim_input::OutputMove>();
-        output_move_info.delta_time = delta_frames / fps_;
-        output_move_info.state = std::move(node_cache.prev_cache->state);
+        auto &use_cache_info = zone_behavior.input.emplace<sim_input::UseCache>();
+        use_cache_info.delta_time = delta_frames / fps_;
+        use_cache_info.values = std::move(node_cache.prev_cache->values);
         this->store_as_prev_items(node_cache, zone_behavior);
         return;
       }
       if (node_cache.prev_cache->frame == current_frame_) {
         /* Just read from the previous state if the frame has not changed. */
-        auto &output_copy_info = zone_behavior.input.emplace<sim_input::OutputCopy>();
-        output_copy_info.delta_time = 0.0f;
-        output_copy_info.state = node_cache.prev_cache->state;
+        auto &use_cache_info = zone_behavior.input.emplace<sim_input::UseCache>();
+        use_cache_info.delta_time = 0.0f;
+        use_cache_info.values = node_cache.prev_cache->values;
         auto &read_single_info = zone_behavior.output.emplace<sim_output::ReadSingle>();
-        read_single_info.state = node_cache.prev_cache->state;
+        read_single_info.values = node_cache.prev_cache->values;
         return;
       }
       if (!depsgraph_is_active_) {
@@ -1407,31 +1329,33 @@ class NodesModifierSimulationParams : public nodes::GeoNodesSimulationParams {
                                 nodes::SimulationZoneBehavior &zone_behavior) const
   {
     auto &store_new_state_info = zone_behavior.output.emplace<sim_output::StoreNewState>();
-    store_new_state_info.store_fn = [simulation_cache = modifier_cache_,
-                                     node_cache = &node_cache,
-                                     current_frame = current_frame_](bke::bake::BakeState state) {
-      std::lock_guard lock{simulation_cache->mutex};
-      auto frame_cache = std::make_unique<bake::FrameCache>();
-      frame_cache->frame = current_frame;
-      frame_cache->state = std::move(state);
-      node_cache->bake.frames.append(std::move(frame_cache));
-    };
+    store_new_state_info.store_fn =
+        [simulation_cache = modifier_cache_,
+         node_cache = &node_cache,
+         current_frame = current_frame_](bke::bake::BakeValues values) {
+          std::lock_guard lock{simulation_cache->mutex};
+          auto frame_cache = std::make_unique<bake::FrameCache>();
+          frame_cache->frame = current_frame;
+          frame_cache->values = std::move(values);
+          node_cache->bake.frames.append(std::move(frame_cache));
+        };
   }
 
   void store_as_prev_items(bake::SimulationNodeCache &node_cache,
                            nodes::SimulationZoneBehavior &zone_behavior) const
   {
     auto &store_new_state_info = zone_behavior.output.emplace<sim_output::StoreNewState>();
-    store_new_state_info.store_fn = [simulation_cache = modifier_cache_,
-                                     node_cache = &node_cache,
-                                     current_frame = current_frame_](bke::bake::BakeState state) {
-      std::lock_guard lock{simulation_cache->mutex};
-      if (!node_cache->prev_cache) {
-        node_cache->prev_cache.emplace();
-      }
-      node_cache->prev_cache->state = std::move(state);
-      node_cache->prev_cache->frame = current_frame;
-    };
+    store_new_state_info.store_fn =
+        [simulation_cache = modifier_cache_,
+         node_cache = &node_cache,
+         current_frame = current_frame_](bke::bake::BakeValues values) {
+          std::lock_guard lock{simulation_cache->mutex};
+          if (!node_cache->prev_cache) {
+            node_cache->prev_cache.emplace();
+          }
+          node_cache->prev_cache->values = std::move(values);
+          node_cache->prev_cache->frame = current_frame;
+        };
   }
 
   void read_from_cache(const BakeFrameIndices &frame_indices,
@@ -1439,12 +1363,12 @@ class NodesModifierSimulationParams : public nodes::GeoNodesSimulationParams {
                        nodes::SimulationZoneBehavior &zone_behavior) const
   {
     if (frame_indices.prev) {
-      auto &output_copy_info = zone_behavior.input.emplace<sim_input::OutputCopy>();
+      auto &use_cache_info = zone_behavior.input.emplace<sim_input::UseCache>();
       bake::FrameCache &frame_cache = *node_cache.bake.frames[*frame_indices.prev];
       const float delta_frames = std::min(max_delta_frames,
                                           float(current_frame_) - float(frame_cache.frame));
-      output_copy_info.delta_time = delta_frames / fps_;
-      output_copy_info.state = frame_cache.state;
+      use_cache_info.delta_time = delta_frames / fps_;
+      use_cache_info.values = frame_cache.values;
     }
     else {
       zone_behavior.input.emplace<sim_input::PassThrough>();
@@ -1476,7 +1400,7 @@ class NodesModifierSimulationParams : public nodes::GeoNodesSimulationParams {
     bake::FrameCache &frame_cache = *node_cache.bake.frames[frame_index];
     ensure_bake_loaded(node_cache.bake, frame_cache);
     auto &read_single_info = zone_behavior.output.emplace<sim_output::ReadSingle>();
-    read_single_info.state = frame_cache.state;
+    read_single_info.values = frame_cache.values;
   }
 
   void read_interpolated(const int prev_frame_index,
@@ -1492,8 +1416,8 @@ class NodesModifierSimulationParams : public nodes::GeoNodesSimulationParams {
     read_interpolated_info.mix_factor = (float(current_frame_) - float(prev_frame_cache.frame)) /
                                         (float(next_frame_cache.frame) -
                                          float(prev_frame_cache.frame));
-    read_interpolated_info.prev_state = prev_frame_cache.state;
-    read_interpolated_info.next_state = next_frame_cache.state;
+    read_interpolated_info.prev_values = prev_frame_cache.values;
+    read_interpolated_info.next_values = next_frame_cache.values;
   }
 };
 
@@ -1562,11 +1486,11 @@ class NodesModifierBakeParams : public nodes::GeoNodesBakeParams {
         auto &store_info = behavior.behavior.emplace<sim_output::StoreNewState>();
         store_info.store_fn = [modifier_cache = modifier_cache_,
                                node_cache = &node_cache,
-                               current_frame = current_frame_](bake::BakeState state) {
+                               current_frame = current_frame_](bake::BakeValues values) {
           std::lock_guard lock{modifier_cache->mutex};
           auto frame_cache = std::make_unique<bake::FrameCache>();
           frame_cache->frame = current_frame;
-          frame_cache->state = std::move(state);
+          frame_cache->values = std::move(values);
           auto &frames = node_cache->bake.frames;
           const int insert_index = binary_search::first_if(
               frames, [&](const std::unique_ptr<bake::FrameCache> &frame_cache) {
@@ -1622,7 +1546,7 @@ class NodesModifierBakeParams : public nodes::GeoNodesBakeParams {
       return;
     }
     auto &read_single_info = behavior.behavior.emplace<sim_output::ReadSingle>();
-    read_single_info.state = frame_cache.state;
+    read_single_info.values = frame_cache.values;
   }
 
   void read_interpolated(const int prev_frame_index,
@@ -1643,14 +1567,14 @@ class NodesModifierBakeParams : public nodes::GeoNodesBakeParams {
     read_interpolated_info.mix_factor = (float(current_frame_) - float(prev_frame_cache.frame)) /
                                         (float(next_frame_cache.frame) -
                                          float(prev_frame_cache.frame));
-    read_interpolated_info.prev_state = prev_frame_cache.state;
-    read_interpolated_info.next_state = next_frame_cache.state;
+    read_interpolated_info.prev_values = prev_frame_cache.values;
+    read_interpolated_info.next_values = next_frame_cache.values;
   }
 
   [[nodiscard]] bool check_read_error(const bake::FrameCache &frame_cache,
                                       nodes::BakeNodeBehavior &behavior) const
   {
-    if (frame_cache.meta_data_source && frame_cache.state.items_by_id.is_empty()) {
+    if (frame_cache.meta_data_source && frame_cache.values.is_empty()) {
       auto &read_error_info = behavior.behavior.emplace<sim_output::ReadError>();
       read_error_info.message = RPT_("Cannot load the baked data");
       return true;
@@ -1666,11 +1590,13 @@ static void add_missing_data_block_mappings(
 {
   const int old_num = bake.data_blocks_num;
   const int new_num = old_num + missing.size();
-  bake.data_blocks = reinterpret_cast<NodesModifierDataBlock *>(
-      MEM_recallocN(bake.data_blocks, sizeof(NodesModifierDataBlock) * new_num));
+  NodesModifierDataBlock *data_blocks = MEM_new_array<NodesModifierDataBlock>(new_num, __func__);
+  std::copy_n(bake.data_blocks, old_num, data_blocks);
+  MEM_delete(bake.data_blocks);
+  bake.data_blocks = data_blocks;
   for (const int i : missing.index_range()) {
     NodesModifierDataBlock &data_block = bake.data_blocks[old_num + i];
-    const blender::bke::bake::BakeDataBlockID &key = missing[i];
+    const bke::bake::BakeDataBlockID &key = missing[i];
 
     data_block.id_name = BLI_strdup(key.id_name.c_str());
     if (!key.lib_name.empty()) {
@@ -1687,8 +1613,8 @@ static void add_missing_data_block_mappings(
 
 void nodes_modifier_data_block_destruct(NodesModifierDataBlock *data_block, const bool do_id_user)
 {
-  MEM_SAFE_FREE(data_block->id_name);
-  MEM_SAFE_FREE(data_block->lib_name);
+  MEM_SAFE_DELETE(data_block->id_name);
+  MEM_SAFE_DELETE(data_block->lib_name);
   if (do_id_user) {
     id_us_min(data_block->id);
   }
@@ -1825,7 +1751,6 @@ static void modifyGeometry(ModifierData *md,
                            const ModifierEvalContext *ctx,
                            bke::GeometrySet &geometry_set)
 {
-  using namespace blender;
   NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
   if (nmd->node_group == nullptr) {
     return;
@@ -1837,7 +1762,6 @@ static void modifyGeometry(ModifierData *md,
   }
 
   const bNodeTree &tree = *nmd->node_group;
-  check_property_socket_sync(ctx->object, nmd->settings.properties, md);
 
   tree.ensure_topology_cache();
   const bNode *output_node = tree.group_output_node();
@@ -1883,7 +1807,7 @@ static void modifyGeometry(ModifierData *md,
   nodes::GeoNodesModifierData modifier_eval_data{};
   modifier_eval_data.depsgraph = ctx->depsgraph;
   modifier_eval_data.self_object = ctx->object;
-  auto eval_log = std::make_unique<geo_log::GeoNodesLog>();
+  auto eval_log = std::make_unique<nodes::eval_log::NodesEvalLog>();
   call_data.modifier_data = &modifier_eval_data;
 
   NodesModifierSimulationParams simulation_params(*nmd, *ctx);
@@ -1891,25 +1815,27 @@ static void modifyGeometry(ModifierData *md,
   NodesModifierBakeParams bake_params{*nmd, *ctx};
   call_data.bake_params = &bake_params;
 
-  Set<ComputeContextHash> socket_log_contexts;
+  Set<ComputeContextHash> verbose_log_contexts;
   if (logging_enabled(ctx)) {
     call_data.eval_log = eval_log.get();
 
-    find_socket_log_contexts(*nmd, *ctx, socket_log_contexts);
-    call_data.socket_log_contexts = &socket_log_contexts;
+    find_verbose_log_contexts(*nmd, *ctx, verbose_log_contexts);
+    call_data.verbose_log_contexts = &verbose_log_contexts;
   }
 
   nodes::GeoNodesSideEffectNodes side_effect_nodes;
-  find_side_effect_nodes(*nmd, *ctx, side_effect_nodes, socket_log_contexts);
+  find_side_effect_nodes(*nmd, *ctx, side_effect_nodes, verbose_log_contexts);
   call_data.side_effect_nodes = &side_effect_nodes;
 
-  bke::ModifierComputeContext modifier_compute_context{nullptr, *nmd};
+  bke::DataBlockComputeContext data_block_compute_context{nullptr, ctx->object->id};
+  bke::GeometryNodesModifierComputeContext modifier_compute_context{&data_block_compute_context,
+                                                                    *nmd};
 
-  geometry_set = nodes::execute_geometry_nodes_on_geometry(tree,
-                                                           nmd->settings.properties,
-                                                           modifier_compute_context,
-                                                           call_data,
-                                                           std::move(geometry_set));
+  PointerRNA md_ptr = RNA_pointer_create_discrete(&ctx->object->id, RNA_NodesModifier, md);
+  PointerRNA properties_ptr = RNA_pointer_get(&md_ptr, "properties");
+
+  geometry_set = nodes::execute_geometry_nodes_on_geometry(
+      tree, properties_ptr, modifier_compute_context, call_data, std::move(geometry_set));
 
   if (logging_enabled(ctx)) {
     nmd_orig->runtime->eval_log = std::move(eval_log);
@@ -1965,22 +1891,23 @@ static void modify_geometry_set(ModifierData *md,
   modifyGeometry(md, ctx, *geometry_set);
 }
 
-void NodesModifierUsageInferenceCache::ensure(const NodesModifierData &nmd)
+void NodesModifierUsageInferenceCache::ensure(const Object &object, const NodesModifierData &nmd)
 {
-  if (!nmd.node_group) {
-    this->reset();
-    return;
-  }
-  if (ID_MISSING(&nmd.node_group->id)) {
+  if (!nmd.node_group || ID_MISSING(nmd.node_group)) {
     this->reset();
     return;
   }
   const bNodeTree &tree = *nmd.node_group;
   tree.ensure_interface_cache();
   tree.ensure_topology_cache();
+
+  PointerRNA nmd_ptr = RNA_pointer_create_discrete(
+      const_cast<ID *>(&object.id), RNA_NodesModifier, const_cast<NodesModifierData *>(&nmd));
+  PointerRNA properties_ptr = RNA_pointer_get(&nmd_ptr, "properties");
+
   ResourceScope scope;
-  const Vector<nodes::InferenceValue> group_input_values =
-      nodes::get_geometry_nodes_input_inference_values(tree, nmd.settings.properties, scope);
+  const Vector<nodes::InferenceValue> group_input_values = nodes::get_input_inference_values(
+      nodes::ValueInferenceContext::GeometryNodesModifier, tree, properties_ptr, scope);
 
   /* Compute the hash of the input values. This has to be done every time currently, because there
    * is no reliable callback yet that is called any of the modifier properties changes. */
@@ -1993,7 +1920,7 @@ void NodesModifierUsageInferenceCache::ensure(const NodesModifierData &nmd)
     if (value.is_primitive_value()) {
       const void *value_ptr = value.get_primitive_ptr();
       const bNodeTreeInterfaceSocket &io_socket = *nmd.node_group->interface_inputs()[input_i];
-      const CPPType &base_type = *io_socket.socket_typeinfo()->base_cpp_type;
+      const CPPType &base_type = *io_socket.socket_typeinfo().base_cpp_type;
       uint64_t value_hash = base_type.hash_or_fallback(value_ptr, 0);
       XXH3_64bits_update(state, &value_hash, sizeof(value_hash));
     }
@@ -2031,7 +1958,6 @@ static void panel_draw(const bContext *C, Panel *panel)
 
 static void panel_register(ARegionType *region_type)
 {
-  using namespace blender;
   modifier_panel_register(region_type, eModifierType_Nodes, panel_draw);
 }
 
@@ -2039,48 +1965,31 @@ static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const Modi
 {
   const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(md);
 
-  BLO_write_struct(writer, NodesModifierData, nmd);
+  writer->write_struct(nmd);
 
-  BLO_write_string(writer, nmd->bake_directory);
+  writer->write_string(nmd->bake_directory);
 
-  Map<IDProperty *, IDPropertyUIDataBool *> boolean_props;
-  if (nmd->settings.properties != nullptr) {
-    if (!BLO_write_is_undo(writer)) {
-      /* Boolean properties are added automatically for boolean node group inputs. Integer
-       * properties are automatically converted to boolean sockets where applicable as well.
-       * However, boolean properties will crash old versions of Blender, so convert them to integer
-       * properties for writing. The actual value is stored in the same variable for both types */
-      LISTBASE_FOREACH (IDProperty *, prop, &nmd->settings.properties->data.group) {
-        if (prop->type == IDP_BOOLEAN) {
-          boolean_props.add_new(prop, reinterpret_cast<IDPropertyUIDataBool *>(prop->ui_data));
-          prop->type = IDP_INT;
-          prop->ui_data = nullptr;
-        }
-      }
-    }
-
-    /* Note that the property settings are based on the socket type info
-     * and don't necessarily need to be written, but we can't just free them. */
-    IDP_BlendWrite(writer, nmd->settings.properties);
+  if (nmd->settings_legacy.properties != nullptr) {
+    /* Write legacy settings for forward compatibility. Created by
+     * #create_legacy_geometry_nodes_properties. */
+    IDP_BlendWrite(writer, nmd->settings_legacy.properties);
   }
 
-  BLO_write_struct_array(writer, NodesModifierBake, nmd->bakes_num, nmd->bakes);
+  writer->write_struct_array(nmd->bakes_num, nmd->bakes);
   for (const NodesModifierBake &bake : Span(nmd->bakes, nmd->bakes_num)) {
-    BLO_write_string(writer, bake.directory);
+    writer->write_string(bake.directory);
 
-    BLO_write_struct_array(writer, NodesModifierDataBlock, bake.data_blocks_num, bake.data_blocks);
+    writer->write_struct_array(bake.data_blocks_num, bake.data_blocks);
     for (const NodesModifierDataBlock &item : Span(bake.data_blocks, bake.data_blocks_num)) {
-      BLO_write_string(writer, item.id_name);
-      BLO_write_string(writer, item.lib_name);
+      writer->write_string(item.id_name);
+      writer->write_string(item.lib_name);
     }
     if (bake.packed) {
-      BLO_write_struct(writer, NodesModifierPackedBake, bake.packed);
-      BLO_write_struct_array(
-          writer, NodesModifierBakeFile, bake.packed->meta_files_num, bake.packed->meta_files);
-      BLO_write_struct_array(
-          writer, NodesModifierBakeFile, bake.packed->blob_files_num, bake.packed->blob_files);
+      writer->write_struct(bake.packed);
+      writer->write_struct_array(bake.packed->meta_files_num, bake.packed->meta_files);
+      writer->write_struct_array(bake.packed->blob_files_num, bake.packed->blob_files);
       const auto write_bake_file = [&](const NodesModifierBakeFile &bake_file) {
-        BLO_write_string(writer, bake_file.name);
+        writer->write_string(bake_file.name);
         if (bake_file.packed_file) {
           BKE_packedfile_blend_write(writer, bake_file.packed_file);
         }
@@ -2097,37 +2006,22 @@ static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const Modi
       }
     }
   }
-  BLO_write_struct_array(writer, NodesModifierPanel, nmd->panels_num, nmd->panels);
-
-  if (nmd->settings.properties) {
-    if (!BLO_write_is_undo(writer)) {
-      LISTBASE_FOREACH (IDProperty *, prop, &nmd->settings.properties->data.group) {
-        if (prop->type == IDP_INT) {
-          if (IDPropertyUIDataBool **ui_data = boolean_props.lookup_ptr(prop)) {
-            prop->type = IDP_BOOLEAN;
-            if (ui_data) {
-              prop->ui_data = reinterpret_cast<IDPropertyUIData *>(*ui_data);
-            }
-          }
-        }
-      }
-    }
-  }
 }
 
 static void blend_read(BlendDataReader *reader, ModifierData *md)
 {
   NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
   BLO_read_string(reader, &nmd->bake_directory);
-  if (nmd->node_group == nullptr) {
-    nmd->settings.properties = nullptr;
+  if (nmd->node_group == nullptr || nmd->modifier.system_properties) {
+    /* Don't bother reading old settings when modifier system properties are available. */
+    nmd->settings_legacy.properties = nullptr;
   }
   else {
-    BLO_read_struct(reader, IDProperty, &nmd->settings.properties);
-    IDP_BlendDataRead(reader, &nmd->settings.properties);
+    BLO_read_struct(reader, IDProperty, &nmd->settings_legacy.properties);
+    IDP_BlendDataRead(reader, &nmd->settings_legacy.properties);
   }
 
-  BLO_read_struct_array(reader, NodesModifierBake, nmd->bakes_num, &nmd->bakes);
+  BLO_read_array_and_validate_size(reader, &nmd->bakes, &nmd->bakes_num);
 
   if (nmd->bakes_num > 0 && nmd->bakes == nullptr) {
     /* This case generally shouldn't be allowed to happen. However, there is a bug report with a
@@ -2141,7 +2035,7 @@ static void blend_read(BlendDataReader *reader, ModifierData *md)
   for (NodesModifierBake &bake : MutableSpan(nmd->bakes, nmd->bakes_num)) {
     BLO_read_string(reader, &bake.directory);
 
-    BLO_read_struct_array(reader, NodesModifierDataBlock, bake.data_blocks_num, &bake.data_blocks);
+    BLO_read_array_and_validate_size(reader, &bake.data_blocks, &bake.data_blocks_num);
     for (NodesModifierDataBlock &data_block : MutableSpan(bake.data_blocks, bake.data_blocks_num))
     {
       BLO_read_string(reader, &data_block.id_name);
@@ -2150,10 +2044,10 @@ static void blend_read(BlendDataReader *reader, ModifierData *md)
 
     BLO_read_struct(reader, NodesModifierPackedBake, &bake.packed);
     if (bake.packed) {
-      BLO_read_struct_array(
-          reader, NodesModifierBakeFile, bake.packed->meta_files_num, &bake.packed->meta_files);
-      BLO_read_struct_array(
-          reader, NodesModifierBakeFile, bake.packed->blob_files_num, &bake.packed->blob_files);
+      BLO_read_array_and_validate_size(
+          reader, &bake.packed->meta_files, &bake.packed->meta_files_num);
+      BLO_read_array_and_validate_size(
+          reader, &bake.packed->blob_files, &bake.packed->blob_files_num);
       const auto read_bake_file = [&](NodesModifierBakeFile &bake_file) {
         BLO_read_string(reader, &bake_file.name);
         if (bake_file.packed_file) {
@@ -2172,7 +2066,6 @@ static void blend_read(BlendDataReader *reader, ModifierData *md)
       }
     }
   }
-  BLO_read_struct_array(reader, NodesModifierPanel, nmd->panels_num, &nmd->panels);
 
   nmd->runtime = MEM_new<NodesModifierRuntime>(__func__);
   nmd->runtime->cache = std::make_shared<bake::ModifierCache>();
@@ -2186,14 +2079,14 @@ static void copy_data(const ModifierData *md, ModifierData *target, const int fl
   BKE_modifier_copydata_generic(md, target, flag);
 
   if (nmd->bakes) {
-    tnmd->bakes = static_cast<NodesModifierBake *>(MEM_dupallocN(nmd->bakes));
+    tnmd->bakes = MEM_dupalloc(nmd->bakes);
     for (const int i : IndexRange(nmd->bakes_num)) {
       NodesModifierBake &bake = tnmd->bakes[i];
       if (bake.directory) {
         bake.directory = BLI_strdup(bake.directory);
       }
       if (bake.data_blocks) {
-        bake.data_blocks = static_cast<NodesModifierDataBlock *>(MEM_dupallocN(bake.data_blocks));
+        bake.data_blocks = MEM_dupalloc(bake.data_blocks);
         for (const int i : IndexRange(bake.data_blocks_num)) {
           NodesModifierDataBlock &data_block = bake.data_blocks[i];
           if (data_block.id_name) {
@@ -2204,29 +2097,8 @@ static void copy_data(const ModifierData *md, ModifierData *target, const int fl
           }
         }
       }
-      if (bake.packed) {
-        bake.packed = static_cast<NodesModifierPackedBake *>(MEM_dupallocN(bake.packed));
-        const auto copy_bake_files_inplace = [](NodesModifierBakeFile **bake_files,
-                                                const int bake_files_num) {
-          if (!*bake_files) {
-            return;
-          }
-          *bake_files = static_cast<NodesModifierBakeFile *>(MEM_dupallocN(*bake_files));
-          for (NodesModifierBakeFile &bake_file : MutableSpan{*bake_files, bake_files_num}) {
-            bake_file.name = BLI_strdup_null(bake_file.name);
-            if (bake_file.packed_file) {
-              bake_file.packed_file = BKE_packedfile_duplicate(bake_file.packed_file);
-            }
-          }
-        };
-        copy_bake_files_inplace(&bake.packed->meta_files, bake.packed->meta_files_num);
-        copy_bake_files_inplace(&bake.packed->blob_files, bake.packed->blob_files_num);
-      }
+      nodes_modifier_packed_bake_copy(bake, nmd->bakes[i]);
     }
-  }
-
-  if (nmd->panels) {
-    tnmd->panels = static_cast<NodesModifierPanel *>(MEM_dupallocN(nmd->panels));
   }
 
   tnmd->runtime = MEM_new<NodesModifierRuntime>(__func__);
@@ -2242,37 +2114,59 @@ static void copy_data(const ModifierData *md, ModifierData *target, const int fl
     /* Clear the bake path when duplicating. */
     tnmd->bake_directory = nullptr;
   }
+}
 
-  if (nmd->settings.properties != nullptr) {
-    tnmd->settings.properties = IDP_CopyProperty_ex(nmd->settings.properties, flag);
+void nodes_modifier_packed_bake_copy(NodesModifierBake &bake_dst,
+                                     const NodesModifierBake &bake_src)
+{
+  BLI_assert(ELEM(bake_dst.packed, bake_src.packed, nullptr));
+  if (!bake_src.packed) {
+    return;
   }
+
+  bake_dst.packed = MEM_dupalloc(bake_src.packed);
+  const auto copy_bake_files_inplace = [](NodesModifierBakeFile **bake_files,
+                                          const int bake_files_num) {
+    if (!*bake_files) {
+      return;
+    }
+    *bake_files = MEM_dupalloc(*bake_files);
+    for (NodesModifierBakeFile &bake_file : MutableSpan{*bake_files, bake_files_num}) {
+      bake_file.name = BLI_strdup_null(bake_file.name);
+      if (bake_file.packed_file) {
+        bake_file.packed_file = BKE_packedfile_duplicate(bake_file.packed_file);
+      }
+    }
+  };
+  copy_bake_files_inplace(&bake_dst.packed->meta_files, bake_dst.packed->meta_files_num);
+  copy_bake_files_inplace(&bake_dst.packed->blob_files, bake_dst.packed->blob_files_num);
 }
 
 void nodes_modifier_packed_bake_free(NodesModifierPackedBake *packed_bake)
 {
   const auto free_packed_files = [](NodesModifierBakeFile *files, const int files_num) {
     for (NodesModifierBakeFile &file : MutableSpan{files, files_num}) {
-      MEM_SAFE_FREE(file.name);
+      MEM_SAFE_DELETE(file.name);
       if (file.packed_file) {
         BKE_packedfile_free(file.packed_file);
       }
     }
-    MEM_SAFE_FREE(files);
+    MEM_SAFE_DELETE(files);
   };
   free_packed_files(packed_bake->meta_files, packed_bake->meta_files_num);
   free_packed_files(packed_bake->blob_files, packed_bake->blob_files_num);
-  MEM_SAFE_FREE(packed_bake);
+  MEM_SAFE_DELETE(packed_bake);
 }
 
 void nodes_modifier_bake_destruct(NodesModifierBake *bake, const bool do_id_user)
 {
-  MEM_SAFE_FREE(bake->directory);
+  MEM_SAFE_DELETE(bake->directory);
 
   for (NodesModifierDataBlock &data_block : MutableSpan(bake->data_blocks, bake->data_blocks_num))
   {
     nodes_modifier_data_block_destruct(&data_block, do_id_user);
   }
-  MEM_SAFE_FREE(bake->data_blocks);
+  MEM_SAFE_DELETE(bake->data_blocks);
 
   if (bake->packed) {
     nodes_modifier_packed_bake_free(bake->packed);
@@ -2282,19 +2176,12 @@ void nodes_modifier_bake_destruct(NodesModifierBake *bake, const bool do_id_user
 static void free_data(ModifierData *md)
 {
   NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
-  if (nmd->settings.properties != nullptr) {
-    IDP_FreeProperty_ex(nmd->settings.properties, false);
-    nmd->settings.properties = nullptr;
-  }
-
   for (NodesModifierBake &bake : MutableSpan(nmd->bakes, nmd->bakes_num)) {
     nodes_modifier_bake_destruct(&bake, false);
   }
-  MEM_SAFE_FREE(nmd->bakes);
+  MEM_SAFE_DELETE(nmd->bakes);
 
-  MEM_SAFE_FREE(nmd->panels);
-
-  MEM_SAFE_FREE(nmd->bake_directory);
+  MEM_SAFE_DELETE(nmd->bake_directory);
   MEM_delete(nmd->runtime);
 }
 
@@ -2305,8 +2192,6 @@ static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks *r_cd
   r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
   r_cddata_masks->vmask |= CD_MASK_PROP_ALL;
 }
-
-}  // namespace blender
 
 ModifierTypeInfo modifierType_Nodes = {
     /*idname*/ "GeometryNodes",
@@ -2321,28 +2206,30 @@ ModifierTypeInfo modifierType_Nodes = {
      eModifierTypeFlag_SupportsMapping | eModifierTypeFlag_AcceptsGreasePencil),
     /*icon*/ ICON_GEOMETRY_NODES,
 
-    /*copy_data*/ blender::copy_data,
+    /*copy_data*/ copy_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
     /*deform_verts_EM*/ nullptr,
     /*deform_matrices_EM*/ nullptr,
-    /*modify_mesh*/ blender::modify_mesh,
-    /*modify_geometry_set*/ blender::modify_geometry_set,
+    /*modify_mesh*/ modify_mesh,
+    /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ blender::init_data,
-    /*required_data_mask*/ blender::required_data_mask,
-    /*free_data*/ blender::free_data,
-    /*is_disabled*/ blender::is_disabled,
-    /*update_depsgraph*/ blender::update_depsgraph,
-    /*depends_on_time*/ blender::depends_on_time,
+    /*init_data*/ init_data,
+    /*required_data_mask*/ required_data_mask,
+    /*free_data*/ free_data,
+    /*is_disabled*/ is_disabled,
+    /*update_depsgraph*/ update_depsgraph,
+    /*depends_on_time*/ depends_on_time,
     /*depends_on_normals*/ nullptr,
-    /*foreach_ID_link*/ blender::foreach_ID_link,
-    /*foreach_tex_link*/ blender::foreach_tex_link,
+    /*foreach_ID_link*/ foreach_ID_link,
+    /*foreach_tex_link*/ foreach_tex_link,
     /*free_runtime_data*/ nullptr,
-    /*panel_register*/ blender::panel_register,
-    /*blend_write*/ blender::blend_write,
-    /*blend_read*/ blender::blend_read,
+    /*panel_register*/ panel_register,
+    /*blend_write*/ blend_write,
+    /*blend_read*/ blend_read,
     /*foreach_cache*/ nullptr,
     /*foreach_working_space_color*/ nullptr,
 };
+
+}  // namespace blender

@@ -11,7 +11,7 @@
 #include "BKE_constraint.h"
 #include "DEG_depsgraph_query.hh"
 #include "DNA_constraint_types.h"
-#include "DNA_gpencil_modifier_types.h"
+#include "DNA_grease_pencil_modifier_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_rigidbody_types.h"
 
@@ -115,10 +115,10 @@ class Relations : Overlay {
     }
 
     /* Drawing the constraint lines */
-    if (!BLI_listbase_is_empty(&ob->constraints)) {
-      Scene *scene = (Scene *)state.scene;
+    if (!ob->constraints.is_empty()) {
+      Scene *scene = const_cast<Scene *>(state.scene);
       bConstraintOb *cob = BKE_constraints_make_evalob(
-          state.depsgraph, (Scene *)state.scene, ob, nullptr, CONSTRAINT_OBTYPE_OBJECT);
+          state.depsgraph, scene, ob, nullptr, CONSTRAINT_OBTYPE_OBJECT);
 
       for (bConstraint *constraint : ListBaseWrapper<bConstraint>(ob->constraints)) {
         if (ELEM(constraint->type, CONSTRAINT_TYPE_FOLLOWTRACK, CONSTRAINT_TYPE_OBJECTSOLVER)) {
@@ -128,11 +128,12 @@ class Relations : Overlay {
           Object *camob = nullptr;
 
           if (constraint->type == CONSTRAINT_TYPE_FOLLOWTRACK) {
-            bFollowTrackConstraint *data = (bFollowTrackConstraint *)constraint->data;
+            bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(constraint->data);
             camob = data->camera ? data->camera : scene->camera;
           }
           else if (constraint->type == CONSTRAINT_TYPE_OBJECTSOLVER) {
-            bObjectSolverConstraint *data = (bObjectSolverConstraint *)constraint->data;
+            bObjectSolverConstraint *data = static_cast<bObjectSolverConstraint *>(
+                constraint->data);
             camob = data->camera ? data->camera : scene->camera;
           }
 
@@ -144,7 +145,7 @@ class Relations : Overlay {
         }
         else {
           const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(constraint);
-          ListBase targets = {nullptr, nullptr};
+          ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
 
           if ((constraint->ui_expand_flag & (1 << 0)) &&
               BKE_constraint_targets_get(constraint, &targets))
@@ -185,7 +186,7 @@ class Relations : Overlay {
       }
       /* NOTE: Don't use #BKE_constraints_clear_evalob here as that will reset `ob->constinv`.
        */
-      MEM_freeN(cob);
+      MEM_delete(cob);
     }
   }
 
@@ -212,7 +213,7 @@ class Relations : Overlay {
       sub_pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_WRITE_DEPTH |
                              DRW_STATE_DEPTH_LESS_EQUAL,
                          state.clipping_plane_count);
-      sub_pass.shader_set(res.shaders->extra_loose_points.get());
+      sub_pass.shader_set(res.shaders->extra_points.get());
       points_buf_.end_sync(sub_pass);
     }
   }

@@ -6,14 +6,15 @@
  * \ingroup edanimation
  */
 
+#include <algorithm>
 #include <cstdio>
 
 #include <fmt/format.h>
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_base.h"
-#include "BLI_string.h"
+#include "BLI_math_base_c.hh"
+#include "BLI_string.hh"
 
 #include "BLT_translation.hh"
 
@@ -25,7 +26,7 @@
 
 #include "BKE_action.hh"
 #include "BKE_anim_data.hh"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_armature.hh"
 #include "BKE_context.hh"
 #include "BKE_fcurve.hh"
@@ -35,6 +36,7 @@
 #include "BKE_nla.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
+#include "BKE_scene_context.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -73,14 +75,17 @@
 
 #include "anim_intern.hh"
 
+namespace blender {
+
 static KeyingSet *keyingset_get_from_op_with_error(wmOperator *op,
                                                    PropertyRNA *prop,
                                                    Scene *scene);
 
 static wmOperatorStatus delete_key_using_keying_set(bContext *C, wmOperator *op, KeyingSet *ks);
 
-/* ******************************************* */
-/* Animation Data Validation */
+/* -------------------------------------------------------------------- */
+/** \name Public API
+ * \{ */
 
 void update_autoflags_fcurve(FCurve *fcu, bContext *C, ReportList *reports, PointerRNA *ptr)
 {
@@ -88,13 +93,13 @@ void update_autoflags_fcurve(FCurve *fcu, bContext *C, ReportList *reports, Poin
   PropertyRNA *prop;
   int old_flag = fcu->flag;
 
-  if ((ptr->owner_id == nullptr) && (ptr->data == nullptr)) {
+  if (!*ptr) {
     BKE_report(reports, RPT_ERROR, "No RNA pointer available to retrieve values for this F-curve");
     return;
   }
 
   /* try to get property we should be affecting */
-  if (RNA_path_resolve_property(ptr, fcu->rna_path, &tmp_ptr, &prop) == false) {
+  if (RNA_path_resolve_property(ptr, fcu->rna_path_parsed(), &tmp_ptr, &prop) == false) {
     /* property not found... */
     const char *idname = (ptr->owner_id) ? ptr->owner_id->name : RPT_("<No ID pointer>");
 
@@ -103,20 +108,18 @@ void update_autoflags_fcurve(FCurve *fcu, bContext *C, ReportList *reports, Poin
                 "Could not update flags for this F-curve, as RNA path is invalid for the given ID "
                 "(ID = %s, path = %s)",
                 idname,
-                fcu->rna_path);
+                fcu->rna_path().c_str());
     return;
   }
 
   /* update F-Curve flags */
-  blender::animrig::update_autoflags_fcurve_direct(fcu, RNA_property_type(prop));
+  animrig::update_autoflags_fcurve_direct(fcu, RNA_property_type(prop));
 
   if (old_flag != fcu->flag) {
     /* Same as if keyframes had been changed */
     WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
   }
 }
-
-/* ------------------------- Insert Key API ------------------------- */
 
 void ED_keyframes_add(FCurve *fcu, int num_keys_to_add)
 {
@@ -126,8 +129,12 @@ void ED_keyframes_add(FCurve *fcu, int num_keys_to_add)
     return;
   }
 
-  fcu->bezt = static_cast<BezTriple *>(
-      MEM_recallocN(fcu->bezt, sizeof(BezTriple) * (fcu->totvert + num_keys_to_add)));
+  BezTriple *new_bezt = MEM_new_array_uninitialized<BezTriple>(fcu->totvert + num_keys_to_add,
+                                                               __func__);
+  std::copy_n(fcu->bezt, fcu->totvert, new_bezt);
+  std::fill_n(new_bezt + fcu->totvert, num_keys_to_add, BezTriple{});
+  MEM_delete(fcu->bezt);
+  fcu->bezt = new_bezt;
   BezTriple *bezt = fcu->bezt + fcu->totvert; /* Pointer to the first new one. */
 
   fcu->totvert += num_keys_to_add;
@@ -135,15 +142,18 @@ void ED_keyframes_add(FCurve *fcu, int num_keys_to_add)
   /* Iterate over the new keys to update their settings. */
   while (num_keys_to_add--) {
     /* Defaults, ignoring user-preference gives predictable results for API. */
-    bezt->f1 = bezt->f2 = bezt->f3 = SELECT;
+    bezt->f1 = bezt->f2 = bezt->f3 = BEZT_FLAG_SELECT;
     bezt->ipo = BEZT_IPO_BEZ;
     bezt->h1 = bezt->h2 = HD_AUTO_ANIM;
     bezt++;
   }
 }
 
-/* ******************************************* */
-/* KEYFRAME MODIFICATION */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Keyframe Modification Utilities
+ * \{ */
 
 /* mode for commonkey_modifykey */
 enum {
@@ -170,12 +180,49 @@ static bool modify_key_op_poll(bContext *C)
   return true;
 }
 
-/* Insert Key Operator ------------------------ */
+/* Fill the list with items depending on the mode of the context. */
+static bool get_selection(bContext *C, Vector<PointerRNA> *r_selection)
+{
+  const eContextObjectMode context_mode = CTX_data_mode_enum(C);
+  ScrArea *area = CTX_wm_area(C);
+
+  if (area && area->spacetype == SPACE_SEQ) {
+    VectorSet<Strip *> strips = ed::vse::selected_strips_from_context(C);
+    for (Strip *strip : strips) {
+      const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
+      Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+      PointerRNA ptr;
+      ptr = RNA_pointer_create_discrete(&scene->id, RNA_Strip, strip);
+      r_selection->append(ptr);
+    }
+    return true;
+  }
+
+  switch (context_mode) {
+    case CTX_MODE_OBJECT: {
+      CTX_data_selected_objects(C, r_selection);
+      break;
+    }
+    case CTX_MODE_POSE: {
+      CTX_data_selected_pose_bones(C, r_selection);
+      break;
+    }
+    default:
+      return false;
+  }
+
+  return true;
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Insert Key Operator
+ * \{ */
 
 static wmOperatorStatus insert_key_with_keyingset(bContext *C, wmOperator *op, KeyingSet *ks)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -187,14 +234,14 @@ static wmOperatorStatus insert_key_with_keyingset(bContext *C, wmOperator *op, K
   /* exit the edit mode to make sure that those object data properties that have been
    * updated since the last switching to the edit mode will be keyframed correctly
    */
-  if (obedit && blender::animrig::keyingset_find_id(ks, static_cast<ID *>(obedit->data))) {
-    blender::ed::object::mode_set(C, OB_MODE_OBJECT);
+  if (obedit && animrig::keyingset_find_id(ks, obedit->data)) {
+    ed::object::mode_set(C, OB_MODE_OBJECT);
     ob_edit_mode = true;
   }
 
   /* try to insert keyframes for the channels specified by KeyingSet */
-  const int num_channels = blender::animrig::apply_keyingset(
-      C, nullptr, ks, blender::animrig::ModifyKeyMode::INSERT, cfra);
+  const int num_channels = animrig::apply_keyingset(
+      C, nullptr, ks, animrig::ModifyKeyMode::INSERT, cfra);
   if (G.debug & G_DEBUG) {
     BKE_reportf(op->reports,
                 RPT_INFO,
@@ -205,7 +252,7 @@ static wmOperatorStatus insert_key_with_keyingset(bContext *C, wmOperator *op, K
 
   /* restore the edit mode if necessary */
   if (ob_edit_mode) {
-    blender::ed::object::mode_set(C, OB_MODE_EDIT);
+    ed::object::mode_set(C, OB_MODE_EDIT);
   }
 
   /* report failure or do updates? */
@@ -237,12 +284,11 @@ static wmOperatorStatus insert_key_with_keyingset(bContext *C, wmOperator *op, K
   return OPERATOR_FINISHED;
 }
 
-static blender::Vector<RNAPath> construct_rna_paths(PointerRNA *ptr)
+static Vector<RNAPath> construct_rna_paths(PointerRNA *ptr)
 {
-  eRotationModes rotation_mode;
-  blender::Vector<RNAPath> paths;
+  Vector<RNAPath> paths;
 
-  if (ptr->type == &RNA_Strip || RNA_struct_is_a(ptr->type, &RNA_Strip)) {
+  if (ptr->type == RNA_Strip || RNA_struct_is_a(ptr->type, RNA_Strip)) {
     eKeyInsertChannels insert_channel_flags = eKeyInsertChannels(U.key_insert_channels);
     if (insert_channel_flags & USER_ANIM_KEY_CHANNEL_LOCATION) {
       paths.append({"transform.offset_x"});
@@ -256,20 +302,13 @@ static blender::Vector<RNAPath> construct_rna_paths(PointerRNA *ptr)
       paths.append({"transform.scale_y"});
     }
     if (insert_channel_flags & USER_ANIM_KEY_CHANNEL_CUSTOM_PROPERTIES) {
-      paths.extend(blender::animrig::get_keyable_id_property_paths(*ptr));
+      paths.extend(animrig::get_keyable_id_property_paths(*ptr));
     }
     return paths;
   }
 
-  if (ptr->type == &RNA_PoseBone) {
-    bPoseChannel *pchan = static_cast<bPoseChannel *>(ptr->data);
-    rotation_mode = eRotationModes(pchan->rotmode);
-  }
-  else if (ptr->type == &RNA_Object) {
-    Object *ob = static_cast<Object *>(ptr->data);
-    rotation_mode = eRotationModes(ob->rotmode);
-  }
-  else {
+  std::optional<eRotationModes> rotation_mode = animrig::get_rotation_mode_from_rna_pointer(*ptr);
+  if (!rotation_mode.has_value()) {
     /* Pointer type not supported. */
     return paths;
   }
@@ -279,7 +318,7 @@ static blender::Vector<RNAPath> construct_rna_paths(PointerRNA *ptr)
     paths.append({"location"});
   }
   if (insert_channel_flags & USER_ANIM_KEY_CHANNEL_ROTATION) {
-    switch (rotation_mode) {
+    switch (rotation_mode.value()) {
       case ROT_MODE_QUAT:
         paths.append({"rotation_quaternion"});
         break;
@@ -305,47 +344,13 @@ static blender::Vector<RNAPath> construct_rna_paths(PointerRNA *ptr)
   }
 
   if (insert_channel_flags & USER_ANIM_KEY_CHANNEL_CUSTOM_PROPERTIES) {
-    paths.extend(blender::animrig::get_keyable_id_property_paths(*ptr));
+    paths.extend(animrig::get_keyable_id_property_paths(*ptr));
   }
   return paths;
 }
 
-/* Fill the list with items depending on the mode of the context. */
-static bool get_selection(bContext *C, blender::Vector<PointerRNA> *r_selection)
-{
-  const eContextObjectMode context_mode = CTX_data_mode_enum(C);
-  ScrArea *area = CTX_wm_area(C);
-
-  if (area && area->spacetype == SPACE_SEQ) {
-    blender::VectorSet<Strip *> strips = blender::ed::vse::selected_strips_from_context(C);
-    for (Strip *strip : strips) {
-      PointerRNA ptr;
-      ptr = RNA_pointer_create_discrete(&CTX_data_scene(C)->id, &RNA_Strip, strip);
-      r_selection->append(ptr);
-    }
-    return true;
-  }
-
-  switch (context_mode) {
-    case CTX_MODE_OBJECT: {
-      CTX_data_selected_objects(C, r_selection);
-      break;
-    }
-    case CTX_MODE_POSE: {
-      CTX_data_selected_pose_bones(C, r_selection);
-      break;
-    }
-    default:
-      return false;
-  }
-
-  return true;
-}
-
 static wmOperatorStatus insert_key(bContext *C, wmOperator *op)
 {
-  using namespace blender;
-
   Vector<PointerRNA> selection;
   const bool found_selection = get_selection(C, &selection);
   if (!found_selection) {
@@ -359,7 +364,7 @@ static wmOperatorStatus insert_key(bContext *C, wmOperator *op)
   }
 
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   const float scene_frame = BKE_scene_frame_get(scene);
 
   const eInsertKeyFlags insert_key_flags = animrig::get_keyframing_flags(scene);
@@ -416,8 +421,7 @@ static wmOperatorStatus insert_key_exec(bContext *C, wmOperator *op)
 {
   ANIM_deselect_keys_in_animation_editors(C);
 
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -469,8 +473,7 @@ static wmOperatorStatus keyframe_insert_with_keyingset_exec(bContext *C, wmOpera
 {
   ANIM_deselect_keys_in_animation_editors(C);
 
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -506,17 +509,20 @@ void ANIM_OT_keyframe_insert_by_name(wmOperatorType *ot)
   ot->prop = prop;
 }
 
-/* Insert Key Operator (With Menu) ------------------------ */
-/* This operator checks if a menu should be shown for choosing the KeyingSet to use,
- * then calls the menu if necessary before
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Insert Key Operator (With Menu)
+ *
+ * This operator checks if a menu should be shown for choosing the KeyingSet to use,
+ * then calls the menu if necessary before.
+ * \{ */
 
 static wmOperatorStatus insert_key_menu_invoke(bContext *C,
                                                wmOperator *op,
                                                const wmEvent * /*event*/)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -533,9 +539,9 @@ static wmOperatorStatus insert_key_menu_invoke(bContext *C,
    * to assign shortcuts to arbitrarily named keying sets. See #89560.
    * These menu items perform the key-frame insertion (not this operator)
    * hence the #OPERATOR_INTERFACE return. */
-  blender::ui::PopupMenu *pup = blender::ui::popup_menu_begin(
+  ui::PopupMenu *pup = ui::popup_menu_begin(
       C, WM_operatortype_name(op->type, op->ptr).c_str(), ICON_NONE);
-  blender::ui::Layout &layout = *popup_menu_layout(pup);
+  ui::Layout &layout = *popup_menu_layout(pup);
 
   /* Even though `ANIM_OT_keyframe_insert_menu` can show a menu in one line,
    * prefer `ANIM_OT_keyframe_insert_by_name` so users can bind keys to specific
@@ -563,7 +569,7 @@ static wmOperatorStatus insert_key_menu_invoke(bContext *C,
   }
 
   if (free) {
-    MEM_freeN(item_array);
+    MEM_delete(item_array);
   }
 
   popup_menu_end(C, pup);
@@ -604,12 +610,15 @@ void ANIM_OT_keyframe_insert_menu(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
-/* Delete Key Operator ------------------------ */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Delete Key Operator (Keying Sets)
+ * \{ */
 
 static wmOperatorStatus delete_key_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -623,8 +632,7 @@ static wmOperatorStatus delete_key_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus delete_key_using_keying_set(bContext *C, wmOperator *op, KeyingSet *ks)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -633,8 +641,8 @@ static wmOperatorStatus delete_key_using_keying_set(bContext *C, wmOperator *op,
   const bool confirm = op->flag & OP_IS_INVOKE;
 
   /* Try to delete keyframes for the channels specified by KeyingSet. */
-  num_channels = blender::animrig::apply_keyingset(
-      C, nullptr, ks, blender::animrig::ModifyKeyMode::DELETE_KEY, cfra);
+  num_channels = animrig::apply_keyingset(
+      C, nullptr, ks, animrig::ModifyKeyMode::DELETE_KEY, cfra);
   if (G.debug & G_DEBUG) {
     printf("KeyingSet '%s' - Successfully removed %d Keyframes\n", ks->name, num_channels);
   }
@@ -719,10 +727,11 @@ void ANIM_OT_keyframe_delete_by_name(wmOperatorType *ot)
   ot->prop = prop;
 }
 
-/* Delete Key Operator ------------------------ */
-/* NOTE: Although this version is simpler than the more generic version for KeyingSets,
- * it is more useful for animators working in the 3D view.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Remove Animation Operator (3D View)
+ * \{ */
 
 /* While in pose mode, the selection of bones has to be considered. */
 static bool can_delete_fcurve(FCurve *fcu, Object *ob)
@@ -730,17 +739,17 @@ static bool can_delete_fcurve(FCurve *fcu, Object *ob)
   bool can_delete = false;
   /* in pose mode, only delete the F-Curve if it belongs to a selected bone */
   if (ob->mode & OB_MODE_POSE) {
-    if (fcu->rna_path) {
-      /* Get bone-name, and check if this bone is selected. */
-      bPoseChannel *pchan = nullptr;
-      char bone_name[sizeof(pchan->name)];
-      if (BLI_str_quoted_substr(fcu->rna_path, "pose.bones[", bone_name, sizeof(bone_name))) {
-        pchan = BKE_pose_channel_find_name(ob->pose, bone_name);
-        /* Delete if bone is selected. */
-        if ((pchan) && (pchan->bone)) {
-          if (pchan->flag & POSE_SELECTED) {
-            can_delete = true;
-          }
+    const StringRefNull rna_path = fcu->rna_path();
+    /* Get bone-name, and check if this bone is selected. */
+    bPoseChannel *pchan = nullptr;
+    char bone_name[sizeof(pchan->name)];
+    if (BLI_str_quoted_substr(rna_path.c_str(), "pose.bones[", bone_name)) {
+      pchan = BKE_pose_channel_find_name(ob->pose, bone_name);
+      /* Delete if bone is selected. */
+      if ((pchan) && (pchan->bone_get(*ob))) {
+        /* TODO(Sybren): use bone_is_selected() to avoid treating invisible bone as selected. */
+        if (pchan->flag & POSE_SELECTED) {
+          can_delete = true;
         }
       }
     }
@@ -765,11 +774,10 @@ static wmOperatorStatus clear_anim_v3d_exec(bContext *C, wmOperator * /*op*/)
     if ((ob->adt) && (ob->adt->action)) {
       AnimData *adt = ob->adt;
       bAction *dna_action = adt->action;
-      FCurve *fcu, *fcn;
 
       Action &action = dna_action->wrap();
-      blender::Vector<FCurve *> fcurves_to_delete;
-      foreach_fcurve_in_action_slot(action, adt->slot_handle, [&](FCurve &fcurve) {
+      Vector<FCurve *> fcurves_to_delete;
+      foreach_fcurve_in_action_slot_editable(action, adt->slot_handle, [&](FCurve &fcurve) {
         if (can_delete_fcurve(&fcurve, ob)) {
           fcurves_to_delete.append(&fcurve);
         }
@@ -804,7 +812,7 @@ static wmOperatorStatus clear_anim_v3d_invoke(bContext *C,
                                   IFACE_("Remove animation from selected objects?"),
                                   nullptr,
                                   CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Remove"),
-                                  blender::ui::AlertIcon::None,
+                                  ui::AlertIcon::None,
                                   false);
   }
   return clear_anim_v3d_exec(C, op);
@@ -828,12 +836,17 @@ void ANIM_OT_keyframe_clear_v3d(wmOperatorType *ot)
   WM_operator_properties_confirm_or_exec(ot);
 }
 
-static blender::Vector<std::string> get_selected_strips_rna_paths(
-    blender::Vector<PointerRNA> &selection)
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Video Sequencer Utilities
+ * \{ */
+
+static Vector<std::string> get_selected_strips_rna_paths(Vector<PointerRNA> &selection)
 {
-  blender::Vector<std::string> selected_strips_rna_paths;
+  Vector<std::string> selected_strips_rna_paths;
   for (PointerRNA &id_ptr : selection) {
-    if (RNA_struct_is_a(id_ptr.type, &RNA_Strip)) {
+    if (RNA_struct_is_a(id_ptr.type, RNA_Strip)) {
       std::optional<std::string> rna_path = RNA_path_from_ID_to_struct(&id_ptr);
       selected_strips_rna_paths.append(*rna_path);
     }
@@ -841,21 +854,26 @@ static blender::Vector<std::string> get_selected_strips_rna_paths(
   return selected_strips_rna_paths;
 }
 
-static void invalidate_strip_caches(blender::Vector<PointerRNA> selection, Scene *scene)
+static void invalidate_strip_caches(Vector<PointerRNA> selection, Scene *scene)
 {
   for (PointerRNA &id_ptr : selection) {
-    if (RNA_struct_is_a(id_ptr.type, &RNA_Strip)) {
-      ::Strip *strip = static_cast<::Strip *>(id_ptr.data);
-      blender::seq::relations_invalidate_cache(scene, strip);
+    if (RNA_struct_is_a(id_ptr.type, RNA_Strip)) {
+      blender::Strip *strip = static_cast<blender::Strip *>(id_ptr.data);
+      seq::relations_invalidate_cache(scene, strip);
     }
   }
 }
 
 static bool fcurve_belongs_to_strip(const FCurve &fcurve, const std::string &strip_path)
 {
-  return fcurve.rna_path &&
-         std::strncmp(fcurve.rna_path, strip_path.c_str(), strip_path.length()) == 0;
+  return std::strncmp(fcurve.rna_path().c_str(), strip_path.c_str(), strip_path.length()) == 0;
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Remove Animation Operator (Video Sequencer)
+ * \{ */
 
 static wmOperatorStatus clear_anim_vse_exec(bContext *C, wmOperator *op)
 {
@@ -864,8 +882,8 @@ static wmOperatorStatus clear_anim_vse_exec(bContext *C, wmOperator *op)
 
   Scene *scene = CTX_data_sequencer_scene(C);
 
-  blender::Vector<PointerRNA> selection;
-  blender::Vector<std::string> selected_strips_rna_paths;
+  Vector<PointerRNA> selection;
+  Vector<std::string> selected_strips_rna_paths;
   get_selection(C, &selection);
   selected_strips_rna_paths = get_selected_strips_rna_paths(selection);
 
@@ -883,8 +901,8 @@ static wmOperatorStatus clear_anim_vse_exec(bContext *C, wmOperator *op)
   bAction *dna_action = adt->action;
 
   Action &action = dna_action->wrap();
-  blender::Vector<FCurve *> fcurves_to_delete;
-  foreach_fcurve_in_action_slot(action, adt->slot_handle, [&](FCurve &fcurve) {
+  Vector<FCurve *> fcurves_to_delete;
+  foreach_fcurve_in_action_slot_editable(action, adt->slot_handle, [&](FCurve &fcurve) {
     for (const std::string &strip_path : selected_strips_rna_paths) {
       if (fcurve_belongs_to_strip(fcurve, strip_path)) {
         fcurves_to_delete.append(&fcurve);
@@ -921,7 +939,7 @@ static wmOperatorStatus clear_anim_vse_invoke(bContext *C,
                                   IFACE_("Remove animation from selected strips?"),
                                   nullptr,
                                   CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Remove"),
-                                  blender::ui::AlertIcon::None,
+                                  ui::AlertIcon::None,
                                   false);
   }
   return clear_anim_vse_exec(C, op);
@@ -944,14 +962,20 @@ void ANIM_OT_keyframe_clear_vse(wmOperatorType *ot)
   WM_operator_properties_confirm_or_exec(ot);
 }
 
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Delete Key Utilities
+ * \{ */
+
 static bool can_delete_key(FCurve *fcu, Object *ob, ReportList *reports)
 {
   /* don't touch protected F-Curves */
-  if (BKE_fcurve_is_protected(fcu)) {
+  if (!fcu || BKE_fcurve_is_protected(*fcu)) {
     BKE_reportf(reports,
                 RPT_WARNING,
                 "Not deleting keyframe for locked F-Curve '%s', object '%s'",
-                fcu->rna_path,
+                fcu->rna_path().c_str(),
                 ob->id.name + 2);
     return false;
   }
@@ -967,17 +991,17 @@ static bool can_delete_key(FCurve *fcu, Object *ob, ReportList *reports)
 
     /* Get bone-name, and check if this bone is selected. */
     char bone_name[sizeof(pchan->name)];
-    if (!BLI_str_quoted_substr(fcu->rna_path, "pose.bones[", bone_name, sizeof(bone_name))) {
+    if (!BLI_str_quoted_substr(fcu->rna_path().c_str(), "pose.bones[", bone_name)) {
       return false;
     }
     pchan = BKE_pose_channel_find_name(ob->pose, bone_name);
 
     /* skip if bone is not selected */
-    if ((pchan) && (pchan->bone)) {
-      bArmature *arm = static_cast<bArmature *>(ob->data);
+    if ((pchan) && (pchan->bone_get(*ob))) {
+      bArmature *arm = id_cast<bArmature *>(ob->data);
 
       /* Only selected bones should be affected. */
-      if (!blender::animrig::bone_is_selected(arm, pchan)) {
+      if (!animrig::bone_is_selected(arm, {pchan, pchan->bone_get(*ob)})) {
         return false;
       }
     }
@@ -989,16 +1013,22 @@ static bool can_delete_key(FCurve *fcu, Object *ob, ReportList *reports)
 static bool can_delete_scene_key(FCurve *fcu, Scene *scene, wmOperator *op)
 {
   /* Don't touch protected F-Curves. */
-  if (BKE_fcurve_is_protected(fcu)) {
+  if (!fcu || BKE_fcurve_is_protected(*fcu)) {
     BKE_reportf(op->reports,
                 RPT_WARNING,
                 "Not deleting keyframe for locked F-Curve '%s', scene '%s'",
-                fcu->rna_path,
+                fcu->rna_path().c_str(),
                 scene->id.name + 2);
     return false;
   }
   return true;
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Delete Key Operator (Video Sequencer)
+ * \{ */
 
 static wmOperatorStatus delete_key_vse_without_keying_set(bContext *C, wmOperator *op)
 {
@@ -1006,8 +1036,8 @@ static wmOperatorStatus delete_key_vse_without_keying_set(bContext *C, wmOperato
   Scene *scene = CTX_data_sequencer_scene(C);
   const float cfra = BKE_scene_frame_get(scene);
 
-  blender::Vector<PointerRNA> selection;
-  blender::Vector<std::string> selected_strips_rna_paths;
+  Vector<PointerRNA> selection;
+  Vector<std::string> selected_strips_rna_paths;
   get_selection(C, &selection);
   selected_strips_rna_paths = get_selected_strips_rna_paths(selection);
 
@@ -1028,10 +1058,10 @@ static wmOperatorStatus delete_key_vse_without_keying_set(bContext *C, wmOperato
 
   const float cfra_unmap = BKE_nla_tweakedit_remap(adt, cfra, NLATIME_CONVERT_UNMAP);
 
-  blender::VectorSet<std::string> modified_strips;
-  blender::Vector<FCurve *> modified_fcurves;
+  VectorSet<std::string> modified_strips;
+  Vector<FCurve *> modified_fcurves;
 
-  foreach_fcurve_in_action_slot(action, adt->slot_handle, [&](FCurve &fcurve) {
+  foreach_fcurve_in_action_slot_editable(action, adt->slot_handle, [&](FCurve &fcurve) {
     std::string changed_strip;
     for (const std::string &strip_path : selected_strips_rna_paths) {
       if (fcurve_belongs_to_strip(fcurve, strip_path)) {
@@ -1042,7 +1072,7 @@ static wmOperatorStatus delete_key_vse_without_keying_set(bContext *C, wmOperato
     if (!can_delete_scene_key(&fcurve, scene, op) || changed_strip.empty()) {
       return;
     }
-    if (blender::animrig::fcurve_delete_keyframe_at_time(&fcurve, cfra_unmap)) {
+    if (animrig::fcurve_delete_keyframe_at_time(&fcurve, cfra_unmap)) {
       modified_fcurves.append(&fcurve);
       modified_strips.add(changed_strip);
     }
@@ -1091,7 +1121,7 @@ static wmOperatorStatus delete_key_vse_without_keying_set(bContext *C, wmOperato
 static wmOperatorStatus delete_key_vse_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  KeyingSet *ks = blender::animrig::scene_get_active_keyingset(scene);
+  KeyingSet *ks = animrig::scene_get_active_keyingset(scene);
 
   if (ks == nullptr) {
     return delete_key_vse_without_keying_set(C, op);
@@ -1110,7 +1140,7 @@ static wmOperatorStatus delete_key_vse_invoke(bContext *C,
                                   IFACE_("Delete keyframes from selected strips?"),
                                   nullptr,
                                   IFACE_("Delete"),
-                                  blender::ui::AlertIcon::None,
+                                  ui::AlertIcon::None,
                                   false);
   }
   return delete_key_vse_exec(C, op);
@@ -1133,6 +1163,15 @@ void ANIM_OT_keyframe_delete_vse(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
   WM_operator_properties_confirm_or_exec(ot);
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Delete Key Operator (3D View)
+ *
+ * \note Although this version is simpler than the more generic version for KeyingSets,
+ * it is more useful for animators working in the 3D view.
+ * \{ */
 
 static wmOperatorStatus delete_key_v3d_without_keying_set(bContext *C, wmOperator *op)
 {
@@ -1158,12 +1197,12 @@ static wmOperatorStatus delete_key_v3d_without_keying_set(bContext *C, wmOperato
       const float cfra_unmap = BKE_nla_tweakedit_remap(adt, cfra, NLATIME_CONVERT_UNMAP);
 
       Action &action = act->wrap();
-      blender::Vector<FCurve *> modified_fcurves;
-      foreach_fcurve_in_action_slot(action, adt->slot_handle, [&](FCurve &fcurve) {
+      Vector<FCurve *> modified_fcurves;
+      foreach_fcurve_in_action_slot_editable(action, adt->slot_handle, [&](FCurve &fcurve) {
         if (!can_delete_key(&fcurve, ob, op->reports)) {
           return;
         }
-        if (blender::animrig::fcurve_delete_keyframe_at_time(&fcurve, cfra_unmap)) {
+        if (animrig::fcurve_delete_keyframe_at_time(&fcurve, cfra_unmap)) {
           modified_fcurves.append(&fcurve);
         }
       });
@@ -1217,7 +1256,7 @@ static wmOperatorStatus delete_key_v3d_without_keying_set(bContext *C, wmOperato
 static wmOperatorStatus delete_key_v3d_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
-  KeyingSet *ks = blender::animrig::scene_get_active_keyingset(scene);
+  KeyingSet *ks = animrig::scene_get_active_keyingset(scene);
 
   if (ks == nullptr) {
     return delete_key_v3d_without_keying_set(C, op);
@@ -1236,7 +1275,7 @@ static wmOperatorStatus delete_key_v3d_invoke(bContext *C,
                                   IFACE_("Delete keyframes from selected objects?"),
                                   nullptr,
                                   IFACE_("Delete"),
-                                  blender::ui::AlertIcon::None,
+                                  ui::AlertIcon::None,
                                   false);
   }
   return delete_key_v3d_exec(C, op);
@@ -1260,21 +1299,24 @@ void ANIM_OT_keyframe_delete_v3d(wmOperatorType *ot)
   WM_operator_properties_confirm_or_exec(ot);
 }
 
-/* Insert Key Button Operator ------------------------ */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Insert Key Button Operator
+ * \{ */
 
 static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::animrig;
   Main *bmain = CTX_data_main(C);
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
   ToolSettings *ts = scene->toolsettings;
   PointerRNA ptr = {};
   PropertyRNA *prop = nullptr;
-  blender::ui::Button *but;
+  ui::Button *but;
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
       CTX_data_depsgraph_pointer(C), BKE_scene_frame_get(scene));
   bool changed = false;
@@ -1284,13 +1326,13 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
 
   flag = get_keyframing_flags(scene);
 
-  if (!(but = blender::ui::context_active_but_prop_get(C, &ptr, &prop, &index))) {
+  if (!(but = ui::context_active_but_prop_get(C, &ptr, &prop, &index))) {
     /* pass event on if no active button found */
     return (OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH);
   }
 
-  if ((ptr.owner_id && ptr.data && prop) && RNA_property_anim_editable(&ptr, prop)) {
-    if (ptr.type == &RNA_NlaStrip) {
+  if ((ptr && ptr.has_owner_id() && prop) && RNA_property_anim_editable(&ptr, prop)) {
+    if (ptr.type == RNA_NlaStrip) {
       /* Handle special properties for NLA Strips, whose F-Curves are stored on the
        * strips themselves. These are stored separately or else the properties will
        * not have any effect.
@@ -1299,22 +1341,27 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
       FCurve *fcu = BKE_fcurve_find(&strip->fcurves, RNA_property_identifier(prop), index);
 
       if (fcu) {
-        changed = insert_keyframe_direct(op->reports,
-                                         ptr,
-                                         prop,
-                                         fcu,
-                                         &anim_eval_context,
-                                         eBezTriple_KeyframeType(ts->keyframe_type),
-                                         nullptr,
-                                         eInsertKeyFlags(0));
+        const SingleKeyingResult result = insert_keyframe_direct(
+            ptr,
+            *prop,
+            *fcu,
+            anim_eval_context.eval_time,
+            eBezTriple_KeyframeType(ts->keyframe_type),
+            eInsertKeyFlags{});
+        changed = result == SingleKeyingResult::SUCCESS;
+        if (result != SingleKeyingResult::SUCCESS) {
+          generate_single_keying_result_report(result, op->reports);
+        }
       }
       else {
+        /* This special case exists because we have to allow drivers and clearing the
+         * PROP_ANIMATABLE flag from the properties would prevent that. */
         BKE_report(op->reports,
                    RPT_ERROR,
                    "This property cannot be animated as it will not get updated correctly");
       }
     }
-    else if (button_flag_is_set(but, blender::ui::BUT_DRIVEN)) {
+    else if (button_flag_is_set(but, ui::BUT_DRIVEN)) {
       /* Driven property - Find driver */
       FCurve *fcu;
       bool driven, special;
@@ -1325,24 +1372,25 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
       if (fcu && driven) {
         const float driver_frame = evaluate_driver_from_rna_pointer(
             &anim_eval_context, &ptr, prop, fcu);
-        AnimationEvalContext remapped_context = BKE_animsys_eval_context_construct(
-            CTX_data_depsgraph_pointer(C), driver_frame);
-        changed = insert_keyframe_direct(op->reports,
-                                         ptr,
-                                         prop,
-                                         fcu,
-                                         &remapped_context,
-                                         eBezTriple_KeyframeType(ts->keyframe_type),
-                                         nullptr,
-                                         INSERTKEY_NOFLAGS);
+        const SingleKeyingResult result = insert_keyframe_direct(
+            ptr,
+            *prop,
+            *fcu,
+            driver_frame,
+            eBezTriple_KeyframeType(ts->keyframe_type),
+            INSERTKEY_NOFLAGS);
+        changed = result == SingleKeyingResult::SUCCESS;
+        if (result != SingleKeyingResult::SUCCESS) {
+          generate_single_keying_result_report(result, op->reports);
+        }
       }
     }
     else {
       /* standard properties */
       if (const std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop)) {
         const char *identifier = RNA_property_identifier(prop);
-        const std::optional<blender::StringRefNull> group = default_channel_group_for_path(
-            &ptr, identifier);
+        const std::optional<StringRefNull> group = default_channel_group_for_path(&ptr,
+                                                                                  identifier);
 
         ANIM_deselect_keys_in_animation_editors(C);
 
@@ -1382,7 +1430,7 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
                   "Button does not appear to have any property information attached (ptr.data = "
                   "%p, prop = %p)",
                   ptr.data,
-                  (void *)prop);
+                  static_cast<void *>(prop));
     }
   }
 
@@ -1395,7 +1443,7 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
     DEG_id_tag_update(id, ID_RECALC_ANIMATION_NO_FLUSH);
 
     /* send updates */
-    blender::ui::context_update_anim_flag(C);
+    ui::context_update_anim_flag(C);
 
     /* send notifiers that keyframes have been changed */
     WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
@@ -1422,12 +1470,15 @@ void ANIM_OT_keyframe_insert_button(wmOperatorType *ot)
   RNA_def_boolean(ot->srna, "all", true, "All", "Insert a keyframe for all element of the array");
 }
 
-/* Delete Key Button Operator ------------------------ */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Delete Key Button Operator
+ * \{ */
 
 static wmOperatorStatus delete_key_button_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -1439,12 +1490,12 @@ static wmOperatorStatus delete_key_button_exec(bContext *C, wmOperator *op)
   int index;
   const bool all = RNA_boolean_get(op->ptr, "all");
 
-  if (!blender::ui::context_active_but_prop_get(C, &ptr, &prop, &index)) {
+  if (!ui::context_active_but_prop_get(C, &ptr, &prop, &index)) {
     /* pass event on if no active button found */
     return (OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH);
   }
 
-  if (ptr.owner_id && ptr.data && prop) {
+  if (ptr && ptr.has_owner_id() && prop) {
     if (BKE_nlastrip_has_curves_for_property(&ptr, prop)) {
       /* Handle special properties for NLA Strips, whose F-Curves are stored on the
        * strips themselves. These are stored separately or else the properties will
@@ -1455,13 +1506,13 @@ static wmOperatorStatus delete_key_button_exec(bContext *C, wmOperator *op)
       FCurve *fcu = BKE_fcurve_find(&strip->fcurves, RNA_property_identifier(prop), 0);
 
       if (fcu) {
-        if (BKE_fcurve_is_protected(fcu)) {
+        if (BKE_fcurve_is_protected(*fcu)) {
           BKE_reportf(
               op->reports,
               RPT_WARNING,
               "Not deleting keyframe for locked F-Curve for NLA Strip influence on %s - %s '%s'",
               strip->name,
-              BKE_idtype_idcode_to_name(GS(id->name)),
+              BKE_idtype_idcode_to_name(id->id_type()),
               id->name + 2);
         }
         else {
@@ -1477,7 +1528,7 @@ static wmOperatorStatus delete_key_button_exec(bContext *C, wmOperator *op)
           if (found) {
             /* delete the key at the index (will sanity check + do recalc afterwards) */
             BKE_fcurve_delete_key(fcu, i);
-            BKE_fcurve_handles_recalc(fcu);
+            BKE_fcurve_handles_recalc(*fcu);
             changed = true;
           }
         }
@@ -1492,8 +1543,7 @@ static wmOperatorStatus delete_key_button_exec(bContext *C, wmOperator *op)
           rna_path.index = std::nullopt;
         }
 
-        changed = blender::animrig::delete_keyframe(
-                      bmain, op->reports, ptr.owner_id, rna_path, cfra) != 0;
+        changed = animrig::delete_keyframe(bmain, op->reports, ptr.owner_id, rna_path, cfra) != 0;
       }
       else if (G.debug & G_DEBUG) {
         printf("Button Delete-Key: no path to property\n");
@@ -1501,12 +1551,12 @@ static wmOperatorStatus delete_key_button_exec(bContext *C, wmOperator *op)
     }
   }
   else if (G.debug & G_DEBUG) {
-    printf("ptr.data = %p, prop = %p\n", ptr.data, (void *)prop);
+    printf("ptr.data = %p, prop = %p\n", ptr.data, static_cast<void *>(prop));
   }
 
   if (changed) {
     /* send updates */
-    blender::ui::context_update_anim_flag(C);
+    ui::context_update_anim_flag(C);
 
     /* send notifiers that keyframes have been changed */
     WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_REMOVED, nullptr);
@@ -1533,7 +1583,11 @@ void ANIM_OT_keyframe_delete_button(wmOperatorType *ot)
   RNA_def_boolean(ot->srna, "all", true, "All", "Delete keyframes from all elements of the array");
 }
 
-/* Clear Key Button Operator ------------------------ */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Clear Key Button Operator
+ * \{ */
 
 static wmOperatorStatus clear_key_button_exec(bContext *C, wmOperator *op)
 {
@@ -1544,12 +1598,12 @@ static wmOperatorStatus clear_key_button_exec(bContext *C, wmOperator *op)
   int index;
   const bool all = RNA_boolean_get(op->ptr, "all");
 
-  if (!blender::ui::context_active_but_prop_get(C, &ptr, &prop, &index)) {
+  if (!ui::context_active_but_prop_get(C, &ptr, &prop, &index)) {
     /* pass event on if no active button found */
     return (OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH);
   }
 
-  if (ptr.owner_id && ptr.data && prop) {
+  if (ptr && ptr.has_owner_id() && prop) {
     if (const std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop)) {
       RNAPath rna_path = {*path, std::nullopt, index};
       if (all) {
@@ -1557,20 +1611,19 @@ static wmOperatorStatus clear_key_button_exec(bContext *C, wmOperator *op)
         rna_path.index = std::nullopt;
       }
 
-      changed |= (blender::animrig::clear_keyframe(bmain, op->reports, ptr.owner_id, rna_path) !=
-                  0);
+      changed |= (animrig::clear_keyframe(bmain, op->reports, ptr.owner_id, rna_path) != 0);
     }
     else if (G.debug & G_DEBUG) {
       printf("Button Clear-Key: no path to property\n");
     }
   }
   else if (G.debug & G_DEBUG) {
-    printf("ptr.data = %p, prop = %p\n", ptr.data, (void *)prop);
+    printf("ptr.data = %p, prop = %p\n", ptr.data, static_cast<void *>(prop));
   }
 
   if (changed) {
     /* send updates */
-    blender::ui::context_update_anim_flag(C);
+    ui::context_update_anim_flag(C);
 
     /* send notifiers that keyframes have been changed */
     WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_REMOVED, nullptr);
@@ -1597,10 +1650,11 @@ void ANIM_OT_keyframe_clear_button(wmOperatorType *ot)
   RNA_def_boolean(ot->srna, "all", true, "All", "Clear keyframes from all elements of the array");
 }
 
-/* ******************************************* */
-/* KEYFRAME DETECTION */
+/** \} */
 
-/* --------------- API/Per-Datablock Handling ------------------- */
+/* -------------------------------------------------------------------- */
+/** \name Internal Utilities
+ * \{ */
 
 bool fcurve_is_changed(PointerRNA ptr,
                        PropertyRNA *prop,
@@ -1613,17 +1667,13 @@ bool fcurve_is_changed(PointerRNA ptr,
   anim_rna.prop_index = fcu->array_index;
 
   int index = fcu->array_index;
-  blender::Vector<float> values = blender::animrig::get_rna_values(&ptr, prop);
+  Vector<float> values = animrig::get_rna_values(&ptr, prop);
 
   float fcurve_val = calculate_fcurve(&anim_rna, fcu, anim_eval_context);
   float cur_val = (index >= 0 && index < values.size()) ? values[index] : 0.0f;
 
   return !compare_ff_relative(fcurve_val, cur_val, FLT_EPSILON, 64);
 }
-
-/* -------------------------------------------------------------------- */
-/** \name Internal Utilities
- * \{ */
 
 /** Use for insert/delete key-frame. */
 static KeyingSet *keyingset_get_from_op_with_error(wmOperator *op, PropertyRNA *prop, Scene *scene)
@@ -1659,3 +1709,5 @@ static KeyingSet *keyingset_get_from_op_with_error(wmOperator *op, PropertyRNA *
 }
 
 /** \} */
+
+}  // namespace blender

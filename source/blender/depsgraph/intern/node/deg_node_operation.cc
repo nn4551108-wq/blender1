@@ -48,6 +48,8 @@ const char *operationCodeAsString(OperationCode opcode)
     /* Scene related. */
     case OperationCode::SCENE_EVAL:
       return "SCENE_EVAL";
+    case OperationCode::AUDIO_CACHE_INVALIDATE:
+      return "AUDIO_CACHE_INVALIDATE";
     case OperationCode::AUDIO_ENTRY:
       return "AUDIO_ENTRY";
     case OperationCode::AUDIO_VOLUME:
@@ -129,6 +131,8 @@ const char *operationCodeAsString(OperationCode opcode)
       return "BONE_DONE";
     case OperationCode::BONE_SEGMENTS:
       return "BONE_SEGMENTS";
+    case OperationCode::BONE_VISIBILITY:
+      return "BONE_VISIBILITY";
     /* Particle System. */
     case OperationCode::PARTICLE_SYSTEM_INIT:
       return "PARTICLE_SYSTEM_INIT";
@@ -197,6 +201,8 @@ const char *operationCodeAsString(OperationCode opcode)
     /* Sequencer. */
     case OperationCode::SEQUENCES_EVAL:
       return "SEQUENCES_EVAL";
+    case OperationCode::COMPOSITOR_EVAL:
+      return "COMPOSITOR_EVAL";
     /* instancing. */
     case OperationCode::INSTANCER:
       return "INSTANCER";

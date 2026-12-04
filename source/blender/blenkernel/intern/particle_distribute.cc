@@ -7,17 +7,17 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_jitter_2d.h"
-#include "BLI_kdtree.hh"
-#include "BLI_math_geom.h"
-#include "BLI_rand.h"
-#include "BLI_sort.h"
-#include "BLI_task.h"
-#include "BLI_utildefines.h"
+#include "BLI_jitter_2d.hh"
+#include "BLI_kdtree_new.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_rand_c.hh"
+#include "BLI_task_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
@@ -33,6 +33,8 @@
 
 #include "DEG_depsgraph_query.hh"
 
+namespace blender {
+
 static void alloc_child_particles(ParticleSystem *psys, int tot)
 {
   if (psys->child) {
@@ -42,7 +44,7 @@ static void alloc_child_particles(ParticleSystem *psys, int tot)
       return;
     }
 
-    MEM_freeN(psys->child);
+    MEM_delete(psys->child);
     psys->child = nullptr;
     psys->totchild = 0;
   }
@@ -50,7 +52,7 @@ static void alloc_child_particles(ParticleSystem *psys, int tot)
   if (psys->part->childtype) {
     psys->totchild = tot;
     if (psys->totchild) {
-      psys->child = MEM_calloc_arrayN<ChildParticle>(psys->totchild, "child_particles");
+      psys->child = MEM_new_array_zeroed<ChildParticle>(psys->totchild, "child_particles");
     }
   }
 }
@@ -96,7 +98,7 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
 {
   ParticleData *pa = nullptr;
   float min[3], max[3], delta[3], d;
-  const blender::Span<blender::float3> positions = mesh->vert_positions();
+  const Span<float3> positions = mesh->vert_positions();
   int totvert = mesh->verts_num, from = psys->part->from;
   int i, j, k, p, res = psys->part->grid_res, size[3], axis;
 
@@ -367,14 +369,17 @@ static void init_mv_jit(float *jit, int num, int seed2, float amount)
   }
 
   /* FIXME: The `+ 3` number of items does not seem to be required? */
-  jit2 = MEM_malloc_arrayN<float>(3 + 2 * size_t(num), "initjit");
+  jit2 = MEM_new_array_uninitialized<float>(3 + 2 * size_t(num), "initjit");
 
   for (i = 0; i < 4; i++) {
-    BLI_jitterate1((float (*)[2])jit, (float (*)[2])jit2, num, rad1);
-    BLI_jitterate1((float (*)[2])jit, (float (*)[2])jit2, num, rad1);
-    BLI_jitterate2((float (*)[2])jit, (float (*)[2])jit2, num, rad2);
+    BLI_jitterate1(
+        reinterpret_cast<float (*)[2]>(jit), reinterpret_cast<float (*)[2]>(jit2), num, rad1);
+    BLI_jitterate1(
+        reinterpret_cast<float (*)[2]>(jit), reinterpret_cast<float (*)[2]>(jit2), num, rad1);
+    BLI_jitterate2(
+        reinterpret_cast<float (*)[2]>(jit), reinterpret_cast<float (*)[2]>(jit2), num, rad2);
   }
-  MEM_freeN(jit2);
+  MEM_delete(jit2);
   BLI_rng_free(rng);
 }
 
@@ -496,13 +501,13 @@ static void distribute_from_verts_exec(ParticleTask *thread, ParticleData *pa, i
 
 #if ONLY_WORKING_WITH_PA_VERTS
   if (ctx->tree) {
-    blender::KDTreeNearest_3d ptn[3];
+    std::array<KDTree<float3>::Nearest, 3> ptn;
     int w, maxw;
 
     psys_particle_on_dm(
         ctx->mesh, from, pa->num, pa->num_dmcache, pa->fuv, pa->foffset, co1, 0, 0, 0, orco1, 0);
     BKE_mesh_orco_verts_transform(ob->data, &orco1, 1, true);
-    maxw = blender::kdtree_3d_find_nearest_n(ctx->tree, orco1, ptn, 3);
+    maxw = ctx->tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
 
     for (w = 0; w < maxw; w++) {
       pa->verts[w] = ptn->num;
@@ -525,8 +530,8 @@ static void distribute_from_faces_exec(ParticleTask *thread, ParticleData *pa, i
   int i;
   int rng_skip_tot = PSYS_RND_DIST_SKIP; /* count how many rng_* calls won't need skipping */
 
-  MFace *mfaces = (MFace *)CustomData_get_layer_for_write(
-      &mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy);
+  MFace *mfaces = static_cast<MFace *>(
+      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
   MFace *mface;
 
   pa->num = i = ctx->index[p];
@@ -578,11 +583,11 @@ static void distribute_from_volume_exec(ParticleTask *thread, ParticleData *pa, 
   int rng_skip_tot = PSYS_RND_DIST_SKIP; /* count how many rng_* calls won't need skipping */
 
   MFace *mface;
-  const blender::Span<blender::float3> positions = mesh->vert_positions();
+  const Span<float3> positions = mesh->vert_positions();
 
   pa->num = i = ctx->index[p];
-  MFace *mfaces = (MFace *)CustomData_get_layer_for_write(
-      &mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy);
+  MFace *mfaces = static_cast<MFace *>(
+      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
   mface = &mfaces[i];
 
   switch (distr) {
@@ -705,8 +710,8 @@ static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, i
     return;
   }
 
-  MFace *mfaces = (MFace *)CustomData_get_layer_for_write(
-      &mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy);
+  MFace *mfaces = static_cast<MFace *>(
+      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
   mf = &mfaces[ctx->index[p]];
 
   randu = BLI_rng_get_float(thread->rng);
@@ -718,9 +723,9 @@ static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, i
   cpa->num = ctx->index[p];
 
   if (ctx->tree) {
-    blender::KDTreeNearest_3d ptn[10];
+    std::array<KDTree<float3>::Nearest, 3> ptn;
     int w, maxw;  //, do_seams;
-    float maxd /*, mind,dd */, totw = 0.0f;
+    float maxd /* , mind, dd */, totw = 0.0f;
     int parent[10];
     float pweight[10];
 
@@ -735,16 +740,15 @@ static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, i
                         nullptr,
                         nullptr,
                         orco1);
-    BKE_mesh_orco_verts_transform(static_cast<Mesh *>(ob->data), &orco1, 1, true);
-    maxw = blender::kdtree_3d_find_nearest_n(ctx->tree, orco1, ptn, 3);
+    BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &orco1, 1, true);
+    maxw = ctx->tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
 
-    maxd = ptn[maxw - 1].dist;
-    // mind=ptn[0].dist; /* UNUSED */
+    maxd = std::sqrt(ptn[maxw - 1].distance_sq);
 
     /* the weights here could be done better */
     for (w = 0; w < maxw; w++) {
       parent[w] = ptn[w].index;
-      pweight[w] = float(pow(2.0, double(-6.0f * ptn[w].dist / maxd)));
+      pweight[w] = float(pow(2.0, double(-6.0f * std::sqrt(ptn[w].distance_sq) / maxd)));
     }
     for (; w < 10; w++) {
       parent[w] = -1;
@@ -804,6 +808,8 @@ static void exec_distribute_parent(TaskPool *__restrict /*pool*/, void *taskdata
         distribute_from_verts_exec(task, pa, p);
       }
       break;
+    case PART_FROM_CHILD:
+      break;
   }
 }
 
@@ -823,31 +829,6 @@ static void exec_distribute_child(TaskPool *__restrict /*pool*/, void *taskdata)
   for (; p < task->end; p++, cpa++) {
     distribute_children_exec(task, cpa, p);
   }
-}
-
-static int distribute_compare_orig_index(const void *p1, const void *p2, void *user_data)
-{
-  const int *orig_index = (const int *)user_data;
-  int index1 = orig_index[*(const int *)p1];
-  int index2 = orig_index[*(const int *)p2];
-
-  if (index1 < index2) {
-    return -1;
-  }
-  if (index1 == index2) {
-    /* This pointer comparison appears to make #qsort stable for GLIBC,
-     * and apparently on SOLARIS too, makes the renders reproducible. */
-    if (p1 < p2) {
-      return -1;
-    }
-    if (p1 == p2) {
-      return 0;
-    }
-
-    return 1;
-  }
-
-  return 1;
 }
 
 static void distribute_invalid(ParticleSimulationData *sim, int from)
@@ -893,7 +874,8 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
   ParticleData *pa = nullptr, *tpars = nullptr;
   ParticleSettings *part;
   ParticleSeam *seams = nullptr;
-  blender::KDTree_3d *tree = nullptr;
+  float3 *tree_positions = nullptr;
+  KDTree<float3> *tree = nullptr;
   Mesh *mesh = nullptr;
   float *jit = nullptr;
   int i, p = 0;
@@ -948,8 +930,8 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
         mesh = final_mesh;
       }
       else {
-        mesh = (Mesh *)BKE_id_copy_ex(
-            nullptr, static_cast<const ID *>(ob->data), nullptr, LIB_ID_COPY_LOCALIZE);
+        mesh = id_cast<Mesh *>(BKE_id_copy_ex(
+            nullptr, static_cast<const ID *>(ob->data), nullptr, LIB_ID_COPY_LOCALIZE));
       }
       BKE_mesh_tessface_ensure(mesh);
 
@@ -977,7 +959,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
 
     children = 1;
 
-    tree = blender::kdtree_3d_new(totpart);
+    tree_positions = MEM_new_array_uninitialized<float3>(totpart, __func__);
 
     for (p = 0, pa = psys->particles; p < totpart; p++, pa++) {
       psys_particle_on_dm(mesh,
@@ -991,11 +973,11 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
                           nullptr,
                           nullptr,
                           orco);
-      BKE_mesh_orco_verts_transform(static_cast<Mesh *>(ob->data), &orco, 1, true);
-      blender::kdtree_3d_insert(tree, p, orco);
+      BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &orco, 1, true);
+      tree_positions[p] = orco;
     }
 
-    blender::kdtree_3d_balance(tree);
+    tree = MEM_new<KDTree<float3>>(__func__, Span(tree_positions, totpart));
 
     totpart = psys_get_tot_child(scene, psys, use_render_params);
     cfrom = from = PART_FROM_FACE;
@@ -1009,8 +991,8 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
       mesh = final_mesh;
     }
     else {
-      mesh = (Mesh *)BKE_id_copy_ex(
-          nullptr, static_cast<const ID *>(ob->data), nullptr, LIB_ID_COPY_LOCALIZE);
+      mesh = id_cast<Mesh *>(BKE_id_copy_ex(
+          nullptr, static_cast<const ID *>(ob->data), nullptr, LIB_ID_COPY_LOCALIZE));
     }
 
     BKE_mesh_tessface_ensure(mesh);
@@ -1019,25 +1001,25 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
     BKE_mesh_orco_ensure(ob, mesh);
 
     if (from == PART_FROM_VERT) {
-      const blender::Span<blender::float3> positions = mesh->vert_positions();
+      const Span<float3> positions = mesh->vert_positions();
       const float (*orcodata)[3] = static_cast<const float (*)[3]>(
           CustomData_get_layer(&mesh->vert_data, CD_ORCO));
       int totvert = mesh->verts_num;
 
-      tree = blender::kdtree_3d_new(totvert);
+      tree_positions = MEM_new_array_uninitialized<float3>(totvert, __func__);
 
       for (p = 0; p < totvert; p++) {
         if (orcodata) {
           copy_v3_v3(co, orcodata[p]);
-          BKE_mesh_orco_verts_transform(static_cast<Mesh *>(ob->data), &co, 1, true);
+          BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co, 1, true);
         }
         else {
           copy_v3_v3(co, positions[p]);
         }
-        blender::kdtree_3d_insert(tree, p, co);
+        tree_positions[p] = co;
       }
 
-      blender::kdtree_3d_balance(tree);
+      tree = MEM_new<KDTree<float3>>(__func__, Span(tree_positions, totvert));
     }
   }
 
@@ -1055,15 +1037,16 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
       BKE_id_free(nullptr, mesh);
     }
 
-    blender::kdtree_3d_free(tree);
+    MEM_delete(tree);
+    MEM_delete(tree_positions);
     BLI_rng_free(rng);
 
     return 0;
   }
 
-  element_weight = MEM_calloc_arrayN<float>(totelem, "particle_distribution_weights");
-  particle_element = MEM_calloc_arrayN<int>(totpart, "particle_distribution_indexes");
-  jitter_offset = MEM_calloc_arrayN<float>(totelem, "particle_distribution_jitoff");
+  element_weight = MEM_new_array_zeroed<float>(totelem, "particle_distribution_weights");
+  particle_element = MEM_new_array_zeroed<int>(totpart, "particle_distribution_indexes");
+  jitter_offset = MEM_new_array_zeroed<float>(totelem, "particle_distribution_jitoff");
 
   /* Calculate weights from face areas */
   if ((part->flag & PART_EDISTR || children) && from != PART_FROM_VERT) {
@@ -1072,8 +1055,8 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
 
     orcodata = static_cast<const float (*)[3]>(CustomData_get_layer(&mesh->vert_data, CD_ORCO));
 
-    MFace *mfaces = (MFace *)CustomData_get_layer_for_write(
-        &mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy);
+    MFace *mfaces = static_cast<MFace *>(
+        CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
     for (i = 0; i < totelem; i++) {
       MFace *mf = &mfaces[i];
 
@@ -1082,16 +1065,16 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
         copy_v3_v3(co1, orcodata[mf->v1]);
         copy_v3_v3(co2, orcodata[mf->v2]);
         copy_v3_v3(co3, orcodata[mf->v3]);
-        BKE_mesh_orco_verts_transform(static_cast<Mesh *>(ob->data), &co1, 1, true);
-        BKE_mesh_orco_verts_transform(static_cast<Mesh *>(ob->data), &co2, 1, true);
-        BKE_mesh_orco_verts_transform(static_cast<Mesh *>(ob->data), &co3, 1, true);
+        BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co1, 1, true);
+        BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co2, 1, true);
+        BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co3, 1, true);
         if (mf->v4) {
           copy_v3_v3(co4, orcodata[mf->v4]);
-          BKE_mesh_orco_verts_transform(static_cast<Mesh *>(ob->data), &co4, 1, true);
+          BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co4, 1, true);
         }
       }
       else {
-        blender::MutableSpan<blender::float3> positions = mesh->vert_positions_for_write();
+        MutableSpan<float3> positions = mesh->vert_positions_for_write();
         copy_v3_v3(co1, positions[mf->v1]);
         copy_v3_v3(co2, positions[mf->v2]);
         copy_v3_v3(co3, positions[mf->v3]);
@@ -1132,8 +1115,8 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
       }
     }
     else { /* PART_FROM_FACE / PART_FROM_VOLUME */
-      MFace *mfaces = (MFace *)CustomData_get_layer_for_write(
-          &mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy);
+      MFace *mfaces = static_cast<MFace *>(
+          CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
       for (i = 0; i < totelem; i++) {
         MFace *mf = &mfaces[i];
         tweight = vweight[mf->v1] + vweight[mf->v2] + vweight[mf->v3];
@@ -1149,7 +1132,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
         element_weight[i] *= tweight;
       }
     }
-    MEM_freeN(vweight);
+    MEM_delete(vweight);
   }
 
   /* Calculate total weight of all elements */
@@ -1167,11 +1150,12 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
     if (mesh != final_mesh) {
       BKE_id_free(nullptr, mesh);
     }
-    blender::kdtree_3d_free(tree);
+    MEM_delete(tree);
+    MEM_delete(tree_positions);
     BLI_rng_free(rng);
-    MEM_freeN(element_weight);
-    MEM_freeN(particle_element);
-    MEM_freeN(jitter_offset);
+    MEM_delete(element_weight);
+    MEM_delete(particle_element);
+    MEM_delete(jitter_offset);
     return 0;
   }
 
@@ -1183,8 +1167,8 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
    * This simplifies greatly the filtering of zero-weighted items - and can be much more efficient
    * especially in random case (reducing a lot the size of binary-searched array)...
    */
-  float *element_sum = MEM_malloc_arrayN<float>(size_t(totmapped), __func__);
-  int *element_map = MEM_malloc_arrayN<int>(size_t(totmapped), __func__);
+  float *element_sum = MEM_new_array_uninitialized<float>(size_t(totmapped), __func__);
+  int *element_map = MEM_new_array_uninitialized<int>(size_t(totmapped), __func__);
   int i_mapped = 0;
 
   for (i = 0; i < totelem && element_weight[i] == 0.0f; i++) {
@@ -1243,8 +1227,8 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
     }
   }
 
-  MEM_freeN(element_sum);
-  MEM_freeN(element_map);
+  MEM_delete(element_sum);
+  MEM_delete(element_map);
 
   /* For hair, sort by #CD_ORIGINDEX (allows optimization's in rendering),
    * however with virtual parents the children need to be in random order. */
@@ -1265,11 +1249,10 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
     }
 
     if (orig_index) {
-      BLI_qsort_r(particle_element,
-                  totpart,
-                  sizeof(int),
-                  distribute_compare_orig_index,
-                  (void *)orig_index);
+      /* Stable sort for reproducible results when particle share the same original index. */
+      std::stable_sort(particle_element,
+                       particle_element + totpart,
+                       [&](const int a, const int b) { return orig_index[a] < orig_index[b]; });
     }
   }
 
@@ -1285,7 +1268,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
       jitlevel = std::max(jitlevel, 3);
     }
 
-    jit = MEM_calloc_arrayN<float>(2 + size_t(jitlevel * 2), "jit");
+    jit = MEM_new_array_zeroed<float>(2 + size_t(jitlevel * 2), "jit");
 
     /* for small amounts of particles we use regular jitter since it looks
      * a bit better, for larger amounts we switch to hammersley sequence
@@ -1302,6 +1285,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
 
   /* Setup things for threaded distribution */
   ctx->tree = tree;
+  ctx->tree_positions = tree_positions;
   ctx->seams = seams;
   ctx->totseam = totseam;
   ctx->sim.psys = psys;
@@ -1346,7 +1330,7 @@ static void distribute_particles_on_dm(ParticleSimulationData *sim, int from)
   TaskPool *task_pool = BLI_task_pool_create(&ctx, TASK_PRIORITY_HIGH);
 
   const int totpart = (from == PART_FROM_CHILD ? sim->psys->totchild : sim->psys->totpart);
-  blender::Vector<ParticleTask> tasks = psys_tasks_create(&ctx, 0, totpart);
+  Vector<ParticleTask> tasks = psys_tasks_create(&ctx, 0, totpart);
   for (ParticleTask &task : tasks) {
     psys_task_init_distribute(&task, sim);
     if (from == PART_FROM_CHILD) {
@@ -1402,3 +1386,5 @@ void distribute_particles(ParticleSimulationData *sim, int from)
     fprintf(stderr, "Particle distribution error!\n");
   }
 }
+
+}  // namespace blender

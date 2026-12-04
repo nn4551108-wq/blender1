@@ -23,9 +23,10 @@
 
 #include "BKE_screen.hh"
 
-#include "BLI_listbase.h"
+#include "BLI_bounds.hh"
+#include "BLI_listbase.hh"
 #include "BLI_map.hh"
-#include "BLI_rect.h"
+#include "BLI_rect.hh"
 
 #include "ED_screen.hh"
 
@@ -34,8 +35,10 @@
 #include "UI_abstract_view.hh"
 #include "UI_grid_view.hh"
 #include "UI_tree_view.hh"
+#include "WM_api.hh"
 
 namespace blender::ui {
+#define TREE_VIEW_DRAG_SCROLL_SPEED 0.1
 
 /**
  * Wrapper to store views in a #ListBase, addressable via an identifier.
@@ -46,6 +49,8 @@ struct ViewLink : public Link {
 
   static void views_bounds_calc(const Block &block);
 };
+
+static StringRef block_view_find_idname(const Block &block, const AbstractView &view);
 
 template<class T>
 static T *block_add_view_impl(Block &block, StringRef idname, std::unique_ptr<AbstractView> view)
@@ -77,8 +82,8 @@ AbstractTreeView *block_add_view(Block &block,
 
 void block_free_views(Block *block)
 {
-  LISTBASE_FOREACH_MUTABLE (ViewLink *, link, &block->views) {
-    MEM_delete(link);
+  for (ViewLink &link : block->views.items_mutable()) {
+    MEM_delete(&link);
   }
 }
 
@@ -88,15 +93,15 @@ void ViewLink::views_bounds_calc(const Block &block)
 
   rcti minmax;
   BLI_rcti_init_minmax(&minmax);
-  LISTBASE_FOREACH (ViewLink *, link, &block.views) {
-    views_bounds.add(link->view.get(), minmax);
+  for (ViewLink &link : block.views) {
+    views_bounds.add(link.view.get(), minmax);
   }
 
-  for (const std::unique_ptr<Button> &but : block.buttons) {
-    if (but->type != ButtonType::ViewItem) {
+  for (Button &but : block.buttons()) {
+    if (but.type != ButtonType::ViewItem) {
       continue;
     }
-    auto *view_item_but = static_cast<ButtonViewItem *>(but.get());
+    auto *view_item_but = static_cast<ButtonViewItem *>(&but);
     if (!view_item_but->view_item) {
       continue;
     }
@@ -127,9 +132,9 @@ void block_view_persistent_state_restore(const ARegion &region,
                                          AbstractView &view)
 {
   StringRef idname = [&]() -> StringRef {
-    LISTBASE_FOREACH (ViewLink *, link, &block.views) {
-      if (link->view.get() == &view) {
-        return link->idname;
+    for (ViewLink &link : block.views) {
+      if (link.view.get() == &view) {
+        return link.idname;
       }
     }
     return "";
@@ -140,22 +145,85 @@ void block_view_persistent_state_restore(const ARegion &region,
     return;
   }
 
-  LISTBASE_FOREACH (uiViewStateLink *, stored_state, &region.view_states) {
-    if (stored_state->idname == idname) {
-      view.persistent_state_apply(stored_state->state);
+  for (uiViewStateLink &stored_state : region.view_states) {
+    if (stored_state.idname == idname) {
+      view.persistent_state_apply(stored_state.state);
     }
   }
 }
 
-static uiViewStateLink *ensure_view_state(ARegion &region, const ViewLink &link)
+ARegion *region_active_item_state_region(const bContext &C)
 {
-  LISTBASE_FOREACH (uiViewStateLink *, stored_state, &region.view_states) {
-    if (link.idname == stored_state->idname) {
-      return stored_state;
+  if (ARegion *region = CTX_wm_region(&C)) {
+    return region;
+  }
+  return CTX_wm_region_popup(&C);
+}
+
+bool block_view_persistent_active_item_apply(const bContext &C,
+                                             const Block &block,
+                                             AbstractView &view)
+{
+  if (!view.use_persistent_active_item()) {
+    return false;
+  }
+  const StringRef idname = block_view_find_idname(block, view);
+  ARegion *region = region_active_item_state_region(C);
+  if (idname.is_empty() || region == nullptr) {
+    return false;
+  }
+  /* Mark the state as used even for an empty view, so it isn't removed while shown. */
+  uiActiveItemState *state = BKE_region_active_item_state_ensure(region, idname);
+
+  int tot_items = 0;
+  std::optional<int> active_index;
+  view.foreach_view_item([&](AbstractViewItem &item) {
+    BLI_assert_msg(!item.should_be_active().has_value(),
+                   "Views that persist their active item must not have an active item in the "
+                   "data they display");
+    if (item.is_active()) {
+      active_index = tot_items;
+    }
+    tot_items++;
+  });
+
+  /* A pending index takes precedence over the runtime active item. */
+  const bool changed_externally = bool(state->flag & UI_ACTIVE_ITEM_STATE_FLAG_PENDING);
+  state->flag &= ~UI_ACTIVE_ITEM_STATE_FLAG_PENDING;
+
+  if ((changed_externally || !active_index.has_value()) && (tot_items > 0)) {
+    const int index_to_apply = std::clamp(state->active_index, 0, tot_items - 1);
+    AbstractViewItem *item_to_apply = nullptr;
+    int index = 0;
+    view.foreach_view_item([&](AbstractViewItem &item) {
+      if (index++ == index_to_apply) {
+        item_to_apply = &item;
+      }
+    });
+    /* Not #activate, this restores state rather than handling a click. */
+    item_to_apply->set_state_active();
+    if (item_to_apply->is_active()) {
+      /* Selected as #activate does, so it's operated on as a clicked item is. */
+      item_to_apply->set_selected(C, true);
+      active_index = index_to_apply;
     }
   }
 
-  uiViewStateLink *new_state = MEM_callocN<uiViewStateLink>(__func__);
+  if (active_index) {
+    state->active_index = *active_index;
+  }
+  return changed_externally && (tot_items > 0);
+}
+
+static uiViewStateLink *ensure_view_state(ARegion &region, const ViewLink &link)
+{
+  for (uiViewStateLink &stored_state : region.view_states) {
+    if (link.idname == stored_state.idname) {
+      return &stored_state;
+    }
+  }
+
+  uiViewStateLink *new_state = MEM_new<uiViewStateLink>(__func__);
   link.idname.copy(new_state->idname, sizeof(new_state->idname));
   BLI_addhead(&region.view_states, new_state);
   return new_state;
@@ -166,10 +234,10 @@ void block_views_end(ARegion *region, const Block *block)
   ViewLink::views_bounds_calc(*block);
 
   if (region && region->regiontype != RGN_TYPE_TEMPORARY) {
-    LISTBASE_FOREACH (const ViewLink *, link, &block->views) {
+    for (const ViewLink &link : block->views) {
       /* Ensure persistent view state storage for writing to files if needed. */
-      if (std::optional<uiViewState> temp_state = link->view->persistent_state()) {
-        uiViewStateLink *state_link = ensure_view_state(*region, *link);
+      if (std::optional<uiViewState> temp_state = link.view->persistent_state()) {
+        uiViewStateLink *state_link = ensure_view_state(*region, link);
         state_link->state = *temp_state;
       }
     }
@@ -180,8 +248,8 @@ void block_views_listen(const Block *block, const wmRegionListenerParams *listen
 {
   ARegion *region = listener_params->region;
 
-  LISTBASE_FOREACH (ViewLink *, view_link, &block->views) {
-    if (view_link->view->listen(*listener_params->notifier)) {
+  for (ViewLink &view_link : block->views) {
+    if (view_link.view->listen(*listener_params->notifier)) {
       ED_region_tag_redraw(region);
     }
   }
@@ -189,24 +257,27 @@ void block_views_listen(const Block *block, const wmRegionListenerParams *listen
 
 void block_views_draw_overlays(const ARegion *region, const Block *block)
 {
-  LISTBASE_FOREACH (ViewLink *, view_link, &block->views) {
-    view_link->view->draw_overlays(*region, *block);
+  for (ViewLink &view_link : block->views) {
+    view_link.view->draw_overlays(*region, *block);
   }
 }
 
-AbstractView *region_view_find_at(const ARegion *region, const int xy[2], const int pad)
+AbstractView *region_view_find_at(const ARegion *region,
+                                  const int xy[2],
+                                  const int pad,
+                                  Block **r_block)
 {
-  /* NOTE: Similar to #ui_but_find_mouse_over_ex(). */
+  /* NOTE: Similar to #but_find_mouse_over_ex(). */
 
   if (!region_contains_point_px(region, xy)) {
     return nullptr;
   }
-  LISTBASE_FOREACH (Block *, block, &region->runtime->uiblocks) {
+  for (Block &block : region->runtime->uiblocks) {
     float mx = xy[0], my = xy[1];
-    window_to_block_fl(region, block, &mx, &my);
+    window_to_block_fl(region, &block, &mx, &my);
 
-    LISTBASE_FOREACH (ViewLink *, view_link, &block->views) {
-      std::optional<rcti> bounds = view_link->view->get_bounds();
+    for (ViewLink &view_link : block.views) {
+      std::optional<rcti> bounds = view_link.view->get_bounds();
       if (!bounds) {
         continue;
       }
@@ -216,7 +287,10 @@ AbstractView *region_view_find_at(const ARegion *region, const int xy[2], const 
         BLI_rcti_pad(&padded_bounds, pad, pad);
       }
       if (BLI_rcti_isect_pt(&padded_bounds, mx, my)) {
-        return view_link->view.get();
+        if (r_block != nullptr) {
+          *r_block = &block;
+        }
+        return view_link.view.get();
       }
     }
   }
@@ -224,9 +298,64 @@ AbstractView *region_view_find_at(const ARegion *region, const int xy[2], const 
   return nullptr;
 }
 
+void region_view_scroll_at_borders(bContext *C, wmDropBox &dropbox, const wmEvent *event)
+{
+  Block *block = nullptr;
+  ARegion *region = CTX_wm_region(C);
+  wmWindow *window = CTX_wm_window(C);
+  wmWindowManager *wm = CTX_wm_manager(C);
+  if (!ELEM(event->type, MOUSEMOVE, TIMER)) {
+    return;
+  }
+  AbstractView *view = region_view_find_at(region, event->xy, UI_UNIT_Y, &block);
+  if (view == nullptr) {
+    WM_event_timer_remove(wm, window, dropbox.timer);
+    dropbox.timer = nullptr;
+    return;
+  }
+
+  float x = event->xy[0], y = event->xy[1];
+  window_to_block_fl(region, block, &x, &y);
+
+  const std::optional<rcti> bounds = view->get_bounds();
+  if (!bounds.has_value()) {
+    WM_event_timer_remove(wm, window, dropbox.timer);
+    dropbox.timer = nullptr;
+    return;
+  }
+
+  const float margin = UI_UNIT_Y * 1 / 3;
+  const std::optional<ViewScrollDirection> scroll_dir =
+      [&]() -> std::optional<ViewScrollDirection> {
+    if (y > bounds->ymax - margin) {
+      return ViewScrollDirection::UP;
+    }
+    if (y < bounds->ymin + margin) {
+      return ViewScrollDirection::DOWN;
+    }
+    return std::nullopt;
+  }();
+
+  if (!scroll_dir.has_value()) {
+    WM_event_timer_remove(wm, window, dropbox.timer);
+    dropbox.timer = nullptr;
+    return;
+  }
+
+  if (dropbox.timer) {
+    if (event->type == TIMER) {
+      view->scroll(scroll_dir.value());
+      ED_region_tag_redraw(region);
+    }
+  }
+  else {
+    dropbox.timer = WM_event_timer_add(wm, window, TIMER, TREE_VIEW_DRAG_SCROLL_SPEED);
+  }
+}
+
 AbstractViewItem *region_views_find_item_at(const ARegion &region, const int xy[2])
 {
-  auto *item_but = (ButtonViewItem *)view_item_find_mouse_over(&region, xy);
+  auto *item_but = static_cast<ButtonViewItem *>(view_item_find_mouse_over(&region, xy));
   if (!item_but) {
     return nullptr;
   }
@@ -234,9 +363,9 @@ AbstractViewItem *region_views_find_item_at(const ARegion &region, const int xy[
   return item_but->view_item;
 }
 
-AbstractViewItem *region_views_find_active_item(const ARegion *region)
+AbstractViewItem *region_views_find_active_item(const ARegion *region, const AbstractView *view)
 {
-  auto *item_but = (ButtonViewItem *)view_item_find_active(region);
+  auto *item_but = static_cast<ButtonViewItem *>(view_item_find_active(region, view));
   if (!item_but) {
     return nullptr;
   }
@@ -251,9 +380,9 @@ Button *region_views_find_active_item_but(const ARegion *region)
 
 void region_views_clear_search_highlight(const ARegion *region)
 {
-  LISTBASE_FOREACH (Block *, block, &region->runtime->uiblocks) {
-    LISTBASE_FOREACH (ViewLink *, view_link, &block->views) {
-      view_link->view->clear_search_highlight();
+  for (Block &block : region->runtime->uiblocks) {
+    for (ViewLink &view_link : block.views) {
+      view_link.view->clear_search_highlight();
     }
   }
 }
@@ -275,20 +404,27 @@ std::unique_ptr<DropTargetInterface> region_views_find_drop_target_at(const AReg
     }
   }
 
-  if (AbstractView *view = region_view_find_at(region, xy, 0)) {
+  /* To continue scroll during drag when mouse is slightly outside the view, find the view with
+   * extra padding (UI_UNIT_Y). */
+  if (AbstractView *view = region_view_find_at(region, xy, UI_UNIT_Y)) {
     /* If we are above a tree, but not hovering any specific element, dropping something should
-     * insert it after the last item. */
+     * insert it before first or after last visible item depends on the mouse position. */
     if (AbstractTreeView *tree_view = dynamic_cast<AbstractTreeView *>(view)) {
-      /* Find the last item which we want to drop below. */
-      AbstractTreeViewItem *last_item = nullptr;
+      /* Find the first or last item which we want to drop below. */
+      AbstractTreeViewItem *first_or_last_visible = nullptr;
       tree_view->foreach_root_item([&](AbstractTreeViewItem &item) {
         if (!item.is_interactive()) {
           return;
         }
-        last_item = &item;
+        std::optional<rctf> rct = item.get_win_rect(*region);
+        if (rct.has_value()) {
+          if ((!first_or_last_visible && (xy[1] > rct->ymax)) || (xy[1] < rct->ymin)) {
+            first_or_last_visible = &item;
+          }
+        }
       });
-      if (last_item) {
-        return last_item->create_item_drop_target();
+      if (first_or_last_visible) {
+        return first_or_last_visible->create_item_drop_target();
       }
     }
   }
@@ -299,9 +435,9 @@ std::unique_ptr<DropTargetInterface> region_views_find_drop_target_at(const AReg
 static StringRef block_view_find_idname(const Block &block, const AbstractView &view)
 {
   /* First get the `idname` of the view we're looking for. */
-  LISTBASE_FOREACH (ViewLink *, view_link, &block.views) {
-    if (view_link->view.get() == &view) {
-      return view_link->idname;
+  for (ViewLink &view_link : block.views) {
+    if (view_link.view.get() == &view) {
+      return view_link.idname;
     }
   }
 
@@ -321,9 +457,9 @@ static T *block_view_find_matching_in_old_block_impl(const Block &new_block, con
     return nullptr;
   }
 
-  LISTBASE_FOREACH (ViewLink *, old_view_link, &old_block->views) {
-    if (old_view_link->idname == idname) {
-      return dynamic_cast<T *>(old_view_link->view.get());
+  for (ViewLink &old_view_link : old_block->views) {
+    if (old_view_link.idname == idname) {
+      return dynamic_cast<T *>(old_view_link.view.get());
     }
   }
 
@@ -350,11 +486,11 @@ ButtonViewItem *block_view_find_matching_view_item_but_in_old_block(
     return nullptr;
   }
 
-  for (const std::unique_ptr<Button> &old_but : old_block->buttons) {
-    if (old_but->type != ButtonType::ViewItem) {
+  for (Button &old_but : old_block->buttons()) {
+    if (old_but.type != ButtonType::ViewItem) {
       continue;
     }
-    ButtonViewItem *old_item_but = (ButtonViewItem *)old_but.get();
+    ButtonViewItem *old_item_but = static_cast<ButtonViewItem *>(&old_but);
     if (!old_item_but->view_item) {
       continue;
     }

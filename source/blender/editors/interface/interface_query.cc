@@ -8,12 +8,12 @@
  * Utilities to inspect the interface, extract information.
  */
 
-#include "BLI_listbase.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
-#include "BLI_rect.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_string.hh"
+#include "BLI_utildefines.hh"
 
 #include "DNA_screen_types.h"
 
@@ -49,8 +49,12 @@ bool button_is_editable(const Button *but)
 
 bool button_is_editable_as_text(const Button *but)
 {
-  return ELEM(
-      but->type, ButtonType::Text, ButtonType::Num, ButtonType::NumSlider, ButtonType::SearchMenu);
+  return ELEM(but->type,
+              ButtonType::TextBox,
+              ButtonType::Text,
+              ButtonType::Num,
+              ButtonType::NumSlider,
+              ButtonType::SearchMenu);
 }
 
 bool button_is_toggle(const Button *but)
@@ -103,7 +107,10 @@ bool button_is_interactive_ex(const Button *but, const bool labeledit, const boo
   if ((but->type == ButtonType::Text) &&
       ELEM(but->emboss, EmbossType::None, EmbossType::NoneOrStatus) && !labeledit)
   {
-    return false;
+    /* Make editable text buttons with no emboss interactive. */
+    if (!static_cast<const ButtonText *>(but)->use_label_style) {
+      return false;
+    }
   }
   if ((but->type == ButtonType::ListRow) && labeledit) {
     return false;
@@ -138,7 +145,7 @@ bool button_is_popover_once_compat(const Button *but)
 
 bool button_has_array_value(const Button *but)
 {
-  return (but->rnapoin.data && but->rnaprop && RNA_property_array_check(but->rnaprop));
+  return (but->rnapoin && but->rnaprop && RNA_property_array_check(but->rnaprop));
 }
 
 static wmOperatorType *g_ot_tool_set_by_id = nullptr;
@@ -193,14 +200,14 @@ void button_pie_dir(RadialDirection dir, float vec[2])
 
   BLI_assert(dir != UI_RADIAL_NONE);
 
-  angle = DEG2RADF(float(ui_radial_dir_to_angle[dir]));
+  angle = DEG2RADF(float(radial_dir_to_angle[dir]));
   vec[0] = cosf(angle);
   vec[1] = sinf(angle);
 }
 
-static bool ui_but_isect_pie_seg(const Block *block, const Button *but)
+static bool but_isect_pie_seg(const Block *block, const Button *but)
 {
-  if (block->pie_data.flags & PIE_INVALID_DIR) {
+  if (block->pie_data->flags & PIE_INVALID_DIR) {
     return false;
   }
 
@@ -215,7 +222,7 @@ static bool ui_but_isect_pie_seg(const Block *block, const Button *but)
   float but_dir[2];
   button_pie_dir(but->pie_dir, but_dir);
 
-  const float angle_but_cos = dot_v2v2(but_dir, block->pie_data.pie_dir);
+  const float angle_but_cos = dot_v2v2(but_dir, block->pie_data->pie_dir);
   /* Outside range (with bias). */
   if (angle_but_cos < angle_4th_cos - eps_bias) {
     return false;
@@ -227,7 +234,7 @@ static bool ui_but_isect_pie_seg(const Block *block, const Button *but)
 
   /* Check if adjacent direction is closer (with tie breaker). */
   RadialDirection dir_adjacent_8th, dir_adjacent_4th;
-  if (angle_signed_v2v2(but_dir, block->pie_data.pie_dir) < 0.0f) {
+  if (angle_signed_v2v2(but_dir, block->pie_data->pie_dir) < 0.0f) {
     dir_adjacent_8th = UI_RADIAL_DIRECTION_PREV(but->pie_dir);
     dir_adjacent_4th = UI_RADIAL_DIRECTION_PREV(dir_adjacent_8th);
   }
@@ -236,17 +243,17 @@ static bool ui_but_isect_pie_seg(const Block *block, const Button *but)
     dir_adjacent_4th = UI_RADIAL_DIRECTION_NEXT(dir_adjacent_8th);
   }
 
-  const bool has_8th_adjacent = block->pie_data.pie_dir_mask & (1 << int(dir_adjacent_8th));
+  const bool has_8th_adjacent = block->pie_data->pie_dir_mask & (1 << int(dir_adjacent_8th));
 
   /* Compare with the adjacent direction (even if there is no button). */
   const RadialDirection dir_adjacent = has_8th_adjacent ? dir_adjacent_8th : dir_adjacent_4th;
   float but_dir_adjacent[2];
   button_pie_dir(dir_adjacent, but_dir_adjacent);
 
-  const float angle_adjacent_cos = dot_v2v2(but_dir_adjacent, block->pie_data.pie_dir);
+  const float angle_adjacent_cos = dot_v2v2(but_dir_adjacent, block->pie_data->pie_dir);
 
   /* Tie breaker, so one of the buttons is always selected. */
-  if (UNLIKELY(angle_but_cos == angle_adjacent_cos)) {
+  if (angle_but_cos == angle_adjacent_cos) [[unlikely]] {
     return but->pie_dir > dir_adjacent;
   }
   return angle_but_cos > angle_adjacent_cos;
@@ -254,7 +261,12 @@ static bool ui_but_isect_pie_seg(const Block *block, const Button *but)
 
 bool button_contains_pt(const Button *but, float mx, float my)
 {
-  return BLI_rctf_isect_pt(&but->rect, mx, my);
+  rctf rect = but->rect;
+  /* Add a magin to allow selecting points at the border of curves maps. */
+  if (ELEM(but->type, ButtonType::Curve, ButtonType::CurveProfile)) {
+    BLI_rctf_pad(&rect, 4, 4);
+  }
+  return BLI_rctf_isect_pt(&rect, mx, my);
 }
 
 bool button_contains_rect(const Button *but, const rctf *rect)
@@ -273,7 +285,7 @@ bool button_contains_point_px(const Button *but, const ARegion *region, const in
   window_to_block_fl(region, block, &mx, &my);
 
   if (but->pie_dir != UI_RADIAL_NONE) {
-    if (!ui_but_isect_pie_seg(block, but)) {
+    if (!but_isect_pie_seg(block, but)) {
       return false;
     }
   }
@@ -284,7 +296,7 @@ bool button_contains_point_px(const Button *but, const ARegion *region, const in
   return true;
 }
 
-bool ui_but_contains_point_px_icon(const Button *but, ARegion *region, const wmEvent *event)
+bool but_contains_point_px_icon(const Button *but, ARegion *region, const wmEvent *event)
 {
   rcti rect;
   int x = event->xy[0], y = event->xy[1];
@@ -308,17 +320,16 @@ bool ui_but_contains_point_px_icon(const Button *but, ARegion *region, const wmE
   return BLI_rcti_isect_pt(&rect, x, y);
 }
 
-static Button *ui_but_find(const ARegion *region,
-                           const ButtonFindPollFn find_poll,
-                           const void *find_custom_data)
+static Button *but_find(const ARegion *region,
+                        const ButtonFindPollFn find_poll,
+                        const void *find_custom_data)
 {
-  LISTBASE_FOREACH (Block *, block, &region->runtime->uiblocks) {
-    for (int i = block->buttons.size() - 1; i >= 0; i--) {
-      Button *but = block->buttons[i].get();
-      if (find_poll && find_poll(but, find_custom_data) == false) {
+  for (Block &block : region->runtime->uiblocks) {
+    for (Button &but : block.buttons() | std::views::reverse) {
+      if (find_poll && find_poll(&but, find_custom_data) == false) {
         continue;
       }
-      return but;
+      return &but;
     }
   }
 
@@ -337,33 +348,37 @@ Button *button_find_mouse_over_ex(const ARegion *region,
   if (!region_contains_point_px(region, xy)) {
     return nullptr;
   }
-  LISTBASE_FOREACH (Block *, block, &region->runtime->uiblocks) {
+  for (Block &block : region->runtime->uiblocks) {
     float mx = xy[0], my = xy[1];
-    window_to_block_fl(region, block, &mx, &my);
-
-    for (int i = block->buttons.size() - 1; i >= 0; i--) {
-      Button *but = block->buttons[i].get();
-      if (find_poll && find_poll(but, find_custom_data) == false) {
+    window_to_block_fl(region, &block, &mx, &my);
+    /* Skip when the mouse is hovering auto-scroll handlers. */
+    if ((block.flag & BLOCK_CLIPTOP && block.rect.ymax - UI_MENU_SCROLL_MOUSE < my) ||
+        (block.flag & BLOCK_CLIPBOTTOM && block.rect.ymin + UI_MENU_SCROLL_MOUSE > my))
+    {
+      continue;
+    }
+    for (Button &but : block.buttons() | std::views::reverse) {
+      if (find_poll && find_poll(&but, find_custom_data) == false) {
         continue;
       }
-      if (button_is_interactive_ex(but, labeledit, for_tooltip)) {
-        if (but->pie_dir != UI_RADIAL_NONE) {
-          if (ui_but_isect_pie_seg(block, but)) {
-            butover = but;
+      if (button_is_interactive_ex(&but, labeledit, for_tooltip)) {
+        if (but.pie_dir != UI_RADIAL_NONE) {
+          if (but_isect_pie_seg(&block, &but)) {
+            butover = &but;
             break;
           }
         }
-        else if (button_contains_pt(but, mx, my)) {
-          butover = but;
+        else if (button_contains_pt(&but, mx, my)) {
+          butover = &but;
           break;
         }
       }
     }
 
     /* CLIP_EVENTS prevents the event from reaching other blocks */
-    if (block->flag & BLOCK_CLIP_EVENTS) {
+    if (block.flag & BLOCK_CLIP_EVENTS) {
       /* check if mouse is inside block */
-      if (BLI_rctf_isect_pt(&block->rect, mx, my)) {
+      if (BLI_rctf_isect_pt(&block.rect, mx, my)) {
         break;
       }
     }
@@ -390,26 +405,25 @@ Button *button_find_rect_over(const ARegion *region, const rcti *rect_px)
   BLI_rctf_rcti_copy(&rect_px_fl, rect_px);
   Button *butover = nullptr;
 
-  LISTBASE_FOREACH (Block *, block, &region->runtime->uiblocks) {
+  for (Block &block : region->runtime->uiblocks) {
     rctf rect_block;
-    window_to_block_rctf(region, block, &rect_block, &rect_px_fl);
+    window_to_block_rctf(region, &block, &rect_block, &rect_px_fl);
 
-    for (int i = block->buttons.size() - 1; i >= 0; i--) {
-      Button *but = block->buttons[i].get();
-      if (button_is_interactive(but, labeledit)) {
+    for (Button &but : block.buttons() | std::views::reverse) {
+      if (button_is_interactive(&but, labeledit)) {
         /* No pie menu support. */
-        BLI_assert(but->pie_dir == UI_RADIAL_NONE);
-        if (button_contains_rect(but, &rect_block)) {
-          butover = but;
+        BLI_assert(but.pie_dir == UI_RADIAL_NONE);
+        if (button_contains_rect(&but, &rect_block)) {
+          butover = &but;
           break;
         }
       }
     }
 
     /* CLIP_EVENTS prevents the event from reaching other blocks */
-    if (block->flag & BLOCK_CLIP_EVENTS) {
+    if (block.flag & BLOCK_CLIP_EVENTS) {
       /* check if mouse is inside block */
-      if (BLI_rctf_isect(&block->rect, &rect_block, nullptr)) {
+      if (BLI_rctf_isect(&block.rect, &rect_block, nullptr)) {
         break;
       }
     }
@@ -417,18 +431,17 @@ Button *button_find_rect_over(const ARegion *region, const rcti *rect_px)
   return butover;
 }
 
-Button *list_find_mouse_over_ex(const ARegion *region, const int xy[2])
+Button *listbox_find_mouse_over_ex(const ARegion *region, const int xy[2])
 {
   if (!region_contains_point_px(region, xy)) {
     return nullptr;
   }
-  LISTBASE_FOREACH (Block *, block, &region->runtime->uiblocks) {
+  for (Block &block : region->runtime->uiblocks) {
     float mx = xy[0], my = xy[1];
-    window_to_block_fl(region, block, &mx, &my);
-    for (int i = block->buttons.size() - 1; i >= 0; i--) {
-      Button *but = block->buttons[i].get();
-      if (but->type == ButtonType::ListBox && button_contains_pt(but, mx, my)) {
-        return but;
+    window_to_block_fl(region, &block, &mx, &my);
+    for (Button &but : block.buttons() | std::views::reverse) {
+      if (but.type == ButtonType::ListBox && button_contains_pt(&but, mx, my)) {
+        return &but;
       }
     }
   }
@@ -436,18 +449,18 @@ Button *list_find_mouse_over_ex(const ARegion *region, const int xy[2])
   return nullptr;
 }
 
-Button *ui_list_find_mouse_over(const ARegion *region, const wmEvent *event)
+Button *listbox_find_mouse_over(const ARegion *region, const wmEvent *event)
 {
   if (event == nullptr) {
     /* If there is no info about the mouse, just act as if there is nothing underneath it. */
     return nullptr;
   }
-  return list_find_mouse_over_ex(region, event->xy);
+  return listbox_find_mouse_over_ex(region, event->xy);
 }
 
-uiList *list_find_mouse_over(const ARegion *region, const wmEvent *event)
+uiList *uilist_find_mouse_over(const ARegion *region, const wmEvent *event)
 {
-  Button *list_but = ui_list_find_mouse_over(region, event);
+  Button *list_but = listbox_find_mouse_over(region, event);
   if (!list_but) {
     return nullptr;
   }
@@ -455,22 +468,26 @@ uiList *list_find_mouse_over(const ARegion *region, const wmEvent *event)
   return static_cast<uiList *>(list_but->custom_data);
 }
 
-static bool ui_list_contains_row(const Button *listbox_but, const Button *listrow_but)
+static bool listbox_contains_listrow(const Button *listbox_but, const Button *listrow_but)
 {
   BLI_assert(listbox_but->type == ButtonType::ListBox);
   BLI_assert(listrow_but->type == ButtonType::ListRow);
-  /* The list box and its rows have the same RNA data (active data pointer/prop). */
-  return button_rna_equals(listbox_but, listrow_but);
+  /* The list box and its rows have the same RNA data (active data pointer/prop),
+   * or bind to the same index stored in the region. */
+  if (listbox_but->rnaprop) {
+    return button_rna_equals(listbox_but, listrow_but);
+  }
+  return listbox_but->poin == listrow_but->poin;
 }
 
-static bool ui_but_is_listrow(const Button *but, const void * /*customdata*/)
+static bool but_is_listrow(const Button *but, const void * /*customdata*/)
 {
   return but->type == ButtonType::ListRow;
 }
 
-Button *list_row_find_mouse_over(const ARegion *region, const int xy[2])
+Button *listrow_find_mouse_over(const ARegion *region, const int xy[2])
 {
-  return button_find_mouse_over_ex(region, xy, false, false, ui_but_is_listrow, nullptr);
+  return button_find_mouse_over_ex(region, xy, false, false, but_is_listrow, nullptr);
 }
 
 struct ListRowFindIndexData {
@@ -478,51 +495,52 @@ struct ListRowFindIndexData {
   Button *listbox;
 };
 
-static bool ui_but_is_listrow_at_index(const Button *but, const void *customdata)
+static bool but_is_listrow_at_index(const Button *but, const void *customdata)
 {
   const ListRowFindIndexData *find_data = static_cast<const ListRowFindIndexData *>(customdata);
 
-  return ui_but_is_listrow(but, nullptr) && ui_list_contains_row(find_data->listbox, but) &&
+  return but_is_listrow(but, nullptr) && listbox_contains_listrow(find_data->listbox, but) &&
          (but->hardmax == find_data->index);
 }
 
-Button *list_row_find_index(const ARegion *region, const int index, Button *listbox)
+Button *listrow_find_index(const ARegion *region, const int index, Button *listbox)
 {
   BLI_assert(listbox->type == ButtonType::ListBox);
   ListRowFindIndexData data = {};
   data.index = index;
   data.listbox = listbox;
-  return ui_but_find(region, ui_but_is_listrow_at_index, &data);
+  return but_find(region, but_is_listrow_at_index, &data);
 }
 
-static bool ui_but_is_view_item_fn(const Button *but, const void * /*customdata*/)
+static bool but_is_view_item_fn(const Button *but, const void * /*customdata*/)
 {
   return but->type == ButtonType::ViewItem;
 }
 
 Button *view_item_find_mouse_over(const ARegion *region, const int xy[2])
 {
-  return button_find_mouse_over_ex(region, xy, false, false, ui_but_is_view_item_fn, nullptr);
+  return button_find_mouse_over_ex(region, xy, false, false, but_is_view_item_fn, nullptr);
 }
 
-static bool ui_but_is_active_view_item(const Button *but, const void * /*customdata*/)
+static bool but_is_active_view_item(const Button *but, const void *view)
 {
   if (but->type != ButtonType::ViewItem) {
     return false;
   }
 
-  const auto *view_item_but = (const ButtonViewItem *)but;
-  return view_item_but->view_item->is_active();
+  const auto *view_item_but = static_cast<const ButtonViewItem *>(but);
+  return (!view || &view_item_but->view_item->get_view() == view) &&
+         view_item_but->view_item->is_active();
 }
 
-Button *view_item_find_active(const ARegion *region)
+Button *view_item_find_active(const ARegion *region, const AbstractView *view)
 {
-  return ui_but_find(region, ui_but_is_active_view_item, nullptr);
+  return but_find(region, but_is_active_view_item, view);
 }
 
 Button *view_item_find_search_highlight(const ARegion *region)
 {
-  return ui_but_find(
+  return but_find(
       region,
       [](const Button *but, const void * /*find_custom_data*/) {
         if (but->type != ButtonType::ViewItem) {
@@ -543,10 +561,11 @@ Button *view_item_find_search_highlight(const ARegion *region)
 
 Button *button_prev(Button *but)
 {
-  for (int idx = but->block->but_index(but) - 1; idx >= 0; idx--) {
-    but = but->block->buttons[idx].get();
-    if (button_is_editable(but)) {
-      return but;
+  for (Button &button :
+       but->block->buttons() | std::views::take(but->block->but_index(but)) | std::views::reverse)
+  {
+    if (button_is_editable(&button)) {
+      return &button;
     }
   }
   return nullptr;
@@ -554,10 +573,9 @@ Button *button_prev(Button *but)
 
 Button *button_next(Button *but)
 {
-  for (int i = but->block->but_index(but) + 1; i < but->block->buttons.size(); i++) {
-    but = but->block->buttons[i].get();
-    if (button_is_editable(but)) {
-      return but;
+  for (Button &button : but->block->buttons() | std::views::drop(but->block->but_index(but) + 1)) {
+    if (button_is_editable(&button)) {
+      return &button;
     }
   }
   return nullptr;
@@ -565,9 +583,9 @@ Button *button_next(Button *but)
 
 Button *button_first(Block *block)
 {
-  for (const std::unique_ptr<Button> &but : block->buttons) {
-    if (button_is_editable(but.get())) {
-      return but.get();
+  for (Button &but : block->buttons()) {
+    if (button_is_editable(&but)) {
+      return &but;
     }
   }
   return nullptr;
@@ -575,10 +593,9 @@ Button *button_first(Block *block)
 
 Button *button_last(Block *block)
 {
-  for (int i = block->buttons.size() - 1; i >= 0; i--) {
-    Button *but = block->buttons[i].get();
-    if (button_is_editable(but)) {
-      return but;
+  for (Button &but : block->buttons() | std::views::reverse) {
+    if (button_is_editable(&but)) {
+      return &but;
     }
   }
   return nullptr;
@@ -594,7 +611,8 @@ bool button_is_cursor_warp(const Button *but)
              ButtonType::HsvCube,
              ButtonType::HsvCircle,
              ButtonType::Curve,
-             ButtonType::CurveProfile))
+             ButtonType::CurveProfile,
+             ButtonType::ColorBand))
     {
       return true;
     }
@@ -651,9 +669,9 @@ size_t button_tip_len_only_first_line(const Button *but)
 
 Button *block_active_but_get(const Block *block)
 {
-  for (const std::unique_ptr<Button> &but : block->buttons) {
-    if (but->active) {
-      return but.get();
+  for (Button &but : block->buttons()) {
+    if (but.active) {
+      return &but;
     }
   }
 
@@ -679,18 +697,18 @@ bool block_is_pie_menu(const Block *block)
 
 bool block_is_popup_any(const Block *block)
 {
-  return (block_is_menu(block) || block_is_popover(block) || block_is_pie_menu(block));
+  return (block_is_menu(block) || block_is_popover(block) || block_is_pie_menu(block) ||
+          (block->flag & BLOCK_POPUP));
 }
 
-static const Button *ui_but_next_non_separator(const Button *but)
+static const Button *but_next_non_separator(const Button *but)
 {
   if (!but) {
     return nullptr;
   }
-  for (int i = but->block->but_index(but); i < but->block->buttons.size(); i++) {
-    but = but->block->buttons[i].get();
-    if (!ELEM(but->type, ButtonType::Sepr, ButtonType::SeprLine)) {
-      return but;
+  for (Button &button : but->block->buttons() | std::views::drop(but->block->but_index(but) + 1)) {
+    if (!ELEM(button.type, ButtonType::Sepr, ButtonType::SeprLine)) {
+      return &button;
     }
   }
   return nullptr;
@@ -702,12 +720,12 @@ bool block_is_empty_ex(const Block *block, const bool skip_title)
   if (skip_title) {
     /* Skip the first label, since popups often have a title,
      * we may want to consider the block empty in this case. */
-    but = ui_but_next_non_separator(but);
+    but = but_next_non_separator(but);
     if (but && but->type == ButtonType::Label) {
       but = block->next_but(but);
     }
   }
-  return (ui_but_next_non_separator(but) == nullptr);
+  return (but_next_non_separator(but) == nullptr);
 }
 
 bool block_is_empty(const Block *block)
@@ -724,14 +742,19 @@ bool block_can_add_separator(const Block *block)
   return true;
 }
 
-bool block_has_active_default_button(const Block *block)
+const Button *block_active_default_button_find(const Block *block)
 {
-  for (const std::unique_ptr<Button> &but : block->buttons) {
-    if ((but->flag & BUT_ACTIVE_DEFAULT) && ((but->flag & UI_HIDDEN) == 0)) {
-      return true;
+  for (const Button &but : block->buttons()) {
+    if ((but.flag & BUT_ACTIVE_DEFAULT) && ((but.flag & UI_HIDDEN) == 0)) {
+      return &but;
     }
   }
-  return false;
+  return nullptr;
+}
+
+bool block_has_active_default_button(const Block *block)
+{
+  return block_active_default_button_find(block) != nullptr;
 }
 
 /** \} */
@@ -745,16 +768,16 @@ Block *block_find_mouse_over_ex(const ARegion *region, const int xy[2], bool onl
   if (!region_contains_point_px(region, xy)) {
     return nullptr;
   }
-  LISTBASE_FOREACH (Block *, block, &region->runtime->uiblocks) {
+  for (Block &block : region->runtime->uiblocks) {
     if (only_clip) {
-      if ((block->flag & BLOCK_CLIP_EVENTS) == 0) {
+      if ((block.flag & BLOCK_CLIP_EVENTS) == 0) {
         continue;
       }
     }
     float mx = xy[0], my = xy[1];
-    window_to_block_fl(region, block, &mx, &my);
-    if (BLI_rctf_isect_pt(&block->rect, mx, my)) {
-      return block;
+    window_to_block_fl(region, &block, &mx, &my);
+    if (BLI_rctf_isect_pt(&block.rect, mx, my)) {
+      return &block;
     }
   }
   return nullptr;
@@ -773,8 +796,8 @@ Block *block_find_mouse_over(const ARegion *region, const wmEvent *event, bool o
 
 Button *region_find_active_but(ARegion *region)
 {
-  LISTBASE_FOREACH (Block *, block, &region->runtime->uiblocks) {
-    Button *but = block_active_but_get(block);
+  for (Block &block : region->runtime->uiblocks) {
+    Button *but = block_active_but_get(&block);
     if (but) {
       return but;
     }
@@ -783,12 +806,14 @@ Button *region_find_active_but(ARegion *region)
   return nullptr;
 }
 
-Button *region_find_first_but_test_flag(ARegion *region, int flag_include, int flag_exclude)
+Button *region_find_first_but_test_flag(ARegion *region,
+                                        int64_t flag_include,
+                                        int64_t flag_exclude)
 {
-  LISTBASE_FOREACH (Block *, block, &region->runtime->uiblocks) {
-    for (const std::unique_ptr<Button> &but : block->buttons) {
-      if (((but->flag & flag_include) == flag_include) && ((but->flag & flag_exclude) == 0)) {
-        return but.get();
+  for (Block &block : region->runtime->uiblocks) {
+    for (Button &but : block.buttons()) {
+      if (((but.flag & flag_include) == flag_include) && ((but.flag & flag_exclude) == 0)) {
+        return &but;
       }
     }
   }
@@ -861,13 +886,13 @@ bool region_contains_rect_px(const ARegion *region, const rcti *rect_px)
 
 ARegion *screen_region_find_mouse_over_ex(bScreen *screen, const int xy[2])
 {
-  LISTBASE_FOREACH (ARegion *, region, &screen->regionbase) {
+  for (ARegion &region : screen->regionbase) {
     rcti winrct;
 
-    region_winrct_get_no_margin(region, &winrct);
+    region_winrct_get_no_margin(&region, &winrct);
 
     if (BLI_rcti_isect_pt_v(&winrct, xy)) {
-      return region;
+      return &region;
     }
   }
   return nullptr;
@@ -890,5 +915,11 @@ void interface_tag_script_reload_queries()
 }
 
 /** \} */
+
+bool button_opens_link(const Button *button)
+{
+  return button->optype && button->opptr &&
+         STR_ELEM(button->optype->idname, "WM_OT_url_open", "WM_OT_url_open_preset");
+}
 
 }  // namespace blender::ui

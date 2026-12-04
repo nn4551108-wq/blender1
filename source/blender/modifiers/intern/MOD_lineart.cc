@@ -11,12 +11,14 @@
 #include "BLO_read_write.hh"
 
 #include "DNA_collection_types.h"
-#include "DNA_defaults.h"
-#include "DNA_gpencil_modifier_types.h"
+#include "DNA_grease_pencil_modifier_types.h"
+#include "DNA_layer_types.h"
 #include "DNA_lineart_types.h"
 #include "DNA_scene_types.h"
 
+#include "BKE_anim_data.hh"
 #include "BKE_collection.hh"
+#include "BKE_deform.hh"
 #include "BKE_geometry_set.hh"
 #include "BKE_grease_pencil.hh"
 #include "BKE_lib_query.hh"
@@ -32,6 +34,7 @@
 #include "MOD_ui_common.hh"
 
 #include "RNA_access.hh"
+#include "RNA_path.hh"
 #include "RNA_prototypes.hh"
 
 #include "DEG_depsgraph_query.hh"
@@ -77,11 +80,8 @@ static bool is_last_line_art(const GreasePencilLineartModifierData &md, const bo
 
 static void init_data(ModifierData *md)
 {
-  GreasePencilLineartModifierData *gpmd = (GreasePencilLineartModifierData *)md;
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(gpmd, modifier));
-
-  MEMCPY_STRUCT_AFTER(gpmd, DNA_struct_default_get(GreasePencilLineartModifierData), modifier);
+  GreasePencilLineartModifierData *gpmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
+  INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
 }
 
 static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
@@ -95,7 +95,11 @@ static void copy_data(const ModifierData *md, ModifierData *target, const int fl
   GreasePencilLineartModifierData *target_lmd =
       reinterpret_cast<GreasePencilLineartModifierData *>(target);
 
-  target_lmd->runtime = MEM_new<LineartModifierRuntime>(__func__, *source_runtime);
+  if (source_runtime) {
+    /* `source_runtime` can be nullptr when line art is imported from asset. `target_lmd->runtime`
+     * Will also re-init before calculation/depsgraph evaluation if it's nullptr anyway.  */
+    target_lmd->runtime = MEM_new<LineartModifierRuntime>(__func__, *source_runtime);
+  }
 }
 
 static void free_data(ModifierData *md)
@@ -109,7 +113,7 @@ static void free_data(ModifierData *md)
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  GreasePencilLineartModifierData *lmd = (GreasePencilLineartModifierData *)md;
+  GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
 
   if (lmd->target_layer[0] == '\0' || !lmd->target_material) {
     return true;
@@ -121,17 +125,35 @@ static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_re
     return true;
   }
   /* Preventing calculation in depsgraph when baking frames. */
-  if (lmd->flags & MOD_LINEART_IS_BAKED) {
+  if (int(lmd->flags) & int(MOD_LINEART_IS_BAKED)) {
     return true;
   }
 
   return false;
 }
 
+struct LineartVisibilityProps {
+  PropertyRNA *prop_hide_viewport;
+  PropertyRNA *prop_hide_render;
+};
+
+static bool is_visibility_animated(LineartVisibilityProps &visibility_props, Object *ob)
+{
+  auto is_prop_animated = [ob](PropertyRNA *prop) {
+    PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Object, ob);
+    std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop);
+    return bke::animdata::prop_is_animated(ob->adt, path->c_str(), 0);
+  };
+
+  return is_prop_animated(visibility_props.prop_hide_viewport) ||
+         is_prop_animated(visibility_props.prop_hide_render);
+}
+
 static void add_this_collection(Collection &collection,
                                 const ModifierUpdateDepsgraphContext *ctx,
                                 const int mode,
-                                Set<const Object *> &object_dependencies)
+                                Set<const Object *> &object_dependencies,
+                                LineartVisibilityProps &visibility_props)
 {
   bool default_add = true;
   /* Do not do nested collection usage check, this is consistent with lineart calculation, because
@@ -141,7 +163,18 @@ static void add_this_collection(Collection &collection,
   if (collection.lineart_usage & COLLECTION_LRT_EXCLUDE) {
     default_add = false;
   }
-  FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_BEGIN (&collection, ob, mode) {
+
+  int object_visibility_flag = (mode == DAG_EVAL_VIEWPORT) ? OB_HIDE_VIEWPORT : OB_HIDE_RENDER;
+  FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (&collection, ob) {
+    if (ob->visibility_flag & object_visibility_flag) {
+      /* If an object is hidden, we check if they have animated visibility flag so it can be
+       * visible some point later, that way the object will still be taken into account when
+       * calculating lines without re-building dependencies with the modifier. */
+      if (!is_visibility_animated(visibility_props, ob)) {
+        continue;
+      }
+    }
+
     if (ELEM(ob->type, OB_MESH, OB_MBALL, OB_CURVES_LEGACY, OB_SURF, OB_FONT, OB_CURVES)) {
       if ((ob->lineart.usage == OBJECT_LRT_INHERIT && default_add) ||
           ob->lineart.usage != OBJECT_LRT_EXCLUDE)
@@ -155,18 +188,19 @@ static void add_this_collection(Collection &collection,
       if (!ob->instance_collection) {
         continue;
       }
-      add_this_collection(*ob->instance_collection, ctx, mode, object_dependencies);
+      add_this_collection(
+          *ob->instance_collection, ctx, mode, object_dependencies, visibility_props);
       object_dependencies.add(ob);
     }
   }
-  FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_END;
+  FOREACH_COLLECTION_OBJECT_RECURSIVE_END;
 }
 
 static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
 {
   DEG_add_object_relation(ctx->node, ctx->object, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
 
-  GreasePencilLineartModifierData *lmd = (GreasePencilLineartModifierData *)md;
+  GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
 
   /* Always add whole master collection because line art will need the whole scene for
    * visibility computation. Line art exclusion is handled inside #add_this_collection. */
@@ -181,7 +215,16 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
   Set<const Object *> &object_dependencies = runtime->object_dependencies;
   object_dependencies.clear();
 
-  add_this_collection(*ctx->scene->master_collection, ctx, DAG_EVAL_VIEWPORT, object_dependencies);
+  LineartVisibilityProps visibility_props;
+
+  visibility_props.prop_hide_viewport = RNA_struct_type_find_property(RNA_Object, "hide_viewport");
+  visibility_props.prop_hide_render = RNA_struct_type_find_property(RNA_Object, "hide_render");
+
+  add_this_collection(*ctx->scene->master_collection,
+                      ctx,
+                      DAG_EVAL_VIEWPORT,
+                      object_dependencies,
+                      visibility_props);
 
   /* No need to add any non-geometry objects into `lmd->object_dependencies` because we won't be
    * loading... */
@@ -206,14 +249,14 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  GreasePencilLineartModifierData *lmd = (GreasePencilLineartModifierData *)md;
+  GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
 
-  walk(user_data, ob, (ID **)&lmd->target_material, IDWALK_CB_USER);
-  walk(user_data, ob, (ID **)&lmd->source_collection, IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->target_material), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->source_collection), IDWALK_CB_NOP);
 
-  walk(user_data, ob, (ID **)&lmd->source_object, IDWALK_CB_NOP);
-  walk(user_data, ob, (ID **)&lmd->source_camera, IDWALK_CB_NOP);
-  walk(user_data, ob, (ID **)&lmd->light_contour_object, IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->source_object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->source_camera), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->light_contour_object), IDWALK_CB_NOP);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -258,6 +301,7 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   col = &layout.column(false);
   col->prop(ptr, "radius", ui::ITEM_R_SLIDER, IFACE_("Line Radius"), ICON_NONE);
   col->prop(ptr, "opacity", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  col->prop(ptr, "fill_strokes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -272,7 +316,7 @@ static void edge_types_panel_draw(const bContext * /*C*/, Panel *panel)
   const bool use_cache = RNA_boolean_get(ptr, "use_cache");
   const bool is_first = is_first_lineart(
       *static_cast<const GreasePencilLineartModifierData *>(ptr->data));
-  const bool has_light = RNA_pointer_get(ptr, "light_contour_object").data != nullptr;
+  const bool has_light = RNA_pointer_get(ptr, "light_contour_object").has_data();
 
   layout.enabled_set(!is_baked);
 
@@ -305,7 +349,7 @@ static void edge_types_panel_draw(const bContext * /*C*/, Panel *panel)
     sub->prop(ptr, "use_crease", UI_ITEM_NONE, "", ICON_NONE);
     sub->prop(ptr,
               "crease_threshold",
-              ui::ITEM_R_SLIDER | blender::ui::ITEM_R_FORCE_BLANK_DECORATE,
+              ui::ITEM_R_SLIDER | ui::ITEM_R_FORCE_BLANK_DECORATE,
               std::nullopt,
               ICON_NONE);
   }
@@ -331,7 +375,7 @@ static void edge_types_panel_draw(const bContext * /*C*/, Panel *panel)
 
   sub = &layout.column(false);
   if (use_cache && !is_first) {
-    sub->label(IFACE_("Type overlapping cached"), ICON_INFO);
+    sub->label(IFACE_("Type overlapping cached"), ICON_STATUS_INFO);
   }
   else {
     sub->prop(ptr,
@@ -350,7 +394,7 @@ static void options_light_reference_draw(const bContext * /*C*/, Panel *panel)
 
   const bool is_baked = RNA_boolean_get(ptr, "is_baked");
   const bool use_cache = RNA_boolean_get(ptr, "use_cache");
-  const bool has_light = RNA_pointer_get(ptr, "light_contour_object").data != nullptr;
+  const bool has_light = RNA_pointer_get(ptr, "light_contour_object").has_data();
   const bool is_first = is_first_lineart(
       *static_cast<const GreasePencilLineartModifierData *>(ptr->data));
 
@@ -358,7 +402,7 @@ static void options_light_reference_draw(const bContext * /*C*/, Panel *panel)
   layout.enabled_set(!is_baked);
 
   if (use_cache && !is_first) {
-    layout.label(RPT_("Cached from the first Line Art modifier."), ICON_INFO);
+    layout.label(RPT_("Cached from the first Line Art modifier."), ICON_STATUS_INFO);
     return;
   }
 
@@ -389,7 +433,7 @@ static void options_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.enabled_set(!is_baked);
 
   if (use_cache && !is_first) {
-    layout.label(TIP_("Cached from the first Line Art modifier"), ICON_INFO);
+    layout.label(TIP_("Cached from the first Line Art modifier"), ICON_STATUS_INFO);
     return;
   }
 
@@ -427,7 +471,7 @@ static void occlusion_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.enabled_set(!is_baked);
 
   if (!show_in_front) {
-    layout.label(TIP_("Object is not in front"), ICON_INFO);
+    layout.label(TIP_("Object is not in front"), ICON_STATUS_INFO);
   }
 
   ui::Layout &col = layout.column(false);
@@ -559,7 +603,7 @@ static void face_mark_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.enabled_set(!is_baked);
 
   if (use_cache && !is_first) {
-    layout.label(TIP_("Cached from the first Line Art modifier"), ICON_INFO);
+    layout.label(TIP_("Cached from the first Line Art modifier"), ICON_STATUS_INFO);
     return;
   }
 
@@ -589,7 +633,7 @@ static void chaining_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.enabled_set(!is_baked);
 
   if (use_cache && !is_first) {
-    layout.label(TIP_("Cached from the first Line Art modifier"), ICON_INFO);
+    layout.label(TIP_("Cached from the first Line Art modifier"), ICON_STATUS_INFO);
     return;
   }
 
@@ -628,7 +672,7 @@ static void vgroup_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.enabled_set(!is_baked);
 
   if (use_cache && !is_first) {
-    layout.label(TIP_("Cached from the first Line Art modifier"), ICON_INFO);
+    layout.label(TIP_("Cached from the first Line Art modifier"), ICON_STATUS_INFO);
     return;
   }
 
@@ -688,13 +732,13 @@ static void composition_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.prop(ptr, "use_image_boundary_trimming", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (show_in_front) {
-    layout.label(TIP_("Object is shown in front"), ICON_ERROR);
+    layout.label(TIP_("Object is shown in front"), ICON_STATUS_ERROR);
   }
 
   ui::Layout &col = layout.column(false);
   col.active_set(!show_in_front);
 
-  col.prop(ptr, "stroke_depth_offset", ui::ITEM_R_SLIDER, IFACE_("Depth Offset"), ICON_NONE);
+  col.prop(ptr, "stroke_depth_offset", UI_ITEM_NONE, IFACE_("Depth Offset"), ICON_NONE);
   col.prop(ptr,
            "use_offset_towards_custom_camera",
            UI_ITEM_NONE,
@@ -753,7 +797,7 @@ static void generate_strokes(ModifierData &md,
   }
 
   const bool is_first_lineart = (&first_lineart == &lmd);
-  const bool use_cache = (lmd.flags & MOD_LINEART_USE_CACHE);
+  const bool use_cache = (int(lmd.flags) & int(MOD_LINEART_USE_CACHE));
   LineartCache *local_lc = (is_first_lineart || use_cache) ? first_lineart.shared_cache : nullptr;
 
   /* Only calculate strokes in these three conditions:
@@ -787,6 +831,9 @@ static void generate_strokes(ModifierData &md,
   }();
 
   if (drawing) {
+    BKE_defgroup_copy_list(&drawing->wrap().geometry.vertex_group_names,
+                           &grease_pencil.vertex_group_names);
+
     MOD_lineart_gpencil_generate_v3(
         lmd.cache,
         mat,
@@ -804,6 +851,7 @@ static void generate_strokes(ModifierData &md,
         lmd.intersection_mask,
         lmd.radius,
         lmd.opacity,
+        lmd.fill_strokes,
         lmd.shadow_selection,
         lmd.silhouette_selection,
         lmd.source_vertex_group,
@@ -832,8 +880,8 @@ static void modify_geometry_set(ModifierData *md,
   GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
   auto *mmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
 
-  GreasePencilLineartModifierData *first_lineart =
-      blender::ed::greasepencil::get_first_lineart_modifier(*ctx->object);
+  GreasePencilLineartModifierData *first_lineart = ed::greasepencil::get_first_lineart_modifier(
+      *ctx->object);
   BLI_assert(first_lineart);
 
   /* Since settings for line art cached data are always in the first line art modifier, we need to
@@ -862,7 +910,7 @@ static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const Modi
 {
   const auto *lmd = reinterpret_cast<const GreasePencilLineartModifierData *>(md);
 
-  BLO_write_struct(writer, GreasePencilLineartModifierData, lmd);
+  writer->write_struct(lmd);
 }
 
 static void blend_read(BlendDataReader * /*reader*/, ModifierData *md)
@@ -870,8 +918,6 @@ static void blend_read(BlendDataReader * /*reader*/, ModifierData *md)
   GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
   lmd->runtime = MEM_new<LineartModifierRuntime>(__func__);
 }
-
-}  // namespace blender
 
 ModifierTypeInfo modifierType_GreasePencilLineart = {
     /*idname*/ "Lineart Modifier",
@@ -883,26 +929,28 @@ ModifierTypeInfo modifierType_GreasePencilLineart = {
     /*flags*/ eModifierTypeFlag_AcceptsGreasePencil,
     /*icon*/ ICON_MOD_LINEART,
 
-    /*copy_data*/ blender::copy_data,
+    /*copy_data*/ copy_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
     /*deform_verts_EM*/ nullptr,
     /*deform_matrices_EM*/ nullptr,
     /*modify_mesh*/ nullptr,
-    /*modify_geometry_set*/ blender::modify_geometry_set,
+    /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ blender::init_data,
+    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ blender::free_data,
-    /*is_disabled*/ blender::is_disabled,
-    /*update_depsgraph*/ blender::update_depsgraph,
+    /*free_data*/ free_data,
+    /*is_disabled*/ is_disabled,
+    /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,
     /*depends_on_normals*/ nullptr,
-    /*foreach_ID_link*/ blender::foreach_ID_link,
+    /*foreach_ID_link*/ foreach_ID_link,
     /*foreach_tex_link*/ nullptr,
     /*free_runtime_data*/ nullptr,
-    /*panel_register*/ blender::panel_register,
-    /*blend_write*/ blender::blend_write,
-    /*blend_read*/ blender::blend_read,
+    /*panel_register*/ panel_register,
+    /*blend_write*/ blend_write,
+    /*blend_read*/ blend_read,
 };
+
+}  // namespace blender

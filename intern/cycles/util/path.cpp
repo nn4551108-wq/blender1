@@ -15,6 +15,7 @@
 #include <OpenImageIO/sysutil.h>
 
 #include <cstdio>
+#include <filesystem>
 
 #include <sys/stat.h>
 
@@ -59,7 +60,6 @@ using path_stat_t = struct stat;
 
 static string cached_path;
 static string cached_user_path;
-static string cached_xdg_cache_path;
 
 namespace {
 
@@ -284,19 +284,32 @@ size_t find_last_slash(const string &path)
   return string::npos;
 }
 
+std::filesystem::path std_filesystem_path_from_string(const string &p)
+{
+#ifdef _WIN32
+  return std::filesystem::path(string_to_wstring(p));
+#else
+  return std::filesystem::path(p);
+#endif
+}
+
+string std_filesystem_path_to_string(const std::filesystem::path &p)
+{
+#ifdef _WIN32
+  return string_from_wstring(p.native());
+#else
+  return p.string();
+#endif
+}
+
 } /* namespace */
 
 static char *path_specials(const string &sub)
 {
-  static bool env_init = false;
-  static char *env_shader_path;
-  static char *env_source_path;
-  if (!env_init) {
-    env_shader_path = getenv("CYCLES_SHADER_PATH");
-    /* NOTE: It is KERNEL in env variable for compatibility reasons. */
-    env_source_path = getenv("CYCLES_KERNEL_PATH");
-    env_init = true;
-  }
+  static char *const env_shader_path = getenv("CYCLES_SHADER_PATH");
+  /* NOTE: It is KERNEL in env variable for compatibility reasons. */
+  static char *const env_source_path = getenv("CYCLES_KERNEL_PATH");
+
   if (env_shader_path != nullptr && sub == "shader") {
     return env_shader_path;
   }
@@ -321,6 +334,13 @@ static string path_xdg_cache_get()
 }
 #endif
 
+/* Fallback for when #path_init was not called to initialize #cached_path. */
+static const string &path_program_dir()
+{
+  static const string program_dir = path_dirname(OIIO::Sysutil::this_program_path());
+  return program_dir;
+}
+
 void path_init(const string &path, const string &user_path)
 {
   cached_path = path;
@@ -341,29 +361,19 @@ string path_get(const string &sub)
     return special;
   }
 
-  if (cached_path.empty()) {
-    cached_path = path_dirname(OIIO::Sysutil::this_program_path());
-  }
-
-  return path_join(cached_path, sub);
+  return path_join(cached_path.empty() ? path_program_dir() : cached_path, sub);
 }
 
 string path_user_get(const string &sub)
 {
-  if (cached_user_path.empty()) {
-    cached_user_path = path_dirname(OIIO::Sysutil::this_program_path());
-  }
-
-  return path_join(cached_user_path, sub);
+  return path_join(cached_user_path.empty() ? path_program_dir() : cached_user_path, sub);
 }
 
 string path_cache_get(const string &sub)
 {
 #if defined(__linux__) || defined(__APPLE__)
-  if (cached_xdg_cache_path.empty()) {
-    cached_xdg_cache_path = path_xdg_cache_get();
-  }
-  const string result = path_join(cached_xdg_cache_path, "cycles");
+  static const string xdg_cache_path = path_xdg_cache_get();
+  const string result = path_join(xdg_cache_path, "cycles");
   return path_join(result, sub);
 #else
   /* TODO(sergey): What that should be on Windows? */
@@ -441,24 +451,43 @@ string path_escape(const string &path)
   return result;
 }
 
+string path_normalize(const string &path)
+{
+  std::string normpath = std_filesystem_path_to_string(
+      std_filesystem_path_from_string(path).lexically_normal().make_preferred());
+#ifdef _WIN32
+  string_replace(normpath, "\\", "/");
+#endif
+  return normpath;
+}
+
 bool path_is_relative(const string &path)
 {
-#ifdef _WIN32
-#  ifdef HAVE_SHLWAPI_H
-  return PathIsRelative(path.c_str());
-#  else  /* HAVE_SHLWAPI_H */
-  if (path.size() >= 3) {
-    return !(((path[0] >= 'a' && path[0] <= 'z') || (path[0] >= 'A' && path[0] <= 'Z')) &&
-             path[1] == ':' && path[2] == DIR_SEP);
+  return std_filesystem_path_from_string(path).is_relative();
+}
+
+string path_make_relative(const string &path_, const string &base_)
+{
+  const auto path = std_filesystem_path_from_string(path_);
+  const auto base = std_filesystem_path_from_string(base_);
+
+  if (!path.is_absolute() && base.is_absolute()) {
+    return path_;
   }
-  return true;
-#  endif /* HAVE_SHLWAPI_H */
-#else    /* _WIN32 */
-  if (path.empty()) {
-    return true;
+
+  /* Don't make relative between different drives. */
+  const auto root_name = path.root_name();
+  if (root_name != base.root_name()) {
+    return path_;
   }
-  return path[0] != DIR_SEP;
-#endif   /* _WIN32 */
+
+  /* Also don't make relative if root directories are different. This prevents
+   * typical cases like making relative to /tmp. */
+  if (root_name.empty() && path.root_directory() != base.root_directory()) {
+    return path_;
+  }
+
+  return std_filesystem_path_to_string(path.lexically_relative(base));
 }
 
 #ifdef _WIN32
@@ -588,6 +617,15 @@ bool path_is_directory(const string &path)
   return S_ISDIR(st.st_mode);
 }
 
+bool path_is_file(const string &path)
+{
+  path_stat_t st;
+  if (path_stat(path, &st) != 0) {
+    return false;
+  }
+  return !S_ISDIR(st.st_mode);
+}
+
 static void path_files_md5_hash_recursive(MD5Hash &hash, const string &dir)
 {
   if (path_exists(dir)) {
@@ -618,7 +656,7 @@ string path_files_md5_hash(const string &dir)
   return hash.get_hex();
 }
 
-static bool create_directories_recursivey(const string &path)
+static bool create_directories_recursively(const string &path)
 {
   if (path_exists(path)) {
     /* Either directory exists and there is nothing to do, or it's a file and we fail. */
@@ -627,7 +665,7 @@ static bool create_directories_recursivey(const string &path)
 
   const string parent = path_dirname(path);
   if (!parent.empty() && parent != path) {
-    if (!create_directories_recursivey(parent)) {
+    if (!create_directories_recursively(parent)) {
       return false;
     }
   }
@@ -644,10 +682,10 @@ static bool create_directories_recursivey(const string &path)
   return path_is_directory(path);
 }
 
-void path_create_directories(const string &filepath)
+bool path_create_directories(const string &filepath)
 {
   const string path = path_dirname(filepath);
-  create_directories_recursivey(path);
+  return create_directories_recursively(path);
 }
 
 bool path_write_binary(const string &path, const vector<uint8_t> &binary)
@@ -670,7 +708,7 @@ bool path_write_binary(const string &path, const vector<uint8_t> &binary)
   return true;
 }
 
-bool path_write_text(const string &path, string &text)
+bool path_write_text(const string &path, const string &text)
 {
   vector<uint8_t> binary(text.length(), 0);
   std::copy(text.begin(), text.end(), binary.begin());
@@ -865,7 +903,7 @@ static string path_source_replace_includes_recursive(const string &_source,
 
   auto pragma_once = _source.find("#pragma once");
   if (pragma_once != string::npos) {
-    if (state->pragma_onced.find(source_filepath) != state->pragma_onced.end()) {
+    if (state->pragma_onced.contains(source_filepath)) {
       return "";
     }
     state->pragma_onced.insert(source_filepath);

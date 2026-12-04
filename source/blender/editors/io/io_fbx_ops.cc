@@ -12,8 +12,8 @@
 #  include "BKE_file_handler.hh"
 #  include "BKE_report.hh"
 
-#  include "BLI_string.h"
-#  include "BLI_string_utf8.h"
+#  include "BLI_string.hh"
+#  include "BLI_string_utf8.hh"
 
 #  include "WM_api.hh"
 
@@ -32,6 +32,8 @@
 #  include "IO_fbx.hh"
 #  include "io_fbx_ops.hh"
 #  include "io_utils.hh"
+
+namespace blender {
 
 const EnumPropertyItem rna_enum_fbx_mtl_name_collision_mode_items[] = {
     {int(eFBXMtlNameCollisionMode::MakeUnique),
@@ -65,21 +67,26 @@ static wmOperatorStatus wm_fbx_import_exec(bContext *C, wmOperator *op)
 {
   FBXImportParams params;
   params.global_scale = RNA_float_get(op->ptr, "global_scale");
+  params.bake_space_transform = RNA_boolean_get(op->ptr, "bake_space_transform");
+  params.use_manual_orientation = RNA_boolean_get(op->ptr, "use_manual_orientation");
+  params.forward_axis = RNA_enum_get<eIOAxis>(op->ptr, "forward_axis");
+  params.up_axis = RNA_enum_get<eIOAxis>(op->ptr, "up_axis");
   params.use_custom_normals = RNA_boolean_get(op->ptr, "use_custom_normals");
   params.use_custom_props = RNA_boolean_get(op->ptr, "use_custom_props");
   params.props_enum_as_string = RNA_boolean_get(op->ptr, "use_custom_props_enum_as_string");
   params.ignore_leaf_bones = RNA_boolean_get(op->ptr, "ignore_leaf_bones");
+  params.auto_bone_orientation = RNA_boolean_get(op->ptr, "auto_bone_orientation");
   params.import_subdivision = RNA_boolean_get(op->ptr, "import_subdivision");
   params.validate_meshes = RNA_boolean_get(op->ptr, "validate_meshes");
   params.use_anim = RNA_boolean_get(op->ptr, "use_anim");
   params.anim_offset = RNA_float_get(op->ptr, "anim_offset");
-  params.vertex_colors = eFBXVertexColorMode(RNA_enum_get(op->ptr, "import_colors"));
-  params.mtl_name_collision_mode = eFBXMtlNameCollisionMode(
-      RNA_enum_get(op->ptr, "mtl_name_collision_mode"));
+  params.vertex_colors = RNA_enum_get<eFBXVertexColorMode>(op->ptr, "import_colors");
+  params.mtl_name_collision_mode = RNA_enum_get<eFBXMtlNameCollisionMode>(
+      op->ptr, "mtl_name_collision_mode");
 
   params.reports = op->reports;
 
-  const auto paths = blender::ed::io::paths_from_operator_properties(op->ptr);
+  const auto paths = ed::io::paths_from_operator_properties(op->ptr);
 
   if (paths.is_empty()) {
     BKE_report(op->reports, RPT_ERROR, "No filepath given");
@@ -104,53 +111,61 @@ static bool wm_fbx_import_check(bContext * /*C*/, wmOperator * /*op*/)
   return false;
 }
 
-static void ui_fbx_import_settings(const bContext *C, blender::ui::Layout &layout, PointerRNA *ptr)
+static void ui_fbx_import_settings(const bContext *C, ui::Layout &layout, PointerRNA *ptr)
 {
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
 
-  if (blender::ui::Layout *panel = layout.panel(C, "FBX_import_general", false, IFACE_("General")))
-  {
-    blender::ui::Layout &col = panel->column(false);
+  if (ui::Layout *panel = layout.panel(C, "FBX_import_general", false, IFACE_("General"))) {
+    ui::Layout &col = panel->column(false);
     col.prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "bake_space_transform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "use_custom_props", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    blender::ui::Layout &subcol = col.column(false);
+    ui::Layout &subcol = col.column(false);
     subcol.active_set(RNA_boolean_get(ptr, "use_custom_props"));
     subcol.prop(ptr, "use_custom_props_enum_as_string", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  if (blender::ui::Layout *panel = layout.panel(
-          C, "FBX_import_geometry", false, IFACE_("Geometry")))
   {
-    blender::ui::Layout &col = panel->column(false);
+    ui::PanelLayout panel = layout.panel(C, "FBX_import_manual_orientation", true);
+    panel.header->use_property_split_set(false);
+    panel.header->prop(ptr, "use_manual_orientation", UI_ITEM_NONE, "", ICON_NONE);
+    panel.header->label(IFACE_("Manual Orientation"), ICON_NONE);
+    if (panel.body) {
+      ui::Layout &col = panel.body->column(false);
+      col.active_set(RNA_boolean_get(ptr, "use_manual_orientation"));
+      col.prop(ptr, "forward_axis", UI_ITEM_NONE, IFACE_("Forward Axis"), ICON_NONE);
+      col.prop(ptr, "up_axis", UI_ITEM_NONE, IFACE_("Up Axis"), ICON_NONE);
+    }
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "FBX_import_geometry", false, IFACE_("Geometry"))) {
+    ui::Layout &col = panel->column(false);
     col.prop(ptr, "use_custom_normals", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "import_subdivision", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "import_colors", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "validate_meshes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  if (blender::ui::Layout *panel = layout.panel(
-          C, "FBX_import_material", true, IFACE_("Materials")))
-  {
-    blender::ui::Layout &col = panel->column(false);
+  if (ui::Layout *panel = layout.panel(C, "FBX_import_material", true, IFACE_("Materials"))) {
+    ui::Layout &col = panel->column(false);
     col.prop(ptr, "mtl_name_collision_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   {
-    blender::ui::PanelLayout panel = layout.panel(C, "FBX_import_anim", true);
+    ui::PanelLayout panel = layout.panel(C, "FBX_import_anim", true);
     panel.header->use_property_split_set(false);
     panel.header->prop(ptr, "use_anim", UI_ITEM_NONE, "", ICON_NONE);
     panel.header->label(IFACE_("Animation"), ICON_NONE);
     if (panel.body) {
-      blender::ui::Layout &col = panel.body->column(false);
+      ui::Layout &col = panel.body->column(false);
       col.prop(ptr, "anim_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     }
   }
 
-  if (blender::ui::Layout *panel = layout.panel(
-          C, "FBX_import_armature", false, IFACE_("Armature")))
-  {
-    blender::ui::Layout &col = panel->column(false);
+  if (ui::Layout *panel = layout.panel(C, "FBX_import_armature", false, IFACE_("Armature"))) {
+    ui::Layout &col = panel->column(false);
+    col.prop(ptr, "auto_bone_orientation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "ignore_leaf_bones", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 }
@@ -168,7 +183,7 @@ void WM_OT_fbx_import(wmOperatorType *ot)
   ot->description = "Import FBX file into current scene";
   ot->idname = "WM_OT_fbx_import";
 
-  ot->invoke = blender::ed::io::filesel_drop_import_invoke;
+  ot->invoke = ed::io::filesel_drop_import_invoke;
   ot->exec = wm_fbx_import_exec;
   ot->poll = WM_operator_winactive;
   ot->check = wm_fbx_import_check;
@@ -185,6 +200,23 @@ void WM_OT_fbx_import(wmOperatorType *ot)
                                  FILE_SORT_DEFAULT);
 
   RNA_def_float(ot->srna, "global_scale", 1.0f, 1e-6f, 1e6f, "Scale", "", 0.001f, 1000.0f);
+  RNA_def_boolean(
+      ot->srna,
+      "bake_space_transform",
+      false,
+      "Bake Space Transform",
+      "Apply unit, scale and axis conversion to geometry and bones, instead of root transforms");
+
+  RNA_def_boolean(ot->srna,
+                  "use_manual_orientation",
+                  false,
+                  "Manual Orientation",
+                  "Specify FBX file orientation, instead of using the one stored in the file");
+  prop = RNA_def_enum(
+      ot->srna, "forward_axis", io_transform_axis, IO_AXIS_NEGATIVE_Z, "Forward Axis", "");
+  RNA_def_property_update_runtime(prop, io_ui_forward_axis_update);
+  prop = RNA_def_enum(ot->srna, "up_axis", io_transform_axis, IO_AXIS_Y, "Up Axis", "");
+  RNA_def_property_update_runtime(prop, io_ui_up_axis_update);
 
   RNA_def_enum(
       ot->srna,
@@ -226,6 +258,11 @@ void WM_OT_fbx_import(wmOperatorType *ot)
                   "Ignore Leaf Bones",
                   "Ignore the last bone at the end of each chain (used to mark the length of the "
                   "previous bone)");
+  RNA_def_boolean(ot->srna,
+                  "auto_bone_orientation",
+                  true,
+                  "Auto Bone Orientation",
+                  "Rotate bones to point along the skeleton");
   RNA_def_boolean(
       ot->srna,
       "validate_meshes",
@@ -251,7 +288,7 @@ void WM_OT_fbx_import(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
-namespace blender::ed::io {
+namespace ed::io {
 void fbx_file_handler_add()
 {
   auto fh = std::make_unique<bke::FileHandlerType>();
@@ -261,9 +298,11 @@ void fbx_file_handler_add()
   STRNCPY_UTF8(fh->label, "FBX");
   STRNCPY_UTF8(fh->file_extensions_str, ".fbx");
   fh->poll_drop = poll_file_object_drop;
+  fh->collection_import_enabled = true;
   bke::file_handler_add(std::move(fh));
 }
 
-}  // namespace blender::ed::io
+}  // namespace ed::io
+}  // namespace blender
 
 #endif /* WITH_IO_FBX */

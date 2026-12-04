@@ -12,13 +12,14 @@
 
 CCL_NAMESPACE_BEGIN
 
-ccl_device void svm_vector_math(ccl_private float *value,
-                                ccl_private float3 *vector,
+template<class Float3Type, class FloatType>
+ccl_device void svm_vector_math(ccl_private FloatType *value,
+                                ccl_private Float3Type *vector,
                                 NodeVectorMathType type,
-                                const float3 a,
-                                const float3 b,
-                                const float3 c,
-                                float param1)
+                                const Float3Type a,
+                                const Float3Type b,
+                                const Float3Type c,
+                                const FloatType param1)
 {
   switch (type) {
     case NODE_VECTOR_MATH_ADD:
@@ -69,6 +70,9 @@ ccl_device void svm_vector_math(ccl_private float *value,
     case NODE_VECTOR_MATH_SNAP:
       *vector = floor(safe_divide(a, b)) * b;
       break;
+    case NODE_VECTOR_MATH_ROUND:
+      *vector = floor(a + 0.5f);
+      break;
     case NODE_VECTOR_MATH_FLOOR:
       *vector = floor(a);
       break;
@@ -108,9 +112,12 @@ ccl_device void svm_vector_math(ccl_private float *value,
     case NODE_VECTOR_MATH_TANGENT:
       *vector = tan(a);
       break;
+    case NODE_VECTOR_MATH_LOGARITHM:
+      *vector = log(a);
+      break;
     default:
-      *vector = zero_float3();
-      *value = 0.0f;
+      *vector = Float3Type(zero_float3());
+      *value = FloatType(0.0f);
   }
 }
 
@@ -263,7 +270,7 @@ ccl_device float3 svm_math_wavelength_color_xyz(const float lambda_nm)
   const int i = float_to_int(ii);
   float3 color;
 
-  if (i < 0 || i >= 80) {
+  if (i < 0 || i >= WAVELENGTH_RESOLUTION) {
     color = make_float3(0.0f, 0.0f, 0.0f);
   }
   else {

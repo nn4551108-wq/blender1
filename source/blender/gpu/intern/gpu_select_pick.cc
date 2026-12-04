@@ -19,13 +19,16 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_rect.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_rect.hh"
+#include "BLI_utildefines.hh"
+#include "BLI_vector.hh"
 
 #include "gpu_select_private.hh"
 
-#include "BLI_strict_flags.h" /* IWYU pragma: keep. Keep last. */
+#include "BLI_strict_flags.hh" /* IWYU pragma: keep. Keep last. */
+
+namespace blender {
 
 // #define DEBUG_PRINT
 
@@ -106,7 +109,7 @@ struct DepthBufCache {
 static DepthBufCache *depth_buf_malloc(uint rect_len)
 {
   DepthBufCache *rect = static_cast<DepthBufCache *>(
-      MEM_mallocN(sizeof(DepthBufCache) + sizeof(depth_t) * rect_len, __func__));
+      MEM_new_uninitialized(sizeof(DepthBufCache) + sizeof(depth_t) * rect_len, __func__));
   rect->id = SELECT_ID_NONE;
   return rect;
 }
@@ -266,23 +269,20 @@ struct GPUPickState {
     SubRectStride sub_rect;
 
     /** List of #DepthBufCache, sized of 'src.clip_rect'. */
-    ListBase bufs;
+    ListBaseT<DepthBufCache> bufs;
   } cache;
 
   /** Picking methods. */
-  union {
-    /** #GPU_SELECT_PICK_ALL */
-    struct {
-      DepthID *hits;
-      uint hits_len;
-      uint hits_len_alloc;
-    } all;
 
-    /** #GPU_SELECT_PICK_NEAREST */
-    struct {
-      uint *rect_id;
-    } nearest;
-  };
+  /** #GPU_SELECT_PICK_ALL */
+  struct {
+    Vector<DepthID> hits;
+  } all;
+
+  /** #GPU_SELECT_PICK_NEAREST */
+  struct {
+    uint *rect_id;
+  } nearest;
 
   /** Previous state to restore after drawing. */
   int viewport[4];
@@ -367,14 +367,12 @@ void gpu_select_pick_begin(GPUSelectBuffer *buffer, const rcti *input, GPUSelect
   }
 
   if (mode == GPU_SELECT_PICK_ALL) {
-    ps->all.hits = static_cast<DepthID *>(
-        MEM_mallocN(sizeof(*ps->all.hits) * ALLOC_DEPTHS, __func__));
-    ps->all.hits_len = 0;
-    ps->all.hits_len_alloc = ALLOC_DEPTHS;
+    ps->all.hits.clear();
+    ps->all.hits.reserve(ALLOC_DEPTHS);
   }
   else {
     /* Set to 0xff for #SELECT_ID_NONE. */
-    ps->nearest.rect_id = MEM_malloc_arrayN<uint>(ps->dst.rect_len, __func__);
+    ps->nearest.rect_id = MEM_new_array_uninitialized<uint>(ps->dst.rect_len, __func__);
     memset(ps->nearest.rect_id, 0xff, sizeof(uint) * ps->dst.rect_len);
   }
 }
@@ -418,15 +416,10 @@ static void gpu_select_load_id_pass_all(const DepthBufCache *rect_curr)
 
 #undef EVAL_TEST
 
-  /* Ensure enough space. */
-  if (UNLIKELY(ps->all.hits_len == ps->all.hits_len_alloc)) {
-    ps->all.hits_len_alloc += ALLOC_DEPTHS;
-    ps->all.hits = static_cast<DepthID *>(
-        MEM_reallocN(ps->all.hits, ps->all.hits_len_alloc * sizeof(*ps->all.hits)));
-  }
-  DepthID *d = &ps->all.hits[ps->all.hits_len++];
-  d->id = id;
-  d->depth = depth_best;
+  DepthID d;
+  d.id = id;
+  d.depth = depth_best;
+  ps->all.hits.append(d);
 }
 
 static void gpu_select_load_id_pass_nearest(const DepthBufCache *rect_prev,
@@ -486,7 +479,7 @@ bool gpu_select_pick_load_id(uint id, bool end)
     }
 
     const uint rect_len = ps->src.rect_len;
-    blender::gpu::FrameBuffer *fb = GPU_framebuffer_active_get();
+    gpu::FrameBuffer *fb = GPU_framebuffer_active_get();
     GPU_framebuffer_read_depth(
         fb, UNPACK4(ps->gpu.clip_readpixels), GPU_DATA_UINT, ps->gpu.rect_depth_test->buf);
     /* Perform initial check since most cases the array remains unchanged. */
@@ -561,34 +554,27 @@ uint gpu_select_pick_end()
   if (ps->use_cache && !ps->is_cached) {
     BLI_addtail(&ps->cache.bufs, ps->gpu.rect_depth);
     ps->gpu.rect_depth = nullptr;
-    rect_depth_final = static_cast<DepthBufCache *>(ps->cache.bufs.last);
+    rect_depth_final = ps->cache.bufs.last();
   }
   else if (ps->is_cached) {
-    rect_depth_final = static_cast<DepthBufCache *>(ps->cache.bufs.last);
+    rect_depth_final = ps->cache.bufs.last();
   }
   else {
     /* Common case, no cache. */
     rect_depth_final = ps->gpu.rect_depth;
   }
 
-  DepthID *depth_data;
-  uint depth_data_len = 0;
+  Vector<DepthID> depth_data;
 
   if (g_pick_state.mode == GPU_SELECT_PICK_ALL) {
-    depth_data = ps->all.hits;
-    depth_data_len = ps->all.hits_len;
-    /* Move ownership. */
-    ps->all.hits = nullptr;
-    ps->all.hits_len = 0;
-    ps->all.hits_len_alloc = 0;
+    depth_data = std::move(ps->all.hits);
   }
   else {
     /* #GPU_SELECT_PICK_NEAREST */
 
     /* Over allocate (unlikely we have as many depths as pixels). */
     uint depth_data_len_first_pass = 0;
-    depth_data = static_cast<DepthID *>(
-        MEM_mallocN(ps->dst.rect_len * sizeof(*depth_data), __func__));
+    depth_data.resize(ps->dst.rect_len);
 
     /* Partially de-duplicating copy,
      * when contiguous ID's are found - update their closest depth.
@@ -633,10 +619,10 @@ uint gpu_select_pick_end()
 
 #undef EVAL_TEST
 
-    qsort(depth_data, depth_data_len_first_pass, sizeof(DepthID), depth_id_cmp);
+    qsort(depth_data.data(), depth_data_len_first_pass, sizeof(DepthID), depth_id_cmp);
 
     /* Sort by ID's then keep the best depth for each ID. */
-    depth_data_len = 0;
+    uint depth_data_len = 0;
     {
       DepthID *depth_last = nullptr;
       for (uint i = 0; i < depth_data_len_first_pass; i++) {
@@ -649,6 +635,7 @@ uint gpu_select_pick_end()
         }
       }
     }
+    depth_data.resize(depth_data_len);
   }
 
   /* Finally sort each unique (id, depth) pair by depth
@@ -656,30 +643,25 @@ uint gpu_select_pick_end()
   uint hits = 0;
 
   /* Leave sorting up to the caller. */
-  qsort(depth_data, depth_data_len, sizeof(DepthID), depth_cmp);
+  qsort(depth_data.data(), size_t(depth_data.size()), sizeof(DepthID), depth_cmp);
 
-  g_pick_state.buffer->storage.reserve(g_pick_state.buffer->storage.size() + depth_data_len);
-  for (uint i = 0; i < depth_data_len; i++) {
+  g_pick_state.buffer->storage.reserve(g_pick_state.buffer->storage.size() + depth_data.size());
+  for (const DepthID &depth_id : depth_data) {
 #ifdef DEBUG_PRINT
-    printf("  hit: %u: depth %u\n", depth_data[i].id, depth_data[i].depth);
+    printf("  hit: %u: depth %u\n", depth_id.id, depth_id.depth);
 #endif
     GPUSelectResult hit_result{};
-    hit_result.id = depth_data[i].id;
-    hit_result.depth = depth_data[i].depth;
+    hit_result.id = depth_id.id;
+    hit_result.depth = depth_id.depth;
     g_pick_state.buffer->storage.append_unchecked(hit_result);
     hits++;
   }
 
-  MEM_freeN(depth_data);
+  MEM_SAFE_DELETE(ps->gpu.rect_depth);
+  MEM_SAFE_DELETE(ps->gpu.rect_depth_test);
 
-  MEM_SAFE_FREE(ps->gpu.rect_depth);
-  MEM_SAFE_FREE(ps->gpu.rect_depth_test);
-
-  if (g_pick_state.mode == GPU_SELECT_PICK_ALL) {
-    /* 'hits' already freed as 'depth_data' */
-  }
-  else {
-    MEM_freeN(ps->nearest.rect_id);
+  if (g_pick_state.mode != GPU_SELECT_PICK_ALL) {
+    MEM_delete(ps->nearest.rect_id);
     ps->nearest.rect_id = nullptr;
   }
 
@@ -711,12 +693,12 @@ void gpu_select_pick_cache_begin()
 void gpu_select_pick_cache_end()
 {
 #ifdef DEBUG_PRINT
-  printf("%s: with %d buffers\n", __func__, BLI_listbase_count(&g_pick_state.cache.bufs));
+  printf("%s: with %d buffers\n", __func__, g_pick_state.cache.bufs.count());
 #endif
   g_pick_state.use_cache = false;
   g_pick_state.is_cached = false;
 
-  BLI_freelistN(&g_pick_state.cache.bufs);
+  g_pick_state.cache.bufs.free_no_destruct();
 }
 
 bool gpu_select_pick_is_cached()
@@ -731,19 +713,19 @@ void gpu_select_pick_cache_load_id()
 #ifdef DEBUG_PRINT
   printf("%s (building depth from cache)\n", __func__);
 #endif
-  LISTBASE_FOREACH (DepthBufCache *, rect_depth, &ps->cache.bufs) {
-    if (rect_depth->next != nullptr) {
+  for (DepthBufCache &rect_depth : ps->cache.bufs) {
+    if (rect_depth.next != nullptr) {
       /* We know the buffers differ, but this sub-region may not.
        * Double check before adding an id-pass. */
       if (g_pick_state.mode == GPU_SELECT_PICK_ALL) {
-        if (depth_buf_subrect_depth_any(rect_depth->next, &ps->cache.sub_rect)) {
-          gpu_select_load_id_pass_all(rect_depth->next);
+        if (depth_buf_subrect_depth_any(rect_depth.next, &ps->cache.sub_rect)) {
+          gpu_select_load_id_pass_all(rect_depth.next);
         }
       }
       else {
-        if (depth_buf_subrect_depth_any_filled(rect_depth, rect_depth->next, &ps->cache.sub_rect))
+        if (depth_buf_subrect_depth_any_filled(&rect_depth, rect_depth.next, &ps->cache.sub_rect))
         {
-          gpu_select_load_id_pass_nearest(rect_depth, rect_depth->next);
+          gpu_select_load_id_pass_nearest(&rect_depth, rect_depth.next);
         }
       }
     }
@@ -751,3 +733,5 @@ void gpu_select_pick_cache_load_id()
 }
 
 /** \} */
+
+}  // namespace blender

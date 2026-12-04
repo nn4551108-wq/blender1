@@ -11,7 +11,7 @@
 #include "DNA_camera_types.h"
 #include "DNA_text_types.h"
 
-#include "BLI_math_rotation.h"
+#include "BLI_math_rotation_c.hh"
 
 #include "BLT_translation.hh"
 
@@ -26,7 +26,12 @@
 
 #  include <fmt/format.h>
 
+#  include "BLI_path_utils.hh"
+#  include "BLI_string.hh"
+
 #  include "BKE_camera.h"
+#  include "BKE_lib_id.hh"
+#  include "BKE_main.hh"
 #  include "BKE_object.hh"
 #  include "BKE_report.hh"
 
@@ -37,61 +42,63 @@
 
 #  include "RE_engine.h"
 
+namespace blender {
+
 static float rna_Camera_angle_get(PointerRNA *ptr)
 {
-  const Camera *cam = (const Camera *)ptr->owner_id;
+  const Camera *cam = id_cast<const Camera *>(ptr->owner_id);
   float sensor = BKE_camera_sensor_size(cam->sensor_fit, cam->sensor_x, cam->sensor_y);
   return focallength_to_fov(cam->lens, sensor);
 }
 
 static void rna_Camera_angle_set(PointerRNA *ptr, float value)
 {
-  Camera *cam = (Camera *)ptr->owner_id;
+  Camera *cam = id_cast<Camera *>(ptr->owner_id);
   float sensor = BKE_camera_sensor_size(cam->sensor_fit, cam->sensor_x, cam->sensor_y);
   cam->lens = fov_to_focallength(value, sensor);
 }
 
 static float rna_Camera_angle_x_get(PointerRNA *ptr)
 {
-  const Camera *cam = (const Camera *)ptr->owner_id;
+  const Camera *cam = id_cast<const Camera *>(ptr->owner_id);
   return focallength_to_fov(cam->lens, cam->sensor_x);
 }
 
 static void rna_Camera_angle_x_set(PointerRNA *ptr, float value)
 {
-  Camera *cam = (Camera *)ptr->owner_id;
+  Camera *cam = id_cast<Camera *>(ptr->owner_id);
   cam->lens = fov_to_focallength(value, cam->sensor_x);
 }
 
 static float rna_Camera_angle_y_get(PointerRNA *ptr)
 {
-  const Camera *cam = (const Camera *)ptr->owner_id;
+  const Camera *cam = id_cast<const Camera *>(ptr->owner_id);
   return focallength_to_fov(cam->lens, cam->sensor_y);
 }
 
 static void rna_Camera_angle_y_set(PointerRNA *ptr, float value)
 {
-  Camera *cam = (Camera *)ptr->owner_id;
+  Camera *cam = id_cast<Camera *>(ptr->owner_id);
   cam->lens = fov_to_focallength(value, cam->sensor_y);
 }
 
 static void rna_Camera_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Camera *camera = (Camera *)ptr->owner_id;
+  Camera *camera = id_cast<Camera *>(ptr->owner_id);
 
   DEG_id_tag_update(&camera->id, 0);
 }
 
 static void rna_Camera_dependency_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Camera *camera = (Camera *)ptr->owner_id;
+  Camera *camera = id_cast<Camera *>(ptr->owner_id);
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&camera->id, 0);
 }
 
 static void rna_Camera_custom_update(Main * /*bmain*/, Scene *scene, PointerRNA *ptr)
 {
-  Camera *camera = (Camera *)ptr->owner_id;
+  Camera *camera = id_cast<Camera *>(ptr->owner_id);
   RenderEngineType *engine_type = (scene != nullptr) ? RE_engines_find(scene->r.engine) : nullptr;
 
   if (engine_type && engine_type->update_custom_camera) {
@@ -106,10 +113,10 @@ static void rna_Camera_custom_update(Main * /*bmain*/, Scene *scene, PointerRNA 
 
 static void rna_Camera_custom_mode_set(PointerRNA *ptr, int value)
 {
-  Camera *camera = (Camera *)ptr->owner_id;
+  Camera *camera = id_cast<Camera *>(ptr->owner_id);
 
-  if (camera->custom_mode != value) {
-    camera->custom_mode = value;
+  if (camera->custom_mode != eCamera_CustomMode(value)) {
+    camera->custom_mode = eCamera_CustomMode(value);
     camera->custom_filepath[0] = '\0';
 
     /* replace text data-block by filepath */
@@ -128,7 +135,7 @@ static void rna_Camera_custom_mode_set(PointerRNA *ptr, int value)
 
     /* remove any bytecode */
     if (camera->custom_bytecode) {
-      MEM_freeN(camera->custom_bytecode);
+      MEM_delete(camera->custom_bytecode);
       camera->custom_bytecode = nullptr;
     }
     camera->custom_bytecode_hash[0] = '\0';
@@ -137,21 +144,21 @@ static void rna_Camera_custom_mode_set(PointerRNA *ptr, int value)
 
 static void rna_Camera_custom_bytecode_get(PointerRNA *ptr, char *value)
 {
-  Camera *camera = (Camera *)ptr->owner_id;
+  Camera *camera = id_cast<Camera *>(ptr->owner_id);
   strcpy(value, (camera->custom_bytecode) ? camera->custom_bytecode : "");
 }
 
 static int rna_Camera_custom_bytecode_length(PointerRNA *ptr)
 {
-  Camera *camera = (Camera *)ptr->owner_id;
+  Camera *camera = id_cast<Camera *>(ptr->owner_id);
   return (camera->custom_bytecode) ? strlen(camera->custom_bytecode) : 0;
 }
 
 static void rna_Camera_custom_bytecode_set(PointerRNA *ptr, const char *value)
 {
-  Camera *camera = (Camera *)ptr->owner_id;
+  Camera *camera = id_cast<Camera *>(ptr->owner_id);
   if (camera->custom_bytecode) {
-    MEM_freeN(camera->custom_bytecode);
+    MEM_delete(camera->custom_bytecode);
   }
 
   if (value && value[0]) {
@@ -196,7 +203,7 @@ static void rna_Camera_background_images_clear(Camera *cam)
 static std::optional<std::string> rna_Camera_background_image_path(const PointerRNA *ptr)
 {
   const CameraBGImage *bgpic = static_cast<const CameraBGImage *>(ptr->data);
-  const Camera *camera = (const Camera *)ptr->owner_id;
+  const Camera *camera = id_cast<const Camera *>(ptr->owner_id);
 
   const int bgpic_index = BLI_findindex(&camera->bg_images, bgpic);
 
@@ -211,7 +218,7 @@ std::optional<std::string> rna_CameraBackgroundImage_image_or_movieclip_user_pat
     const PointerRNA *ptr)
 {
   const char *user = static_cast<const char *>(ptr->data);
-  const Camera *camera = (const Camera *)ptr->owner_id;
+  const Camera *camera = id_cast<const Camera *>(ptr->owner_id);
 
   int bgpic_index = BLI_findindex(&camera->bg_images, user - offsetof(CameraBGImage, iuser));
   if (bgpic_index >= 0) {
@@ -237,8 +244,8 @@ static bool rna_Camera_background_images_override_apply(
   BLI_assert_msg(opop->operation == LIBOVERRIDE_OP_INSERT_AFTER,
                  "Unsupported RNA override operation on background images collection");
 
-  Camera *cam_dst = (Camera *)ptr_dst->owner_id;
-  const Camera *cam_src = (const Camera *)ptr_src->owner_id;
+  Camera *cam_dst = id_cast<Camera *>(ptr_dst->owner_id);
+  const Camera *cam_src = id_cast<const Camera *>(ptr_src->owner_id);
 
   /* Remember that insertion operations are defined and stored in correct order, which means that
    * even if we insert several items in a row, we always insert first one, then second one, etc.
@@ -260,13 +267,15 @@ static bool rna_Camera_background_images_override_apply(
   /* This handles nullptr anchor as expected by adding at head of list. */
   BLI_insertlinkafter(&cam_dst->bg_images, bgpic_anchor, bgpic_dst);
 
-  RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  if (bmain) {
+    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  }
   return true;
 }
 
 static void rna_Camera_dof_update(Main *bmain, Scene *scene, PointerRNA * /*ptr*/)
 {
-  blender::seq::relations_invalidate_scene_strips(bmain, scene);
+  seq::relations_invalidate_scene_strips(bmain, scene);
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
 }
 
@@ -287,7 +296,7 @@ std::optional<std::string> rna_CameraDOFSettings_path(const PointerRNA *ptr)
 
 static void rna_CameraDOFSettings_aperture_blades_set(PointerRNA *ptr, const int value)
 {
-  CameraDOFSettings *dofsettings = (CameraDOFSettings *)ptr->data;
+  CameraDOFSettings *dofsettings = static_cast<CameraDOFSettings *>(ptr->data);
 
   if (ELEM(value, 1, 2)) {
     if (dofsettings->aperture_blades == 0) {
@@ -302,7 +311,11 @@ static void rna_CameraDOFSettings_aperture_blades_set(PointerRNA *ptr, const int
   }
 }
 
+}  // namespace blender
+
 #else
+
+namespace blender {
 
 static void rna_def_camera_background_image(BlenderRNA *brna)
 {
@@ -476,6 +489,7 @@ static void rna_def_camera_background_images(BlenderRNA *brna, PropertyRNA *cpro
   RNA_def_function_ui_description(func, "Add new background image");
   parm = RNA_def_pointer(
       func, "image", "CameraBackgroundImage", "", "Image displayed as viewport background");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 
   func = RNA_def_function(srna, "remove", "rna_Camera_background_images_remove");
@@ -899,58 +913,66 @@ void RNA_def_camera(BlenderRNA *brna)
   RNA_def_property_enum_items(prop, prop_lens_unit_items);
   RNA_def_property_ui_text(prop, "Lens Unit", "Unit to edit lens in for the user interface");
 
-  /* dtx */
+  /* Composition Guides */
   prop = RNA_def_property(srna, "composition_guide_color", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_ui_text(
       prop, "Composition Guide Color", "Color and alpha for compositional guide overlays");
   RNA_def_property_update(prop, NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, nullptr);
 
   prop = RNA_def_property(srna, "show_composition_center", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "dtx", CAM_DTX_CENTER);
+  RNA_def_property_boolean_sdna(
+      prop, nullptr, "composition_guide_flags", COMPOSITION_GUIDES_CENTER);
   RNA_def_property_ui_text(
       prop, "Center", "Display center composition guide inside the camera view");
   RNA_def_property_update(prop, NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, nullptr);
 
   prop = RNA_def_property(srna, "show_composition_center_diagonal", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "dtx", CAM_DTX_CENTER_DIAG);
+  RNA_def_property_boolean_sdna(
+      prop, nullptr, "composition_guide_flags", COMPOSITION_GUIDES_CENTER_DIAG);
   RNA_def_property_ui_text(
       prop, "Center Diagonal", "Display diagonal center composition guide inside the camera view");
   RNA_def_property_update(prop, NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, nullptr);
 
   prop = RNA_def_property(srna, "show_composition_thirds", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "dtx", CAM_DTX_THIRDS);
+  RNA_def_property_boolean_sdna(
+      prop, nullptr, "composition_guide_flags", COMPOSITION_GUIDES_THIRDS);
   RNA_def_property_ui_text(
       prop, "Thirds", "Display rule of thirds composition guide inside the camera view");
   RNA_def_property_update(prop, NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, nullptr);
 
   prop = RNA_def_property(srna, "show_composition_golden", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "dtx", CAM_DTX_GOLDEN);
+  RNA_def_property_boolean_sdna(
+      prop, nullptr, "composition_guide_flags", COMPOSITION_GUIDES_GOLDEN);
   RNA_def_property_ui_text(
       prop, "Golden Ratio", "Display golden ratio composition guide inside the camera view");
   RNA_def_property_update(prop, NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, nullptr);
 
   prop = RNA_def_property(srna, "show_composition_golden_tria_a", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "dtx", CAM_DTX_GOLDEN_TRI_A);
+  RNA_def_property_boolean_sdna(
+      prop, nullptr, "composition_guide_flags", COMPOSITION_GUIDES_GOLDEN_TRI_A);
   RNA_def_property_ui_text(prop,
                            "Golden Triangle A",
                            "Display golden triangle A composition guide inside the camera view");
   RNA_def_property_update(prop, NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, nullptr);
 
   prop = RNA_def_property(srna, "show_composition_golden_tria_b", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "dtx", CAM_DTX_GOLDEN_TRI_B);
+  RNA_def_property_boolean_sdna(
+      prop, nullptr, "composition_guide_flags", COMPOSITION_GUIDES_GOLDEN_TRI_B);
   RNA_def_property_ui_text(prop,
                            "Golden Triangle B",
                            "Display golden triangle B composition guide inside the camera view");
   RNA_def_property_update(prop, NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, nullptr);
 
   prop = RNA_def_property(srna, "show_composition_harmony_tri_a", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "dtx", CAM_DTX_HARMONY_TRI_A);
+  RNA_def_property_boolean_sdna(
+      prop, nullptr, "composition_guide_flags", COMPOSITION_GUIDES_HARMONY_TRI_A);
   RNA_def_property_ui_text(
       prop, "Harmonious Triangle A", "Display harmony A composition guide inside the camera view");
   RNA_def_property_update(prop, NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, nullptr);
 
   prop = RNA_def_property(srna, "show_composition_harmony_tri_b", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "dtx", CAM_DTX_HARMONY_TRI_B);
+  RNA_def_property_boolean_sdna(
+      prop, nullptr, "composition_guide_flags", COMPOSITION_GUIDES_HARMONY_TRI_B);
   RNA_def_property_ui_text(
       prop, "Harmonious Triangle B", "Display harmony B composition guide inside the camera view");
   RNA_def_property_update(prop, NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, nullptr);
@@ -1119,5 +1141,7 @@ void RNA_def_camera(BlenderRNA *brna)
   /* Camera API */
   RNA_api_camera(srna);
 }
+
+}  // namespace blender
 
 #endif

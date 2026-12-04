@@ -7,7 +7,7 @@
 /** \file
  * \ingroup bli
  *
- * A specialization of `blender::DefaultHash<T>` provides a hash function for values of type T.
+ * A specialization of `DefaultHash<T>` provides a hash function for values of type T.
  * This hash function is used by default in hash table implementations in blenlib.
  *
  * The actual hash function is in the `operator()` method of `DefaultHash<T>`. The following code
@@ -17,7 +17,7 @@
  *   DefaultHash<T> hash_function;
  *   uint32_t hash = hash_function(value);
  *
- * Hash table implementations like blender::Set support heterogeneous key lookups. That means that
+ * Hash table implementations like Set support heterogeneous key lookups. That means that
  * one can do a lookup with a key of type A in a hash table that stores keys of type B. This is
  * commonly done when B is std::string, because the conversion from e.g. a #StringRef to
  * std::string can be costly and is unnecessary. To make this work, values of type A and B that
@@ -44,7 +44,7 @@
  *   specialization to the #DefaultHash struct. This can be done by writing code like below in
  *   either global or `blender` namespace.
  *
- *     template<> struct blender::DefaultHash<TheType> {
+ *     template<> struct DefaultHash<TheType> {
  *       uint64_t operator()(const TheType &value) const {
  *         return ...;
  *       }
@@ -61,6 +61,7 @@
  *     };
  */
 
+#include <bit>
 #include <memory>
 #include <string>
 #include <utility>
@@ -73,7 +74,8 @@ namespace blender {
 /**
  * If there is no other specialization of #DefaultHash for a given type, look for a hash function
  * on the type itself. Implementing a `hash()` method on a type is often significantly easier than
- * specializing #DefaultHash.
+ * specializing #DefaultHash. As a fallback, it also tries to use the #hash_value function which
+ * some libraries implement for their types.
  *
  * To support heterogeneous lookup, a type can also implement a static `hash_as(const OtherType &)`
  * function.
@@ -81,20 +83,35 @@ namespace blender {
  * In the case of an enum type, the default hash is just to cast the enum value to an integer.
  */
 template<typename T> struct DefaultHash {
-  uint64_t operator()(const T &value) const
+  constexpr uint64_t operator()(const T &value) const
   {
     if constexpr (std::is_enum_v<T>) {
       /* For enums use the value as hash directly. */
       return uint64_t(value);
     }
-    else {
-      /* Try to call the `hash()` function on the value. */
-      /* If this results in a compiler error, no hash function for the type has been found. */
+    else if constexpr (requires {
+                         { value.hash() } -> std::convertible_to<uint64_t>;
+                       })
+    {
+      /* When the type has a hash method directly. */
       return value.hash();
+    }
+    else if constexpr (requires(const T &v) {
+                         { hash_value(v) } -> std::convertible_to<uint64_t>;
+                       })
+    {
+      /* When the type has an overload of the #hash_value which is standard popularized by boost.
+       * https://www.boost.org/doc/libs/latest/libs/container_hash/doc/html/hash.html
+       * This works e.g. for the pxr::SdfPath type. */
+      return hash_value(value);
+    }
+    else {
+      /* No hash function for the type has been found. */
+      BLI_assert_unreachable_static_t(T);
     }
   }
 
-  template<typename U> uint64_t operator()(const U &value) const
+  template<typename U> constexpr uint64_t operator()(const U &value) const
   {
     /* Try calling the static `T::hash_as(value)` function with the given value. The returned hash
      * should be "compatible" with `T::hash()`. Usually that means that if `value` is converted to
@@ -109,19 +126,11 @@ template<typename T> struct DefaultHash {
  * Use the same hash function for const and non const variants of a type.
  */
 template<typename T> struct DefaultHash<const T> {
-  uint64_t operator()(const T &value) const
+  constexpr uint64_t operator()(const T &value) const
   {
     return DefaultHash<T>{}(value);
   }
 };
-
-#define TRIVIAL_DEFAULT_INT_HASH(TYPE) \
-  template<> struct DefaultHash<TYPE> { \
-    uint64_t operator()(TYPE value) const \
-    { \
-      return uint64_t(value); \
-    } \
-  }
 
 /**
  * We cannot make any assumptions about the distribution of keys, so use a trivial hash function by
@@ -129,41 +138,49 @@ template<typename T> struct DefaultHash<const T> {
  * to avoid worst case behavior when the lower bits are all zero. Special hash functions can be
  * implemented when more knowledge about a specific key distribution is available.
  */
-TRIVIAL_DEFAULT_INT_HASH(int8_t);
-TRIVIAL_DEFAULT_INT_HASH(uint8_t);
-TRIVIAL_DEFAULT_INT_HASH(int16_t);
-TRIVIAL_DEFAULT_INT_HASH(uint16_t);
-TRIVIAL_DEFAULT_INT_HASH(int32_t);
-TRIVIAL_DEFAULT_INT_HASH(uint32_t);
-TRIVIAL_DEFAULT_INT_HASH(int64_t);
-TRIVIAL_DEFAULT_INT_HASH(uint64_t);
+template<typename T>
+  requires(std::is_integral_v<T> && !std::is_same_v<T, bool>)
+struct DefaultHash<T> {
+  constexpr uint64_t operator()(const T &value) const
+  {
+    return uint64_t(value);
+  }
+};
 
 /**
  * One should try to avoid using floats as keys in hash tables, but sometimes it is convenient.
  */
 template<> struct DefaultHash<float> {
-  uint64_t operator()(float value) const
+  constexpr uint64_t operator()(const float value) const
   {
+    /* Make sure +0 and -0 hash to the same value. */
+    if (value == 0.0f) {
+      return 0;
+    }
     /* Explicit `uint64_t` cast to suppress CPPCHECK warning. */
-    return uint64_t(*reinterpret_cast<uint32_t *>(&value));
+    return uint64_t(std::bit_cast<uint32_t>(value));
   }
 };
 
 template<> struct DefaultHash<double> {
-  uint64_t operator()(double value) const
+  constexpr uint64_t operator()(const double value) const
   {
-    return *reinterpret_cast<uint64_t *>(&value);
+    /* Make sure +0 and -0 hash to the same value. */
+    if (value == 0.0) {
+      return 0;
+    }
+    return std::bit_cast<uint64_t>(value);
   }
 };
 
 template<> struct DefaultHash<bool> {
-  uint64_t operator()(bool value) const
+  constexpr uint64_t operator()(bool value) const
   {
     return uint64_t((value != false) * 1298191);
   }
 };
 
-inline uint64_t hash_string(StringRef str)
+constexpr uint64_t hash_string(StringRef str)
 {
   uint64_t hash = 5381;
   for (char c : str) {
@@ -177,28 +194,28 @@ template<> struct DefaultHash<std::string> {
    * Take a #StringRef as parameter to support heterogeneous lookups in hash table implementations
    * when std::string is used as key.
    */
-  uint64_t operator()(StringRef value) const
+  constexpr uint64_t operator()(StringRef value) const
   {
     return hash_string(value);
   }
 };
 
 template<> struct DefaultHash<StringRef> {
-  uint64_t operator()(StringRef value) const
+  constexpr uint64_t operator()(StringRef value) const
   {
     return hash_string(value);
   }
 };
 
 template<> struct DefaultHash<StringRefNull> {
-  uint64_t operator()(StringRef value) const
+  constexpr uint64_t operator()(StringRef value) const
   {
     return hash_string(value);
   }
 };
 
 template<> struct DefaultHash<std::string_view> {
-  uint64_t operator()(StringRef value) const
+  constexpr uint64_t operator()(StringRef value) const
   {
     return hash_string(value);
   }
@@ -208,7 +225,7 @@ template<> struct DefaultHash<std::string_view> {
  * While we cannot guarantee that the lower 4 bits of a pointer are zero, it is often the case.
  */
 template<typename T> struct DefaultHash<T *> {
-  uint64_t operator()(const T *value) const
+  constexpr uint64_t operator()(const T *value) const
   {
     uintptr_t ptr = uintptr_t(value);
     uint64_t hash = uint64_t(ptr >> 4);
@@ -216,30 +233,32 @@ template<typename T> struct DefaultHash<T *> {
   }
 };
 
-namespace detail {
+namespace blenlib_detail {
 static constexpr std::array<uint64_t, 5> default_hash_factors = {
     19349669, 83492791, 3632623, 8789800933, 7235126189};
 
 template<size_t... I, typename... Args>
-inline uint64_t get_default_hash_array(std::index_sequence<I...> /*indices*/, const Args &...args)
+constexpr uint64_t get_default_hash_array(std::index_sequence<I...> /*indices*/,
+                                          const Args &...args)
 {
   static_assert(sizeof...(Args) == sizeof...(I));
   static_assert(sizeof...(Args) <= default_hash_factors.size());
   return (0 ^ ... ^ (default_hash_factors[I] * DefaultHash<std::decay_t<Args>>{}(args)));
 }
 
-}  // namespace detail
+}  // namespace blenlib_detail
 
 template<typename T, typename... Args>
-inline uint64_t get_default_hash(const T &v, const Args &...args)
+constexpr uint64_t get_default_hash(const T &v, const Args &...args)
 {
   return DefaultHash<std::decay_t<T>>{}(v) ^
-         detail::get_default_hash_array(std::make_index_sequence<sizeof...(Args)>(), args...);
+         blenlib_detail::get_default_hash_array(std::make_index_sequence<sizeof...(Args)>(),
+                                                args...);
 }
 
 /** Support hashing different kinds of pointer types. */
 template<typename T> struct PointerHashes {
-  template<typename U> uint64_t operator()(const U &value) const
+  template<typename U> constexpr uint64_t operator()(const U &value) const
   {
     return get_default_hash(&*value);
   }
@@ -249,16 +268,27 @@ template<typename T> struct DefaultHash<std::unique_ptr<T>> : public PointerHash
 template<typename T> struct DefaultHash<std::shared_ptr<T>> : public PointerHashes<T> {};
 
 template<typename T> struct DefaultHash<std::reference_wrapper<T>> {
-  uint64_t operator()(const std::reference_wrapper<T> &value) const
+  constexpr uint64_t operator()(const std::reference_wrapper<T> &value) const
   {
     return get_default_hash(value.get());
   }
 };
 
 template<typename T1, typename T2> struct DefaultHash<std::pair<T1, T2>> {
-  uint64_t operator()(const std::pair<T1, T2> &value) const
+  constexpr uint64_t operator()(const std::pair<T1, T2> &value) const
   {
     return get_default_hash(value.first, value.second);
+  }
+};
+
+/**
+ * Special overload for function pointers to avoid adding const to them which causes a warning with
+ * MSVC.
+ */
+template<typename Ret, typename... Args> struct DefaultHash<Ret (*)(Args...)> {
+  constexpr uint64_t operator()(Ret (*fn)(Args...)) const
+  {
+    return get_default_hash(reinterpret_cast<const void *>(fn));
   }
 };
 

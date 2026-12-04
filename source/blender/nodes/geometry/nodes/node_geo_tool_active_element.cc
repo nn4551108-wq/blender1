@@ -17,10 +17,10 @@ namespace blender::nodes::node_geo_tool_active_element_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_output<decl::Int>("Index").description(
-      "Index of the active element in the specified domain");
-  b.add_output<decl::Bool>("Exists").description(
-      "True if an active element exists in the mesh, false otherwise");
+  b.add_output<decl::Int>("Index"_ustr)
+      .description("Index of the active element in the specified domain");
+  b.add_output<decl::Bool>("Exists"_ustr)
+      .description("True if an active element exists in the mesh, false otherwise");
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
@@ -44,9 +44,18 @@ static void node_exec(GeoNodeExecParams params)
   const GeoNodesOperatorData *operator_data = params.user_data()->call_data->operator_data;
   const AttrDomain domain = static_cast<AttrDomain>(params.node().custom1);
 
-  /* Active Point, Edge, and Face are only supported in Edit Mode. */
-  if (operator_data->mode != OB_MODE_EDIT &&
-      ELEM(domain, AttrDomain::Point, AttrDomain::Edge, AttrDomain::Face))
+  /* Active Edge is only supported in Edit Mode. */
+  if (domain == AttrDomain::Edge && operator_data->mode != OB_MODE_EDIT) {
+    params.set_default_remaining_outputs();
+    return;
+  }
+  /* Active Point and Face are only supported in Edit and Paint modes. */
+  if (ELEM(domain, AttrDomain::Point, AttrDomain::Face) && !ELEM(operator_data->mode,
+                                                                 OB_MODE_EDIT,
+                                                                 OB_MODE_SCULPT,
+                                                                 OB_MODE_VERTEX_PAINT,
+                                                                 OB_MODE_WEIGHT_PAINT,
+                                                                 OB_MODE_TEXTURE_PAINT))
   {
     params.set_default_remaining_outputs();
     return;
@@ -54,20 +63,20 @@ static void node_exec(GeoNodeExecParams params)
 
   switch (domain) {
     case AttrDomain::Point:
-      params.set_output("Exists", operator_data->active_point_index >= 0);
-      params.set_output("Index", std::max(0, operator_data->active_point_index));
+      params.set_output("Exists"_ustr, operator_data->active_point_index >= 0);
+      params.set_output("Index"_ustr, std::max(0, operator_data->active_point_index));
       break;
     case AttrDomain::Edge:
-      params.set_output("Exists", operator_data->active_edge_index >= 0);
-      params.set_output("Index", std::max(0, operator_data->active_edge_index));
+      params.set_output("Exists"_ustr, operator_data->active_edge_index >= 0);
+      params.set_output("Index"_ustr, std::max(0, operator_data->active_edge_index));
       break;
     case AttrDomain::Face:
-      params.set_output("Exists", operator_data->active_face_index >= 0);
-      params.set_output("Index", std::max(0, operator_data->active_face_index));
+      params.set_output("Exists"_ustr, operator_data->active_face_index >= 0);
+      params.set_output("Index"_ustr, std::max(0, operator_data->active_face_index));
       break;
     case AttrDomain::Layer:
-      params.set_output("Exists", operator_data->active_layer_index >= 0);
-      params.set_output("Index", std::max(0, operator_data->active_layer_index));
+      params.set_output("Exists"_ustr, operator_data->active_layer_index >= 0);
+      params.set_output("Index"_ustr, std::max(0, operator_data->active_layer_index));
       break;
     default:
       params.set_default_remaining_outputs();
@@ -97,8 +106,8 @@ static void node_rna(StructRNA *srna)
 
 static void node_register()
 {
-  static blender::bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeToolActiveElement", GEO_NODE_TOOL_ACTIVE_ELEMENT);
+  static bke::bNodeType ntype;
+  geo_node_type_base(&ntype, "GeometryNodeToolActiveElement"_ustr, GEO_NODE_TOOL_ACTIVE_ELEMENT);
   ntype.ui_name = "Active Element";
   ntype.ui_description = "Active element indices of the edited geometry, for tool execution";
   ntype.enum_name_legacy = "TOOL_ACTIVE_ELEMENT";
@@ -108,7 +117,7 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.gather_link_search_ops = search_link_ops_for_tool_node;
   ntype.draw_buttons = node_layout;
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);
 }

@@ -6,17 +6,17 @@
  * \ingroup spview3d
  */
 
-#include "BLI_listbase.h"
-#include "BLI_math_geom.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_matrix_types.hh"
-#include "BLI_math_rotation.h"
+#include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
+#include "BKE_annotations.h"
 #include "BKE_context.hh"
-#include "BKE_gpencil_legacy.h"
 #include "BKE_layer.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
@@ -56,12 +56,7 @@
 
 #include "BLF_api.hh"
 
-using blender::float2;
-using blender::float2x2;
-using blender::float3;
-using blender::float3x2;
-using blender::float3x3;
-using blender::float4;
+namespace blender {
 
 /**
  * Supporting transform features could be removed if the actual transform system is used.
@@ -179,7 +174,8 @@ static RulerItem *ruler_item_add(wmGizmoGroup *gzgroup)
 {
   /* could pass this as an arg */
   const wmGizmoType *gzt_ruler = WM_gizmotype_find("VIEW3D_GT_ruler_item", true);
-  RulerItem *ruler_item = (RulerItem *)WM_gizmo_new_ptr(gzt_ruler, gzgroup, nullptr);
+  RulerItem *ruler_item = reinterpret_cast<RulerItem *>(
+      WM_gizmo_new_ptr(gzt_ruler, gzgroup, nullptr));
   WM_gizmo_set_flag(&ruler_item->gz, WM_GIZMO_DRAW_MODAL, true);
   return ruler_item;
 }
@@ -193,31 +189,31 @@ static void ruler_item_remove(bContext *C, wmGizmoGroup *gzgroup, RulerItem *rul
   WM_gizmo_unlink(&gzgroup->gizmos, gzgroup->parent_gzmap, &ruler_item->gz, C);
 }
 
-static void ruler_item_as_string(
-    RulerItem *ruler_item, const UnitSettings &unit, char *numstr, size_t numstr_size, int prec)
+static void ruler_item_as_string(RulerItem *ruler_item,
+                                 const UnitSettings &unit,
+                                 MutableCStr numstr,
+                                 int prec)
 {
   if (ruler_item->flag & RULERITEM_USE_ANGLE) {
     const float ruler_angle = angle_v3v3v3(
         ruler_item->co[0], ruler_item->co[1], ruler_item->co[2]);
 
     if (unit.system == USER_UNIT_NONE) {
-      BLI_snprintf_utf8(
-          numstr, numstr_size, "%.*f" BLI_STR_UTF8_DEGREE_SIGN, prec, RAD2DEGF(ruler_angle));
+      SNPRINTF_UTF8(numstr, "%.*f" BLI_STR_UTF8_DEGREE_SIGN, prec, RAD2DEGF(ruler_angle));
     }
     else {
       BKE_unit_value_as_string(
-          numstr, numstr_size, double(ruler_angle), prec, B_UNIT_ROTATION, unit, false);
+          numstr, double(ruler_angle), prec, B_UNIT_ROTATION, unit, false, true);
     }
   }
   else {
     const float ruler_len = len_v3v3(ruler_item->co[0], ruler_item->co[2]);
 
     if (unit.system == USER_UNIT_NONE) {
-      BLI_snprintf_utf8(numstr, numstr_size, "%.*f", prec, ruler_len);
+      SNPRINTF_UTF8(numstr, "%.*f", prec, ruler_len);
     }
     else {
-      BKE_unit_value_as_string_scaled(
-          numstr, numstr_size, ruler_len, prec, B_UNIT_LENGTH, unit, false);
+      BKE_unit_value_as_string_scaled(numstr, ruler_len, prec, B_UNIT_LENGTH, unit, false, true);
     }
   }
 }
@@ -253,11 +249,11 @@ static bool view3d_ruler_pick(wmGizmoGroup *gzgroup,
 
         {
           const float3 dist_points = {
-              blender::math::distance_squared(co_ss[0], mval),
-              blender::math::distance_squared(co_ss[1], mval),
-              blender::math::distance_squared(co_ss[2], mval),
+              math::distance_squared(co_ss[0], mval),
+              math::distance_squared(co_ss[1], mval),
+              math::distance_squared(co_ss[2], mval),
           };
-          if (min_fff(UNPACK3(dist_points)) < RULER_PICK_DIST_SQ) {
+          if (std::min({UNPACK3(dist_points)}) < RULER_PICK_DIST_SQ) {
             co_index_best = min_axis_v3(dist_points);
           }
           else {
@@ -274,8 +270,8 @@ static bool view3d_ruler_pick(wmGizmoGroup *gzgroup,
 
         {
           const float2 dist_points = {
-              blender::math::distance_squared(co_ss[0], mval),
-              blender::math::distance_squared(co_ss[2], mval),
+              math::distance_squared(co_ss[0], mval),
+              math::distance_squared(co_ss[2], mval),
           };
           if (min_ff(UNPACK2(dist_points)) < RULER_PICK_DIST_SQ) {
             co_index_best = (dist_points[0] < dist_points[1]) ? 0 : 2;
@@ -323,11 +319,8 @@ static void ruler_state_set(RulerInfo *ruler_info, int state)
 
 static void view3d_ruler_item_project(RulerInfo *ruler_info, float3 &r_co, const int xy[2])
 {
-  ED_view3d_win_to_3d_int(static_cast<const View3D *>(ruler_info->area->spacedata.first),
-                          ruler_info->region,
-                          r_co,
-                          xy,
-                          r_co);
+  ED_view3d_win_to_3d_int(
+      ruler_info->area->spacedata.first_as<View3D>(), ruler_info->region, r_co, xy, r_co);
 }
 
 /**
@@ -354,46 +347,46 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
     view3d_ruler_item_project(ruler_info, co, mval);
     if (do_thickness && inter->co_index != 1) {
       Scene *scene = DEG_get_input_scene(depsgraph);
-      View3D *v3d = static_cast<View3D *>(ruler_info->area->spacedata.first);
-      blender::ed::transform::SnapObjectContext *snap_context =
-          ED_gizmotypes_snap_3d_context_ensure(scene, snap_gizmo);
+      View3D *v3d = ruler_info->area->spacedata.first_as<View3D>();
+      ed::transform::SnapObjectContext *snap_context = ED_gizmotypes_snap_3d_context_ensure(
+          scene, snap_gizmo);
       const float2 mval_fl = {float(mval[0]), float(mval[1])};
       float3 ray_normal;
       float3 ray_start;
       float3 &co_other = ruler_item->co[inter->co_index == 0 ? 2 : 0];
 
-      blender::ed::transform::SnapObjectParams snap_object_params{};
+      ed::transform::SnapObjectParams snap_object_params{};
       snap_object_params.snap_target_select = SCE_SNAP_TARGET_ALL;
-      snap_object_params.edit_mode_type = blender::ed::transform::SNAP_GEOM_CAGE;
+      snap_object_params.edit_mode_type = ed::transform::SNAP_GEOM_CAGE;
 
-      eSnapMode hit = blender::ed::transform::snap_object_project_view3d(snap_context,
-                                                                         depsgraph,
-                                                                         ruler_info->region,
-                                                                         v3d,
-                                                                         SCE_SNAP_TO_FACE,
-                                                                         &snap_object_params,
-                                                                         nullptr,
-                                                                         mval_fl,
-                                                                         nullptr,
-                                                                         &dist_px,
-                                                                         co,
-                                                                         ray_normal);
+      eSnapMode hit = ed::transform::snap_object_project_view3d(snap_context,
+                                                                depsgraph,
+                                                                ruler_info->region,
+                                                                v3d,
+                                                                SCE_SNAP_TO_FACE,
+                                                                &snap_object_params,
+                                                                nullptr,
+                                                                mval_fl,
+                                                                nullptr,
+                                                                &dist_px,
+                                                                co,
+                                                                ray_normal);
       if (hit) {
         /* add some bias */
         ray_start = co - ray_normal * eps_bias;
-        blender::ed::transform::snap_object_project_ray(snap_context,
-                                                        depsgraph,
-                                                        v3d,
-                                                        &snap_object_params,
-                                                        ray_start,
-                                                        -ray_normal,
-                                                        nullptr,
-                                                        co_other,
-                                                        nullptr);
+        ed::transform::snap_object_project_ray(snap_context,
+                                               depsgraph,
+                                               v3d,
+                                               &snap_object_params,
+                                               ray_start,
+                                               -ray_normal,
+                                               nullptr,
+                                               co_other,
+                                               nullptr);
       }
     }
     else {
-      View3D *v3d = static_cast<View3D *>(ruler_info->area->spacedata.first);
+      View3D *v3d = ruler_info->area->spacedata.first_as<View3D>();
       if (do_snap) {
         float3 *prev_point = nullptr;
         eSnapMode snap_type;
@@ -428,10 +421,11 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
           ruler_info->constrain_mode != CONSTRAIN_MODE_OFF)
       {
 
+        const Main *bmain = CTX_data_main(C);
         Scene *scene = DEG_get_input_scene(depsgraph);
         ViewLayer *view_layer = DEG_get_input_view_layer(depsgraph);
         RegionView3D *rv3d = static_cast<RegionView3D *>(ruler_info->region->regiondata);
-        BKE_view_layer_synced_ensure(scene, view_layer);
+        BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
         Object *ob = BKE_view_layer_active_object_get(view_layer);
         Object *obedit = OBEDIT_FROM_OBACT(ob);
 
@@ -445,10 +439,18 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
         const int pivot_point = scene->toolsettings->transform_pivot_point;
         float3x3 mat;
 
-        blender::ed::transform::calc_orientation_from_type_ex(
-            scene, view_layer, v3d, rv3d, ob, obedit, orient_index, pivot_point, mat.ptr());
+        ed::transform::calc_orientation_from_type_ex(*bmain,
+                                                     scene,
+                                                     view_layer,
+                                                     v3d,
+                                                     rv3d,
+                                                     ob,
+                                                     obedit,
+                                                     orient_index,
+                                                     pivot_point,
+                                                     mat.ptr());
 
-        ruler_item->co = blender::math::invert(mat) * ruler_item->co;
+        ruler_item->co = math::invert(mat) * ruler_item->co;
 
         /* Loop through the axes and constrain the dragged point to the current constrained axis.
          */
@@ -488,9 +490,9 @@ static bool gizmo_ruler_check_for_operator(const wmGizmoGroup *gzgroup)
 /* Helper: Find the layer created as ruler. */
 static bGPDlayer *view3d_ruler_layer_get(bGPdata *gpd)
 {
-  LISTBASE_FOREACH (bGPDlayer *, gpl, &gpd->layers) {
-    if (gpl->flag & GP_LAYER_IS_RULER) {
-      return gpl;
+  for (bGPDlayer &gpl : gpd->layers) {
+    if (gpl.flag & GP_LAYER_IS_RULER) {
+      return &gpl;
     }
   }
   return nullptr;
@@ -500,9 +502,9 @@ static RulerItem *gzgroup_ruler_item_first_get(wmGizmoGroup *gzgroup)
 {
 #ifndef NDEBUG
   RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
-  BLI_assert(gzgroup->gizmos.first == ruler_info->snap_data.gizmo);
+  BLI_assert(gzgroup->gizmos.first_ == ruler_info->snap_data.gizmo);
 #endif
-  return (RulerItem *)((wmGizmo *)gzgroup->gizmos.first)->next;
+  return reinterpret_cast<RulerItem *>((gzgroup->gizmos.first())->next);
 }
 
 #define RULER_ID "RulerData3D"
@@ -515,7 +517,7 @@ static void view3d_ruler_gpencil_ensure(bContext *C)
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   if (scene->gpd == nullptr) {
-    scene->gpd = BKE_gpencil_data_addnew(bmain, "Annotations");
+    scene->gpd = BKE_annotations_data_addnew(bmain, "Annotations");
     DEG_id_tag_update_ex(bmain, &scene->id, ID_RECALC_SYNC_TO_EVAL);
     DEG_relations_tag_update(bmain);
   }
@@ -539,27 +541,26 @@ static bool view3d_ruler_to_gpencil(bContext *C, wmGizmoGroup *gzgroup)
 
   gpl = view3d_ruler_layer_get(gpd);
   if (gpl == nullptr) {
-    gpl = BKE_gpencil_layer_addnew(gpd, ruler_name, false, false);
+    gpl = BKE_annotations_layer_addnew(gpd, ruler_name, false, false);
     copy_v4_v4(gpl->color, U.gpencil_new_layer_col);
     gpl->thickness = 1;
     gpl->flag |= GP_LAYER_HIDE | GP_LAYER_IS_RULER;
   }
 
-  gpf = BKE_gpencil_layer_frame_get(gpl, scene->r.cfra, GP_GETFRAME_ADD_NEW);
-  BKE_gpencil_free_strokes(gpf);
+  gpf = BKE_annotations_layer_frame_get(gpl, scene->r.cfra, GP_GETFRAME_ADD_NEW);
+  BKE_annotations_free_strokes(gpf);
 
   for (ruler_item = gzgroup_ruler_item_first_get(gzgroup); ruler_item;
-       ruler_item = (RulerItem *)ruler_item->gz.next)
+       ruler_item = reinterpret_cast<RulerItem *>(ruler_item->gz.next))
   {
     bGPDspoint *pt;
     int j;
 
     /* allocate memory for a new stroke */
-    gps = MEM_callocN<bGPDstroke>("gp_stroke");
+    gps = MEM_new<bGPDstroke>("gp_stroke");
     if (ruler_item->flag & RULERITEM_USE_ANGLE) {
       gps->totpoints = 3;
-      pt = gps->points = (bGPDspoint *)MEM_callocN(sizeof(bGPDspoint) * gps->totpoints,
-                                                   "gp_stroke_points");
+      pt = gps->points = MEM_new_array<bGPDspoint>(gps->totpoints, "gp_stroke_points");
       for (j = 0; j < 3; j++) {
         copy_v3_v3(&pt->x, ruler_item->co[j]);
         pt->pressure = 1.0f;
@@ -569,8 +570,7 @@ static bool view3d_ruler_to_gpencil(bContext *C, wmGizmoGroup *gzgroup)
     }
     else {
       gps->totpoints = 2;
-      pt = gps->points = (bGPDspoint *)MEM_callocN(sizeof(bGPDspoint) * gps->totpoints,
-                                                   "gp_stroke_points");
+      pt = gps->points = MEM_new_array<bGPDspoint>(gps->totpoints, "gp_stroke_points");
       for (j = 0; j < 3; j += 2) {
         copy_v3_v3(&pt->x, ruler_item->co[j]);
         pt->pressure = 1.0f;
@@ -602,13 +602,13 @@ static bool view3d_ruler_from_gpencil(const bContext *C, wmGizmoGroup *gzgroup)
     gpl = view3d_ruler_layer_get(scene->gpd);
     if (gpl) {
       bGPDframe *gpf;
-      gpf = BKE_gpencil_layer_frame_get(gpl, scene->r.cfra, GP_GETFRAME_USE_PREV);
+      gpf = BKE_annotations_layer_frame_get(gpl, scene->r.cfra, GP_GETFRAME_USE_PREV);
       if (gpf) {
-        LISTBASE_FOREACH (bGPDstroke *, gps, &gpf->strokes) {
-          bGPDspoint *pt = gps->points;
+        for (bGPDstroke &gps : gpf->strokes) {
+          bGPDspoint *pt = gps.points;
           int j;
           RulerItem *ruler_item = nullptr;
-          if (gps->totpoints == 3) {
+          if (gps.totpoints == 3) {
             ruler_item = ruler_item_add(gzgroup);
             for (j = 0; j < 3; j++) {
               copy_v3_v3(ruler_item->co[j], &pt->x);
@@ -617,7 +617,7 @@ static bool view3d_ruler_from_gpencil(const bContext *C, wmGizmoGroup *gzgroup)
             ruler_item->flag |= RULERITEM_USE_ANGLE;
             changed = true;
           }
-          else if (gps->totpoints == 2) {
+          else if (gps.totpoints == 2) {
             ruler_item = ruler_item_add(gzgroup);
             for (j = 0; j < 3; j += 2) {
               copy_v3_v3(ruler_item->co[j], &pt->x);
@@ -636,8 +636,8 @@ static bool view3d_ruler_from_gpencil(const bContext *C, wmGizmoGroup *gzgroup)
 void ED_view3d_gizmo_ruler_remove_by_gpencil_layer(bContext *C, bGPDlayer *gpl)
 {
   wmWindowManager *wm = CTX_wm_manager(C);
-  LISTBASE_FOREACH (wmWindow *, win, &wm->windows) {
-    const Scene *scene = WM_window_get_active_scene(win);
+  for (wmWindow &win : wm->windows) {
+    const Scene *scene = WM_window_get_active_scene(&win);
     if (!scene->gpd) {
       continue;
     }
@@ -647,13 +647,13 @@ void ED_view3d_gizmo_ruler_remove_by_gpencil_layer(bContext *C, bGPDlayer *gpl)
       continue;
     }
 
-    const bScreen *screen = WM_window_get_active_screen(win);
-    LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-      if (area->spacetype != SPACE_VIEW3D) {
+    const bScreen *screen = WM_window_get_active_screen(&win);
+    for (ScrArea &area : screen->areabase) {
+      if (area.spacetype != SPACE_VIEW3D) {
         continue;
       }
 
-      ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+      ARegion *region = BKE_area_find_region_type(&area, RGN_TYPE_WINDOW);
       if (!region) {
         continue;
       }
@@ -685,7 +685,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
   Scene *scene = CTX_data_scene(C);
   const UnitSettings &unit = scene->unit;
   RulerInfo *ruler_info = static_cast<RulerInfo *>(gz->parent_gzgroup->customdata);
-  RulerItem *ruler_item = (RulerItem *)gz;
+  RulerItem *ruler_item = reinterpret_cast<RulerItem *>(gz);
   ARegion *region = ruler_info->region;
   RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
   const float cap_size = 4.0f * UI_SCALE_FAC;
@@ -712,8 +712,8 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
   BLF_size(blf_mono_font, 14.0f * UI_SCALE_FAC);
   BLF_rotation(blf_mono_font, 0.0f);
 
-  blender::ui::theme::get_color_3ubv(TH_TEXT, color_text);
-  blender::ui::theme::get_color_3ubv(TH_WIRE, color_wire);
+  ui::theme::get_color_3ubv(TH_TEXT, color_text);
+  ui::theme::get_color_3ubv(TH_WIRE, color_wire);
 
   /* Avoid white on white text. (TODO: Fix by using theme). */
   if (int(color_text[0]) + int(color_text[1]) + int(color_text[2]) > 127 * 3 * 0.6f) {
@@ -743,7 +743,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
   GPU_blend(GPU_BLEND_ALPHA);
 
   const uint shdr_pos_3d = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32_32);
+      immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   if (ruler_item->flag & RULERITEM_USE_ANGLE) {
     immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
@@ -782,13 +782,13 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
       float3 axis;
       float angle;
       const float px_scale = (ED_view3d_pixel_size_no_ui_scale(rv3d, ruler_item->co[1]) *
-                              min_fff(arc_size,
-                                      blender::math::distance(co_ss[0], co_ss[1]) / 2.0f,
-                                      blender::math::distance(co_ss[2], co_ss[1]) / 2.0f));
+                              std::min({arc_size,
+                                        math::distance(co_ss[0], co_ss[1]) / 2.0f,
+                                        math::distance(co_ss[2], co_ss[1]) / 2.0f}));
 
-      dir_a = blender::math::normalize(ruler_item->co[0] - ruler_item->co[1]);
-      dir_b = blender::math::normalize(ruler_item->co[2] - ruler_item->co[1]);
-      axis = blender::math::cross(dir_a, dir_b);
+      dir_a = math::normalize(ruler_item->co[0] - ruler_item->co[1]);
+      dir_b = math::normalize(ruler_item->co[2] - ruler_item->co[1]);
+      axis = math::cross(dir_a, dir_b);
       angle = angle_normalized_v3v3(dir_a, dir_b);
 
       axis_angle_to_quat(quat, axis, angle / arc_steps);
@@ -841,7 +841,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
   GPU_matrix_pop_projection();
 
   const uint shdr_pos_2d = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+      immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   if (ruler_item->flag & RULERITEM_USE_ANGLE) {
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -850,10 +850,10 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
       float2 cap;
 
       dir_ruler = co_ss[0] - co_ss[1];
-      float2 rot_90_vec_a = blender::math::normalize(float2{-dir_ruler[1], dir_ruler[0]});
+      float2 rot_90_vec_a = math::normalize(float2{-dir_ruler[1], dir_ruler[0]});
 
       dir_ruler = co_ss[1] - co_ss[2];
-      float2 rot_90_vec_b = blender::math::normalize(float2{-dir_ruler[1], dir_ruler[0]});
+      float2 rot_90_vec_b = math::normalize(float2{-dir_ruler[1], dir_ruler[0]});
 
       GPU_blend(GPU_BLEND_ALPHA);
 
@@ -910,7 +910,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
     float posit[2];
     const int prec = 2; /* XXX, todo, make optional */
 
-    ruler_item_as_string(ruler_item, unit, numstr, sizeof(numstr), prec);
+    ruler_item_as_string(ruler_item, unit, numstr, prec);
 
     BLF_width_and_height(blf_mono_font, numstr, sizeof(numstr), &numstr_size[0], &numstr_size[1]);
 
@@ -951,7 +951,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
     dir_ruler = co_ss[0] - co_ss[2];
-    float2 rot_90_vec = blender::math::normalize(float2{-dir_ruler[1], dir_ruler[0]});
+    float2 rot_90_vec = math::normalize(float2{-dir_ruler[1], dir_ruler[0]});
 
     /* capping */
     {
@@ -990,7 +990,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
     const int prec = 6; /* XXX, todo, make optional */
     float2 posit;
 
-    ruler_item_as_string(ruler_item, unit, numstr, sizeof(numstr), prec);
+    ruler_item_as_string(ruler_item, unit, numstr, prec);
 
     BLF_width_and_height(blf_mono_font, numstr, sizeof(numstr), &numstr_size[0], &numstr_size[1]);
 
@@ -1046,7 +1046,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
 
 static int gizmo_ruler_test_select(bContext * /*C*/, wmGizmo *gz, const int mval[2])
 {
-  RulerItem *ruler_item_pick = (RulerItem *)gz;
+  RulerItem *ruler_item_pick = reinterpret_cast<RulerItem *>(gz);
   const float mval_fl[2] = {float(mval[0]), float(mval[1])};
   int co_index;
 
@@ -1072,7 +1072,7 @@ static wmOperatorStatus gizmo_ruler_modal(bContext *C,
   bool do_draw = false;
   wmOperatorStatus exit_code = OPERATOR_RUNNING_MODAL;
   RulerInfo *ruler_info = static_cast<RulerInfo *>(gz->parent_gzgroup->customdata);
-  RulerItem *ruler_item = (RulerItem *)gz;
+  RulerItem *ruler_item = reinterpret_cast<RulerItem *>(gz);
   ARegion *region = CTX_wm_region(C);
   bool do_cursor_update = (event->val == KM_RELEASE) || (event->type == MOUSEMOVE);
 
@@ -1144,8 +1144,8 @@ static wmOperatorStatus gizmo_ruler_invoke(bContext *C, wmGizmo *gz, const wmEve
 {
   wmGizmoGroup *gzgroup = gz->parent_gzgroup;
   RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
-  RulerItem *ruler_item_pick = (RulerItem *)gz;
-  RulerInteraction *inter = MEM_callocN<RulerInteraction>(__func__);
+  RulerItem *ruler_item_pick = reinterpret_cast<RulerItem *>(gz);
+  RulerInteraction *inter = MEM_new_zeroed<RulerInteraction>(__func__);
   gz->interaction_data = inter;
 
   ARegion *region = ruler_info->region;
@@ -1179,7 +1179,7 @@ static wmOperatorStatus gizmo_ruler_invoke(bContext *C, wmGizmo *gz, const wmEve
         fac = line_point_factor_v2(mval_fl, co_ss[0], co_ss[1]);
         CLAMP(fac, 0.0f, 1.0f);
 
-        ruler_item_pick->co[1] = blender::math::interpolate(
+        ruler_item_pick->co[1] = math::interpolate(
             ruler_item_pick->co[0], ruler_item_pick->co[2], fac);
       }
 
@@ -1259,7 +1259,7 @@ static void gizmo_ruler_exit(bContext *C, wmGizmo *gz, const bool cancel)
   }
 
   RulerInteraction *inter = static_cast<RulerInteraction *>(gz->interaction_data);
-  MEM_freeN(inter);
+  MEM_delete(inter);
   gz->interaction_data = nullptr;
 
   ruler_state_set(ruler_info, RULER_STATE_NORMAL);
@@ -1297,7 +1297,7 @@ void VIEW3D_GT_ruler_item(wmGizmoType *gzt)
 
 static void WIDGETGROUP_ruler_setup(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  RulerInfo *ruler_info = MEM_callocN<RulerInfo>(__func__);
+  RulerInfo *ruler_info = MEM_new_zeroed<RulerInfo>(__func__);
 
   wmGizmo *gizmo;
   {
@@ -1307,7 +1307,7 @@ static void WIDGETGROUP_ruler_setup(const bContext *C, wmGizmoGroup *gzgroup)
     gizmo = WM_gizmo_new_ptr(gzt_snap, gzgroup, nullptr);
 
     ED_gizmotypes_snap_3d_flag_set(gizmo, V3D_SNAPCURSOR_SNAP_EDIT_GEOM_CAGE);
-    WM_gizmo_set_color(gizmo, blender::float4(1.0f));
+    WM_gizmo_set_color(gizmo, float4(1.0f));
 
     wmOperatorType *ot = WM_operatortype_find("VIEW3D_OT_ruler_add", true);
     WM_gizmo_operator_set(gizmo, 0, ot, nullptr);
@@ -1392,7 +1392,7 @@ static wmOperatorStatus view3d_ruler_add_invoke(bContext *C, wmOperator *op, con
   /* This is a little weak, but there is no real good way to tweak directly. */
   WM_gizmo_highlight_set(gzmap, &ruler_item->gz);
   const wmOperatorStatus status = WM_operator_name_call(
-      C, "GIZMOGROUP_OT_gizmo_tweak", blender::wm::OpCallContext::InvokeRegionWin, nullptr, event);
+      C, "GIZMOGROUP_OT_gizmo_tweak", wm::OpCallContext::InvokeRegionWin, nullptr, event);
   if (status == OPERATOR_RUNNING_MODAL) {
     RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
     RulerInteraction *inter = static_cast<RulerInteraction *>(ruler_item->gz.interaction_data);
@@ -1496,3 +1496,5 @@ void VIEW3D_OT_ruler_remove(wmOperatorType *ot)
 }
 
 /** \} */
+
+}  // namespace blender

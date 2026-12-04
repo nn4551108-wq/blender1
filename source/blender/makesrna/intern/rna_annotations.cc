@@ -11,6 +11,7 @@
 
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
+#include "RNA_path.hh"
 
 #include "rna_internal.hh"
 
@@ -22,19 +23,24 @@
 
 #  include "BLT_translation.hh"
 
-#  include "BLI_math_base.h"
-#  include "BLI_string.h"
-#  include "BLI_string_utf8.h"
+#  include "BLI_listbase.hh"
+#  include "BLI_math_base_c.hh"
+#  include "BLI_memory_utils.hh"
+#  include "BLI_string.hh"
+#  include "BLI_string_utf8.hh"
 #  include "BLI_string_utils.hh"
 
-#  include "BKE_animsys.h"
-#  include "BKE_gpencil_legacy.h"
+#  include "BKE_animsys.hh"
+#  include "BKE_annotations.h"
+#  include "BKE_global.hh"
 #  include "BKE_icons.hh"
 #  include "BKE_report.hh"
 
 #  include "DEG_depsgraph.hh"
 
 #  include "WM_api.hh"
+
+namespace blender {
 
 static bGPdata *rna_annotations(const PointerRNA *ptr)
 {
@@ -61,14 +67,14 @@ static bGPDframe *rna_annotation_frame_new(bGPDlayer *layer,
 {
   bGPDframe *frame;
 
-  if (BKE_gpencil_layer_frame_find(layer, frame_number)) {
+  if (BKE_annotations_layer_frame_find(layer, frame_number)) {
     BKE_reportf(reports, RPT_ERROR, "Frame already exists on this frame number %d", frame_number);
     return nullptr;
   }
 
-  frame = BKE_gpencil_frame_addnew(layer, frame_number);
+  frame = BKE_annotations_frame_addnew(layer, frame_number);
   if (active) {
-    layer->actframe = BKE_gpencil_layer_frame_get(layer, frame_number, GP_GETFRAME_USE_PREV);
+    layer->actframe = BKE_annotations_layer_frame_get(layer, frame_number, GP_GETFRAME_USE_PREV);
   }
   WM_main_add_notifier(NC_GPENCIL | NA_EDITED, nullptr);
 
@@ -85,7 +91,7 @@ static void rna_annotation_frame_remove(bGPDlayer *layer,
     return;
   }
 
-  BKE_gpencil_layer_frame_delete(layer, frame);
+  BKE_annotations_layer_frame_delete(layer, frame);
   frame_ptr->invalidate();
 
   WM_main_add_notifier(NC_GPENCIL | NA_EDITED, nullptr);
@@ -93,9 +99,9 @@ static void rna_annotation_frame_remove(bGPDlayer *layer,
 
 static bGPDframe *rna_annotation_frame_copy(bGPDlayer *layer, bGPDframe *src)
 {
-  bGPDframe *frame = BKE_gpencil_frame_duplicate(src, true);
+  bGPDframe *frame = BKE_annotations_frame_duplicate(src, true);
 
-  while (BKE_gpencil_layer_frame_find(layer, frame->framenum)) {
+  while (BKE_annotations_layer_frame_find(layer, frame->framenum)) {
     frame->framenum++;
   }
 
@@ -108,7 +114,7 @@ static bGPDframe *rna_annotation_frame_copy(bGPDlayer *layer, bGPDframe *src)
 
 static bGPDlayer *rna_annotation_layer_new(bGPdata *gpd, const char *name, bool setactive)
 {
-  bGPDlayer *gpl = BKE_gpencil_layer_addnew(gpd, name, setactive != 0, false);
+  bGPDlayer *gpl = BKE_annotations_layer_addnew(gpd, name, setactive != 0, false);
 
   WM_main_add_notifier(NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
 
@@ -123,7 +129,7 @@ static void rna_annotation_layer_remove(bGPdata *gpd, ReportList *reports, Point
     return;
   }
 
-  BKE_gpencil_layer_delete(gpd, layer);
+  BKE_annotations_layer_delete(gpd, layer);
   layer_ptr->invalidate();
 
   WM_main_add_notifier(NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
@@ -134,7 +140,7 @@ static std::optional<std::string> rna_annotation_layer_path(const PointerRNA *pt
   bGPDlayer *gpl = static_cast<bGPDlayer *>(ptr->data);
   char name_esc[sizeof(gpl->info) * 2];
 
-  BLI_str_escape(name_esc, gpl->info, sizeof(name_esc));
+  BLI_str_escape(name_esc, gpl->info);
 
   return fmt::format("layers[\"{}\"]", name_esc);
 }
@@ -166,13 +172,20 @@ static void rna_annotation_layer_info_set(PointerRNA *ptr, const char *value)
       &gpd->layers, gpl, DATA_("GP_Layer"), '.', offsetof(bGPDlayer, info), sizeof(gpl->info));
 
   /* now fix animation paths */
-  BKE_animdata_fix_paths_rename_all(&gpd->id, "layers", oldname, gpl->info);
+  if (ptr->owner_id) {
+    BKE_animdata_fix_paths(*ptr->owner_id,
+                           "layers",
+                           RNA_path_name_to_infix(oldname),
+                           RNA_path_name_to_infix(gpl->info),
+                           /*verify_paths=*/true,
+                           *ptr->owner_id->owner_bmain_for_write());
+  }
 
   /* Fix mask layers. */
-  LISTBASE_FOREACH (bGPDlayer *, gpl_, &gpd->layers) {
-    LISTBASE_FOREACH (bGPDlayer_Mask *, mask, &gpl_->mask_layers) {
-      if (STREQ(mask->name, oldname)) {
-        STRNCPY(mask->name, gpl->info);
+  for (bGPDlayer &gpl_ : gpd->layers) {
+    for (bGPDlayer_Mask &mask : gpl_.mask_layers) {
+      if (STREQ(mask.name, oldname)) {
+        STRNCPY(mask.name, gpl->info);
       }
     }
   }
@@ -181,7 +194,7 @@ static void rna_annotation_layer_info_set(PointerRNA *ptr, const char *value)
 static int rna_annotation_active_layer_index_get(PointerRNA *ptr)
 {
   bGPdata *gpd = rna_annotations(ptr);
-  bGPDlayer *gpl = BKE_gpencil_layer_active_get(gpd);
+  bGPDlayer *gpl = BKE_annotations_layer_active_get(gpd);
 
   return BLI_findindex(&gpd->layers, gpl);
 }
@@ -191,7 +204,7 @@ static void rna_annotation_active_layer_index_set(PointerRNA *ptr, int value)
   bGPdata *gpd = rna_annotations(ptr);
   bGPDlayer *gpl = static_cast<bGPDlayer *>(BLI_findlink(&gpd->layers, value));
 
-  BKE_gpencil_layer_active_set(gpd, gpl);
+  BKE_annotations_layer_active_set(gpd, gpl);
 
   /* Now do standard updates... */
   DEG_id_tag_update(&gpd->id, ID_RECALC_GEOMETRY);
@@ -204,7 +217,7 @@ static void rna_annotation_active_layer_index_range(
   bGPdata *gpd = rna_annotations(ptr);
 
   *min = 0;
-  *max = max_ii(0, BLI_listbase_count(&gpd->layers) - 1);
+  *max = max_ii(0, gpd->layers.count() - 1);
 
   *softmin = *min;
   *softmax = *max;
@@ -226,7 +239,7 @@ static const EnumPropertyItem *rna_annotation_active_layer_itemf(bContext *C,
   }
 
   /* Existing layers */
-  for (gpl = static_cast<bGPDlayer *>(gpd->layers.first), i = 0; gpl; gpl = gpl->next, i++) {
+  for (gpl = gpd->layers.first(), i = 0; gpl; gpl = gpl->next, i++) {
     item_tmp.identifier = gpl->info;
     item_tmp.name = gpl->info;
     item_tmp.value = i;
@@ -243,7 +256,203 @@ static const EnumPropertyItem *rna_annotation_active_layer_itemf(bContext *C,
   return item;
 }
 
+static bGPDstroke *rna_annotation_stroke_new(bGPDframe *frame)
+{
+  /* Use MEM_new<T> for struct allocation. */
+  bGPDstroke *stroke = MEM_new<bGPDstroke>("gp_stroke");
+  if (stroke == nullptr) {
+    return nullptr;
+  }
+
+  /* Set some default values. */
+  stroke->thickness = 1;
+  stroke->fill_opacity_fac = 1.0f;
+  stroke->hardness = 1.0f;
+  stroke->uv_scale = 1.0f;
+  stroke->flag = GP_STROKE_3DSPACE;
+  stroke->mat_nr = 0;
+  stroke->caps[0] = GP_STROKE_CAP_ROUND;
+  stroke->caps[1] = GP_STROKE_CAP_ROUND;
+
+  BLI_addtail(&frame->strokes, stroke);
+  WM_main_add_notifier(NC_GPENCIL | ND_DATA, nullptr);
+  return stroke;
+}
+
+static void rna_annotation_stroke_remove(bGPDframe *frame,
+                                         ReportList *reports,
+                                         PointerRNA *stroke_ptr)
+{
+  bGPDstroke *stroke = static_cast<bGPDstroke *>(stroke_ptr->data);
+
+  if (BLI_findindex(&frame->strokes, stroke) == -1) {
+    BKE_reportf(reports, RPT_ERROR, "Stroke not found in frame");
+    return;
+  }
+
+  BLI_remlink(&frame->strokes, stroke);
+  BKE_annotations_free_stroke(stroke);
+
+  /* Clear ptrs. */
+  stroke_ptr->data = nullptr;
+  stroke_ptr->type = nullptr;
+
+  WM_main_add_notifier(NC_GPENCIL | ND_DATA, nullptr);
+}
+
+static void rna_annotation_stroke_point_add(bGPDstroke *stroke,
+                                            const int count,
+                                            const float pressure,
+                                            const float strength)
+{
+  /* Count is always >=1(RNA min set to 1). */
+  if (count <= 0) {
+    return;
+  }
+
+  const int old_count = stroke->totpoints;
+  const int new_count = old_count + count;
+
+  bGPDspoint *old_points = stroke->points;
+  stroke->points = MEM_new_array<bGPDspoint>(new_count, "gp_stroke_points");
+
+  /* Copy existing points using assignment (void* cast to avoid -Wclass-memaccess). */
+  if (old_points && old_count > 0) {
+    uninitialized_move_n(old_points, old_count, stroke->points);
+  }
+
+  for (int i = old_count; i < new_count; i++) {
+    bGPDspoint *pt = &stroke->points[i];
+    pt->pressure = pressure;
+    pt->strength = strength;
+    pt->time = 0.0f;
+    pt->x = 0.0f;
+    pt->y = 0.0f;
+    pt->z = 0.0f;
+  }
+
+  if (old_points) {
+    MEM_delete(old_points);
+  }
+
+  stroke->totpoints = new_count;
+
+  WM_main_add_notifier(NC_GPENCIL | ND_DATA, nullptr);
+}
+
+static void rna_annotation_stroke_point_remove(bGPDstroke *stroke,
+                                               ReportList *reports,
+                                               const int index)
+{
+  if (stroke->totpoints <= 0) {
+    BKE_report(reports, RPT_ERROR, "Stroke has no points");
+    return;
+  }
+
+  if (index < 0 || index >= stroke->totpoints) {
+    BKE_reportf(reports, RPT_ERROR, "Index %d out of range [0, %d]", index, stroke->totpoints - 1);
+    return;
+  }
+
+  if (stroke->totpoints == 1) {
+    BKE_report(reports, RPT_ERROR, "Cannot remove last point from stroke");
+    return;
+  }
+
+  const int new_count = stroke->totpoints - 1;
+
+  bGPDspoint *old_points = stroke->points;
+  stroke->points = MEM_new_array<bGPDspoint>(new_count, "gp_stroke_points");
+
+  /* Copy points before removed index. */
+  if (index > 0) {
+    uninitialized_move_n(old_points, index, stroke->points);
+  }
+
+  /* Copy points after removed index. */
+  if (index < new_count) {
+    uninitialized_move_n(&old_points[index + 1], new_count - index, &stroke->points[index]);
+  }
+
+  MEM_delete(old_points);
+
+  stroke->totpoints = new_count;
+
+  WM_main_add_notifier(NC_GPENCIL | ND_DATA, nullptr);
+}
+
+}  // namespace blender
+
 #else
+
+namespace blender {
+
+static void rna_def_annotation_strokes_api(BlenderRNA *brna, PropertyRNA *cprop)
+{
+  StructRNA *srna;
+  PropertyRNA *parm;
+  FunctionRNA *func;
+
+  RNA_def_property_srna(cprop, "AnnotationStrokes");
+  srna = RNA_def_struct(brna, "AnnotationStrokes", nullptr);
+  RNA_def_struct_sdna(srna, "bGPDframe");
+  RNA_def_struct_ui_text(srna, "Annotation Strokes", "Collection of annotation strokes");
+
+  func = RNA_def_function(srna, "new", "rna_annotation_stroke_new");
+  RNA_def_function_ui_description(func, "Add a new annotation stroke");
+  parm = RNA_def_pointer(func, "stroke", "AnnotationStroke", "", "The newly created stroke");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, parm);
+
+  func = RNA_def_function(srna, "remove", "rna_annotation_stroke_remove");
+  RNA_def_function_ui_description(func, "Remove an annotation stroke");
+  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  parm = RNA_def_pointer(func, "stroke", "AnnotationStroke", "", "The stroke to remove");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+}
+
+static void rna_def_annotation_stroke_points_api(BlenderRNA *brna, PropertyRNA *cprop)
+{
+  StructRNA *srna;
+  PropertyRNA *parm;
+  FunctionRNA *func;
+
+  RNA_def_property_srna(cprop, "AnnotationStrokePoints");
+  srna = RNA_def_struct(brna, "AnnotationStrokePoints", nullptr);
+  RNA_def_struct_sdna(srna, "bGPDstroke");
+  RNA_def_struct_ui_text(
+      srna, "Annotation Stroke Points", "Collection of annotation stroke points");
+
+  func = RNA_def_function(srna, "add", "rna_annotation_stroke_point_add");
+  RNA_def_function_ui_description(func, "Add point(s) to the stroke");
+  parm = RNA_def_int(func, "count", 1, 1, INT_MAX, "Count", "Number of points to add", 1, 100);
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_float(func,
+                "pressure",
+                1.0f,
+                0.0f,
+                FLT_MAX,
+                "Pressure",
+                "Pressure/radius for new points",
+                0.0f,
+                10.0f);
+  RNA_def_float(func,
+                "strength",
+                1.0f,
+                0.0f,
+                1.0f,
+                "Strength",
+                "Color strength/opacity for new points",
+                0.0f,
+                1.0f);
+
+  func = RNA_def_function(srna, "remove", "rna_annotation_stroke_point_remove");
+  RNA_def_function_ui_description(func, "Remove a point from the stroke");
+  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  parm = RNA_def_int(func, "index", 0, 0, INT_MAX, "Index", "Index of point to remove", 0, 10000);
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+}
 
 static void rna_def_annotation_stroke_point(BlenderRNA *brna)
 {
@@ -275,6 +484,25 @@ static void rna_def_annotation_stroke(BlenderRNA *brna)
   RNA_def_property_collection_sdna(prop, nullptr, "points", "totpoints");
   RNA_def_property_struct_type(prop, "AnnotationStrokePoint");
   RNA_def_property_ui_text(prop, "Stroke Points", "Stroke data points");
+  rna_def_annotation_stroke_points_api(brna, prop);
+
+  /* Display Mode. */
+  static const EnumPropertyItem stroke_display_mode_items[] = {
+      {GP_STROKE_3DSPACE, "3DSPACE", 0, "3D Space", "Stroke is in 3D space"},
+      {GP_STROKE_2DSPACE,
+       "2DSPACE",
+       0,
+       "2D Space",
+       "Stroke is in 2D space, locked to the camera view"},
+      {GP_STROKE_2DIMAGE, "2DIMAGE", 0, "2D Image", "Stroke is in 2D image/UV space"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+
+  prop = RNA_def_property(srna, "display_mode", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_bitflag_sdna(prop, nullptr, "flag");
+  RNA_def_property_enum_items(prop, stroke_display_mode_items);
+  RNA_def_property_ui_text(prop, "Display Mode", "Coordinate space that stroke is in");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_DATA, nullptr);
 }
 
 static void rna_def_annotation_frame(BlenderRNA *brna)
@@ -292,6 +520,7 @@ static void rna_def_annotation_frame(BlenderRNA *brna)
   RNA_def_property_collection_sdna(prop, nullptr, "strokes", nullptr);
   RNA_def_property_struct_type(prop, "AnnotationStroke");
   RNA_def_property_ui_text(prop, "Strokes", "Freehand curves defining the sketch on this frame");
+  rna_def_annotation_strokes_api(brna, prop);
 
   /* Frame Number */
   prop = RNA_def_property(srna, "frame_number", PROP_INT, PROP_NONE);
@@ -334,6 +563,7 @@ static void rna_def_annotation_frames_api(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_boolean(func, "active", false, "Active", "");
   parm = RNA_def_pointer(func, "frame", "AnnotationFrame", "", "The newly created frame");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 
   func = RNA_def_function(srna, "remove", "rna_annotation_frame_remove");
@@ -348,6 +578,7 @@ static void rna_def_annotation_frames_api(BlenderRNA *brna, PropertyRNA *cprop)
   parm = RNA_def_pointer(func, "source", "AnnotationFrame", "Source", "The source frame");
   RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func, "copy", "AnnotationFrame", "", "The newly copied frame");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 }
 
@@ -355,9 +586,6 @@ static void rna_def_annotation_layer(BlenderRNA *brna)
 {
   StructRNA *srna;
   PropertyRNA *prop;
-
-  static const float default_onion_color_b[] = {0.302f, 0.851f, 0.302f};
-  static const float default_onion_color_a[] = {0.250f, 0.1f, 1.0f};
 
   srna = RNA_def_struct(brna, "AnnotationLayer", nullptr);
   RNA_def_struct_sdna(srna, "bGPDlayer");
@@ -369,6 +597,7 @@ static void rna_def_annotation_layer(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Info", "Layer name");
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_annotation_layer_info_set");
   RNA_def_struct_name_property(srna, prop);
+  RNA_def_property_editable_func(prop, "rna_ID_owner_editable_if_in_bmain");
   RNA_def_property_update(prop, NC_GPENCIL | ND_DATA | NA_RENAME, "rna_annotation_update");
 
   /* Frames */
@@ -437,7 +666,6 @@ static void rna_def_annotation_layer(BlenderRNA *brna)
   RNA_def_property_float_sdna(prop, nullptr, "gcolor_prev");
   RNA_def_property_array(prop, 3);
   RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_float_array_default(prop, default_onion_color_b);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Before Color", "Base color for ghosts before the active frame");
   RNA_def_property_update(prop, NC_GPENCIL | ND_DATA, "rna_annotation_update");
@@ -446,7 +674,6 @@ static void rna_def_annotation_layer(BlenderRNA *brna)
   RNA_def_property_float_sdna(prop, nullptr, "gcolor_next");
   RNA_def_property_array(prop, 3);
   RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_float_array_default(prop, default_onion_color_a);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "After Color", "Base color for ghosts after the active frame");
   RNA_def_property_update(prop, NC_GPENCIL | ND_DATA, "rna_annotation_update");
@@ -516,6 +743,7 @@ static void rna_def_annotation_layers_api(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "set_active", true, "Set Active", "Set the newly created layer to the active layer");
   parm = RNA_def_pointer(func, "layer", "AnnotationLayer", "", "The newly created layer");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 
   func = RNA_def_function(srna, "remove", "rna_annotation_layer_remove");
@@ -576,5 +804,7 @@ void RNA_def_annotations(BlenderRNA *brna)
   rna_def_annotation_stroke(brna);
   rna_def_annotation_stroke_point(brna);
 }
+
+}  // namespace blender
 
 #endif

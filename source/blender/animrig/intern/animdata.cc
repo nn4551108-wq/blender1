@@ -19,8 +19,8 @@
 
 #include "BLT_translation.hh"
 
-#include "BLI_listbase.h"
-#include "BLI_string_utf8.h"
+#include "BLI_listbase.hh"
+#include "BLI_string_utf8.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
@@ -29,6 +29,7 @@
 #include "DNA_key_types.h"
 #include "DNA_material_types.h"
 #include "DNA_particle_types.h"
+#include "DNA_world_types.h"
 
 #include "RNA_access.hh"
 
@@ -70,15 +71,15 @@ Vector<ID *> find_related_ids(Main &bmain, ID &id)
 
     if (related_id->flag & ID_FLAG_EMBEDDED_DATA) {
       /* No matter the type of embedded ID, their owner can always be added to the related IDs. */
-
-      /* User counting is irrelevant for the logic here, because embedded IDs cannot be shared.
-       * Embedded IDs do exist (sometimes) with a non-zero user count, hence the assertion that the
-       * user count is not greater than 1. */
-      BLI_assert(ID_REAL_USERS(related_id) <= 1);
       ID *owner_id = BKE_id_owner_get(related_id);
-      /* Embedded IDs should always have an owner. */
-      BLI_assert(owner_id != nullptr);
+      BLI_assert_msg(owner_id, "Embedded IDs should always have an owner");
       related_ids.append_non_duplicates(owner_id);
+    }
+
+    /* Check embedded IDs (the animatable ones currently are only node trees). */
+    bNodeTree *node_tree = bke::node_tree_from_id(related_id);
+    if (node_tree) {
+      related_ids.append_non_duplicates(&node_tree->id);
     }
 
     /* No action found on current ID, add related IDs to the ID Vector. */
@@ -88,18 +89,18 @@ Vector<ID *> find_related_ids(Main &bmain, ID &id)
         if (!ob->data) {
           break;
         }
-        ID *data = static_cast<ID *>(ob->data);
+        ID *data = ob->data;
         if (ID_REAL_USERS(data) == 1) {
           related_ids.append_non_duplicates(data);
         }
-        LISTBASE_FOREACH (ParticleSystem *, particle_system, &ob->particlesystem) {
-          if (!particle_system->part) {
+        for (ParticleSystem &particle_system : ob->particlesystem) {
+          if (!particle_system.part) {
             continue;
           }
-          if (ID_REAL_USERS(&particle_system->part->id) != 1) {
+          if (ID_REAL_USERS(&particle_system.part->id) != 1) {
             continue;
           }
-          related_ids.append_non_duplicates(&particle_system->part->id);
+          related_ids.append_non_duplicates(&particle_system.part->id);
         }
         break;
       }
@@ -115,10 +116,6 @@ Vector<ID *> find_related_ids(Main &bmain, ID &id)
 
       case ID_MA: {
         /* Explicitly not relating materials and material users. */
-        Material *mat = reinterpret_cast<Material *>(related_id);
-        if (mat->nodetree && ID_REAL_USERS(&mat->nodetree->id) == 1) {
-          related_ids.append_non_duplicates(&mat->nodetree->id);
-        }
         break;
       }
 
@@ -132,11 +129,11 @@ Vector<ID *> find_related_ids(Main &bmain, ID &id)
         FOREACH_MAIN_LISTBASE_ID_BEGIN (&bmain.objects, object_id) {
           ob = reinterpret_cast<Object *>(object_id);
           bool object_uses_particle_settings = false;
-          LISTBASE_FOREACH (ParticleSystem *, particle_system, &ob->particlesystem) {
-            if (!particle_system->part) {
+          for (ParticleSystem &particle_system : ob->particlesystem) {
+            if (!particle_system.part) {
               continue;
             }
-            if (&particle_system->part->id != related_id) {
+            if (&particle_system.part->id != related_id) {
               continue;
             }
             object_uses_particle_settings = true;
@@ -155,15 +152,10 @@ Vector<ID *> find_related_ids(Main &bmain, ID &id)
       default: {
         /* Just check if the ID is used as object data somewhere. */
         add_object_data_users(bmain, *related_id, related_ids);
-        bNodeTree *node_tree = bke::node_tree_from_id(related_id);
-        if (node_tree && ID_REAL_USERS(&node_tree->id) == 1) {
-          related_ids.append_non_duplicates(&node_tree->id);
-        }
 
         Key *key = BKE_key_from_id(related_id);
         if (key) {
           /* No check for multi user because the shape-key cannot be shared. */
-          BLI_assert(ID_REAL_USERS(&key->id) == 1);
           related_ids.append_non_duplicates(&key->id);
         }
         break;
@@ -251,7 +243,7 @@ bAction *id_action_ensure(Main *bmain, ID *id)
 void animdata_fcurve_delete(AnimData *adt, FCurve *fcu)
 {
   /* - If no AnimData, we've got nowhere to remove the F-Curve from
-   *   (this doesn't guarantee that the F-Curve is in there, but at least we tried
+   *   (this doesn't guarantee that the F-Curve is in there, but at least we tried).
    * - If no F-Curve, there is nothing to remove
    */
   if (ELEM(nullptr, adt, fcu)) {
@@ -344,6 +336,23 @@ const FCurve *fcurve_find_by_rna_path(const AnimData &adt,
   }
 
   return nullptr;
+}
+
+Span<FCurve *> fcurves_for_assigned_action(AnimData *adt)
+{
+  if (!adt || !adt->action) {
+    return {};
+  }
+  return fcurves_for_action_slot(adt->action->wrap(), adt->slot_handle);
+}
+
+Span<const FCurve *> fcurves_for_assigned_action(const AnimData *adt)
+{
+  if (!adt || !adt->action) {
+    return {};
+  }
+  return fcurves_for_action_slot(const_cast<const bAction *>(adt->action)->wrap(),
+                                 adt->slot_handle);
 }
 
 }  // namespace blender::animrig

@@ -11,6 +11,7 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_layer_types.h"
 #include "DNA_material_types.h"
 #include "DNA_node_types.h"
 #include "DNA_text_types.h"
@@ -33,12 +34,12 @@
 #include "BKE_scene_runtime.hh"
 #include "BKE_screen.hh"
 
-#include "BLI_listbase.h"
-#include "BLI_math_vector.h"
+#include "BLI_listbase.hh"
 #include "BLI_math_vector.hh"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -48,6 +49,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "NOD_shader_nodes_inline.hh"
+#include "RE_compositor.hh"
 #include "RE_engine.h"
 #include "RE_pipeline.h"
 
@@ -66,9 +68,9 @@
 
 #include "UI_view2d.hh"
 
-#include "GPU_capabilities.hh"
 #include "GPU_material.hh"
 
+#include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
 
 #include "NOD_composite.hh"
@@ -78,374 +80,9 @@
 #include "NOD_texture.h"
 #include "node_intern.hh" /* own include */
 
-#include "COM_compositor.hh"
-#include "COM_context.hh"
-#include "COM_profiler.hh"
+namespace blender {
 
-namespace blender::ed::space_node {
-
-#define USE_ESC_COMPO
-
-/* -------------------------------------------------------------------- */
-/** \name Composite Job Manager
- * \{ */
-
-struct CompoJob {
-  /* Input parameters. */
-  Main *bmain;
-  Scene *scene;
-  ViewLayer *view_layer;
-  bNodeTree *ntree;
-  /* Evaluated state/ */
-  Depsgraph *compositor_depsgraph;
-  bNodeTree *localtree;
-  /* Render instance. */
-  Render *re;
-  /* Job system integration. */
-  const bool *stop;
-  bool *do_update;
-  float *progress;
-  bool cancelled;
-
-  compositor::Profiler profiler;
-  compositor::OutputTypes needed_outputs;
-};
-
-float node_socket_calculate_height(const bNodeSocket &socket)
-{
-  float sock_height = NODE_SOCKSIZE;
-  if (socket.flag & SOCK_MULTI_INPUT) {
-    sock_height += max_ii(NODE_MULTI_INPUT_LINK_GAP * 0.5f * socket.runtime->total_inputs,
-                          NODE_SOCKSIZE);
-  }
-  return sock_height;
-}
-
-float2 node_link_calculate_multi_input_position(const float2 &socket_position,
-                                                const int index,
-                                                const int total_inputs)
-{
-  const float offset = (total_inputs * NODE_MULTI_INPUT_LINK_GAP - NODE_MULTI_INPUT_LINK_GAP) *
-                       0.5f;
-  return {socket_position.x, socket_position.y - offset + index * NODE_MULTI_INPUT_LINK_GAP};
-}
-
-/* Called by compositor, only to check job 'stop' value. */
-static bool compo_breakjob(void *cjv)
-{
-  CompoJob *cj = (CompoJob *)cjv;
-
-  /* Without G.is_break 'ESC' won't quit - which annoys users. */
-  return (*(cj->stop)
-#ifdef USE_ESC_COMPO
-          || G.is_break
-#endif
-  );
-}
-
-/* Called by compositor, #wmJob sends notifier. */
-static void compo_statsdrawjob(void *cjv, const char * /*str*/)
-{
-  CompoJob *cj = (CompoJob *)cjv;
-
-  *(cj->do_update) = true;
-}
-
-/* Called by compositor, wmJob sends notifier. */
-static void compo_redrawjob(void *cjv)
-{
-  CompoJob *cj = (CompoJob *)cjv;
-
-  *(cj->do_update) = true;
-}
-
-static void compo_freejob(void *cjv)
-{
-  CompoJob *cj = (CompoJob *)cjv;
-
-  if (cj->localtree) {
-    /* Merge back node previews, only for completed jobs. */
-    if (!cj->cancelled) {
-      bke::node_tree_local_merge(cj->bmain, cj->localtree, cj->ntree);
-    }
-
-    bke::node_tree_free_tree(*cj->localtree);
-    MEM_freeN(cj->localtree);
-  }
-
-  MEM_delete(cj);
-}
-
-/* Only now we copy the nodetree, so adding many jobs while
- * sliding buttons doesn't frustrate. */
-static void compo_initjob(void *cjv)
-{
-  CompoJob *cj = (CompoJob *)cjv;
-  Main *bmain = cj->bmain;
-  Scene *scene = cj->scene;
-  ViewLayer *view_layer = cj->view_layer;
-
-  bke::CompositorRuntime &compositor_runtime = scene->runtime->compositor;
-
-  if (!compositor_runtime.preview_depsgraph) {
-    compositor_runtime.preview_depsgraph = DEG_graph_new(
-        bmain, scene, view_layer, DAG_EVAL_RENDER);
-    DEG_debug_name_set(compositor_runtime.preview_depsgraph, "COMPOSITOR");
-  }
-
-  /* Update the viewer layer of the compositor since it changed since the depsgraph was created. */
-  if (DEG_get_input_view_layer(compositor_runtime.preview_depsgraph) != view_layer) {
-    DEG_graph_replace_owners(compositor_runtime.preview_depsgraph, bmain, scene, view_layer);
-    DEG_graph_tag_relations_update(compositor_runtime.preview_depsgraph);
-  }
-
-  cj->compositor_depsgraph = compositor_runtime.preview_depsgraph;
-  DEG_graph_build_for_compositor_preview(cj->compositor_depsgraph, cj->ntree);
-
-  /* NOTE: Don't update animation to preserve unkeyed changes, this means can not use
-   * evaluate_on_framechange. */
-  DEG_evaluate_on_refresh(cj->compositor_depsgraph);
-
-  bNodeTree *ntree_eval = DEG_get_evaluated(cj->compositor_depsgraph, cj->ntree);
-
-  cj->localtree = bke::node_tree_localize(ntree_eval, nullptr);
-
-  cj->re = RE_NewInteractiveCompositorRender(scene);
-  if (scene->r.compositor_device == SCE_COMPOSITOR_DEVICE_GPU) {
-    RE_display_ensure_gpu_context(cj->re);
-  }
-}
-
-/* Called before redraw notifiers, it moves finished previews over. */
-static void compo_updatejob(void * /*cjv*/)
-{
-  WM_main_add_notifier(NC_SCENE | ND_COMPO_RESULT, nullptr);
-}
-
-static void compo_progressjob(void *cjv, float progress)
-{
-  CompoJob *cj = (CompoJob *)cjv;
-
-  *(cj->progress) = progress;
-}
-
-/* Only this runs inside thread. */
-static void compo_startjob(void *cjv, wmJobWorkerStatus *worker_status)
-{
-  CompoJob *cj = (CompoJob *)cjv;
-  bNodeTree *ntree = cj->localtree;
-  Scene *scene = DEG_get_evaluated_scene(cj->compositor_depsgraph);
-
-  cj->stop = &worker_status->stop;
-  cj->do_update = &worker_status->do_update;
-  cj->progress = &worker_status->progress;
-
-  ntree->runtime->test_break = compo_breakjob;
-  ntree->runtime->tbh = cj;
-  ntree->runtime->stats_draw = compo_statsdrawjob;
-  ntree->runtime->sdh = cj;
-  ntree->runtime->progress = compo_progressjob;
-  ntree->runtime->prh = cj;
-  ntree->runtime->update_draw = compo_redrawjob;
-  ntree->runtime->udh = cj;
-
-  BKE_callback_exec_id(cj->bmain, &cj->scene->id, BKE_CB_EVT_COMPOSITE_PRE);
-
-  if ((scene->r.scemode & R_MULTIVIEW) == 0) {
-    COM_execute(cj->re, &scene->r, scene, ntree, "", nullptr, &cj->profiler, cj->needed_outputs);
-  }
-  else {
-    LISTBASE_FOREACH (SceneRenderView *, srv, &scene->r.views) {
-      if (BKE_scene_multiview_is_render_view_active(&scene->r, srv) == false) {
-        continue;
-      }
-      COM_execute(
-          cj->re, &scene->r, scene, ntree, srv->name, nullptr, &cj->profiler, cj->needed_outputs);
-    }
-  }
-
-  ntree->runtime->test_break = nullptr;
-  ntree->runtime->stats_draw = nullptr;
-  ntree->runtime->progress = nullptr;
-}
-
-static void compo_canceljob(void *cjv)
-{
-  CompoJob *cj = (CompoJob *)cjv;
-  Main *bmain = cj->bmain;
-  Scene *scene = cj->scene;
-  BKE_callback_exec_id(bmain, &scene->id, BKE_CB_EVT_COMPOSITE_CANCEL);
-  cj->cancelled = true;
-
-  scene->runtime->compositor.per_node_execution_time = cj->profiler.get_nodes_evaluation_times();
-}
-
-static void compo_completejob(void *cjv)
-{
-  CompoJob *cj = (CompoJob *)cjv;
-  Main *bmain = cj->bmain;
-  Scene *scene = cj->scene;
-  BKE_callback_exec_id(bmain, &scene->id, BKE_CB_EVT_COMPOSITE_POST);
-
-  scene->runtime->compositor.per_node_execution_time = cj->profiler.get_nodes_evaluation_times();
-}
-
-/** \} */
-
-}  // namespace blender::ed::space_node
-
-/* -------------------------------------------------------------------- */
-/** \name Composite Job C API
- * \{ */
-
-/* Identify if the compositor can run. Currently, this only checks if the compositor is set to GPU
- * and the render size exceeds what can be allocated as a texture in it. */
-static bool is_compositing_possible(const bContext *C)
-{
-  Scene *scene = CTX_data_scene(C);
-  /* CPU compositor can always run. */
-  if (scene->r.compositor_device != SCE_COMPOSITOR_DEVICE_GPU) {
-    return true;
-  }
-
-  int width, height;
-  BKE_render_resolution(&scene->r, false, &width, &height);
-  if (!GPU_is_safe_texture_size(width, height)) {
-    WM_global_report(RPT_ERROR, "Render size too large for GPU, use CPU compositor instead");
-    return false;
-  }
-
-  return true;
-}
-
-/* Returns the compositor outputs that need to be computed because their result is visible to the
- * user or required by the render pipeline. */
-static blender::compositor::OutputTypes get_compositor_needed_outputs(const bContext *C,
-                                                                      Scene *scene_owner)
-{
-  blender::compositor::OutputTypes needed_outputs = blender::compositor::OutputTypes::None;
-
-  wmWindowManager *window_manager = CTX_wm_manager(C);
-  LISTBASE_FOREACH (wmWindow *, window, &window_manager->windows) {
-    bScreen *screen = WM_window_get_active_screen(window);
-    LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-      SpaceLink *space_link = static_cast<SpaceLink *>(area->spacedata.first);
-      if (!space_link || !ELEM(space_link->spacetype, SPACE_NODE, SPACE_IMAGE)) {
-        continue;
-      }
-      if (space_link->spacetype == SPACE_NODE) {
-        const SpaceNode *space_node = reinterpret_cast<const SpaceNode *>(space_link);
-        if (space_node->flag & SNODE_BACKDRAW) {
-          needed_outputs |= blender::compositor::OutputTypes::Viewer;
-        }
-        if (space_node->overlay.flag & SN_OVERLAY_SHOW_PREVIEWS) {
-          needed_outputs |= blender::compositor::OutputTypes::Previews;
-        }
-      }
-      else if (space_link->spacetype == SPACE_IMAGE) {
-        const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(space_link);
-        Image *image = ED_space_image(space_image);
-        if (!image || image->source != IMA_SRC_VIEWER) {
-          continue;
-        }
-        /* Do not override the Render Result if compositing is disabled in the render pipeline or
-         * if the sequencer is enabled. */
-        if (image->type == IMA_TYPE_R_RESULT && scene_owner->r.scemode & R_DOCOMP &&
-            !RE_seq_render_active(scene_owner, &scene_owner->r))
-        {
-          needed_outputs |= blender::compositor::OutputTypes::Composite;
-        }
-        else if (image->type == IMA_TYPE_COMPOSITE) {
-          needed_outputs |= blender::compositor::OutputTypes::Viewer;
-        }
-      }
-      else if (space_link->spacetype == SPACE_SEQ) {
-        const SpaceSeq *space_sequencer = reinterpret_cast<const SpaceSeq *>(space_link);
-        if (ELEM(space_sequencer->view, SEQ_VIEW_PREVIEW, SEQ_VIEW_SEQUENCE_PREVIEW)) {
-          needed_outputs |= blender::compositor::OutputTypes::Viewer;
-        }
-      }
-
-      /* All outputs are already needed, return early. */
-      if (needed_outputs ==
-          (blender::compositor::OutputTypes::Composite | blender::compositor::OutputTypes::Viewer |
-           blender::compositor::OutputTypes::Previews))
-      {
-        return needed_outputs;
-      }
-    }
-  }
-
-  return needed_outputs;
-}
-
-void ED_node_composite_job(const bContext *C, bNodeTree *nodetree, Scene *scene_owner)
-{
-  /* None of the outputs are needed except maybe previews, so no need to execute the compositor.
-   * Previews are not considered because they are a secondary output that needs another output to
-   * be computed with. */
-  blender::compositor::OutputTypes needed_outputs = get_compositor_needed_outputs(C, scene_owner);
-  if (ELEM(needed_outputs,
-           blender::compositor::OutputTypes::None,
-           blender::compositor::OutputTypes::Previews))
-  {
-    return;
-  }
-
-  using namespace blender::ed::space_node;
-
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-
-  if (!is_compositing_possible(C)) {
-    return;
-  }
-
-  /* See #32272. */
-  if (G.is_rendering) {
-    return;
-  }
-
-#ifdef USE_ESC_COMPO
-  G.is_break = false;
-#endif
-
-  BKE_image_backup_render(
-      scene, BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result"), false);
-
-  wmJob *wm_job = WM_jobs_get(CTX_wm_manager(C),
-                              CTX_wm_window(C),
-                              scene_owner,
-                              "Compositing...",
-                              WM_JOB_EXCL_RENDER | WM_JOB_PROGRESS,
-                              WM_JOB_TYPE_COMPOSITE);
-  CompoJob *cj = MEM_new<CompoJob>("compo job");
-
-  /* Custom data for preview thread. */
-  cj->bmain = bmain;
-  cj->scene = scene;
-  cj->view_layer = view_layer;
-  cj->ntree = nodetree;
-  cj->needed_outputs = needed_outputs;
-
-  /* Set up job. */
-  WM_jobs_customdata_set(wm_job, cj, compo_freejob);
-  WM_jobs_timer(wm_job, 0.1, NC_SCENE | ND_COMPO_RESULT, NC_SCENE | ND_COMPO_RESULT);
-  WM_jobs_callbacks_ex(wm_job,
-                       compo_startjob,
-                       compo_initjob,
-                       compo_updatejob,
-                       nullptr,
-                       compo_completejob,
-                       compo_canceljob);
-
-  WM_jobs_start(CTX_wm_manager(C), wm_job);
-}
-
-/** \} */
-
-namespace blender::ed::space_node {
+namespace ed::space_node {
 
 /* -------------------------------------------------------------------- */
 /** \name Composite Poll & Utility Functions
@@ -475,13 +112,13 @@ bool composite_node_editable(bContext *C)
 
 /** \} */
 
-}  // namespace blender::ed::space_node
+}  // namespace ed::space_node
 
 /* -------------------------------------------------------------------- */
 /** \name Node Editor Public API Functions
  * \{ */
 
-void ED_node_set_tree_type(SpaceNode *snode, blender::bke::bNodeTreeType *typeinfo)
+void ED_node_set_tree_type(SpaceNode *snode, bke::bNodeTreeType *typeinfo)
 {
   if (typeinfo) {
     STRNCPY_UTF8(snode->tree_idname, typeinfo->idname.c_str());
@@ -530,26 +167,26 @@ void ED_node_texture_default(const bContext *C, Tex *tex)
     return;
   }
 
-  tex->nodetree = blender::bke::node_tree_add_tree_embedded(
-      nullptr, &tex->id, "Texture Nodetree", ntreeType_Texture->idname);
+  tex->nodetree = bke::node_tree_add_tree_embedded(
+      nullptr, &tex->id, "Texture Nodetree", ntreeType_Texture->idname.ref());
 
-  bNode *out = blender::bke::node_add_static_node(C, *tex->nodetree, TEX_NODE_OUTPUT);
+  bNode *out = bke::node_add_static_node(C, *tex->nodetree, TEX_NODE_OUTPUT);
   out->location[0] = 300.0f;
   out->location[1] = 300.0f;
 
-  bNode *in = blender::bke::node_add_static_node(C, *tex->nodetree, TEX_NODE_CHECKER);
+  bNode *in = bke::node_add_static_node(C, *tex->nodetree, TEX_NODE_CHECKER);
   in->location[0] = 10.0f;
   in->location[1] = 300.0f;
-  blender::bke::node_set_active(*tex->nodetree, *in);
+  bke::node_set_active(*tex->nodetree, *in);
 
-  bNodeSocket *fromsock = (bNodeSocket *)in->outputs.first;
-  bNodeSocket *tosock = (bNodeSocket *)out->inputs.first;
-  blender::bke::node_add_link(*tex->nodetree, *in, *fromsock, *out, *tosock);
+  bNodeSocket *fromsock = in->outputs.first();
+  bNodeSocket *tosock = out->inputs.first();
+  bke::node_add_link(*tex->nodetree, *in, *fromsock, *out, *tosock);
 
   BKE_ntree_update_after_single_tree_change(*CTX_data_main(C), *tex->nodetree);
 }
 
-namespace blender::ed::space_node {
+namespace ed::space_node {
 
 void snode_set_context(const bContext &C)
 {
@@ -587,7 +224,7 @@ void snode_set_context(const bContext &C)
   }
 
   if (snode->nodetree != ntree || snode->id != id || snode->from != from ||
-      (snode->treepath.last == nullptr && ntree))
+      (snode->treepath.last() == nullptr && ntree))
   {
     ScrArea *area = CTX_wm_area(&C);
     ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
@@ -595,7 +232,7 @@ void snode_set_context(const bContext &C)
   }
 }
 
-}  // namespace blender::ed::space_node
+}  // namespace ed::space_node
 
 void ED_node_set_active(
     Main *bmain, SpaceNode *snode, bNodeTree *ntree, bNode *node, bool *r_active_texture_changed)
@@ -604,7 +241,7 @@ void ED_node_set_active(
     *r_active_texture_changed = false;
   }
 
-  blender::bke::node_set_active(*ntree, *node);
+  bke::node_set_active(*ntree, *node);
   if (node->type_legacy == NODE_GROUP) {
     return;
   }
@@ -649,18 +286,19 @@ void ED_node_set_active(
 
     if (node->flag & NODE_ACTIVE_TEXTURE) {
       /* If active texture changed, free GLSL materials. */
-      LISTBASE_FOREACH (Material *, ma, &bmain->materials) {
-        if (ma->nodetree && blender::bke::node_tree_contains_tree(*ma->nodetree, *ntree)) {
-          GPU_material_free(&ma->gpumaterial);
+      for (Material &ma : bmain->materials) {
+        if (ma.nodetree && bke::node_tree_contains_tree(*ma.nodetree, *ntree)) {
+          GPU_material_free(&ma.gpumaterial);
 
           /* Sync to active texpaint slot, otherwise we can end up painting on a different slot
            * than we are looking at. */
-          if (ma->texpaintslot) {
-            if (node->id != nullptr && GS(node->id->name) == ID_IM) {
-              Image *image = (Image *)node->id;
-              for (int i = 0; i < ma->tot_slots; i++) {
-                if (ma->texpaintslot[i].ima == image) {
-                  ma->paint_active_slot = i;
+          if (ma.texpaintslot) {
+            if (node->id != nullptr && node->id->id_type() == ID_IM) {
+              Image *image = id_cast<Image *>(node->id);
+              for (int i = 0; i < ma.tot_slots; i++) {
+                if (ma.texpaintslot[i].ima == image) {
+                  ma.paint_active_slot = i;
+                  DEG_id_tag_update(&ma.id, ID_RECALC_SYNC_TO_EVAL);
                 }
               }
             }
@@ -668,17 +306,17 @@ void ED_node_set_active(
         }
       }
 
-      LISTBASE_FOREACH (World *, wo, &bmain->worlds) {
-        if (wo->nodetree && blender::bke::node_tree_contains_tree(*wo->nodetree, *ntree)) {
-          GPU_material_free(&wo->gpumaterial);
+      for (World &wo : bmain->worlds) {
+        if (wo.nodetree && bke::node_tree_contains_tree(*wo.nodetree, *ntree)) {
+          GPU_material_free(&wo.gpumaterial);
         }
       }
 
       /* Sync to Image Editor under the following conditions:
        * - current image is not pinned
        * - current image is not a Render Result or ViewerNode (want to keep looking at these) */
-      if (node->id != nullptr && GS(node->id->name) == ID_IM) {
-        Image *image = (Image *)node->id;
+      if (node->id != nullptr && node->id->id_type() == ID_IM) {
+        Image *image = id_cast<Image *>(node->id);
         ED_space_image_sync(bmain, image, true);
       }
 
@@ -720,7 +358,7 @@ void ED_node_set_active(
         }
         node->flag |= NODE_DO_OUTPUT;
       }
-      blender::ed::viewer_path::activate_geometry_node(*bmain, *snode, *node);
+      ed::viewer_path::activate_geometry_node(*bmain, *snode, *node);
     }
   }
 }
@@ -736,13 +374,14 @@ void ED_node_post_apply_transform(bContext * /*C*/, bNodeTree * /*ntree*/)
 
 /** \} */
 
-namespace blender::ed::space_node {
+namespace ed::space_node {
 
 /* -------------------------------------------------------------------- */
 /** \name Node Generic
  * \{ */
 
-static bool socket_is_occluded(const float2 &location,
+static bool socket_is_occluded(const float2 &cursor,
+                               const bNodeSocket &socket,
                                const bNode &node_the_socket_belongs_to,
                                const Span<bNode *> sorted_nodes)
 {
@@ -752,10 +391,26 @@ static bool socket_is_occluded(const float2 &location,
       return false;
     }
 
-    rctf socket_hitbox;
-    const float socket_hitbox_radius = NODE_SOCKSIZE - 0.1f * U.widget_unit;
-    BLI_rctf_init_pt_radius(&socket_hitbox, location, socket_hitbox_radius);
-    if (BLI_rctf_inside_rctf(&node->runtime->draw_bounds, &socket_hitbox)) {
+    if (BLI_rctf_isect_pt_v(&node->runtime->draw_bounds, cursor)) {
+      /* The cursor actually hovers over a node in front of the socket. */
+      return true;
+    }
+
+    /* The hit-box of the socket is larger than the socket symbol to make dragging links easier. So
+     * we check if the socket is fully occluded to prevent dragging links from behind nodes.
+     * Subtract some tolerance to avoid picking the socket when it's only barely visible.
+     */
+    const float2 &location = socket.runtime->location;
+    const float tolerance = 0.1f * U.widget_unit;
+    const float half_width = NODE_SOCKSIZE - tolerance;
+    const float half_height = node_socket_calculate_height(socket) - tolerance;
+
+    const rctf socket_bounds = {location.x - half_width,
+                                location.x + half_width,
+                                location.y - half_height,
+                                location.y + half_height};
+
+    if (BLI_rctf_inside_rctf(&node->runtime->draw_bounds, &socket_bounds)) {
       return true;
     }
   }
@@ -768,30 +423,38 @@ static bool socket_is_occluded(const float2 &location,
 /** \name Node Size Widget Operator
  * \{ */
 
-struct NodeSizeWidget {
-  float mxstart, mystart;
+struct NodeResizeData {
+  bNode *node;
   float oldlocx, oldlocy;
   float oldwidth, oldheight;
+};
+
+struct NodeSizeWidget {
+  float mxstart, mystart;
+  Vector<NodeResizeData> nodes_data;
   int directions;
   bool precision, snap_to_grid;
 };
 
-static void node_resize_init(
-    bContext *C, wmOperator *op, const float2 &cursor, const bNode *node, NodeResizeDirection dir)
+static void node_resize_init(bContext *C,
+                             wmOperator *op,
+                             const float2 &cursor,
+                             const VectorSet<bNode *> &nodes,
+                             NodeResizeDirection dir)
 {
   Scene *scene = CTX_data_scene(C);
-  NodeSizeWidget *nsw = MEM_callocN<NodeSizeWidget>(__func__);
+  NodeSizeWidget *nsw = MEM_new<NodeSizeWidget>(__func__);
 
   op->customdata = nsw;
 
   nsw->mxstart = cursor.x;
   nsw->mystart = cursor.y;
 
-  /* store old */
-  nsw->oldlocx = node->location[0];
-  nsw->oldlocy = node->location[1];
-  nsw->oldwidth = node->width;
-  nsw->oldheight = node->height;
+  for (bNode *node : nodes) {
+    nsw->nodes_data.append(
+        {node, node->location[0], node->location[1], node->width, node->height});
+  }
+
   nsw->directions = dir;
   nsw->snap_to_grid = scene->toolsettings->snap_flag_node;
 
@@ -802,22 +465,21 @@ static void node_resize_init(
 
 static void node_resize_exit(bContext *C, wmOperator *op, bool cancel)
 {
-  NodeSizeWidget *nsw = (NodeSizeWidget *)op->customdata;
+  NodeSizeWidget *nsw = static_cast<NodeSizeWidget *>(op->customdata);
 
   WM_cursor_modal_restore(CTX_wm_window(C));
 
   /* Restore old data on cancel. */
   if (cancel) {
-    SpaceNode *snode = CTX_wm_space_node(C);
-    bNode *node = bke::node_get_active(*snode->edittree);
-
-    node->location[0] = nsw->oldlocx;
-    node->location[1] = nsw->oldlocy;
-    node->width = nsw->oldwidth;
-    node->height = nsw->oldheight;
+    for (const NodeResizeData &rd : nsw->nodes_data) {
+      rd.node->location[0] = rd.oldlocx;
+      rd.node->location[1] = rd.oldlocy;
+      rd.node->width = rd.oldwidth;
+      rd.node->height = rd.oldheight;
+    }
   }
 
-  MEM_freeN(nsw);
+  MEM_delete(nsw);
   op->customdata = nullptr;
 }
 
@@ -851,12 +513,11 @@ wmKeyMap *node_resize_modal_keymap(wmKeyConfig *keyconf)
   return keymap;
 }
 
-/* Compute the nearest 1D coordinate corresponding to the nearest grid in node editors. */
-static float nearest_node_grid_coord(float co)
+float nearest_node_grid_coord(float co)
 {
   /* Size and location of nodes are independent of UI scale, so grid size should be independent of
    * UI scale as well. */
-  float grid_size = grid_size_get() / UI_SCALE_FAC;
+  float grid_size = NODE_GRID_UNIT;
   float rest = fmod(co, grid_size);
   float offset = rest - grid_size / 2 >= 0 ? grid_size : 0;
 
@@ -867,8 +528,7 @@ static wmOperatorStatus node_resize_modal(bContext *C, wmOperator *op, const wmE
 {
   SpaceNode *snode = CTX_wm_space_node(C);
   ARegion *region = CTX_wm_region(C);
-  bNode *node = bke::node_get_active(*snode->edittree);
-  NodeSizeWidget *nsw = (NodeSizeWidget *)op->customdata;
+  NodeSizeWidget *nsw = static_cast<NodeSizeWidget *>(op->customdata);
 
   if (event->type == EVT_MODAL_MAP) {
     switch (NodeResizeAction(event->val)) {
@@ -897,10 +557,11 @@ static wmOperatorStatus node_resize_modal(bContext *C, wmOperator *op, const wmE
       const float dx = (mx - nsw->mxstart) / UI_SCALE_FAC;
       const float dy = (my - nsw->mystart) / UI_SCALE_FAC;
 
-      if (node) {
+      for (NodeResizeData &rd : nsw->nodes_data) {
+        bNode *node = rd.node;
         float *pwidth = &node->width;
         float *pheight = &node->height;
-        float oldwidth = nsw->oldwidth;
+        float oldwidth = rd.oldwidth;
         float widthmin = node->typeinfo->minwidth;
         float widthmax = node->typeinfo->maxwidth;
 
@@ -914,7 +575,7 @@ static wmOperatorStatus node_resize_modal(bContext *C, wmOperator *op, const wmE
             CLAMP(*pwidth, widthmin, widthmax);
           }
           if (nsw->directions & NODE_RESIZE_LEFT) {
-            float locmax = nsw->oldlocx + oldwidth;
+            float locmax = rd.oldlocx + oldwidth;
             *pwidth = oldwidth - dx;
 
             if (nsw->snap_to_grid) {
@@ -926,12 +587,12 @@ static wmOperatorStatus node_resize_modal(bContext *C, wmOperator *op, const wmE
         }
 
         /* Height works the other way round. */
-        {
+        if (node->is_frame()) {
           float heightmin = UI_SCALE_FAC * node->typeinfo->minheight;
           float heightmax = UI_SCALE_FAC * node->typeinfo->maxheight;
           if (nsw->directions & NODE_RESIZE_TOP) {
-            float locmin = nsw->oldlocy - nsw->oldheight;
-            *pheight = nsw->oldheight + dy;
+            float locmin = rd.oldlocy - rd.oldheight;
+            *pheight = rd.oldheight + dy;
 
             if (nsw->snap_to_grid) {
               *pheight = nearest_node_grid_coord(*pheight);
@@ -940,7 +601,7 @@ static wmOperatorStatus node_resize_modal(bContext *C, wmOperator *op, const wmE
             node->location[1] = locmin + *pheight;
           }
           if (nsw->directions & NODE_RESIZE_BOTTOM) {
-            *pheight = nsw->oldheight - dy;
+            *pheight = rd.oldheight - dy;
 
             if (nsw->snap_to_grid) {
               *pheight = nearest_node_grid_coord(*pheight);
@@ -977,23 +638,26 @@ static wmOperatorStatus node_resize_invoke(bContext *C, wmOperator *op, const wm
 {
   SpaceNode *snode = CTX_wm_space_node(C);
   ARegion *region = CTX_wm_region(C);
-  const bNode *node = bke::node_get_active(*snode->edittree);
-
-  if (node == nullptr) {
-    return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
-  }
 
   /* Convert mouse coordinates to `v2d` space. */
   float2 cursor;
   int2 mval;
   WM_event_drag_start_mval(event, region, mval);
   ui::view2d_region_to_view(&region->v2d, mval.x, mval.y, &cursor.x, &cursor.y);
+
+  /* Use the hovered node to determine the resize direction.
+   * This node may not be the active one if multiple nodes are selected. */
+  const bNode *node = node_under_mouse_get(*snode, cursor);
+  if (node == nullptr) {
+    return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
+  }
+
   const NodeResizeDirection dir = node_get_resize_direction(*snode, node, cursor.x, cursor.y);
   if (dir == NODE_RESIZE_NONE) {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
-  node_resize_init(C, op, cursor, node, dir);
+  node_resize_init(C, op, cursor, get_selected_nodes(*snode->edittree), dir);
   return OPERATOR_RUNNING_MODAL;
 }
 
@@ -1012,7 +676,7 @@ void NODE_OT_resize(wmOperatorType *ot)
   /* API callbacks. */
   ot->invoke = node_resize_invoke;
   ot->modal = node_resize_modal;
-  ot->poll = ED_operator_node_active;
+  ot->poll = ED_operator_node_editable;
   ot->cancel = node_resize_cancel;
 
   /* flags */
@@ -1027,13 +691,13 @@ void NODE_OT_resize(wmOperatorType *ot)
 
 bool node_has_hidden_sockets(bNode *node)
 {
-  LISTBASE_FOREACH (bNodeSocket *, sock, &node->inputs) {
-    if (sock->flag & SOCK_HIDDEN) {
+  for (bNodeSocket &sock : node->inputs) {
+    if (sock.is_user_hidden()) {
       return true;
     }
   }
-  LISTBASE_FOREACH (bNodeSocket *, sock, &node->outputs) {
-    if (sock->flag & SOCK_HIDDEN) {
+  for (bNodeSocket &sock : node->outputs) {
+    if (sock.is_user_hidden()) {
       return true;
     }
   }
@@ -1048,23 +712,25 @@ void node_set_hidden_sockets(bNode *node, int set)
   }
 
   if (set == 0) {
-    LISTBASE_FOREACH (bNodeSocket *, sock, &node->inputs) {
-      sock->flag &= ~SOCK_HIDDEN;
+    for (bNodeSocket &sock : node->inputs) {
+      sock.flag &= ~SOCK_HIDDEN;
     }
-    LISTBASE_FOREACH (bNodeSocket *, sock, &node->outputs) {
-      sock->flag &= ~SOCK_HIDDEN;
+    for (bNodeSocket &sock : node->outputs) {
+      sock.flag &= ~SOCK_HIDDEN;
     }
   }
   else {
     /* Hide unused sockets. */
-    LISTBASE_FOREACH (bNodeSocket *, sock, &node->inputs) {
-      if (sock->link == nullptr) {
-        sock->flag |= SOCK_HIDDEN;
+    for (bNodeSocket &sock : node->inputs) {
+      if (sock.link == nullptr) {
+        sock.flag |= SOCK_HIDDEN;
+        sock.flag &= ~SOCK_SELECT;
       }
     }
-    LISTBASE_FOREACH (bNodeSocket *, sock, &node->outputs) {
-      if ((sock->flag & SOCK_IS_LINKED) == 0) {
-        sock->flag |= SOCK_HIDDEN;
+    for (bNodeSocket &sock : node->outputs) {
+      if ((sock.flag & SOCK_IS_LINKED) == 0) {
+        sock.flag |= SOCK_HIDDEN;
+        sock.flag &= ~SOCK_SELECT;
       }
     }
   }
@@ -1082,6 +748,25 @@ bool node_is_previewable(const SpaceNode &snode, const bNodeTree &ntree, const b
            snode.shaderfrom == SNODE_SHADER_OBJECT;
   }
   return node.typeinfo->flag & NODE_PREVIEW;
+}
+
+float node_socket_calculate_height(const bNodeSocket &socket)
+{
+  float sock_height = NODE_SOCKSIZE;
+  if (socket.flag & SOCK_MULTI_INPUT) {
+    sock_height += max_ii(NODE_MULTI_INPUT_LINK_GAP * 0.5f * socket.runtime->total_inputs,
+                          NODE_SOCKSIZE);
+  }
+  return sock_height;
+}
+
+float2 node_link_calculate_multi_input_position(const float2 &socket_position,
+                                                const int index,
+                                                const int total_inputs)
+{
+  const float offset = (total_inputs * NODE_MULTI_INPUT_LINK_GAP - NODE_MULTI_INPUT_LINK_GAP) *
+                       0.5f;
+  return {socket_position.x, socket_position.y - offset + index * NODE_MULTI_INPUT_LINK_GAP};
 }
 
 static bool cursor_isect_multi_input_socket(const float2 &cursor, const bNodeSocket &socket)
@@ -1126,7 +811,7 @@ bNodeSocket *node_find_indicated_socket(SpaceNode &snode,
   bNodeSocket *best_socket = nullptr;
 
   auto update_best_socket = [&](bNodeSocket *socket, const float distance) {
-    if (socket_is_occluded(socket->runtime->location, socket->owner_node(), sorted_nodes)) {
+    if (socket_is_occluded(cursor, *socket, socket->owner_node(), sorted_nodes)) {
       return;
     }
     if (distance < best_distance) {
@@ -1247,7 +932,7 @@ static void node_duplicate_reparent_recursive(bNodeTree *ntree,
 
   /* Find first selected parent. */
   for (parent = node->parent; parent; parent = parent->parent) {
-    if (parent->flag & SELECT) {
+    if (parent->is_selected()) {
       if (!(parent->flag & NODE_TEST)) {
         node_duplicate_reparent_recursive(ntree, node_map, parent);
       }
@@ -1281,7 +966,7 @@ void remap_node_pairing(bNodeTree &dst_tree, const Map<const bNode *, bNode *> &
       }
       else {
         output_node_id = 0;
-        blender::nodes::update_node_declaration_and_sockets(dst_tree, *dst_node);
+        nodes::update_node_declaration_and_sockets(dst_tree, *dst_node);
       }
     }
   }
@@ -1327,43 +1012,43 @@ static wmOperatorStatus node_duplicate_exec(bContext *C, wmOperator *op)
   }
 
   /* Copy links between selected nodes. */
-  bNodeLink *lastlink = (bNodeLink *)ntree->links.last;
-  LISTBASE_FOREACH (bNodeLink *, link, &ntree->links) {
+  bNodeLink *lastlink = ntree->links.last();
+  for (bNodeLink &link : ntree->links) {
     /* This creates new links between copied nodes. If keep_inputs is set, also copies input links
      * from unselected (when fromnode is null)! */
-    if (link->tonode && (link->tonode->flag & NODE_SELECT) &&
-        (keep_inputs || (link->fromnode && (link->fromnode->flag & NODE_SELECT))))
+    if (link.tonode && link.tonode->is_selected() &&
+        (keep_inputs || (link.fromnode && link.fromnode->is_selected())))
     {
-      bNodeLink *newlink = MEM_callocN<bNodeLink>("bNodeLink");
-      newlink->flag = link->flag;
-      newlink->tonode = node_map.lookup(link->tonode);
-      newlink->tosock = socket_map.lookup(link->tosock);
+      bNodeLink *newlink = MEM_new<bNodeLink>("bNodeLink");
+      newlink->flag = link.flag;
+      newlink->tonode = node_map.lookup(link.tonode);
+      newlink->tosock = socket_map.lookup(link.tosock);
 
-      if (link->tosock->flag & SOCK_MULTI_INPUT) {
-        newlink->multi_input_sort_id = link->multi_input_sort_id;
+      if (link.tosock->flag & SOCK_MULTI_INPUT) {
+        newlink->multi_input_sort_id = link.multi_input_sort_id;
       }
 
-      if (link->fromnode && (link->fromnode->flag & NODE_SELECT)) {
-        newlink->fromnode = node_map.lookup(link->fromnode);
-        newlink->fromsock = socket_map.lookup(link->fromsock);
+      if (link.fromnode && link.fromnode->is_selected()) {
+        newlink->fromnode = node_map.lookup(link.fromnode);
+        newlink->fromsock = socket_map.lookup(link.fromsock);
       }
       else {
         /* Input node not copied, this keeps the original input linked. */
-        newlink->fromnode = link->fromnode;
-        newlink->fromsock = link->fromsock;
+        newlink->fromnode = link.fromnode;
+        newlink->fromsock = link.fromsock;
       }
 
       BLI_addtail(&ntree->links, newlink);
     }
 
     /* Make sure we don't copy new links again. */
-    if (link == lastlink) {
+    if (&link == lastlink) {
       break;
     }
   }
 
   for (bNode *node : node_map.values()) {
-    blender::bke::node_declaration_ensure(*ntree, *node);
+    bke::node_declaration_ensure(*ntree, *node);
   }
 
   ntree->ensure_topology_cache();
@@ -1444,8 +1129,8 @@ static wmOperatorStatus node_read_viewlayers_exec(bContext *C, wmOperator * /*op
   ED_preview_kill_jobs(CTX_wm_manager(C), bmain);
 
   /* first tag scenes unread */
-  LISTBASE_FOREACH (Scene *, scene, &bmain->scenes) {
-    scene->id.tag |= ID_TAG_DOIT;
+  for (Scene &scene : bmain->scenes) {
+    scene.id.tag |= ID_TAG_DOIT;
   }
 
   for (bNode *node : edit_tree.all_nodes()) {
@@ -1458,8 +1143,8 @@ static wmOperatorStatus node_read_viewlayers_exec(bContext *C, wmOperator * /*op
         continue;
       }
       if (id->tag & ID_TAG_DOIT) {
-        RE_ReadRenderResult(curscene, (Scene *)id);
-        ntreeCompositTagRender((Scene *)id);
+        RE_ReadRenderResult(curscene, id_cast<Scene *>(id));
+        ntreeCompositTagRender(id_cast<Scene *>(id));
         id->tag &= ~ID_TAG_DOIT;
       }
     }
@@ -1489,15 +1174,24 @@ wmOperatorStatus node_render_changed_exec(bContext *C, wmOperator * /*op*/)
    * All the nodes are using same render result, so there is no need to do
    * anything smart about check how exactly scene is used. */
   bNode *node = nullptr;
-  for (bNode *node_iter : sce->compositing_node_group->all_nodes()) {
-    if (node_iter->id == (ID *)sce) {
-      node = node_iter;
+  for (SceneCompositorEffect &effect : sce->compositor_effects) {
+    if (!effect.node_group || ID_MISSING(effect.node_group)) {
+      continue;
+    }
+    for (bNode *node_iter : effect.node_group->all_nodes()) {
+      if (node_iter->id == id_cast<ID *>(sce)) {
+        node = node_iter;
+        break;
+      }
+    }
+    if (node) {
       break;
     }
   }
 
   if (node) {
-    ViewLayer *view_layer = (ViewLayer *)BLI_findlink(&sce->view_layers, node->custom1);
+    ViewLayer *view_layer = static_cast<ViewLayer *>(
+        BLI_findlink(&sce->view_layers, node->custom1));
 
     if (view_layer) {
       PointerRNA op_ptr = WM_operator_properties_create("RENDER_OT_render");
@@ -1543,12 +1237,14 @@ void NODE_OT_render_changed(wmOperatorType *ot)
  * If the flag is not set on all nodes, it is set. If tag_update is true, the nodes will be tagged
  * for a property change update.
  */
-static void node_flag_toggle_exec(SpaceNode *snode, int toggle_flag, const bool tag_update = false)
+static void node_flag_toggle_exec(SpaceNode *snode,
+                                  eNode_Flag toggle_flag,
+                                  const bool tag_update = false)
 {
   int tot_eq = 0, tot_neq = 0;
 
   for (bNode *node : snode->edittree->all_nodes()) {
-    if (node->flag & SELECT) {
+    if (node->is_selected()) {
 
       if (toggle_flag == NODE_PREVIEW && !node_is_previewable(*snode, *snode->edittree, *node)) {
         continue;
@@ -1568,7 +1264,7 @@ static void node_flag_toggle_exec(SpaceNode *snode, int toggle_flag, const bool 
     }
   }
   for (bNode *node : snode->edittree->all_nodes()) {
-    if (node->flag & SELECT) {
+    if (node->is_selected()) {
 
       if (toggle_flag == NODE_PREVIEW && !node_is_previewable(*snode, *snode->edittree, *node)) {
         continue;
@@ -1613,6 +1309,7 @@ void NODE_OT_collapse_toggle(wmOperatorType *ot)
 {
   /* identifiers */
   ot->name = "Collapse";
+  ot->translation_context = BLT_I18NCONTEXT_OPERATOR_DEFAULT;
   ot->description = "Toggle collapsing of selected nodes";
   ot->idname = "NODE_OT_hide_toggle";
 
@@ -1677,7 +1374,7 @@ static wmOperatorStatus node_activate_viewer_exec(bContext *C, wmOperator * /*op
   bNodeTree *ntree = nullptr;
   bNode *node = nullptr;
 
-  if (ptr.data) {
+  if (ptr) {
     node = static_cast<bNode *>(ptr.data);
     ntree = reinterpret_cast<bNodeTree *>(ptr.owner_id);
   }
@@ -1690,7 +1387,7 @@ static wmOperatorStatus node_activate_viewer_exec(bContext *C, wmOperator * /*op
     return OPERATOR_CANCELLED;
   }
 
-  if (node->is_type("CompositorNodeViewer")) {
+  if (node->is_type("CompositorNodeViewer"_ustr)) {
     for (bNode *other_node : ntree->all_nodes()) {
       if (other_node->type_legacy == node->type_legacy) {
         other_node->flag &= ~NODE_DO_OUTPUT;
@@ -1701,7 +1398,7 @@ static wmOperatorStatus node_activate_viewer_exec(bContext *C, wmOperator * /*op
       WM_main_add_notifier(NC_SCENE | ND_NODES, &ntree->id);
     }
   }
-  else if (node->is_type("GeometryNodeViewer")) {
+  else if (node->is_type("GeometryNodeViewer"_ustr)) {
     /* Geometry nodes viewers don't rely on NODE_DO_OUTPUT flag alone. */
     viewer_path::activate_geometry_node(*bmain, *snode, *node);
   }
@@ -1809,7 +1506,7 @@ static wmOperatorStatus node_toggle_viewer_exec(bContext *C, wmOperator * /*op*/
   bNodeTree *ntree = nullptr;
   wmOperatorStatus ret = OPERATOR_FINISHED;
 
-  if (ptr.data) {
+  if (ptr) {
     node = static_cast<bNode *>(ptr.data);
     ntree = reinterpret_cast<bNodeTree *>(ptr.owner_id);
   }
@@ -1892,7 +1589,7 @@ static wmOperatorStatus node_socket_toggle_exec(bContext *C, wmOperator * /*op*/
   /* Toggle for all selected nodes */
   bool hidden = false;
   for (bNode *node : snode->edittree->all_nodes()) {
-    if (node->flag & SELECT) {
+    if (node->is_selected()) {
       if (node_has_hidden_sockets(node)) {
         hidden = true;
         break;
@@ -1901,7 +1598,7 @@ static wmOperatorStatus node_socket_toggle_exec(bContext *C, wmOperator * /*op*/
   }
 
   for (bNode *node : snode->edittree->all_nodes()) {
-    if (node->flag & SELECT) {
+    if (node->is_selected()) {
       node_set_hidden_sockets(node, !hidden);
     }
   }
@@ -1944,7 +1641,7 @@ static wmOperatorStatus node_mute_exec(bContext *C, wmOperator * /*op*/)
   ED_preview_kill_jobs(CTX_wm_manager(C), bmain);
 
   for (bNode *node : snode->edittree->all_nodes()) {
-    if ((node->flag & SELECT) && !node->typeinfo->no_muting) {
+    if (node->is_selected() && !node->typeinfo->no_muting) {
       node->flag ^= NODE_MUTED;
       BKE_ntree_update_tag_node_mute(snode->edittree, node);
     }
@@ -1973,6 +1670,67 @@ void NODE_OT_mute_toggle(wmOperatorType *ot)
 /** \} */
 
 /* -------------------------------------------------------------------- */
+/** \name Comment Edit Operator
+ * \{ */
+
+static wmOperatorStatus node_comment_edit_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+{
+  SpaceNode &snode = *CTX_wm_space_node(C);
+  ARegion &region = *CTX_wm_region(C);
+  const bool use_active = RNA_boolean_get(op->ptr, "use_active");
+
+  bNode *node;
+  if (use_active) {
+    node = bke::node_get_active(*snode.edittree);
+  }
+  else {
+    /* Don't interfere when the mouse is interacting with some button.  */
+    if (ISMOUSE_BUTTON(event->type) && ui::but_find_mouse_over(&region, event)) {
+      return OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED;
+    }
+
+    float2 cursor;
+    ui::view2d_region_to_view(&region.v2d, event->mval[0], event->mval[1], &cursor.x, &cursor.y);
+    node = node_under_mouse_get(snode, cursor);
+  }
+
+  if (!node || !node->is_type("NodeComment"_ustr)) {
+    return OPERATOR_PASS_THROUGH;
+  }
+
+  if (snode.runtime->comment_identifier_to_edit == node->identifier) {
+    return OPERATOR_PASS_THROUGH;
+  }
+
+  snode.runtime->comment_identifier_to_edit = node->identifier;
+  WM_event_add_notifier(C, NC_NODE | NA_EDITED, nullptr);
+  WM_event_add_notifier(C, NC_NODE | ND_DISPLAY, nullptr);
+  return OPERATOR_FINISHED;
+}
+
+void NODE_OT_comment_edit(wmOperatorType *ot)
+{
+  ot->name = "Edit Comment";
+  ot->description = "Enter edit mode for the comment node under the cursor";
+  ot->idname = "NODE_OT_comment_edit";
+
+  ot->invoke = node_comment_edit_invoke;
+  ot->poll = ED_operator_node_editable;
+
+  ot->flag = OPTYPE_REGISTER;
+
+  PropertyRNA *prop = RNA_def_boolean(ot->srna,
+                                      "use_active",
+                                      false,
+                                      "Use Active",
+                                      "Edit the active comment node, rather than the one under "
+                                      "the cursor");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
 /** \name Node Delete Operator
  * \{ */
 
@@ -1986,14 +1744,33 @@ static wmOperatorStatus node_delete_exec(bContext *C, wmOperator * /*op*/)
   /* Delete paired nodes as well. */
   node_select_paired(*snode->edittree);
 
-  LISTBASE_FOREACH_MUTABLE (bNode *, node, &snode->edittree->nodes) {
-    if (node->flag & SELECT) {
-      bke::node_remove_node(bmain, *snode->edittree, *node, true);
+  /* Ensure child nodes propagate upwards through nested frames, when their parent is deleted. */
+  for (bNode *node : snode->edittree->all_nodes()) {
+    if (node->is_selected()) {
+      /* This node can be skipped, because it will be deleted anyway. */
+      continue;
+    }
+
+    /* Set the parent of the node to the lowest frame that is not going to be deleted. */
+    for (bNode *parent = node->parent; parent; parent = parent->parent) {
+      if (!parent->is_selected()) {
+        node->parent = parent;
+        break;
+      }
     }
   }
 
+  for (bNode &node : snode->edittree->nodes.items_mutable()) {
+    if (node.is_selected()) {
+      bke::node_remove_node(bmain, *snode->edittree, node, true);
+    }
+  }
+
+  WM_event_handling_break(*C);
+
   ED_node_set_active_viewer_key(snode);
   BKE_main_ensure_invariants(*bmain, snode->edittree->id);
+  WM_event_add_notifier(C, NC_WINDOW | NA_REMOVED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2029,16 +1806,18 @@ static wmOperatorStatus node_delete_reconnect_exec(bContext *C, wmOperator * /*o
   /* Delete paired nodes as well. */
   node_select_paired(*snode->edittree);
 
-  LISTBASE_FOREACH_MUTABLE (bNode *, node, &snode->edittree->nodes) {
-    if (node->flag & SELECT) {
-      blender::bke::node_internal_relink(*snode->edittree, *node);
-      bke::node_remove_node(bmain, *snode->edittree, *node, true);
+  for (bNode &node : snode->edittree->nodes.items_mutable()) {
+    if (node.is_selected()) {
+      bke::node_internal_relink(*snode->edittree, node);
+      bke::node_remove_node(bmain, *snode->edittree, node, true);
 
       /* Since this node might have been animated, and that animation data been
        * deleted, a notifier call is necessary to redraw any animation editor. */
       WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, nullptr);
     }
   }
+
+  WM_event_handling_break(*C);
 
   BKE_main_ensure_invariants(*bmain, snode->edittree->id);
 
@@ -2077,7 +1856,7 @@ static wmOperatorStatus node_copy_color_exec(bContext *C, wmOperator * /*op*/)
   }
 
   for (bNode *node : ntree.all_nodes()) {
-    if (node->flag & NODE_SELECT && node != active_node) {
+    if (node->is_selected() && node != active_node) {
       if (active_node->flag & NODE_CUSTOM_COLOR) {
         node->flag |= NODE_CUSTOM_COLOR;
         copy_v3_v3(node->color, active_node->color);
@@ -2125,14 +1904,15 @@ static bool node_shader_script_update_poll(bContext *C)
   }
 
   /* See if we have a shader script node in context. */
-  bNode *node = (bNode *)CTX_data_pointer_get_type(C, "node", &RNA_ShaderNodeScript).data;
+  bNode *node = static_cast<bNode *>(
+      CTX_data_pointer_get_type(C, "node", RNA_ShaderNodeScript).data);
 
   if (!node && snode && snode->edittree) {
     node = bke::node_get_active(*snode->edittree);
   }
 
   if (node && node->type_legacy == SH_NODE_SCRIPT) {
-    NodeShaderScript *nss = (NodeShaderScript *)node->storage;
+    NodeShaderScript *nss = static_cast<NodeShaderScript *>(node->storage);
 
     if (node->id || nss->filepath[0]) {
       return ED_operator_node_editable(C);
@@ -2146,7 +1926,7 @@ static wmOperatorStatus node_shader_script_update_exec(bContext *C, wmOperator *
 {
   RenderEngineType *type = CTX_data_engine_type(C);
   SpaceNode *snode = CTX_wm_space_node(C);
-  PointerRNA nodeptr = CTX_data_pointer_get_type(C, "node", &RNA_ShaderNodeScript);
+  PointerRNA nodeptr = CTX_data_pointer_get_type(C, "node", RNA_ShaderNodeScript);
 
   /* setup render engine */
   RenderEngine *engine = RE_engine_create(type);
@@ -2154,9 +1934,9 @@ static wmOperatorStatus node_shader_script_update_exec(bContext *C, wmOperator *
 
   bNodeTree *ntree_base = nullptr;
   bNode *node = nullptr;
-  if (nodeptr.data) {
-    ntree_base = (bNodeTree *)nodeptr.owner_id;
-    node = (bNode *)nodeptr.data;
+  if (nodeptr) {
+    ntree_base = id_cast<bNodeTree *>(nodeptr.owner_id);
+    node = static_cast<bNode *>(nodeptr.data);
   }
   else if (snode && snode->edittree) {
     ntree_base = snode->edittree;
@@ -2268,7 +2048,7 @@ void NODE_OT_viewer_border(wmOperatorType *ot)
 {
   /* identifiers */
   ot->name = "Viewer Region";
-  ot->description = "Set the boundaries for viewer operations";
+  ot->description = "Set the boundaries for viewer operations (Not implemented)";
   ot->idname = "NODE_OT_viewer_border";
 
   /* API callbacks. */
@@ -2325,9 +2105,9 @@ static wmOperatorStatus node_cryptomatte_add_socket_exec(bContext *C, wmOperator
   bNodeTree *ntree = nullptr;
   bNode *node = nullptr;
 
-  if (ptr.data) {
-    node = (bNode *)ptr.data;
-    ntree = (bNodeTree *)ptr.owner_id;
+  if (ptr) {
+    node = static_cast<bNode *>(ptr.data);
+    ntree = id_cast<bNodeTree *>(ptr.owner_id);
   }
   else if (snode && snode->edittree) {
     ntree = snode->edittree;
@@ -2374,9 +2154,9 @@ static wmOperatorStatus node_cryptomatte_remove_socket_exec(bContext *C, wmOpera
   bNodeTree *ntree = nullptr;
   bNode *node = nullptr;
 
-  if (ptr.data) {
-    node = (bNode *)ptr.data;
-    ntree = (bNodeTree *)ptr.owner_id;
+  if (ptr) {
+    node = static_cast<bNode *>(ptr.data);
+    ntree = id_cast<bNodeTree *>(ptr.owner_id);
   }
   else if (snode && snode->edittree) {
     ntree = snode->edittree;
@@ -2414,4 +2194,6 @@ void NODE_OT_cryptomatte_layer_remove(wmOperatorType *ot)
 
 /** \} */
 
-}  // namespace blender::ed::space_node
+}  // namespace ed::space_node
+
+}  // namespace blender

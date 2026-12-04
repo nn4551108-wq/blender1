@@ -8,22 +8,20 @@
 
 #pragma once
 
+#include "DNA_listBase.h"
 #include "DNA_scene_types.h"
+
+namespace blender {
 
 // #define DEBUG_SNAP_TIME
 
-struct BMEdge;
-struct BMFace;
-struct BMVert;
-
 struct ARegion;
 struct Depsgraph;
-struct ListBase;
 struct Object;
 struct Scene;
 struct View3D;
 
-namespace blender::ed::transform {
+namespace ed::transform {
 
 /* `transform_snap_object.cc` */
 
@@ -39,6 +37,17 @@ enum eSnapOcclusionTest {
   SNAP_OCCLUSION_NEVER = 0,
   SNAP_OCCLUSION_AS_SEEM = 1,
   SNAP_OCCLUSION_ALWAYS = 2,
+};
+
+/** Which elements of a mesh in edit-mode are valid snap targets. */
+enum class SnapEditMeshTarget {
+  /** Every element that isn't hidden. */
+  Visible = 0,
+  /**
+   * Also skip selected elements and elements that use a selected vertex, since they are the ones
+   * being transformed.
+   */
+  VisibleUnselected = 1,
 };
 
 /** used for storing multiple hits */
@@ -81,15 +90,11 @@ struct SnapObjectParams {
 };
 
 struct SnapObjectContext;
-SnapObjectContext *snap_object_context_create(Scene *scene, int flag);
+SnapObjectContext *snap_object_context_create();
 void snap_object_context_destroy(SnapObjectContext *sctx);
 
-/** Callbacks to filter how snap works. */
-void snap_object_context_set_editmesh_callbacks(SnapObjectContext *sctx,
-                                                bool (*test_vert_fn)(BMVert *, void *user_data),
-                                                bool (*test_edge_fn)(BMEdge *, void *user_data),
-                                                bool (*test_face_fn)(BMFace *, void *user_data),
-                                                void *user_data);
+/** Choose which elements of meshes in edit-mode can be snapped to. */
+void snap_object_context_set_editmesh_target(SnapObjectContext *sctx, SnapEditMeshTarget target);
 
 bool snap_object_project_ray_ex(SnapObjectContext *sctx,
                                 Depsgraph *depsgraph,
@@ -136,7 +141,7 @@ bool snap_object_project_ray_all(SnapObjectContext *sctx,
                                  const float ray_normal[3],
                                  float ray_depth,
                                  bool sort,
-                                 ListBase *r_hit_list);
+                                 ListBaseT<SnapObjectHitDepth> *r_hit_list);
 
 /**
  * Perform snapping.
@@ -215,7 +220,7 @@ bool object_project_all_view3d_ex(SnapObjectContext *sctx,
                                   const float mval[2],
                                   float ray_depth,
                                   bool sort,
-                                  ListBase *r_hit_list);
+                                  ListBaseT<SnapObjectHitDepth> *r_hit_list);
 
 #ifdef DEBUG_SNAP_TIME
 void ED_transform_snap_object_time_average_print();
@@ -223,4 +228,5 @@ void ED_transform_snap_object_time_average_print();
 #  define ED_transform_snap_object_time_average_print() void(0)
 #endif
 
-}  // namespace blender::ed::transform
+}  // namespace ed::transform
+}  // namespace blender

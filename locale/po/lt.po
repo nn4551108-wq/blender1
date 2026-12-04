@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.1.0 Alpha (b'7d4876cf0c11')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'62e45a516c66')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2025-12-16 11:27+0000\n"
+"POT-Creation-Date: 2026-11-30 08:37+0000\n"
 "PO-Revision-Date: 2025-07-23 15:18+0000\n"
 "Last-Translator: Aras Pranckevičius <aras@nesnausk.org>\n"
 "Language-Team: Lithuanian <https://translate.blender.org/projects/blender-ui/ui/lt/>\n"
@@ -624,6 +624,38 @@ msgid "Space currently being displayed in this area"
 msgstr "Zona šiuo metu aktyvi šioje erdvėje"
 
 
+msgid "Asset Library"
+msgstr "Išteklių biblioteka"
+
+
+msgid "All Libraries"
+msgstr "Visos bibliotekos"
+
+
+msgid "Show assets from all of the listed asset libraries"
+msgstr "Rodyti išteklius iš visų išvardintų bibliotekų"
+
+
+msgid "Current File"
+msgstr "Dabartinis failas"
+
+
+msgid "Show the assets currently available in this Blender session"
+msgstr "Rodyti išteklius pasiekiamus šioje Blender sesijoje"
+
+
+msgid "Essentials"
+msgstr "Esminiai"
+
+
+msgid "Custom"
+msgstr "Pasirinktinis/-ė"
+
+
+msgid "Show assets from the asset libraries configured in the Preferences"
+msgstr "Rodyti išteklius iš nustatymuose pasirinktų išteklių bibliotekų"
+
+
 msgid "User Asset Libraries"
 msgstr "Vartotojo išteklių bibliotekos"
 
@@ -729,40 +761,8 @@ msgid "Asset Shelf"
 msgstr "Išteklių lentyna"
 
 
-msgid "Asset Library"
-msgstr "Išteklių biblioteka"
-
-
 msgid "Choose the asset library to display assets from"
 msgstr "Pasirinkti išteklių biblioteką, kurios ištekliai rodomi"
-
-
-msgid "All Libraries"
-msgstr "Visos bibliotekos"
-
-
-msgid "Show assets from all of the listed asset libraries"
-msgstr "Rodyti išteklius iš visų išvardintų bibliotekų"
-
-
-msgid "Current File"
-msgstr "Dabartinis failas"
-
-
-msgid "Show the assets currently available in this Blender session"
-msgstr "Rodyti išteklius pasiekiamus šioje Blender sesijoje"
-
-
-msgid "Essentials"
-msgstr "Esminiai"
-
-
-msgid "Custom"
-msgstr "Pasirinktinis/-ė"
-
-
-msgid "Show assets from the asset libraries configured in the Preferences"
-msgstr "Rodyti išteklius iš nustatymuose pasirinktų išteklių bibliotekų"
 
 
 msgid "Activate Operator"
@@ -1041,10 +1041,6 @@ msgid "Version"
 msgstr "Versija"
 
 
-msgid "ACEScg"
-msgstr "„ACEScg“"
-
-
 msgid "Not yet defined"
 msgstr "Dar nėra apibrėžtas"
 
@@ -1060,6 +1056,14 @@ msgstr "ID tipas"
 
 msgid "Import Info"
 msgstr "Importavimo informacija"
+
+
+msgid "Blender"
+msgstr "„Blender“"
+
+
+msgid "Path"
+msgstr "Kelias"
 
 
 msgid "Avoid"
@@ -1199,6 +1203,10 @@ msgid "Flat"
 msgstr "Plokščia"
 
 
+msgid "Threshold"
+msgstr "Slenkstis"
+
+
 msgctxt "GPencil"
 msgid "Mode"
 msgstr "Veiksena"
@@ -1265,8 +1273,8 @@ msgid "Simplify"
 msgstr "Supaprastinti"
 
 
-msgid "Threshold"
-msgstr "Slenkstis"
+msgid "Pixel"
+msgstr "Pikselis"
 
 
 msgid "Hardness"
@@ -1285,14 +1293,6 @@ msgstr "Lygumas"
 
 msgid "Random Settings"
 msgstr "Atsitiktiniai nustatymai"
-
-
-msgid "Mode Type"
-msgstr "Veiksenos tipas"
-
-
-msgid "Fill"
-msgstr "Užpildyti"
 
 
 msgctxt "File browser"
@@ -1403,56 +1403,12 @@ msgid "Exclude"
 msgstr "Išskirti"
 
 
-msgid "ACES2065-1"
-msgstr "„ACES2065-1“"
-
-
-msgid "AgX Log"
-msgstr "„AgX“ žurnalas"
-
-
-msgid "Rec.1886"
-msgstr "„Rec.1886“"
-
-
-msgid "Rec.2020"
-msgstr "„Rec.2020“"
-
-
 msgid "Color space that the sequencer operates in"
 msgstr "Vaizdo montavimo spalvų erdvė"
 
 
-msgid "View"
-msgstr "Rodymas"
-
-
 msgid "Temperature"
 msgstr "Temperatūra"
-
-
-msgid "Mix"
-msgstr "Maišyti"
-
-
-msgid "Darken"
-msgstr "Tamsinti"
-
-
-msgid "Lighten"
-msgstr "Šviesinti"
-
-
-msgid "Screen"
-msgstr "Ekranas"
-
-
-msgid "Difference"
-msgstr "Skirtumas"
-
-
-msgid "Divide"
-msgstr "Dalinti"
 
 
 msgid "Color Mode"
@@ -1473,6 +1429,10 @@ msgstr "„HSL“"
 
 msgid "Elements"
 msgstr "Elementai"
+
+
+msgid "Identifier"
+msgstr "Identifikatorius"
 
 
 msgctxt "Text"
@@ -1546,6 +1506,10 @@ msgstr "Gylis"
 
 msgid "Surface"
 msgstr "Paviršius"
+
+
+msgid "View"
+msgstr "Rodymas"
 
 
 msgid "Radius"
@@ -1722,10 +1686,6 @@ msgstr "Sūkurys"
 
 msgid "Wind"
 msgstr "Vėjas"
-
-
-msgid "Identifier"
-msgstr "Identifikatorius"
 
 
 msgid "Group"
@@ -2295,6 +2255,10 @@ msgid "XR"
 msgstr "„XR“"
 
 
+msgid "Divide"
+msgstr "Dalinti"
+
+
 msgctxt "Color"
 msgid "Mode"
 msgstr "Veiksena"
@@ -2425,10 +2389,6 @@ msgid "Usage"
 msgstr "Naudojimas/Vartojimas"
 
 
-msgid "Path"
-msgstr "Kelias"
-
-
 msgid "Follow"
 msgstr "Sekti"
 
@@ -2451,10 +2411,6 @@ msgstr "Mažos raidės"
 
 msgid "Scale of small capitals"
 msgstr "Mažų raidžių dydis"
-
-
-msgid "Textboxes"
-msgstr "Teksto laukai"
 
 
 msgid "Active Texture"
@@ -2705,10 +2661,6 @@ msgstr "Tuščia/-s"
 
 msgid "Degrees"
 msgstr "Laipsniai"
-
-
-msgid "Pixel"
-msgstr "Pikselis"
 
 
 msgid "RK4"
@@ -3077,6 +3029,14 @@ msgid "Name of the modifier"
 msgstr "Keitiklio pavadinimas"
 
 
+msgid "Mix"
+msgstr "Maišyti"
+
+
+msgid "Difference"
+msgstr "Skirtumas"
+
+
 msgid "Modifier Type"
 msgstr "Keitiklio tipas"
 
@@ -3085,12 +3045,28 @@ msgid "Type of the modifier"
 msgstr "Keitiklio tipas"
 
 
+msgid "Darken"
+msgstr "Tamsinti"
+
+
+msgid "Lighten"
+msgstr "Šviesinti"
+
+
+msgid "Screen"
+msgstr "Ekranas"
+
+
 msgid "ID Type"
 msgstr "ID tipas"
 
 
 msgid "Dots"
 msgstr "Taškai"
+
+
+msgid "Import"
+msgstr "Importuoti"
 
 
 msgid "Layout"
@@ -3107,10 +3083,6 @@ msgstr "Sekti"
 
 msgid "Show/Hide"
 msgstr "Rodyti/Slėpti"
-
-
-msgid "Import"
-msgstr "Importuoti"
 
 
 msgid "Animals"
@@ -3139,10 +3111,6 @@ msgstr "Pridėti keitiklį"
 
 msgid "Python"
 msgstr "„Python“"
-
-
-msgid "Blender"
-msgstr "„Blender“"
 
 
 msgid "System"
@@ -3194,6 +3162,10 @@ msgid "Mode"
 msgstr "Veiksena"
 
 
+msgid "Fill"
+msgstr "Užpildyti"
+
+
 msgid "Copy"
 msgstr "Kopijuoti"
 
@@ -3230,6 +3202,10 @@ msgstr "Importuoti „PLY“"
 
 msgid "Import STL"
 msgstr "Importuoti „STL“"
+
+
+msgid "OpenGL"
+msgstr "„OpenGL“"
 
 
 msgid "Vector Math"
@@ -3378,11 +3354,6 @@ msgstr "Importuoti „BVH“"
 
 
 msgctxt "Operator"
-msgid "Import SVG"
-msgstr "Importuoti „SVG“"
-
-
-msgctxt "Operator"
 msgid "Import FBX"
 msgstr "Importuoti „FBX“"
 
@@ -3410,6 +3381,10 @@ msgstr "Atnaujinti „I18n Blender“ saugyklą"
 msgctxt "Operator"
 msgid "New Action"
 msgstr "Naujas veiksmas"
+
+
+msgid "Search"
+msgstr "Paieška"
 
 
 msgid "File Browser Mode"
@@ -3473,13 +3448,14 @@ msgid "Import FBX animation"
 msgstr "Importuoti „FBX“ animaciją"
 
 
+msgctxt "Mesh"
+msgid "Angle"
+msgstr "Kampas"
+
+
 msgctxt "Action"
 msgid "Object"
 msgstr "Objektas"
-
-
-msgid "Add Mode"
-msgstr "Pridėti veikseną"
 
 
 msgid "BMP"
@@ -3631,6 +3607,10 @@ msgid "Modes"
 msgstr "Veiksenos"
 
 
+msgid "Font Style"
+msgstr "Šrifto stilius"
+
+
 msgctxt "WindowManager"
 msgid "Language"
 msgstr "Kalba"
@@ -3652,8 +3632,8 @@ msgid "No device - there will be no audio output"
 msgstr "Nėra įrenginio – nebus jokios garso išvesties"
 
 
-msgid "OpenGL"
-msgstr "„OpenGL“"
+msgid "CUDA"
+msgstr "„CUDA“"
 
 
 msgid "Language"
@@ -3666,10 +3646,6 @@ msgstr "Kalba, naudojama vertimui"
 
 msgid "Skip Save"
 msgstr "Praleisti išsaugojimą"
-
-
-msgid "CUDA"
-msgstr "„CUDA“"
 
 
 msgid "OptiX"
@@ -3812,10 +3788,6 @@ msgid "Show Color Tags"
 msgstr "Rodyti spalvos žymes"
 
 
-msgid "Show Thumbnails"
-msgstr "Rodyti miniatiūras"
-
-
 msgid "Toolbar"
 msgstr "Įrankių juosta"
 
@@ -3935,10 +3907,6 @@ msgid "Tool"
 msgstr "Įrankis"
 
 
-msgid "Scene Properties"
-msgstr "Scenos ypatybės"
-
-
 msgctxt "ID"
 msgid "Render"
 msgstr "Vaizduoti"
@@ -3951,6 +3919,10 @@ msgstr "Išvestis"
 
 msgid "Output Properties"
 msgstr "Išvesties ypatybės"
+
+
+msgid "Scene Properties"
+msgstr "Scenos ypatybės"
 
 
 msgid "World Properties"
@@ -4087,11 +4059,6 @@ msgid "3D"
 msgstr "3D"
 
 
-msgctxt "Mesh"
-msgid "Angle"
-msgstr "Kampas"
-
-
 msgid "Color Value"
 msgstr "Spalvos reikšmė"
 
@@ -4145,20 +4112,8 @@ msgid "Path Before"
 msgstr "Kelias prieš"
 
 
-msgid "Selected File"
-msgstr "Pasirinktas failas"
-
-
-msgid "Font Style"
-msgstr "Šrifto stilius"
-
-
 msgid "Font size in points"
 msgstr "Šrifto dydis taškais"
-
-
-msgid "Shadow Size"
-msgstr "Šešėlio dydis"
 
 
 msgid "Wires"
@@ -4240,8 +4195,8 @@ msgid "Vibration"
 msgstr "Vibracija"
 
 
-msgid "Search"
-msgstr "Paieška"
+msgid "Cancel"
+msgstr "Atšaukti"
 
 
 msgctxt "WindowManager"
@@ -4329,6 +4284,10 @@ msgid "Apply"
 msgstr "Pritaikyti"
 
 
+msgid "Close"
+msgstr "Uždaryti"
+
+
 msgctxt "Preferences"
 msgid "Feedback"
 msgstr "Atsiliepimas/-ai"
@@ -4356,6 +4315,11 @@ msgstr "Atidaryti..."
 
 msgid "Blender is free software"
 msgstr "„Blender“ yra nemokama taikomoji programa"
+
+
+msgctxt "Operator"
+msgid "Close"
+msgstr "Uždaryti"
 
 
 msgctxt "Operator"
@@ -4406,13 +4370,13 @@ msgstr "Nauja/-s/-i"
 
 
 msgctxt "Operator"
-msgid "Color"
-msgstr "Spalva"
+msgid "Text"
+msgstr "Tekstas"
 
 
 msgctxt "Operator"
-msgid "Text"
-msgstr "Tekstas"
+msgid "Color"
+msgstr "Spalva"
 
 
 msgctxt "Text"
@@ -4423,6 +4387,11 @@ msgstr "Nauja/-s/-i"
 msgctxt "WindowManager"
 msgid "New"
 msgstr "Nauja/-s/-i"
+
+
+msgctxt "Operator"
+msgid "Save Copy..."
+msgstr "Išsaugoti kopiją..."
 
 
 msgctxt "Operator"
@@ -4438,11 +4407,6 @@ msgstr "Automatiškai išsaugoti..."
 msgctxt "Operator"
 msgid "Preferences..."
 msgstr "Nuostatos..."
-
-
-msgctxt "Operator"
-msgid "Save Copy..."
-msgstr "Išsaugoti kopiją..."
 
 
 msgid "Auto-Save Preferences"
@@ -4480,11 +4444,6 @@ msgid "Object"
 msgstr "Objektas"
 
 
-msgctxt "Operator"
-msgid "Close"
-msgstr "Uždaryti"
-
-
 msgid "Saved \"%s\""
 msgstr "Išsaugotas – „%s“"
 
@@ -4499,10 +4458,6 @@ msgstr "„AOV“"
 
 msgid "objects"
 msgstr "objektai"
-
-
-msgid "Cancel"
-msgstr "Atšaukti"
 
 
 msgctxt "WindowManager"
@@ -4661,10 +4616,6 @@ msgstr "„Blender“ duomenys"
 
 msgid "Import {} files"
 msgstr "Importuoti „{}“ failus"
-
-
-msgid "Close"
-msgstr "Uždaryti"
 
 
 msgctxt "Object"

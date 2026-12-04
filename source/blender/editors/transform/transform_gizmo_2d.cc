@@ -12,9 +12,10 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
+#include "BLI_bounds.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
 
 #include "DNA_object_types.h"
@@ -80,7 +81,7 @@ static bool gizmo2d_generic_poll(const bContext *C, wmGizmoGroupType *gzgt)
    * If there are cases that need to check other flags - this function could be split. */
   switch (area->spacetype) {
     case SPACE_IMAGE: {
-      const SpaceImage *sima = static_cast<const SpaceImage *>(area->spacedata.first);
+      const SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
       Object *obedit = CTX_data_edit_object(C);
       if (!(ED_space_image_show_uvedit(sima, obedit) || ED_space_image_show_mask(sima))) {
         return false;
@@ -88,14 +89,14 @@ static bool gizmo2d_generic_poll(const bContext *C, wmGizmoGroupType *gzgt)
       break;
     }
     case SPACE_SEQ: {
-      const SpaceSeq *sseq = static_cast<const SpaceSeq *>(area->spacedata.first);
+      const SpaceSeq *sseq = area->spacedata.first_as<SpaceSeq>();
       if (sseq->gizmo_flag & (SEQ_GIZMO_HIDE | SEQ_GIZMO_HIDE_TOOL)) {
         return false;
       }
       if (sseq->mainb != SEQ_DRAW_IMG_IMBUF) {
         return false;
       }
-      Scene *scene = CTX_data_scene(C);
+      Scene *scene = CTX_data_sequencer_scene(C);
       Editing *ed = seq::editing_get(scene);
       if (ed == nullptr) {
         return false;
@@ -107,12 +108,14 @@ static bool gizmo2d_generic_poll(const bContext *C, wmGizmoGroupType *gzgt)
   return true;
 }
 
-static void gizmo2d_pivot_point_message_subscribe(wmGizmoGroup *gzgroup,
-                                                  wmMsgBus *mbus, /* Additional args. */
-                                                  bScreen *screen,
-                                                  ScrArea *area,
-                                                  ARegion *region)
+static void gizmo2d_pivot_point_message_subscribe(const bContext *C,
+                                                  wmGizmoGroup *gzgroup,
+                                                  wmMsgBus *mbus /* Additional args. */)
 {
+  bScreen *screen = CTX_wm_screen(C);
+  ScrArea *area = CTX_wm_area(C);
+  ARegion *region = CTX_wm_region(C);
+
   wmMsgSubscribeValue msg_sub_value_gz_tag_refresh{};
   msg_sub_value_gz_tag_refresh.owner = region;
   msg_sub_value_gz_tag_refresh.user_data = gzgroup->parent_gzmap;
@@ -120,8 +123,8 @@ static void gizmo2d_pivot_point_message_subscribe(wmGizmoGroup *gzgroup,
 
   switch (area->spacetype) {
     case SPACE_IMAGE: {
-      SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
-      PointerRNA ptr = RNA_pointer_create_discrete(&screen->id, &RNA_SpaceImageEditor, sima);
+      SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+      PointerRNA ptr = RNA_pointer_create_discrete(&screen->id, RNA_SpaceImageEditor, sima);
       {
         const PropertyRNA *props[] = {
             &rna_SpaceImageEditor_pivot_point,
@@ -142,13 +145,7 @@ static void gizmo2d_pivot_point_message_subscribe(wmGizmoGroup *gzgroup,
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Arrow / Cage Gizmo Group
- *
- * Defines public functions, not the gizmo itself:
- *
- * - #ED_widgetgroup_gizmo2d_xform_callbacks_set
- * - #ED_widgetgroup_gizmo2d_xform_no_cage_callbacks_set
- *
+/** \name Arrow / Cage Gizmo Group Defines
  * \{ */
 
 /* Axes as index. */
@@ -172,7 +169,11 @@ struct GizmoGroup2D {
   bool no_cage;
 };
 
-/* **************** Utilities **************** */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Utilities
+ * \{ */
 
 static void gizmo2d_get_axis_color(const int axis_idx, float *r_col, float *r_col_hi)
 {
@@ -206,7 +207,7 @@ static GizmoGroup2D *gizmogroup2d_init(wmGizmoGroup *gzgroup)
   const wmGizmoType *gzt_cage = WM_gizmotype_find("GIZMO_GT_cage_2d", true);
   const wmGizmoType *gzt_button = WM_gizmotype_find("GIZMO_GT_button_2d", true);
 
-  GizmoGroup2D *ggd = MEM_callocN<GizmoGroup2D>(__func__);
+  GizmoGroup2D *ggd = MEM_new_zeroed<GizmoGroup2D>(__func__);
 
   ggd->translate_xy[0] = WM_gizmo_new_ptr(gzt_arrow, gzgroup, nullptr);
   ggd->translate_xy[1] = WM_gizmo_new_ptr(gzt_arrow, gzgroup, nullptr);
@@ -225,6 +226,28 @@ static GizmoGroup2D *gizmogroup2d_init(wmGizmoGroup *gzgroup)
   return ggd;
 }
 
+static bool seq_get_strip_pivot_median(const Scene *scene, float r_pivot[2])
+{
+  zero_v2(r_pivot);
+
+  Editing *ed = seq::editing_get(scene);
+  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
+  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  VectorSet strips = seq::query_rendered_strips(scene, channels, seqbase, scene->r.cfra, 0);
+  strips.remove_if([&](Strip *strip) { return (strip->flag & SEQ_SELECT) == 0; });
+  bool has_select = !strips.is_empty();
+
+  if (has_select) {
+    for (Strip *strip : strips) {
+      const float2 origin = seq::image_transform_origin_preview_offset_get(scene, strip);
+      add_v2_v2(r_pivot, origin);
+    }
+    mul_v2_fl(r_pivot, 1.0f / strips.size());
+  }
+
+  return has_select;
+}
+
 /**
  * Calculates origin in view space, use with #gizmo2d_origin_to_region.
  */
@@ -241,21 +264,22 @@ static bool gizmo2d_calc_bounds(const bContext *C, float *r_center, float *r_min
   ScrArea *area = CTX_wm_area(C);
   bool has_select = false;
   if (area->spacetype == SPACE_IMAGE) {
-    const SpaceImage *sima = static_cast<const SpaceImage *>(area->spacedata.first);
+    const SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
     switch (sima->mode) {
       case SI_MODE_UV: {
+        const Main *bmain = CTX_data_main(C);
         Scene *scene = CTX_data_scene(C);
         ViewLayer *view_layer = CTX_data_view_layer(C);
         Vector<Object *> objects =
             BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
-                scene, view_layer, nullptr);
+                *bmain, scene, view_layer, nullptr);
         if (ED_uvedit_minmax_multi(scene, objects, r_min, r_max)) {
           has_select = true;
         }
         break;
       }
       case SI_MODE_MASK: {
-        if (ED_mask_selected_minmax(C, r_min, r_max, false)) {
+        if (ED_mask_selected_minmax(C, r_min, r_max, false, false)) {
           has_select = true;
         }
         break;
@@ -265,21 +289,36 @@ static bool gizmo2d_calc_bounds(const bContext *C, float *r_center, float *r_min
     }
   }
   else if (area->spacetype == SPACE_SEQ) {
-    Scene *scene = CTX_data_scene(C);
+    Scene *scene = CTX_data_sequencer_scene(C);
     Editing *ed = seq::editing_get(scene);
-    ListBase *seqbase = seq::active_seqbase_get(ed);
-    ListBase *channels = seq::channels_displayed_get(ed);
+    ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
+    ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
     VectorSet strips = seq::query_rendered_strips(scene, channels, seqbase, scene->r.cfra, 0);
     strips.remove_if([&](Strip *strip) { return (strip->flag & SEQ_SELECT) == 0; });
     int selected_strips = strips.size();
-    if (selected_strips > 0) {
-      has_select = true;
-      const Bounds<float2> box = seq::image_transform_bounding_box_from_collection(
-          scene, strips, selected_strips != 1);
+    has_select = selected_strips > 0;
+    if (selected_strips == 1) {
+      /* Gizmo system needs unrotated quad min and max to properly calculate matrices later. */
+      const Array<float2> quad = seq::image_transform_quad_get(scene, strips[0], false);
+      const Bounds<float2> box = *bounds::min_max(quad.as_span());
       copy_v2_v2(r_min, box.min);
       copy_v2_v2(r_max, box.max);
     }
     if (selected_strips > 1) {
+      const int pivot_point = seq::tool_settings_pivot_point_get(scene);
+      if (pivot_point == V3D_AROUND_CURSOR) {
+        SpaceSeq *sseq = area->spacedata.first_as<SpaceSeq>();
+        const float2 cursor_pixel = seq::image_preview_unit_to_px(scene, sseq->cursor);
+        copy_v2_v2(r_center, cursor_pixel);
+      }
+      else if (pivot_point == V3D_AROUND_CENTER_BOUNDS) {
+        const Bounds<float2> box = seq::image_transform_bounding_box_from_strips_get(scene,
+                                                                                     strips);
+        mid_v2_v2v2(r_center, box.min, box.max);
+      }
+      else {
+        seq_get_strip_pivot_median(scene, r_center);
+      }
       /* Don't draw the cage as transforming multiple strips isn't currently very useful as it
        * doesn't behave as one would expect.
        *
@@ -288,15 +327,6 @@ static bool gizmo2d_calc_bounds(const bContext *C, float *r_center, float *r_min
        * In addition to this, the rotation of the bounding box can not currently be hooked up
        * properly to read the result from the transform system (when transforming multiple strips).
        */
-      const int pivot_point = scene->toolsettings->sequencer_tool_settings->pivot_point;
-      if (pivot_point == V3D_AROUND_CURSOR) {
-        SpaceSeq *sseq = static_cast<SpaceSeq *>(area->spacedata.first);
-        const float2 cursor_pixel = seq::image_preview_unit_to_px(scene, sseq->cursor);
-        copy_v2_v2(r_center, cursor_pixel);
-      }
-      else {
-        mid_v2_v2v2(r_center, r_min, r_max);
-      }
       zero_v2(r_min);
       zero_v2(r_max);
       return has_select;
@@ -319,10 +349,10 @@ static int gizmo2d_calc_transform_orientation(const bContext *C)
     return V3D_ORIENT_GLOBAL;
   }
 
-  Scene *scene = CTX_data_scene(C);
+  Scene *scene = CTX_data_sequencer_scene(C);
   Editing *ed = seq::editing_get(scene);
-  ListBase *seqbase = seq::active_seqbase_get(ed);
-  ListBase *channels = seq::channels_displayed_get(ed);
+  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
+  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
   VectorSet strips = seq::query_rendered_strips(scene, channels, seqbase, scene->r.cfra, 0);
   strips.remove_if([&](Strip *strip) { return (strip->flag & SEQ_SELECT) == 0; });
 
@@ -341,79 +371,61 @@ static float gizmo2d_calc_rotation(const bContext *C)
     return 0.0f;
   }
 
-  Scene *scene = CTX_data_scene(C);
+  Scene *scene = CTX_data_sequencer_scene(C);
   Editing *ed = seq::editing_get(scene);
-  ListBase *seqbase = seq::active_seqbase_get(ed);
-  ListBase *channels = seq::channels_displayed_get(ed);
+  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
+  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
   VectorSet strips = seq::query_rendered_strips(scene, channels, seqbase, scene->r.cfra, 0);
   strips.remove_if([&](Strip *strip) { return (strip->flag & SEQ_SELECT) == 0; });
 
   if (strips.size() == 1) {
     /* Only return the strip rotation if only one is selected. */
-    for (Strip *strip : strips) {
-      StripTransform *transform = strip->data->transform;
-      const float2 mirror = seq::image_transform_mirror_factor_get(strip);
-      return transform->rotation * mirror[0] * mirror[1];
-    }
+    Strip *strip = strips[0];
+    StripTransform *transform = strip->data->transform;
+    const float2 mirror = seq::image_transform_mirror_factor_get(strip);
+    return transform->rotation * mirror[0] * mirror[1];
   }
 
   return 0.0f;
 }
 
-static bool seq_get_strip_pivot_median(const Scene *scene, float r_pivot[2])
-{
-  zero_v2(r_pivot);
-
-  Editing *ed = seq::editing_get(scene);
-  ListBase *seqbase = seq::active_seqbase_get(ed);
-  ListBase *channels = seq::channels_displayed_get(ed);
-  VectorSet strips = seq::query_rendered_strips(scene, channels, seqbase, scene->r.cfra, 0);
-  strips.remove_if([&](Strip *strip) { return (strip->flag & SEQ_SELECT) == 0; });
-  bool has_select = !strips.is_empty();
-
-  if (has_select) {
-    for (Strip *strip : strips) {
-      const float2 origin = seq::image_transform_origin_offset_pixelspace_get(scene, strip);
-      add_v2_v2(r_pivot, origin);
-    }
-    mul_v2_fl(r_pivot, 1.0f / strips.size());
-  }
-
-  return has_select;
-}
-
-static bool gizmo2d_calc_transform_pivot(const bContext *C, float r_pivot[2])
+static bool gizmo2d_calc_transform_pivot(const bContext *C,
+                                         bool handles_as_knot_selected_only,
+                                         float r_pivot[2])
 {
   ScrArea *area = CTX_wm_area(C);
-  Scene *scene = CTX_data_scene(C);
   bool has_select = false;
 
   if (area->spacetype == SPACE_IMAGE) {
-    const SpaceImage *sima = static_cast<const SpaceImage *>(area->spacedata.first);
+    const Main *bmain = CTX_data_main(C);
+    Scene *scene = CTX_data_scene(C);
+    const SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
     ViewLayer *view_layer = CTX_data_view_layer(C);
     switch (sima->mode) {
       case SI_MODE_UV:
         ED_uvedit_center_from_pivot_ex(
-            sima, scene, view_layer, r_pivot, sima->around, &has_select);
+            *bmain, sima, scene, view_layer, r_pivot, sima->around, &has_select);
         break;
       case SI_MODE_MASK:
-        ED_mask_center_from_pivot_ex(C, area, r_pivot, sima->around, &has_select);
+        ED_mask_center_from_pivot_ex(
+            C, area, sima->around, handles_as_knot_selected_only, r_pivot, &has_select);
         break;
       default:
         break;
     }
   }
   else if (area->spacetype == SPACE_SEQ) {
-    SpaceSeq *sseq = static_cast<SpaceSeq *>(area->spacedata.first);
-    const int pivot_point = scene->toolsettings->sequencer_tool_settings->pivot_point;
+    Scene *scene = CTX_data_sequencer_scene(C);
+    SpaceSeq *sseq = area->spacedata.first_as<SpaceSeq>();
+    const int pivot_point = seq::tool_settings_pivot_point_get(scene);
 
     if (pivot_point == V3D_AROUND_CURSOR) {
       const float2 cursor_pixel = seq::image_preview_unit_to_px(scene, sseq->cursor);
       copy_v2_v2(r_pivot, cursor_pixel);
 
       Editing *ed = seq::editing_get(scene);
-      ListBase *seqbase = seq::active_seqbase_get(ed);
-      ListBase *channels = seq::channels_displayed_get(ed);
+      ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
+      ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
       VectorSet strips = seq::query_rendered_strips(scene, channels, seqbase, scene->r.cfra, 0);
       strips.remove_if([&](Strip *strip) { return (strip->flag & SEQ_SELECT) == 0; });
       has_select = !strips.is_empty();
@@ -450,7 +462,7 @@ static wmOperatorStatus gizmo2d_modal(bContext *C,
   ARegion *region = CTX_wm_region(C);
   float origin[3];
 
-  gizmo2d_calc_transform_pivot(C, origin);
+  gizmo2d_calc_transform_pivot(C, false, origin);
   gizmo2d_origin_to_region(region, origin);
   WM_gizmo_set_matrix_location(widget, origin);
 
@@ -458,6 +470,17 @@ static wmOperatorStatus gizmo2d_modal(bContext *C,
 
   return OPERATOR_RUNNING_MODAL;
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Arrow / Cage Gizmo Group
+ *
+ * Defines public functions, not the gizmo itself:
+ *
+ * - #ED_widgetgroup_gizmo2d_xform_callbacks_set
+ * - #ED_widgetgroup_gizmo2d_xform_no_cage_callbacks_set
+ * \{ */
 
 static void gizmo2d_xform_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
 {
@@ -582,7 +605,7 @@ static void gizmo2d_xform_refresh(const bContext *C, wmGizmoGroup *gzgroup)
   GizmoGroup2D *ggd = static_cast<GizmoGroup2D *>(gzgroup->customdata);
   bool has_select;
   if (ggd->no_cage) {
-    has_select = gizmo2d_calc_transform_pivot(C, ggd->origin);
+    has_select = gizmo2d_calc_transform_pivot(C, false, ggd->origin);
   }
   else {
     has_select = gizmo2d_calc_bounds(C, ggd->origin, ggd->min, ggd->max);
@@ -641,7 +664,7 @@ static void gizmo2d_xform_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup)
   ScrArea *area = CTX_wm_area(C);
 
   if (area->spacetype == SPACE_SEQ) {
-    Scene *scene = CTX_data_scene(C);
+    Scene *scene = CTX_data_sequencer_scene(C);
     seq_get_strip_pivot_median(scene, origin);
 
     float matrix_rotate[4][4];
@@ -677,15 +700,16 @@ static void gizmo2d_xform_invoke_prepare(const bContext *C,
    * rotating with the gizmo.
    *
    * The coordinates are referred to as their cardinal directions:
-   *       N
-   *       o
-   *NW     |     NE
-   * x-----------x
-   * |           |
-   *W|     C     |E
-   * |           |
-   * x-----------x
-   *SW     S     SE
+   *
+   *        N
+   *        o
+   * NW     |     NE
+   *  x-----------x
+   *  |           |
+   * W|     C     |E
+   *  |           |
+   *  x-----------x
+   * SW     S     SE
    */
   float n[3] = {mid[0], max[1], 0.0f};
   float w[3] = {min[0], mid[1], 0.0f};
@@ -706,7 +730,7 @@ static void gizmo2d_xform_invoke_prepare(const bContext *C,
 
   if (ggd->rotation != 0.0f && area->spacetype == SPACE_SEQ) {
     float origin[3];
-    Scene *scene = CTX_data_scene(C);
+    Scene *scene = CTX_data_sequencer_scene(C);
     seq_get_strip_pivot_median(scene, origin);
     /* We need to rotate the cardinal points so they align with the rotated bounding box. */
 
@@ -776,21 +800,11 @@ static void gizmo2d_xform_setup_no_cage(const bContext *C, wmGizmoGroup *gzgroup
   ggd->no_cage = true;
 }
 
-static void gizmo2d_xform_no_cage_message_subscribe(const bContext *C,
-                                                    wmGizmoGroup *gzgroup,
-                                                    wmMsgBus *mbus)
-{
-  bScreen *screen = CTX_wm_screen(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  gizmo2d_pivot_point_message_subscribe(gzgroup, mbus, screen, area, region);
-}
-
 void ED_widgetgroup_gizmo2d_xform_no_cage_callbacks_set(wmGizmoGroupType *gzgt)
 {
   ED_widgetgroup_gizmo2d_xform_callbacks_set(gzgt);
   gzgt->setup = gizmo2d_xform_setup_no_cage;
-  gzgt->message_subscribe = gizmo2d_xform_no_cage_message_subscribe;
+  gzgt->message_subscribe = gizmo2d_pivot_point_message_subscribe;
 }
 
 /** \} */
@@ -815,7 +829,7 @@ static GizmoGroup_Resize2D *gizmogroup2d_resize_init(wmGizmoGroup *gzgroup)
   const wmGizmoType *gzt_arrow = WM_gizmotype_find("GIZMO_GT_arrow_3d", true);
   const wmGizmoType *gzt_button = WM_gizmotype_find("GIZMO_GT_button_2d", true);
 
-  GizmoGroup_Resize2D *ggd = MEM_callocN<GizmoGroup_Resize2D>(__func__);
+  GizmoGroup_Resize2D *ggd = MEM_new_zeroed<GizmoGroup_Resize2D>(__func__);
 
   ggd->gizmo_xy[0] = WM_gizmo_new_ptr(gzt_arrow, gzgroup, nullptr);
   ggd->gizmo_xy[1] = WM_gizmo_new_ptr(gzt_arrow, gzgroup, nullptr);
@@ -827,8 +841,8 @@ static GizmoGroup_Resize2D *gizmogroup2d_resize_init(wmGizmoGroup *gzgroup)
 static void gizmo2d_resize_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
   GizmoGroup_Resize2D *ggd = static_cast<GizmoGroup_Resize2D *>(gzgroup->customdata);
-  float origin[3];
-  const bool has_select = gizmo2d_calc_transform_pivot(C, origin);
+  float origin[2];
+  const bool has_select = gizmo2d_calc_transform_pivot(C, true, origin);
 
   if (has_select == false) {
     for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
@@ -936,16 +950,6 @@ static void gizmo2d_resize_invoke_prepare(const bContext *C,
   RNA_enum_set(&gzop->ptr, "orient_type", orient_type);
 }
 
-static void gizmo2d_resize_message_subscribe(const bContext *C,
-                                             wmGizmoGroup *gzgroup,
-                                             wmMsgBus *mbus)
-{
-  bScreen *screen = CTX_wm_screen(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  gizmo2d_pivot_point_message_subscribe(gzgroup, mbus, screen, area, region);
-}
-
 void ED_widgetgroup_gizmo2d_resize_callbacks_set(wmGizmoGroupType *gzgt)
 {
   gzgt->poll = gizmo2d_generic_poll;
@@ -954,7 +958,7 @@ void ED_widgetgroup_gizmo2d_resize_callbacks_set(wmGizmoGroupType *gzgt)
   gzgt->refresh = gizmo2d_resize_refresh;
   gzgt->draw_prepare = gizmo2d_resize_draw_prepare;
   gzgt->invoke_prepare = gizmo2d_resize_invoke_prepare;
-  gzgt->message_subscribe = gizmo2d_resize_message_subscribe;
+  gzgt->message_subscribe = gizmo2d_pivot_point_message_subscribe;
 }
 
 /** \} */
@@ -977,7 +981,7 @@ static GizmoGroup_Rotate2D *gizmogroup2d_rotate_init(wmGizmoGroup *gzgroup)
 {
   const wmGizmoType *gzt_button = WM_gizmotype_find("GIZMO_GT_button_2d", true);
 
-  GizmoGroup_Rotate2D *ggd = MEM_callocN<GizmoGroup_Rotate2D>(__func__);
+  GizmoGroup_Rotate2D *ggd = MEM_new_zeroed<GizmoGroup_Rotate2D>(__func__);
 
   ggd->gizmo = WM_gizmo_new_ptr(gzt_button, gzgroup, nullptr);
 
@@ -987,8 +991,8 @@ static GizmoGroup_Rotate2D *gizmogroup2d_rotate_init(wmGizmoGroup *gzgroup)
 static void gizmo2d_rotate_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
   GizmoGroup_Rotate2D *ggd = static_cast<GizmoGroup_Rotate2D *>(gzgroup->customdata);
-  float origin[3];
-  const bool has_select = gizmo2d_calc_transform_pivot(C, origin);
+  float origin[2];
+  const bool has_select = gizmo2d_calc_transform_pivot(C, true, origin);
 
   if (has_select == false) {
     ggd->gizmo->flag |= WM_GIZMO_HIDDEN;
@@ -1014,7 +1018,7 @@ static void gizmo2d_rotate_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup
 static void gizmo2d_rotate_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
 {
 
-  wmOperatorType *ot_resize = WM_operatortype_find("TRANSFORM_OT_rotate", true);
+  wmOperatorType *ot_rotate = WM_operatortype_find("TRANSFORM_OT_rotate", true);
   GizmoGroup_Rotate2D *ggd = gizmogroup2d_rotate_init(gzgroup);
   gzgroup->customdata = ggd;
 
@@ -1042,19 +1046,9 @@ static void gizmo2d_rotate_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
     }
 
     /* Assign operator. */
-    PointerRNA *ptr = WM_gizmo_operator_set(gz, 0, ot_resize, nullptr);
+    PointerRNA *ptr = WM_gizmo_operator_set(gz, 0, ot_rotate, nullptr);
     RNA_boolean_set(ptr, "release_confirm", true);
   }
-}
-
-static void gizmo2d_rotate_message_subscribe(const bContext *C,
-                                             wmGizmoGroup *gzgroup,
-                                             wmMsgBus *mbus)
-{
-  bScreen *screen = CTX_wm_screen(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  gizmo2d_pivot_point_message_subscribe(gzgroup, mbus, screen, area, region);
 }
 
 void ED_widgetgroup_gizmo2d_rotate_callbacks_set(wmGizmoGroupType *gzgt)
@@ -1064,7 +1058,7 @@ void ED_widgetgroup_gizmo2d_rotate_callbacks_set(wmGizmoGroupType *gzgt)
   gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
   gzgt->refresh = gizmo2d_rotate_refresh;
   gzgt->draw_prepare = gizmo2d_rotate_draw_prepare;
-  gzgt->message_subscribe = gizmo2d_rotate_message_subscribe;
+  gzgt->message_subscribe = gizmo2d_pivot_point_message_subscribe;
 }
 
 /** \} */

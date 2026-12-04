@@ -10,16 +10,19 @@
 #include "BKE_context.hh"
 #include "BKE_global.hh"
 #include "BKE_idprop.hh"
+#include "BKE_lib_id.hh"
 #include "BKE_main.hh"
+#include "BKE_object.hh"
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
 
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
-#include "BLI_time.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_time.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -32,10 +35,15 @@
 #include "ED_screen.hh"
 #include "ED_space_api.hh"
 
-#include "GHOST_C-api.h"
+#include "GHOST_Xr-api.hh"
 
 #include "GPU_batch.hh"
 #include "GPU_viewport.hh"
+
+#include "IMB_imbuf.hh"
+
+#include "UI_interface_icons.hh"
+#include "UI_resources.hh"
 
 #include "MEM_guardedalloc.h"
 
@@ -47,15 +55,17 @@
 #include "wm_window.hh"
 #include "wm_xr_intern.hh"
 
+namespace blender {
+
 static wmSurface *g_xr_surface = nullptr;
-static CLG_LogRef LOG = {"xr"};
+static CLG_LogRef LOG = {"wm.xr"};
 
 /* -------------------------------------------------------------------- */
 
 static void wm_xr_session_create_cb()
 {
   Main *bmain = G_MAIN;
-  wmWindowManager *wm = static_cast<wmWindowManager *>(bmain->wm.first);
+  wmWindowManager *wm = bmain->wm.first();
   wmXrData *xr_data = &wm->xr;
   wmXrSessionState *state = &xr_data->runtime->session_state;
   XrSessionSettings *settings = &xr_data->session_settings;
@@ -72,14 +82,18 @@ static void wm_xr_session_create_cb()
   }
   state->prev_base_scale = settings->base_scale;
 
+  /* Initialize location scouting viewfinder. */
+  WM_xr_session_state_viewfinder_init(state);
+  WM_xr_session_state_viewfinder_reset(state);
+
   /* Initialize vignette. */
-  state->vignette_data = MEM_callocN<wmXrVignetteData>(__func__);
-  WM_xr_session_state_vignette_reset(state);
+  state->vignette_aperture = 1.0f;
+  state->vignette_last_update_time = BLI_time_now_seconds();
 }
 
 static void wm_xr_session_controller_data_free(wmXrSessionState *state)
 {
-  ListBase *lb = &state->controllers;
+  ListBaseT<wmXrController> *lb = &state->controllers;
   while (wmXrController *c = static_cast<wmXrController *>(BLI_pophead(lb))) {
     if (c->model) {
       GPU_batch_discard(c->model);
@@ -88,18 +102,30 @@ static void wm_xr_session_controller_data_free(wmXrSessionState *state)
   }
 }
 
-static void wm_xr_session_vignette_data_free(wmXrSessionState *state)
+static void wm_xr_session_viewfinder_data_free(wmXrSessionState *state)
 {
-  if (state->vignette_data) {
-    MEM_freeN(state->vignette_data);
-    state->vignette_data = nullptr;
+  if (state->viewfinder.render_cam_data_id != nullptr) {
+    BKE_id_free(nullptr, id_cast<ID *>(state->viewfinder.render_cam_data_id));
+    state->viewfinder.render_cam_data_id = nullptr;
   }
+
+  if (state->viewfinder.offscreen != nullptr) {
+    GPU_offscreen_free(state->viewfinder.offscreen);
+    state->viewfinder.offscreen = nullptr;
+  }
+
+  if (state->viewfinder.viewport != nullptr) {
+    GPU_viewport_free(state->viewfinder.viewport);
+    state->viewfinder.viewport = nullptr;
+  }
+
+  GPU_TEXTURE_FREE_SAFE(state->viewfinder.backside_logo_texture);
 }
 
 void wm_xr_session_data_free(wmXrSessionState *state)
 {
   wm_xr_session_controller_data_free(state);
-  wm_xr_session_vignette_data_free(state);
+  wm_xr_session_viewfinder_data_free(state);
 }
 
 static void wm_xr_session_exit_cb(void *customdata)
@@ -132,9 +158,7 @@ static void wm_xr_session_begin_info_create(wmXrData *xr_data,
   r_begin_info->exit_customdata = xr_data;
 }
 
-void wm_xr_session_toggle(wmWindowManager *wm,
-                          wmWindow *session_root_win,
-                          wmXrSessionExitFn session_exit_fn)
+void wm_xr_session_toggle(wmWindowManager *wm, wmXrSessionExitFn session_exit_fn)
 {
   wmXrData *xr_data = &wm->xr;
 
@@ -142,23 +166,22 @@ void wm_xr_session_toggle(wmWindowManager *wm,
     /* Must set first, since #GHOST_XrSessionEnd() may immediately free the runtime. */
     xr_data->runtime->session_state.is_started = false;
 
-    GHOST_XrSessionEnd(xr_data->runtime->context);
+    GHOST_XrSessionEnd(xr_data->runtime->ghost_context);
   }
   else {
     GHOST_XrSessionBeginInfo begin_info;
 
-    xr_data->runtime->session_root_win = session_root_win;
     xr_data->runtime->session_state.is_started = true;
     xr_data->runtime->exit_fn = session_exit_fn;
 
     wm_xr_session_begin_info_create(xr_data, &begin_info);
-    GHOST_XrSessionStart(xr_data->runtime->context, &begin_info);
+    GHOST_XrSessionStart(xr_data->runtime->ghost_context, &begin_info);
   }
 }
 
 bool WM_xr_session_exists(const wmXrData *xr)
 {
-  return xr->runtime && xr->runtime->context && xr->runtime->session_state.is_started;
+  return xr->runtime && xr->runtime->ghost_context && xr->runtime->session_state.is_started;
 }
 
 void WM_xr_session_base_pose_reset(wmXrData *xr)
@@ -168,7 +191,17 @@ void WM_xr_session_base_pose_reset(wmXrData *xr)
 
 bool WM_xr_session_is_ready(const wmXrData *xr)
 {
-  return WM_xr_session_exists(xr) && GHOST_XrSessionIsRunning(xr->runtime->context);
+  return WM_xr_session_exists(xr) && GHOST_XrSessionIsRunning(xr->runtime->ghost_context);
+}
+
+void WM_xr_session_runtime_name_get(const wmXrData *xr, char *r_runtime_name)
+{
+  if (!WM_xr_session_exists(xr)) {
+    r_runtime_name[0] = '\0';
+    return;
+  }
+
+  GHOST_XrSessionGetRuntimeName(xr->runtime->ghost_context, r_runtime_name);
 }
 
 static void wm_xr_session_base_pose_calc(const Scene *scene,
@@ -209,57 +242,29 @@ static void wm_xr_session_base_pose_calc(const Scene *scene,
   *r_base_scale = settings->base_scale;
 }
 
-static void wm_xr_session_draw_data_populate(wmXrData *xr_data,
-                                             Scene *scene,
-                                             Depsgraph *depsgraph,
-                                             wmXrDrawData *r_draw_data)
+static void wm_xr_session_draw_data_populate(wmXrData *xr_data, wmXrDrawData *r_draw_data)
 {
   const XrSessionSettings *settings = &xr_data->session_settings;
 
   memset(r_draw_data, 0, sizeof(*r_draw_data));
-  r_draw_data->scene = scene;
-  r_draw_data->depsgraph = depsgraph;
   r_draw_data->xr_data = xr_data;
   r_draw_data->surface_data = static_cast<wmXrSurfaceData *>(g_xr_surface->customdata);
 
-  wm_xr_session_base_pose_calc(
-      r_draw_data->scene, settings, &r_draw_data->base_pose, &r_draw_data->base_scale);
+  Scene *scene = CTX_data_scene(WM_xr_session_context_get(xr_data));
+  wm_xr_session_base_pose_calc(scene, settings, &r_draw_data->base_pose, &r_draw_data->base_scale);
 }
 
 wmWindow *wm_xr_session_root_window_or_fallback_get(const wmWindowManager *wm,
                                                     const wmXrRuntimeData *runtime_data)
 {
-  if (runtime_data->session_root_win &&
-      BLI_findindex(&wm->windows, runtime_data->session_root_win) != -1)
-  {
-    /* Root window is still valid, use it. */
-    return runtime_data->session_root_win;
+  /* Try to obtain the XR root window (the window the XR session was started in). */
+  wmWindow *xr_win = CTX_wm_window(runtime_data->b_context);
+  if (xr_win && BLI_findindex(&wm->windows, xr_win) != -1) {
+    /* Root XR window is still valid, use it. */
+    return xr_win;
   }
   /* Otherwise, fall back. */
-  return static_cast<wmWindow *>(wm->windows.first);
-}
-
-/**
- * Get the scene and depsgraph shown in the VR session's root window (the window the session was
- * started from) if still available. If it's not available, use some fallback window.
- *
- * It's important that the VR session follows some existing window, otherwise it would need to have
- * its own depsgraph, which is an expense we should avoid.
- */
-static void wm_xr_session_scene_and_depsgraph_get(const wmWindowManager *wm,
-                                                  Scene **r_scene,
-                                                  Depsgraph **r_depsgraph)
-{
-  const wmWindow *root_win = wm_xr_session_root_window_or_fallback_get(wm, wm->xr.runtime);
-
-  /* Follow the scene & view layer shown in the root 3D View. */
-  Scene *scene = WM_window_get_active_scene(root_win);
-  ViewLayer *view_layer = WM_window_get_active_view_layer(root_win);
-
-  Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
-  BLI_assert(scene && view_layer && depsgraph);
-  *r_scene = scene;
-  *r_depsgraph = depsgraph;
+  return wm->windows.first();
 }
 
 enum wmXrSessionStateEvent {
@@ -330,6 +335,7 @@ void wm_xr_session_draw_data_update(wmXrSessionState *state,
       }
       /* Reset navigation. */
       WM_xr_session_state_navigation_reset(state);
+      WM_xr_session_state_viewfinder_reset(state);
       break;
     case SESSION_STATE_EVENT_POSITION_TRACKING_TOGGLE:
       if (use_position_tracking) {
@@ -348,40 +354,56 @@ void wm_xr_session_draw_data_update(wmXrSessionState *state,
   }
 }
 
-static void wm_xr_session_state_update_navigation_scale(wmXrSessionState *state,
-                                                        const wmXrDrawData *draw_data,
-                                                        const XrSessionSettings *settings)
+static void wm_xr_session_scale_maintain_viewer_pos(wmXrSessionState *state,
+                                                    const float new_scale,
+                                                    const float prev_scale)
 {
-  using namespace blender;
-
-  /* Set the navigation scale from the scene unit scale and VR view scale. */
-  const float scene_scale = draw_data->scene->unit.scale_length;
-  const float new_nav_scale = scene_scale * settings->view_scale;
-
-  BLI_assert(state->nav_scale != 0 && new_nav_scale != 0);
-
-  if (state->nav_scale == new_nav_scale) {
-    return;
-  }
-
-  /* Adjust nav position to keep the viewer at the same relative location after scale change. */
   /* Calculate view offset from the current navigation origin. */
   const float3 viewer_location = float3(state->viewer_pose.position);
   const float3 nav_location = float3(state->nav_pose.position);
-  const float3 viewer_base_offset = (viewer_location - nav_location) / state->nav_scale;
+  const float3 viewer_base_offset = (viewer_location - nav_location) / prev_scale;
 
-  const float offset_val = state->nav_scale - new_nav_scale;
+  const float offset_val = prev_scale - new_scale;
   const float3 view_scaling_offset = viewer_base_offset * offset_val;
 
   /* On X/Y axes: Add the scaling offset to maintain relative horizontal world position. */
   state->nav_pose.position[0] += view_scaling_offset.x;
   state->nav_pose.position[1] += view_scaling_offset.y;
   /* On Z axis: Scale proportionally for the scaling change to be visible. */
-  state->nav_pose.position[2] *= new_nav_scale / state->nav_scale;
+  state->nav_pose.position[2] *= new_scale / prev_scale;
+}
 
-  /* Set nav scale and tag navigation to be recalculated. */
-  state->nav_scale = new_nav_scale;
-  state->is_navigation_dirty = true;
+static void wm_xr_session_state_viewer_scale_update(wmXrSessionState *state,
+                                                    const XrSessionSettings *settings,
+                                                    const Scene *scene)
+{
+  /* Compute the main XR scale, the product of:
+   * - The XR session navigation scale
+   * - The XR settings view scale
+   * - The context scene unit scale
+   */
+
+  if (state->prev_view_scale_setting == 0.0f) {
+    /* First initialization. */
+    state->prev_view_scale_setting = settings->view_scale;
+  }
+
+  /* Unlike Scene and Navigation Scale changes, View Scale setting changes result in viewer
+   * location adjustments to keep the viewer at the same relative world position after scaling. */
+  if (settings->view_scale != state->prev_view_scale_setting) {
+    wm_xr_session_scale_maintain_viewer_pos(
+        state, settings->view_scale, state->prev_view_scale_setting);
+    state->prev_view_scale_setting = settings->view_scale;
+  }
+
+  /* Compute XR viewer scale. */
+  const float scene_scale = scene->unit.scale_length;
+  const float new_viewer_scale = state->nav_scale * settings->view_scale * scene_scale;
+
+  /* Set viewer scale and tag XR navigation to be recalculated. */
+  if (assign_if_different(state->viewer_scale, new_viewer_scale)) {
+    state->is_navigation_dirty = true;
+  }
 }
 
 void wm_xr_session_state_update(const XrSessionSettings *settings,
@@ -407,14 +429,16 @@ void wm_xr_session_state_update(const XrSessionSettings *settings,
 
   /* Apply base pose and navigation. */
   wm_xr_pose_scale_to_mat(&draw_data->base_pose, draw_data->base_scale, base_mat);
-  wm_xr_pose_scale_to_mat(&state->nav_pose_prev, state->nav_scale_prev, nav_mat);
+  wm_xr_pose_scale_to_mat(
+      &state->nav_pose_last_actions_sync, state->viewer_scale_last_actions_sync, nav_mat);
   mul_m4_m4m4(state->viewer_mat_base, base_mat, viewer_mat);
   mul_m4_m4m4(viewer_mat, nav_mat, state->viewer_mat_base);
 
   /* Save final viewer pose and viewmat. */
   mat4_to_loc_quat(state->viewer_pose.position, state->viewer_pose.orientation_quat, viewer_mat);
-  wm_xr_pose_scale_to_imat(
-      &state->viewer_pose, draw_data->base_scale * state->nav_scale_prev, state->viewer_viewmat);
+  wm_xr_pose_scale_to_imat(&state->viewer_pose,
+                           draw_data->base_scale * state->viewer_scale_last_actions_sync,
+                           state->viewer_viewmat);
 
   /* No idea why, but multiplying by two seems to make it match the VR view more. */
   state->focal_len = 2.0f *
@@ -434,8 +458,10 @@ void wm_xr_session_state_update(const XrSessionSettings *settings,
   /* Assume this was already done through wm_xr_session_draw_data_update(). */
   state->force_reset_to_base_pose = false;
 
+  const bContext *xr_context = WM_xr_session_context_get(draw_data->xr_data);
+
   WM_xr_session_state_vignette_update(state);
-  wm_xr_session_state_update_navigation_scale(state, draw_data, settings);
+  wm_xr_session_state_viewer_scale_update(state, settings, CTX_data_scene(xr_context));
 }
 
 wmXrSessionState *WM_xr_session_state_handle_get(const wmXrData *xr)
@@ -443,9 +469,41 @@ wmXrSessionState *WM_xr_session_state_handle_get(const wmXrData *xr)
   return xr->runtime ? &xr->runtime->session_state : nullptr;
 }
 
-ScrArea *WM_xr_session_area_get(const wmXrData *xr)
+wmXrViewfinderState *WM_xr_session_state_viewfinder_handle_get(const wmXrData *xr)
 {
-  return xr->runtime ? xr->runtime->area : nullptr;
+  return xr->runtime ? &xr->runtime->session_state.viewfinder : nullptr;
+}
+
+bContext *WM_xr_session_context_ensure(wmXrData *xr, const wmWindowManager *wm)
+{
+  if (xr->runtime == nullptr) {
+    return nullptr;
+  }
+
+  /* XR session root window. Also sets the context scene. */
+  wmWindow *xr_win = wm_xr_session_root_window_or_fallback_get(wm, xr->runtime);
+  CTX_wm_window_set(xr->runtime->b_context, xr_win);
+
+  /* `Main` may have been replaced while the session is running (global undo),
+   * in which case only the calling context is updated and this XR context is left dangling.
+   *
+   * This is the inverse of the main-context sync in #wm_event_handle_xrevent(). */
+  CTX_data_main_set(xr->runtime->b_context, G_MAIN);
+
+  /* Unique offscreen XR area. */
+  CTX_wm_area_set(xr->runtime->b_context, xr->runtime->offscreen_area);
+
+  /* Region for XR operator execution and modal handling. */
+  ARegion *xr_region = BKE_area_find_region_type(xr->runtime->offscreen_area, RGN_TYPE_WINDOW);
+  CTX_wm_region_set(xr->runtime->b_context, xr_region);
+
+  /* Return for convenience. */
+  return xr->runtime->b_context;
+}
+
+bContext *WM_xr_session_context_get(const wmXrData *xr)
+{
+  return xr->runtime ? xr->runtime->b_context : nullptr;
 }
 
 bool WM_xr_session_state_viewer_pose_location_get(const wmXrData *xr, float r_location[3])
@@ -470,6 +528,220 @@ bool WM_xr_session_state_viewer_pose_rotation_get(const wmXrData *xr, float r_ro
   return true;
 }
 
+bool WM_xr_session_state_viewfinder_location_get(const wmXrData *xr, float r_location[3])
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    zero_v3(r_location);
+    return false;
+  }
+
+  copy_v3_v3(r_location, xr->runtime->session_state.viewfinder.capture_position);
+  return true;
+}
+
+bool WM_xr_session_state_viewfinder_orientation_get(const wmXrData *xr, float r_rotation[4])
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    unit_qt(r_rotation);
+    return false;
+  }
+
+  copy_v4_v4(r_rotation, xr->runtime->session_state.viewfinder.capture_orientation_quat);
+  return true;
+}
+
+void WM_xr_session_state_viewfinder_trigger_flash(wmXrData *xr)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.last_flash_trigger_time = BLI_time_now_seconds();
+  }
+}
+
+void WM_xr_session_state_viewfinder_trigger_focus_indicator(wmXrData *xr, bool hit_success)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.last_focus_hit_time = BLI_time_now_seconds();
+    xr->runtime->session_state.viewfinder.last_focus_hit_success = hit_success;
+  }
+}
+
+void WM_xr_session_state_viewfinder_reset_view_smoothing(wmXrData *xr)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.smoothing_delta_t = 0.0;
+  }
+}
+
+bool WM_xr_session_state_viewfinder_capture_dof_enabled_get(const wmXrData *xr,
+                                                            bool *r_dof_enabled)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_dof_enabled = 0.0f;
+    return false;
+  }
+
+  *r_dof_enabled = xr->runtime->session_state.viewfinder.capture_dof_enabled;
+  return true;
+}
+
+void WM_xr_session_state_viewfinder_capture_dof_enabled_set(wmXrData *xr, bool dof_enabled)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.capture_dof_enabled = dof_enabled;
+  }
+}
+
+bool WM_xr_session_state_viewfinder_capture_lens_focal_get(const wmXrData *xr, float *r_lens_focal)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_lens_focal = 1.0f;
+    return false;
+  }
+
+  *r_lens_focal = xr->runtime->session_state.viewfinder.capture_lens_focal;
+  return true;
+}
+
+void WM_xr_session_state_viewfinder_capture_lens_focal_set(wmXrData *xr, float lens_focal)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.capture_lens_focal = lens_focal;
+  }
+}
+
+bool WM_xr_session_state_viewfinder_capture_dof_distance_get(const wmXrData *xr,
+                                                             float *r_dof_distance)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_dof_distance = 1.0f;
+    return false;
+  }
+
+  *r_dof_distance = xr->runtime->session_state.viewfinder.capture_dof_distance;
+  return true;
+}
+
+void WM_xr_session_state_viewfinder_capture_dof_distance_set(wmXrData *xr, float dof_distance)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.capture_dof_distance = dof_distance;
+  }
+}
+
+bool WM_xr_session_state_viewfinder_capture_dof_fstop_get(const wmXrData *xr, float *r_dof_fstop)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_dof_fstop = 1.0f;
+    return false;
+  }
+
+  *r_dof_fstop = xr->runtime->session_state.viewfinder.capture_dof_fstop;
+  return true;
+}
+
+void WM_xr_session_state_viewfinder_capture_dof_fstop_set(wmXrData *xr, float dof_fstop)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.capture_dof_fstop = dof_fstop;
+  }
+}
+
+bool WM_xr_session_state_viewfinder_playback_show_active_capture_in_space_enabled_get(
+    const wmXrData *xr, bool *r_enabled)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_enabled = 0.0f;
+    return false;
+  }
+
+  *r_enabled = xr->runtime->session_state.viewfinder.playback_show_active_capture_in_space_enabled;
+  return true;
+}
+
+void WM_xr_session_state_viewfinder_playback_show_active_capture_in_space_enabled_set(wmXrData *xr,
+                                                                                      bool enabled)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.playback_show_active_capture_in_space_enabled = enabled;
+  }
+}
+
+bool WM_xr_session_state_viewfinder_active_mode_get(const wmXrData *xr, eXrViewfinderMode *r_mode)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_mode = static_cast<eXrViewfinderMode>(0);
+    return false;
+  }
+
+  *r_mode = xr->runtime->session_state.viewfinder.active_mode;
+  return true;
+}
+
+void WM_xr_session_state_viewfinder_active_mode_set(wmXrData *xr, eXrViewfinderMode mode)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.active_mode = mode;
+  }
+}
+
+bool WM_xr_session_state_viewfinder_active_action_live_get(const wmXrData *xr,
+                                                           eXrViewfinderLiveAction *r_action)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_action = static_cast<eXrViewfinderLiveAction>(0);
+    return false;
+  }
+
+  *r_action = xr->runtime->session_state.viewfinder.active_action_live;
+  return true;
+}
+
+void WM_xr_session_state_viewfinder_active_action_live_set(wmXrData *xr,
+                                                           eXrViewfinderLiveAction action)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.active_action_live = action;
+  }
+}
+bool WM_xr_session_state_viewfinder_active_action_playback_get(
+    const wmXrData *xr, eXrViewfinderPlaybackAction *r_action)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_action = static_cast<eXrViewfinderPlaybackAction>(0);
+    return false;
+  }
+
+  *r_action = xr->runtime->session_state.viewfinder.active_action_playback;
+  return true;
+}
+void WM_xr_session_state_viewfinder_active_action_playback_set(wmXrData *xr,
+                                                               eXrViewfinderPlaybackAction action)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.active_action_playback = action;
+  }
+}
+
+bool WM_xr_session_state_viewfinder_active_action_confirm_get(const wmXrData *xr,
+                                                              eXrViewfinderConfirmAction *r_action)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_action = static_cast<eXrViewfinderConfirmAction>(0);
+    return false;
+  }
+
+  *r_action = xr->runtime->session_state.viewfinder.active_action_confirm;
+  return true;
+}
+
+void WM_xr_session_state_viewfinder_active_action_confirm_set(wmXrData *xr,
+                                                              eXrViewfinderConfirmAction action)
+{
+  if (WM_xr_session_exists(xr)) {
+    xr->runtime->session_state.viewfinder.active_action_confirm = action;
+  }
+}
+
 bool WM_xr_session_state_viewer_pose_matrix_info_get(const wmXrData *xr,
                                                      float r_viewmat[4][4],
                                                      float *r_focal_len)
@@ -491,7 +763,7 @@ bool WM_xr_session_state_controller_grip_location_get(const wmXrData *xr,
                                                       float r_location[3])
 {
   if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set ||
-      (subaction_idx >= BLI_listbase_count(&xr->runtime->session_state.controllers)))
+      (subaction_idx >= xr->runtime->session_state.controllers.count()))
   {
     zero_v3(r_location);
     return false;
@@ -509,7 +781,7 @@ bool WM_xr_session_state_controller_grip_rotation_get(const wmXrData *xr,
                                                       float r_rotation[4])
 {
   if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set ||
-      (subaction_idx >= BLI_listbase_count(&xr->runtime->session_state.controllers)))
+      (subaction_idx >= xr->runtime->session_state.controllers.count()))
   {
     unit_qt(r_rotation);
     return false;
@@ -527,7 +799,7 @@ bool WM_xr_session_state_controller_aim_location_get(const wmXrData *xr,
                                                      float r_location[3])
 {
   if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set ||
-      (subaction_idx >= BLI_listbase_count(&xr->runtime->session_state.controllers)))
+      (subaction_idx >= xr->runtime->session_state.controllers.count()))
   {
     zero_v3(r_location);
     return false;
@@ -545,7 +817,7 @@ bool WM_xr_session_state_controller_aim_rotation_get(const wmXrData *xr,
                                                      float r_rotation[4])
 {
   if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set ||
-      (subaction_idx >= BLI_listbase_count(&xr->runtime->session_state.controllers)))
+      (subaction_idx >= xr->runtime->session_state.controllers.count()))
   {
     unit_qt(r_rotation);
     return false;
@@ -618,58 +890,103 @@ void WM_xr_session_state_nav_scale_set(wmXrData *xr, float scale)
   }
 }
 
+bool WM_xr_session_state_viewer_scale_get(const wmXrData *xr, float *r_scale)
+{
+  if (!WM_xr_session_is_ready(xr) || !xr->runtime->session_state.is_view_data_set) {
+    *r_scale = 1.0f;
+    return false;
+  }
+
+  *r_scale = xr->runtime->session_state.viewer_scale;
+  return true;
+}
+
 void WM_xr_session_state_navigation_reset(wmXrSessionState *state)
 {
   zero_v3(state->nav_pose.position);
   unit_qt(state->nav_pose.orientation_quat);
   state->nav_scale = 1.0f;
+  state->viewer_scale = 1.0f;
   state->is_navigation_dirty = true;
   state->swap_hands = false;
 }
 
-void WM_xr_session_state_vignette_reset(wmXrSessionState *state)
+void WM_xr_session_state_viewfinder_init(wmXrSessionState *state)
 {
-  wmXrVignetteData *data = state->vignette_data;
+  /* Create a Camera data ID to override the View3D camera (for setting parameters such as DoF).
+   * This ID is freed in #wm_xr_session_data_free. */
+  state->viewfinder.render_cam_data_id = BKE_id_new_nomain<Camera>("ViewfinderCamera");
 
-  /* Reset vignette state */
-  data->aperture = 1.0f;
-  data->aperture_velocity = 0.0f;
+  /* Create a Camera logo texture to draw on the backside of the viewfinder. */
+  ImBuf *ibuf = ui::svg_icon_bitmap(ICON_RESTRICT_RENDER_OFF, 256.0f, false);
+  if (ibuf) {
+    const GPUTextureCreateFlags flags = GPUTextureCreateFlags::Premultiplied |
+                                        GPUTextureCreateFlags::EnableMipmaps |
+                                        GPUTextureCreateFlags::LimitSize;
+    state->viewfinder.backside_logo_texture = IMB_create_gpu_texture(
+        "viewfinder_backside_logo", ibuf, flags);
+    IMB_freeImBuf(ibuf);
+  }
 
-  /* Set default vignette parameters */
-  data->initial_aperture = 0.25f;
-  data->initial_aperture_velocity = -0.03f;
+  /* Create the offscreen framebuffer and viewport used to draw the Viewfinder view texture. */
+  state->viewfinder.offscreen = GPU_offscreen_create(wmXrViewfinderState::view_resolution,
+                                                     wmXrViewfinderState::view_resolution,
+                                                     true,
+                                                     gpu::TextureFormat::UNORM_8_8_8_8,
+                                                     GPU_TEXTURE_USAGE_SHADER_READ,
+                                                     false,
+                                                     nullptr);
+  state->viewfinder.viewport = GPU_viewport_create();
+}
 
-  data->aperture_min = 0.08f;
-  data->aperture_max = 0.3f;
+void WM_xr_session_state_viewfinder_reset(wmXrSessionState *state)
+{
+  /* Runtime values. */
+  state->viewfinder.smoothing_delta_t = 0.0;
+  state->viewfinder.last_flash_trigger_time = 0.0;
+  state->viewfinder.last_focus_hit_time = 0.0;
+  state->viewfinder.last_focus_hit_success = false;
 
-  data->aperture_velocity_max = 0.002f;
-  data->aperture_velocity_delta = 0.01f;
+  /* Capture settings. */
+  state->viewfinder.capture_dof_enabled = false;
+  state->viewfinder.capture_lens_focal = 50.0f;
+  state->viewfinder.capture_dof_fstop = 2.8f;
+  state->viewfinder.capture_dof_distance = 10.0f;
+
+  /* Playback settings. */
+  state->viewfinder.playback_show_active_capture_in_space_enabled = true;
+
+  /* Active modes. */
+  state->viewfinder.active_mode = XR_VIEWFINDER_MODE_LIVE;
+  state->viewfinder.active_action_live = XR_VIEWFINDER_ACTION_LIVE_LENS;
+  state->viewfinder.active_action_playback = XR_VIEWFINDER_ACTION_PB_BROWSE;
 }
 
 void WM_xr_session_state_vignette_activate(wmXrData *xr)
 {
   if (WM_xr_session_exists(xr)) {
-    wmXrVignetteData *data = xr->runtime->session_state.vignette_data;
-    data->aperture_velocity = data->initial_aperture_velocity;
-    data->aperture = min_ff(data->aperture, data->initial_aperture);
+    const float intensity_pref = U.xr_navigation.vignette_intensity * 0.01f; /* 0.0 -> 1.0f. */
+
+    constexpr float min_aperture = M_SQRT1_2; /* Intensity at 0%, aperture out of view square. */
+    constexpr float max_aperture = 0.0f;      /* Intensity at 100%, aperture fully closed. */
+
+    const float initial_aperture = interpf(max_aperture, min_aperture, intensity_pref);
+
+    wmXrSessionState *state = &xr->runtime->session_state;
+    state->vignette_aperture = min_ff(state->vignette_aperture, initial_aperture);
   }
 }
 
 void WM_xr_session_state_vignette_update(wmXrSessionState *state)
 {
-  wmXrVignetteData *data = state->vignette_data;
+  const double current_time = BLI_time_now_seconds();
+  const double delta_time = current_time - state->vignette_last_update_time;
+  constexpr float aperture_velocity_per_second = 0.3f;
 
-  const float vignette_intensity = U.xr_navigation.vignette_intensity;
-  const float aperture_min = interpf(
-      data->aperture_min, data->aperture_max, vignette_intensity * 0.01f);
-  data->aperture_velocity = min_ff(data->aperture_velocity_max,
-                                   data->aperture_velocity + data->aperture_velocity_delta);
-
-  if (data->aperture == aperture_min) {
-    data->aperture_velocity = data->aperture_velocity_max;
-  }
-
-  data->aperture = clamp_f(data->aperture + data->aperture_velocity, aperture_min, 1.0f);
+  /* Aperture fully opened at 1.0f, and fully closed at 0.0f. */
+  const float aperture_delta = float(delta_time) * aperture_velocity_per_second;
+  state->vignette_aperture = clamp_f(state->vignette_aperture + aperture_delta, 0.0f, 1.0f);
+  state->vignette_last_update_time = current_time;
 }
 
 /* -------------------------------------------------------------------- */
@@ -685,7 +1002,7 @@ void wm_xr_session_actions_init(wmXrData *xr)
     return;
   }
 
-  GHOST_XrAttachActionSets(xr->runtime->context);
+  GHOST_XrAttachActionSets(xr->runtime->ghost_context);
 }
 
 static void wm_xr_session_controller_pose_calc(const GHOST_XrPose *raw_pose,
@@ -714,13 +1031,12 @@ static void wm_xr_session_controller_pose_calc(const GHOST_XrPose *raw_pose,
 static void wm_xr_session_controller_data_update(const XrSessionSettings *settings,
                                                  const wmXrAction *grip_action,
                                                  const wmXrAction *aim_action,
-                                                 GHOST_XrContextHandle xr_context,
+                                                 GHOST_IXrContext *xr_context,
                                                  wmXrSessionState *state)
 {
   BLI_assert(grip_action->count_subaction_paths == aim_action->count_subaction_paths);
-  BLI_assert(grip_action->count_subaction_paths == BLI_listbase_count(&state->controllers));
+  BLI_assert(grip_action->count_subaction_paths == state->controllers.count());
 
-  uint subaction_idx = 0;
   float view_ofs[3], base_mat[4][4], nav_mat[4][4];
 
   if ((settings->flag & XR_SESSION_USE_POSITION_TRACKING) == 0) {
@@ -734,34 +1050,34 @@ static void wm_xr_session_controller_data_update(const XrSessionSettings *settin
   }
 
   wm_xr_pose_scale_to_mat(&state->prev_base_pose, state->prev_base_scale, base_mat);
-  wm_xr_pose_scale_to_mat(&state->nav_pose, state->nav_scale, nav_mat);
+  wm_xr_pose_scale_to_mat(&state->nav_pose, state->viewer_scale, nav_mat);
 
-  LISTBASE_FOREACH_INDEX (wmXrController *, controller, &state->controllers, subaction_idx) {
-    controller->grip_active = ((GHOST_XrPose *)grip_action->states)[subaction_idx].is_active;
+  for (auto [subaction_idx, controller] : state->controllers.enumerate()) {
+    controller.grip_active = ((GHOST_XrPose *)grip_action->states)[subaction_idx].is_active;
     wm_xr_session_controller_pose_calc(&((GHOST_XrPose *)grip_action->states)[subaction_idx],
                                        view_ofs,
                                        base_mat,
                                        nav_mat,
-                                       &controller->grip_pose,
-                                       controller->grip_mat,
-                                       controller->grip_mat_base);
-    controller->aim_active = ((GHOST_XrPose *)aim_action->states)[subaction_idx].is_active;
+                                       &controller.grip_pose,
+                                       controller.grip_mat,
+                                       controller.grip_mat_base);
+    controller.aim_active = ((GHOST_XrPose *)aim_action->states)[subaction_idx].is_active;
     wm_xr_session_controller_pose_calc(&((GHOST_XrPose *)aim_action->states)[subaction_idx],
                                        view_ofs,
                                        base_mat,
                                        nav_mat,
-                                       &controller->aim_pose,
-                                       controller->aim_mat,
-                                       controller->aim_mat_base);
+                                       &controller.aim_pose,
+                                       controller.aim_mat,
+                                       controller.aim_mat_base);
 
-    if (!controller->model) {
+    if (!controller.model) {
       /* Notify GHOST to load/continue loading the controller model data. This can be called more
        * than once since the model may not be available from the runtime yet. The batch itself will
        * be created in wm_xr_draw_controllers(). */
-      GHOST_XrLoadControllerModel(xr_context, controller->subaction_path);
+      GHOST_XrLoadControllerModel(xr_context, controller.subaction_path);
     }
     else {
-      GHOST_XrUpdateControllerModelComponents(xr_context, controller->subaction_path);
+      GHOST_XrUpdateControllerModelComponents(xr_context, controller.subaction_path);
     }
   }
 }
@@ -819,7 +1135,7 @@ BLI_INLINE bool test_vec2f_state(const float state[2], float threshold, eXrAxisF
   return (len_v2(state) > threshold);
 }
 
-static bool wm_xr_session_modal_action_test(const ListBase *active_modal_actions,
+static bool wm_xr_session_modal_action_test(const ListBaseT<LinkData> *active_modal_actions,
                                             const wmXrAction *action,
                                             bool *r_found)
 {
@@ -827,8 +1143,8 @@ static bool wm_xr_session_modal_action_test(const ListBase *active_modal_actions
     *r_found = false;
   }
 
-  LISTBASE_FOREACH (LinkData *, ld, active_modal_actions) {
-    wmXrAction *active_modal_action = static_cast<wmXrAction *>(ld->data);
+  for (LinkData &ld : *active_modal_actions) {
+    wmXrAction *active_modal_action = static_cast<wmXrAction *>(ld.data);
     if (action == active_modal_action) {
       if (r_found) {
         *r_found = true;
@@ -847,41 +1163,42 @@ static bool wm_xr_session_modal_action_test(const ListBase *active_modal_actions
   return true;
 }
 
-static void wm_xr_session_modal_action_test_add(ListBase *active_modal_actions,
+static void wm_xr_session_modal_action_test_add(ListBaseT<LinkData> *active_modal_actions,
                                                 const wmXrAction *action)
 {
   bool found;
   if (wm_xr_session_modal_action_test(active_modal_actions, action, &found) && !found) {
-    LinkData *ld = MEM_callocN<LinkData>(__func__);
-    ld->data = (void *)action;
+    LinkData *ld = MEM_new_zeroed<LinkData>(__func__);
+    ld->data = const_cast<wmXrAction *>(action);
     BLI_addtail(active_modal_actions, ld);
   }
 }
 
-static void wm_xr_session_modal_action_remove(ListBase *active_modal_actions,
+static void wm_xr_session_modal_action_remove(ListBaseT<LinkData> *active_modal_actions,
                                               const wmXrAction *action)
 {
-  LISTBASE_FOREACH (LinkData *, ld, active_modal_actions) {
-    if (action == ld->data) {
-      BLI_freelinkN(active_modal_actions, ld);
+  for (LinkData &ld : *active_modal_actions) {
+    if (action == ld.data) {
+      BLI_freelinkN(active_modal_actions, &ld);
       return;
     }
   }
 }
 
-static wmXrHapticAction *wm_xr_session_haptic_action_find(ListBase *active_haptic_actions,
-                                                          const wmXrAction *action,
-                                                          const char *subaction_path)
+static wmXrHapticAction *wm_xr_session_haptic_action_find(
+    ListBaseT<wmXrHapticAction> *active_haptic_actions,
+    const wmXrAction *action,
+    const char *subaction_path)
 {
-  LISTBASE_FOREACH (wmXrHapticAction *, ha, active_haptic_actions) {
-    if ((action == ha->action) && (subaction_path == ha->subaction_path)) {
-      return ha;
+  for (wmXrHapticAction &ha : *active_haptic_actions) {
+    if ((action == ha.action) && (subaction_path == ha.subaction_path)) {
+      return &ha;
     }
   }
   return nullptr;
 }
 
-static void wm_xr_session_haptic_action_add(ListBase *active_haptic_actions,
+static void wm_xr_session_haptic_action_add(ListBaseT<wmXrHapticAction> *active_haptic_actions,
                                             const wmXrAction *action,
                                             const char *subaction_path,
                                             int64_t time_now)
@@ -893,44 +1210,46 @@ static void wm_xr_session_haptic_action_add(ListBase *active_haptic_actions,
     ha->time_start = time_now;
   }
   else {
-    ha = MEM_callocN<wmXrHapticAction>(__func__);
-    ha->action = (wmXrAction *)action;
+    ha = MEM_new_zeroed<wmXrHapticAction>(__func__);
+    ha->action = const_cast<wmXrAction *>(action);
     ha->subaction_path = subaction_path;
     ha->time_start = time_now;
     BLI_addtail(active_haptic_actions, ha);
   }
 }
 
-static void wm_xr_session_haptic_action_remove(ListBase *active_haptic_actions,
+static void wm_xr_session_haptic_action_remove(ListBaseT<wmXrHapticAction> *active_haptic_actions,
                                                const wmXrAction *action)
 {
-  LISTBASE_FOREACH (wmXrHapticAction *, ha, active_haptic_actions) {
-    if (action == ha->action) {
-      BLI_freelinkN(active_haptic_actions, ha);
+  for (wmXrHapticAction &ha : *active_haptic_actions) {
+    if (action == ha.action) {
+      BLI_freelinkN(active_haptic_actions, &ha);
       return;
     }
   }
 }
 
-static void wm_xr_session_haptic_timers_check(ListBase *active_haptic_actions, int64_t time_now)
+static void wm_xr_session_haptic_timers_check(ListBaseT<wmXrHapticAction> *active_haptic_actions,
+                                              int64_t time_now)
 {
-  LISTBASE_FOREACH_MUTABLE (wmXrHapticAction *, ha, active_haptic_actions) {
-    if (time_now - ha->time_start >= ha->action->haptic_duration) {
-      BLI_freelinkN(active_haptic_actions, ha);
+  for (wmXrHapticAction &ha : active_haptic_actions->items_mutable()) {
+    if (time_now - ha.time_start >= ha.action->haptic_duration) {
+      BLI_freelinkN(active_haptic_actions, &ha);
     }
   }
 }
 
-static void wm_xr_session_action_states_interpret(wmXrData *xr,
-                                                  const char *action_set_name,
-                                                  wmXrAction *action,
-                                                  uint subaction_idx,
-                                                  ListBase *active_modal_actions,
-                                                  ListBase *active_haptic_actions,
-                                                  int64_t time_now,
-                                                  bool modal,
-                                                  bool haptic,
-                                                  short *r_val)
+static void wm_xr_session_action_states_interpret(
+    wmXrData *xr,
+    const char *action_set_name,
+    wmXrAction *action,
+    uint subaction_idx,
+    ListBaseT<LinkData> *active_modal_actions,
+    ListBaseT<wmXrHapticAction> *active_haptic_actions,
+    int64_t time_now,
+    bool modal,
+    bool haptic,
+    short *r_val)
 {
   const char *haptic_subaction_path = ((action->haptic_flag & XR_HAPTIC_MATCHUSERPATHS) != 0) ?
                                           action->subaction_paths[subaction_idx] :
@@ -940,8 +1259,8 @@ static void wm_xr_session_action_states_interpret(wmXrData *xr,
 
   switch (action->type) {
     case XR_BOOLEAN_INPUT: {
-      const bool *state = &((bool *)action->states)[subaction_idx];
-      bool *state_prev = &((bool *)action->states_prev)[subaction_idx];
+      const bool *state = &(static_cast<bool *>(action->states))[subaction_idx];
+      bool *state_prev = &(static_cast<bool *>(action->states_prev))[subaction_idx];
       if (*state) {
         curr = true;
       }
@@ -952,8 +1271,8 @@ static void wm_xr_session_action_states_interpret(wmXrData *xr,
       break;
     }
     case XR_FLOAT_INPUT: {
-      const float *state = &((float *)action->states)[subaction_idx];
-      float *state_prev = &((float *)action->states_prev)[subaction_idx];
+      const float *state = &(static_cast<float *>(action->states))[subaction_idx];
+      float *state_prev = &(static_cast<float *>(action->states_prev))[subaction_idx];
       if (test_float_state(
               state, action->float_thresholds[subaction_idx], action->axis_flags[subaction_idx]))
       {
@@ -969,8 +1288,8 @@ static void wm_xr_session_action_states_interpret(wmXrData *xr,
       break;
     }
     case XR_VECTOR2F_INPUT: {
-      const float (*state)[2] = &((float (*)[2])action->states)[subaction_idx];
-      float (*state_prev)[2] = &((float (*)[2])action->states_prev)[subaction_idx];
+      const float (*state)[2] = &(static_cast<float (*)[2]>(action->states))[subaction_idx];
+      float (*state_prev)[2] = &(static_cast<float (*)[2]>(action->states_prev))[subaction_idx];
       if (test_vec2f_state(
               *state, action->float_thresholds[subaction_idx], action->axis_flags[subaction_idx]))
       {
@@ -1090,14 +1409,14 @@ static bool wm_xr_session_action_test_bimanual(const wmXrSessionState *session_s
 
   switch (action->type) {
     case XR_BOOLEAN_INPUT: {
-      const bool *state = &((bool *)action->states)[*r_subaction_idx_other];
+      const bool *state = &(static_cast<bool *>(action->states))[*r_subaction_idx_other];
       if (*state) {
         bimanual = true;
       }
       break;
     }
     case XR_FLOAT_INPUT: {
-      const float *state = &((float *)action->states)[*r_subaction_idx_other];
+      const float *state = &(static_cast<float *>(action->states))[*r_subaction_idx_other];
       if (test_float_state(state,
                            action->float_thresholds[*r_subaction_idx_other],
                            action->axis_flags[*r_subaction_idx_other]))
@@ -1107,7 +1426,8 @@ static bool wm_xr_session_action_test_bimanual(const wmXrSessionState *session_s
       break;
     }
     case XR_VECTOR2F_INPUT: {
-      const float (*state)[2] = &((float (*)[2])action->states)[*r_subaction_idx_other];
+      const float (*state)[2] = &(
+          static_cast<float (*)[2]>(action->states))[*r_subaction_idx_other];
       if (test_vec2f_state(*state,
                            action->float_thresholds[*r_subaction_idx_other],
                            action->axis_flags[*r_subaction_idx_other]))
@@ -1138,33 +1458,35 @@ static wmXrActionData *wm_xr_session_event_create(const char *action_set_name,
                                                   uint subaction_idx_other,
                                                   bool bimanual)
 {
-  wmXrActionData *data = MEM_callocN<wmXrActionData>(__func__);
-  STRNCPY(data->action_set, action_set_name);
-  STRNCPY(data->action, action->name);
-  STRNCPY(data->user_path, action->subaction_paths[subaction_idx]);
+  wmXrActionData *data = MEM_new_zeroed<wmXrActionData>(__func__);
+  STRNCPY_UTF8(data->action_set, action_set_name);
+  STRNCPY_UTF8(data->action, action->name);
+  STRNCPY_UTF8(data->user_path, action->subaction_paths[subaction_idx]);
   if (bimanual) {
-    STRNCPY(data->user_path_other, action->subaction_paths[subaction_idx_other]);
+    STRNCPY_UTF8(data->user_path_other, action->subaction_paths[subaction_idx_other]);
   }
   data->type = action->type;
 
   switch (action->type) {
     case XR_BOOLEAN_INPUT:
-      data->state[0] = ((bool *)action->states)[subaction_idx] ? 1.0f : 0.0f;
+      data->state[0] = (static_cast<bool *>(action->states))[subaction_idx] ? 1.0f : 0.0f;
       if (bimanual) {
-        data->state_other[0] = ((bool *)action->states)[subaction_idx_other] ? 1.0f : 0.0f;
+        data->state_other[0] = (static_cast<bool *>(action->states))[subaction_idx_other] ? 1.0f :
+                                                                                            0.0f;
       }
       break;
     case XR_FLOAT_INPUT:
-      data->state[0] = ((float *)action->states)[subaction_idx];
+      data->state[0] = (static_cast<float *>(action->states))[subaction_idx];
       if (bimanual) {
-        data->state_other[0] = ((float *)action->states)[subaction_idx_other];
+        data->state_other[0] = (static_cast<float *>(action->states))[subaction_idx_other];
       }
       data->float_threshold = action->float_thresholds[subaction_idx];
       break;
     case XR_VECTOR2F_INPUT:
-      copy_v2_v2(data->state, ((float (*)[2])action->states)[subaction_idx]);
+      copy_v2_v2(data->state, (static_cast<float (*)[2]>(action->states))[subaction_idx]);
       if (bimanual) {
-        copy_v2_v2(data->state_other, ((float (*)[2])action->states)[subaction_idx_other]);
+        copy_v2_v2(data->state_other,
+                   (static_cast<float (*)[2]>(action->states))[subaction_idx_other]);
       }
       data->float_threshold = action->float_thresholds[subaction_idx];
       break;
@@ -1201,7 +1523,7 @@ static wmXrActionData *wm_xr_session_event_create(const char *action_set_name,
 
 /* Dispatch events to window queues. */
 static void wm_xr_session_events_dispatch(wmXrData *xr,
-                                          GHOST_XrContextHandle xr_context,
+                                          GHOST_IXrContext *xr_context,
                                           wmXrActionSet *action_set,
                                           wmXrSessionState *session_state,
                                           wmWindow *win)
@@ -1215,12 +1537,13 @@ static void wm_xr_session_events_dispatch(wmXrData *xr,
 
   const int64_t time_now = int64_t(BLI_time_now_seconds() * 1000);
 
-  ListBase *active_modal_actions = &action_set->active_modal_actions;
-  ListBase *active_haptic_actions = &action_set->active_haptic_actions;
+  ListBaseT<LinkData> *active_modal_actions = &action_set->active_modal_actions;
+  ListBaseT<wmXrHapticAction> *active_haptic_actions = &action_set->active_haptic_actions;
 
-  wmXrAction **actions = MEM_calloc_arrayN<wmXrAction *>(count, __func__);
+  wmXrAction **actions = MEM_new_array_zeroed<wmXrAction *>(count, __func__);
 
-  GHOST_XrGetActionCustomdataArray(xr_context, action_set_name, (void **)actions);
+  GHOST_XrGetActionCustomdataArray(
+      xr_context, action_set_name, reinterpret_cast<void **>(actions));
 
   /* Check haptic action timers. */
   wm_xr_session_haptic_timers_check(active_haptic_actions, time_now);
@@ -1279,7 +1602,7 @@ static void wm_xr_session_events_dispatch(wmXrData *xr,
     }
   }
 
-  MEM_freeN(actions);
+  MEM_delete(actions);
 }
 
 void wm_xr_session_actions_update(wmWindowManager *wm)
@@ -1290,22 +1613,22 @@ void wm_xr_session_actions_update(wmWindowManager *wm)
   }
 
   XrSessionSettings *settings = &xr->session_settings;
-  GHOST_XrContextHandle xr_context = xr->runtime->context;
+  GHOST_IXrContext *ghost_xr_context = xr->runtime->ghost_context;
   wmXrSessionState *state = &xr->runtime->session_state;
 
   if (state->is_navigation_dirty) {
-    memcpy(&state->nav_pose_prev, &state->nav_pose, sizeof(state->nav_pose_prev));
-    state->nav_scale_prev = state->nav_scale;
+    memcpy(&state->nav_pose_last_actions_sync, &state->nav_pose, sizeof(state->nav_pose));
+    state->viewer_scale_last_actions_sync = state->viewer_scale;
     state->is_navigation_dirty = false;
 
     /* Update viewer pose with any navigation changes since the last actions sync so that data
      * is correct for queries. */
     float m[4][4], viewer_mat[4][4];
-    wm_xr_pose_scale_to_mat(&state->nav_pose, state->nav_scale, m);
+    wm_xr_pose_scale_to_mat(&state->nav_pose, state->viewer_scale, m);
     mul_m4_m4m4(viewer_mat, m, state->viewer_mat_base);
     mat4_to_loc_quat(state->viewer_pose.position, state->viewer_pose.orientation_quat, viewer_mat);
     wm_xr_pose_scale_to_imat(
-        &state->viewer_pose, settings->base_scale * state->nav_scale, state->viewer_viewmat);
+        &state->viewer_pose, settings->base_scale * state->viewer_scale, state->viewer_viewmat);
   }
 
   /* Set active action set if requested previously. */
@@ -1315,7 +1638,7 @@ void wm_xr_session_actions_update(wmWindowManager *wm)
   }
   wmXrActionSet *active_action_set = state->active_action_set;
 
-  const bool synced = GHOST_XrSyncActions(xr_context,
+  const bool synced = GHOST_XrSyncActions(ghost_xr_context,
                                           active_action_set ? active_action_set->name : nullptr);
   if (!synced) {
     return;
@@ -1323,29 +1646,24 @@ void wm_xr_session_actions_update(wmWindowManager *wm)
 
   /* Only update controller data and dispatch events for active action set. */
   if (active_action_set) {
-    wmWindow *win = wm_xr_session_root_window_or_fallback_get(wm, xr->runtime);
-
     if (active_action_set->controller_grip_action && active_action_set->controller_aim_action) {
       wm_xr_session_controller_data_update(settings,
                                            active_action_set->controller_grip_action,
                                            active_action_set->controller_aim_action,
-                                           xr_context,
+                                           ghost_xr_context,
                                            state);
     }
 
-    if (win) {
-      /* Ensure an XR area exists for events. */
-      if (!xr->runtime->area) {
-        xr->runtime->area = ED_area_offscreen_create(win, SPACE_VIEW3D);
-      }
+    /* Set XR offscreen area View3D object type flags for operators. */
+    bContext *xr_context = WM_xr_session_context_ensure(xr, wm);
+    ScrArea *xr_offscreen_area = CTX_wm_area(xr_context);
 
-      /* Set XR area object type flags for operators. */
-      View3D *v3d = static_cast<View3D *>(xr->runtime->area->spacedata.first);
-      v3d->object_type_exclude_viewport = settings->object_type_exclude_viewport;
-      v3d->object_type_exclude_select = settings->object_type_exclude_select;
+    View3D *v3d = static_cast<View3D *>(xr_offscreen_area->spacedata.first_);
+    v3d->object_type_exclude_viewport = settings->object_type_exclude_viewport;
+    v3d->object_type_exclude_select = settings->object_type_exclude_select;
 
-      wm_xr_session_events_dispatch(xr, xr_context, active_action_set, state, win);
-    }
+    wmWindow *xr_win = wm_xr_session_root_window_or_fallback_get(wm, xr->runtime);
+    wm_xr_session_events_dispatch(xr, ghost_xr_context, active_action_set, state, xr_win);
   }
 }
 
@@ -1356,7 +1674,7 @@ void wm_xr_session_controller_data_populate(const wmXrAction *grip_action,
   UNUSED_VARS(aim_action); /* Only used for asserts. */
 
   wmXrSessionState *state = &xr->runtime->session_state;
-  ListBase *controllers = &state->controllers;
+  ListBaseT<wmXrController> *controllers = &state->controllers;
 
   BLI_assert(grip_action->count_subaction_paths == aim_action->count_subaction_paths);
   const uint count = grip_action->count_subaction_paths;
@@ -1364,10 +1682,10 @@ void wm_xr_session_controller_data_populate(const wmXrAction *grip_action,
   wm_xr_session_controller_data_free(state);
 
   for (uint i = 0; i < count; ++i) {
-    wmXrController *controller = MEM_callocN<wmXrController>(__func__);
+    wmXrController *controller = MEM_new_zeroed<wmXrController>(__func__);
 
     BLI_assert(STREQ(grip_action->subaction_paths[i], aim_action->subaction_paths[i]));
-    STRNCPY(controller->subaction_path, grip_action->subaction_paths[i]);
+    STRNCPY_UTF8(controller->subaction_path, grip_action->subaction_paths[i]);
 
     BLI_addtail(controllers, controller);
   }
@@ -1426,15 +1744,10 @@ static void wm_xr_session_surface_draw(bContext *C)
     return;
   }
 
-  Scene *scene;
-  Depsgraph *depsgraph;
-  wm_xr_session_scene_and_depsgraph_get(wm, &scene, &depsgraph);
-  /* Might fail when force-redrawing windows with #WM_redraw_windows(), which is done on file
-   * writing for example. */
-  // BLI_assert(DEG_is_fully_evaluated(depsgraph));
-  wm_xr_session_draw_data_populate(&wm->xr, scene, depsgraph, &draw_data);
+  WM_xr_session_context_ensure(&wm->xr, wm);
+  wm_xr_session_draw_data_populate(&wm->xr, &draw_data);
 
-  GHOST_XrSessionDrawViews(wm->xr.runtime->context, &draw_data);
+  GHOST_XrSessionDrawViews(wm->xr.runtime->ghost_context, &draw_data);
 
   /* There's no active frame-buffer if the session was canceled (exception while drawing views). */
   if (GPU_framebuffer_active_get()) {
@@ -1450,18 +1763,16 @@ static void wm_xr_session_do_depsgraph(bContext *C)
     return;
   }
 
-  Scene *scene;
-  Depsgraph *depsgraph;
-  wm_xr_session_scene_and_depsgraph_get(wm, &scene, &depsgraph);
-  BKE_scene_graph_evaluated_ensure(depsgraph, CTX_data_main(C));
+  bContext *xr_context = WM_xr_session_context_ensure(&wm->xr, wm);
+  CTX_data_ensure_evaluated_depsgraph(xr_context);
 }
 
 bool wm_xr_session_surface_offscreen_ensure(wmXrSurfaceData *surface_data,
                                             const GHOST_XrDrawViewInfo *draw_view)
 {
   wmXrViewportPair *vp = nullptr;
-  if (draw_view->view_idx >= BLI_listbase_count(&surface_data->viewports)) {
-    vp = MEM_callocN<wmXrViewportPair>(__func__);
+  if (draw_view->view_idx >= surface_data->viewports.count()) {
+    vp = MEM_new_zeroed<wmXrViewportPair>(__func__);
     BLI_addtail(&surface_data->viewports, vp);
   }
   else {
@@ -1488,23 +1799,23 @@ bool wm_xr_session_surface_offscreen_ensure(wmXrSurfaceData *surface_data,
   bool failure = false;
 
   /* Initialize with some unsupported format to check following switch statement. */
-  blender::gpu::TextureFormat format = blender::gpu::TextureFormat::UNORM_8;
+  gpu::TextureFormat format = gpu::TextureFormat::UNORM_8;
 
   switch (draw_view->swapchain_format) {
     case GHOST_kXrSwapchainFormatRGBA8:
-      format = blender::gpu::TextureFormat::UNORM_8_8_8_8;
+      format = gpu::TextureFormat::UNORM_8_8_8_8;
       break;
     case GHOST_kXrSwapchainFormatRGBA16:
-      format = blender::gpu::TextureFormat::UNORM_16_16_16_16;
+      format = gpu::TextureFormat::UNORM_16_16_16_16;
       break;
     case GHOST_kXrSwapchainFormatRGBA16F:
-      format = blender::gpu::TextureFormat::SFLOAT_16_16_16_16;
+      format = gpu::TextureFormat::SFLOAT_16_16_16_16;
       break;
     case GHOST_kXrSwapchainFormatRGB10_A2:
-      format = blender::gpu::TextureFormat::UNORM_10_10_10_2;
+      format = gpu::TextureFormat::UNORM_10_10_10_2;
       break;
   }
-  BLI_assert(format != blender::gpu::TextureFormat::UNORM_8);
+  BLI_assert(format != gpu::TextureFormat::UNORM_8);
 
   offscreen = vp->offscreen = GPU_offscreen_create(draw_view->width,
                                                    draw_view->height,
@@ -1537,7 +1848,7 @@ bool wm_xr_session_surface_offscreen_ensure(wmXrSurfaceData *surface_data,
 static void wm_xr_session_surface_free_data(wmSurface *surface)
 {
   wmXrSurfaceData *data = static_cast<wmXrSurfaceData *>(surface->customdata);
-  ListBase *lb = &data->viewports;
+  ListBaseT<wmXrViewportPair> *lb = &data->viewports;
 
   while (wmXrViewportPair *vp = static_cast<wmXrViewportPair *>(BLI_pophead(lb))) {
     if (vp->viewport) {
@@ -1550,11 +1861,12 @@ static void wm_xr_session_surface_free_data(wmSurface *surface)
   }
 
   if (data->controller_art) {
-    BLI_freelistN(&data->controller_art->drawcalls);
-    MEM_freeN(data->controller_art);
+    data->controller_art->drawcalls.free_no_destruct();
+    MEM_delete(data->controller_art);
   }
 
-  MEM_freeN(surface->customdata);
+  wmXrSurfaceData *xr_data = static_cast<wmXrSurfaceData *>(surface->customdata);
+  MEM_delete(xr_data);
 
   g_xr_surface = nullptr;
 }
@@ -1566,9 +1878,9 @@ static wmSurface *wm_xr_session_surface_create()
     return g_xr_surface;
   }
 
-  wmSurface *surface = MEM_callocN<wmSurface>(__func__);
-  wmXrSurfaceData *data = MEM_callocN<wmXrSurfaceData>("XrSurfaceData");
-  data->controller_art = MEM_callocN<ARegionType>("XrControllerRegionType");
+  wmSurface *surface = MEM_new_zeroed<wmSurface>(__func__);
+  wmXrSurfaceData *data = MEM_new_zeroed<wmXrSurfaceData>("XrSurfaceData");
+  data->controller_art = MEM_new_zeroed<ARegionType>("XrControllerRegionType");
 
   surface->draw = wm_xr_session_surface_draw;
   surface->do_depsgraph = wm_xr_session_do_depsgraph;
@@ -1576,7 +1888,7 @@ static wmSurface *wm_xr_session_surface_create()
   surface->activate = DRW_xr_drawing_begin;
   surface->deactivate = DRW_xr_drawing_end;
 
-  surface->system_gpu_context = static_cast<GHOST_ContextHandle>(DRW_system_gpu_context_get());
+  surface->system_gpu_context = DRW_system_gpu_context_get();
   surface->blender_gpu_context = static_cast<GPUContext *>(DRW_xr_blender_gpu_context_get());
 
   data->controller_art->regionid = RGN_TYPE_XR;
@@ -1587,7 +1899,7 @@ static wmSurface *wm_xr_session_surface_create()
   return surface;
 }
 
-void *wm_xr_session_gpu_binding_context_create()
+GHOST_IContext *wm_xr_session_gpu_binding_context_create()
 {
   wmSurface *surface = wm_xr_session_surface_create();
 
@@ -1600,7 +1912,7 @@ void *wm_xr_session_gpu_binding_context_create()
   return surface->system_gpu_context;
 }
 
-void wm_xr_session_gpu_binding_context_destroy(GHOST_ContextHandle /*context*/)
+void wm_xr_session_gpu_binding_context_destroy(GHOST_IContext * /*context*/)
 {
   if (g_xr_surface) { /* Might have been freed already. */
     wm_surface_remove(g_xr_surface);
@@ -1624,3 +1936,5 @@ ARegionType *WM_xr_surface_controller_region_type_get()
 }
 
 /** \} */ /* XR-Session Surface. */
+
+}  // namespace blender

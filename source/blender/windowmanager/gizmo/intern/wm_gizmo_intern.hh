@@ -14,6 +14,8 @@
 
 #include "BLI_vector.hh"
 
+namespace blender {
+
 struct wmGizmoMap;
 struct wmGizmoGroupType;
 struct wmGizmoMapType;
@@ -78,9 +80,9 @@ wmGizmo *wm_gizmogroup_find_intersected_gizmo(wmWindowManager *wm,
  * Added items need freeing!
  */
 void wm_gizmogroup_intersectable_gizmos_to_list(wmWindowManager *wm,
-                                                const wmGizmoGroup *gzgroup,
+                                                wmGizmoGroup *gzgroup,
                                                 int event_modifier,
-                                                blender::Vector<wmGizmo *, 128> *r_visible_gizmos);
+                                                Vector<wmGizmo *, 128> *r_visible_gizmos);
 bool wm_gizmogroup_is_visible_in_drawstep(const wmGizmoGroup *gzgroup,
                                           eWM_GizmoFlagMapDrawStep drawstep);
 
@@ -92,25 +94,24 @@ wmKeyMap *wm_gizmogroup_tweak_modal_keymap(wmKeyConfig *keyconf);
 /* #wmGizmoMap. */
 
 struct wmGizmoMapSelectState {
-  struct wmGizmo **items;
-  int len, len_alloc;
+  Vector<wmGizmo *> items;
 };
 
 struct wmGizmoMap {
-  wmGizmoMapType *type;
-  ListBase groups; /* #wmGizmoGroup. */
+  wmGizmoMapType *type = nullptr;
+  ListBaseT<wmGizmoGroup> groups = {};
 
   /* Private, update tagging (enum defined in C source). */
-  char update_flag[WM_GIZMOMAP_DRAWSTEP_MAX];
+  char update_flag[WM_GIZMOMAP_DRAWSTEP_MAX] = {};
 
   /** Private, true when not yet used. */
-  bool is_init;
+  bool is_init = false;
 
   /** When set, one of the items in 'groups' has #wmGizmoGroup.tag_remove set. */
-  bool tag_remove_group;
+  bool tag_remove_group = false;
 
   /** When set, the event system re-calculates highlight even without cursor motion. */
-  bool tag_highlight_pending;
+  bool tag_highlight_pending = false;
 
   /**
    * \brief Gizmo map runtime context
@@ -120,16 +121,16 @@ struct wmGizmoMap {
    */
   struct {
     /** We redraw the gizmo-map when this changes. */
-    wmGizmo *highlight;
+    wmGizmo *highlight = nullptr;
     /** User has clicked this gizmo and it gets all input. */
-    wmGizmo *modal;
+    wmGizmo *modal = nullptr;
     /** Array for all selected gizmos. */
     wmGizmoMapSelectState select;
     /** Cursor location at point of entering modal (see: #WM_GIZMO_MOVE_CURSOR). */
-    int event_xy[2];
-    short event_grabcursor;
+    int event_xy[2] = {};
+    short event_grabcursor = 0;
     /** Until we have nice cursor push/pop API. */
-    int last_cursor;
+    int last_cursor = 0;
   } gzmap_context;
 };
 
@@ -143,7 +144,7 @@ struct wmGizmoMapType {
   wmGizmoMapType *next, *prev;
   short spaceid, regionid;
   /* Types of gizmo-groups for this gizmo-map type. */
-  ListBase grouptype_refs;
+  ListBaseT<wmGizmoGroupTypeRef> grouptype_refs;
 
   /* #eGizmoMapTypeUpdateFlags. */
   eWM_GizmoFlagMapTypeUpdateFlag type_update_flag;
@@ -155,6 +156,7 @@ void wm_gizmomap_select_array_clear(wmGizmoMap *gzmap);
  * \return if selection has changed.
  */
 bool wm_gizmomap_deselect_all(wmGizmoMap *gzmap);
-void wm_gizmomap_select_array_shrink(wmGizmoMap *gzmap, int len_subtract);
 void wm_gizmomap_select_array_push_back(wmGizmoMap *gzmap, wmGizmo *gz);
 void wm_gizmomap_select_array_remove(wmGizmoMap *gzmap, wmGizmo *gz);
+
+}  // namespace blender

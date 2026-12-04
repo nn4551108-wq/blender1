@@ -7,7 +7,7 @@
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "DNA_node_types.h"
 
@@ -26,44 +26,47 @@
 
 namespace blender::nodes::node_composite_displace_cc {
 
-static void cmp_node_displace_declare(NodeDeclarationBuilder &b)
+static void node_declare(NodeDeclarationBuilder &b)
 {
   b.use_custom_socket_order();
   b.allow_any_socket_order();
 
-  b.add_input<decl::Color>("Image")
+  b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .hide_value()
       .structure_type(StructureType::Dynamic);
-  b.add_output<decl::Color>("Image").structure_type(StructureType::Dynamic).align_with_previous();
+  b.add_output<decl::Color>("Image"_ustr)
+      .structure_type(StructureType::Dynamic)
+      .align_with_previous();
 
-  b.add_input<decl::Vector>("Displacement")
+  b.add_input<decl::Vector>("Displacement"_ustr)
+      .subtype(PROP_PIXEL)
       .dimensions(2)
       .default_value({0.0f, 0.0f})
       .structure_type(StructureType::Dynamic);
 
-  PanelDeclarationBuilder &sampling_panel = b.add_panel("Sampling").default_closed(true);
-  sampling_panel.add_input<decl::Menu>("Interpolation")
+  PanelDeclarationBuilder &sampling_panel = b.add_panel("Sampling"_ustr).default_closed(true);
+  sampling_panel.add_input<decl::Menu>("Interpolation"_ustr)
       .default_value(CMP_NODE_INTERPOLATION_BILINEAR)
       .static_items(rna_enum_node_compositor_interpolation_items)
       .description("Interpolation method")
       .optional_label();
-  sampling_panel.add_input<decl::Menu>("Extension X")
+  sampling_panel.add_input<decl::Menu>("Extension X"_ustr)
       .default_value(CMP_NODE_EXTENSION_MODE_CLIP)
       .static_items(rna_enum_node_compositor_extension_items)
       .description("The extension mode applied to the X axis")
       .optional_label();
-  sampling_panel.add_input<decl::Menu>("Extension Y")
+  sampling_panel.add_input<decl::Menu>("Extension Y"_ustr)
       .default_value(CMP_NODE_EXTENSION_MODE_CLIP)
       .static_items(rna_enum_node_compositor_extension_items)
       .description("The extension mode applied to the Y axis")
       .optional_label();
 }
 
-static void cmp_node_init_displace(bNodeTree * /*ntree*/, bNode *node)
+static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, kept for forward compatibility. */
-  NodeDisplaceData *data = MEM_callocN<NodeDisplaceData>(__func__);
+  NodeDisplaceData *data = MEM_new<NodeDisplaceData>(__func__);
   node->storage = data;
 }
 
@@ -85,7 +88,8 @@ class DisplaceOperation : public NodeOperation {
     const Result &displacement = this->get_input("Displacement");
     if (displacement.is_single_value()) {
       output.share_data(input);
-      output.transform(math::from_location<float3x3>(displacement.get_single_value<float2>()));
+      output.transform(math::from_location<float3x3>(displacement.get_single_value<float2>() *
+                                                     input.domain().pixel_size));
       output.get_realization_options().interpolation = this->get_interpolation();
       output.get_realization_options().extension_x = this->get_extension_mode_x();
       output.get_realization_options().extension_y = this->get_extension_mode_y();
@@ -107,6 +111,8 @@ class DisplaceOperation : public NodeOperation {
     GPU_shader_bind(shader);
 
     const Result &input_image = this->get_input("Image");
+    GPU_shader_uniform_2fv(shader, "pixel_size", input_image.domain().pixel_size);
+
     if (interpolation == Interpolation::Anisotropic) {
       GPU_texture_anisotropic_filter(input_image, true);
       GPU_texture_mipmap_mode(input_image, true, true);
@@ -117,8 +123,8 @@ class DisplaceOperation : public NodeOperation {
       GPU_texture_filter_mode(input_image, use_bilinear);
     }
 
-    const ExtensionMode extension_x = this->get_extension_mode_x();
-    const ExtensionMode extension_y = this->get_extension_mode_y();
+    const Extension extension_x = this->get_extension_mode_x();
+    const Extension extension_y = this->get_extension_mode_y();
     GPU_texture_extend_mode_x(input_image, map_extension_mode_to_extend_mode(extension_x));
     GPU_texture_extend_mode_y(input_image, map_extension_mode_to_extend_mode(extension_y));
     input_image.bind_as_texture(shader, "input_tx");
@@ -145,8 +151,8 @@ class DisplaceOperation : public NodeOperation {
     const Result &displacement = this->get_input("Displacement");
 
     const Interpolation interpolation = this->get_interpolation();
-    const ExtensionMode extension_x = this->get_extension_mode_x();
-    const ExtensionMode extension_y = this->get_extension_mode_y();
+    const Extension extension_x = this->get_extension_mode_x();
+    const Extension extension_y = this->get_extension_mode_y();
     const Domain domain = this->compute_domain();
     Result &output = this->get_result("Image");
     output.allocate_texture(domain);
@@ -167,11 +173,13 @@ class DisplaceOperation : public NodeOperation {
                              const Result &image,
                              Result &output,
                              const Result &displacement,
-                             const ExtensionMode &extension_mode_x,
-                             const ExtensionMode &extension_mode_y) const
+                             const Extension &extension_mode_x,
+                             const Extension &extension_mode_y) const
   {
+    const float2 pixel_size = image.domain().pixel_size;
     parallel_for(size, [&](const int2 base_texel) {
-      const float2 coordinates = this->compute_coordinates(base_texel, size, displacement);
+      const float2 coordinates = this->compute_coordinates(
+          base_texel, size, displacement, pixel_size);
       output.store_pixel(
           base_texel,
           image.sample<Color>(coordinates, interpolation, extension_mode_x, extension_mode_y));
@@ -190,6 +198,7 @@ class DisplaceOperation : public NodeOperation {
                            Result &output,
                            const Result &displacement) const
   {
+    const float2 pixel_size = image.domain().pixel_size;
     parallel_for(math::divide_ceil(size, int2(2)), [&](const int2 base_texel) {
       /* Compute each of the pixels in the 2x2 block, making sure to exempt out of bounds right
        * and upper pixels. */
@@ -202,20 +211,19 @@ class DisplaceOperation : public NodeOperation {
       const int2 upper_right_texel = int2(x + 1, y + 1);
 
       const float2 lower_left_coordinates = this->compute_coordinates(
-          lower_left_texel, size, displacement);
+          lower_left_texel, size, displacement, pixel_size);
       const float2 lower_right_coordinates = this->compute_coordinates(
-          lower_right_texel, size, displacement);
+          lower_right_texel, size, displacement, pixel_size);
       const float2 upper_left_coordinates = this->compute_coordinates(
-          upper_left_texel, size, displacement);
+          upper_left_texel, size, displacement, pixel_size);
       const float2 upper_right_coordinates = this->compute_coordinates(
-          upper_right_texel, size, displacement);
+          upper_right_texel, size, displacement, pixel_size);
 
-      /* Compute the partial derivatives using finite difference. Divide by the input size since
-       * sample_ewa_zero assumes derivatives with respect to texel coordinates. */
-      const float2 lower_x_gradient = (lower_right_coordinates - lower_left_coordinates) / size.x;
-      const float2 left_y_gradient = (upper_left_coordinates - lower_left_coordinates) / size.y;
-      const float2 right_y_gradient = (upper_right_coordinates - lower_right_coordinates) / size.y;
-      const float2 upper_x_gradient = (upper_right_coordinates - upper_left_coordinates) / size.x;
+      /* Compute the partial derivatives using finite difference. */
+      const float2 lower_x_gradient = lower_right_coordinates - lower_left_coordinates;
+      const float2 left_y_gradient = upper_left_coordinates - lower_left_coordinates;
+      const float2 right_y_gradient = upper_right_coordinates - lower_right_coordinates;
+      const float2 upper_x_gradient = upper_right_coordinates - upper_left_coordinates;
 
       /* Computes one of the 2x2 pixels given its texel location, coordinates, and gradients. */
       auto compute_anisotropic_pixel = [&](const int2 &texel,
@@ -224,8 +232,13 @@ class DisplaceOperation : public NodeOperation {
                                            const float2 &y_gradient) {
         /* Sample the input using the displaced coordinates passing in the computed gradients in
          * order to utilize the anisotropic filtering capabilities of the sampler. */
-        output.store_pixel(
-            texel, image.sample_ewa(coordinates, x_gradient, y_gradient, ExtensionMode::Clip));
+        const float2x2 jacobian = float2x2(x_gradient, y_gradient);
+        output.store_pixel(texel,
+                           image.sample<Color>(coordinates,
+                                               Interpolation::Anisotropic,
+                                               Extension::Clip,
+                                               Extension::Clip,
+                                               jacobian));
       };
 
       compute_anisotropic_pixel(
@@ -245,12 +258,16 @@ class DisplaceOperation : public NodeOperation {
     });
   }
 
-  float2 compute_coordinates(const int2 &texel, const int2 &size, const Result &displacement) const
+  float2 compute_coordinates(const int2 &texel,
+                             const int2 &size,
+                             const Result &displacement,
+                             const float2 &pixel_size) const
   {
     /* Note that the input displacement is in pixel space, so divide by the input size to
      * transform it into the normalized sampler space. */
     const float2 coordinates = (float2(texel) + float2(0.5f)) / float2(size);
-    return coordinates - displacement.load_pixel_extended<float2>(texel) / float2(size);
+    return coordinates -
+           (displacement.load_pixel_extended<float2>(texel) * pixel_size) / float2(size);
   }
 
   const char *get_shader_name(const Interpolation &interpolation) const
@@ -270,10 +287,8 @@ class DisplaceOperation : public NodeOperation {
 
   Interpolation get_interpolation()
   {
-    const Result &input = this->get_input("Interpolation");
-    const MenuValue default_menu_value = MenuValue(CMP_NODE_INTERPOLATION_BILINEAR);
-    const MenuValue menu_value = input.get_single_value_default(default_menu_value);
-    const CMPNodeInterpolation interpolation = static_cast<CMPNodeInterpolation>(menu_value.value);
+    const CMPNodeInterpolation interpolation = static_cast<CMPNodeInterpolation>(
+        this->get_input("Interpolation").get_single_value_default<MenuValue>().value);
     switch (interpolation) {
       case CMP_NODE_INTERPOLATION_NEAREST:
         return Interpolation::Nearest;
@@ -288,67 +303,63 @@ class DisplaceOperation : public NodeOperation {
     return Interpolation::Nearest;
   }
 
-  ExtensionMode get_extension_mode_x()
+  Extension get_extension_mode_x()
   {
-    const Result &input = this->get_input("Extension X");
-    const MenuValue default_menu_value = MenuValue(CMP_NODE_EXTENSION_MODE_CLIP);
-    const MenuValue menu_value = input.get_single_value_default(default_menu_value);
-    const CMPExtensionMode extension_x = static_cast<CMPExtensionMode>(menu_value.value);
+    const CMPExtensionMode extension_x = static_cast<CMPExtensionMode>(
+        this->get_input("Extension X").get_single_value_default<MenuValue>().value);
     switch (extension_x) {
       case CMP_NODE_EXTENSION_MODE_CLIP:
-        return ExtensionMode::Clip;
+        return Extension::Clip;
       case CMP_NODE_EXTENSION_MODE_REPEAT:
-        return ExtensionMode::Repeat;
+        return Extension::Repeat;
       case CMP_NODE_EXTENSION_MODE_EXTEND:
-        return ExtensionMode::Extend;
+        return Extension::Extend;
     }
 
-    return ExtensionMode::Clip;
+    return Extension::Clip;
   }
 
-  ExtensionMode get_extension_mode_y()
+  Extension get_extension_mode_y()
   {
-    const Result &input = this->get_input("Extension Y");
-    const MenuValue default_menu_value = MenuValue(CMP_NODE_EXTENSION_MODE_CLIP);
-    const MenuValue menu_value = input.get_single_value_default(default_menu_value);
-    const CMPExtensionMode extension_y = static_cast<CMPExtensionMode>(menu_value.value);
+    const CMPExtensionMode extension_y = static_cast<CMPExtensionMode>(
+        this->get_input("Extension Y").get_single_value_default<MenuValue>().value);
     switch (extension_y) {
       case CMP_NODE_EXTENSION_MODE_CLIP:
-        return ExtensionMode::Clip;
+        return Extension::Clip;
       case CMP_NODE_EXTENSION_MODE_REPEAT:
-        return ExtensionMode::Repeat;
+        return Extension::Repeat;
       case CMP_NODE_EXTENSION_MODE_EXTEND:
-        return ExtensionMode::Extend;
+        return Extension::Extend;
     }
 
-    return ExtensionMode::Clip;
+    return Extension::Clip;
   }
 };
 
-static NodeOperation *get_compositor_operation(Context &context, DNode node)
+static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
 {
   return new DisplaceOperation(context, node);
 }
 
-}  // namespace blender::nodes::node_composite_displace_cc
-
-static void register_node_type_cmp_displace()
+static void node_register()
 {
-  namespace file_ns = blender::nodes::node_composite_displace_cc;
+  static bke::bNodeType ntype;
 
-  static blender::bke::bNodeType ntype;
-
-  cmp_node_type_base(&ntype, "CompositorNodeDisplace", CMP_NODE_DISPLACE);
+  cmp_node_type_base(&ntype, "CompositorNodeDisplace"_ustr, CMP_NODE_DISPLACE);
   ntype.ui_name = "Displace";
   ntype.ui_description = "Displace pixel position using an offset vector";
   ntype.enum_name_legacy = "DISPLACE";
   ntype.nclass = NODE_CLASS_DISTORT;
-  ntype.declare = file_ns::cmp_node_displace_declare;
-  ntype.initfunc = file_ns::cmp_node_init_displace;
-  blender::bke::node_type_storage(
-      ntype, "NodeDisplaceData", node_free_standard_storage, node_copy_standard_storage);
-  ntype.get_compositor_operation = file_ns::get_compositor_operation;
+  ntype.declare = node_declare;
+  ntype.initfunc = node_init;
+  bke::node_type_storage(ntype,
+                         "NodeDisplaceData",
+                         node_free_standard_storage<NodeDisplaceData>,
+                         node_copy_standard_storage<NodeDisplaceData>);
+  ntype.get_compositor_operation = get_compositor_operation;
 
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 }
-NOD_REGISTER_NODE(register_node_type_cmp_displace)
+NOD_REGISTER_NODE(node_register)
+
+}  // namespace blender::nodes::node_composite_displace_cc

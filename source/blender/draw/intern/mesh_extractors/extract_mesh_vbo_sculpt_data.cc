@@ -7,7 +7,7 @@
  */
 
 #include "BLI_array_utils.hh"
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 
 #include "BKE_attribute.hh"
 #include "BKE_mesh.hh"
@@ -61,15 +61,14 @@ gpu::VertBufPtr extract_sculpt_data(const MeshRenderData &mr)
             BKE_paint_face_set_overlay_color_get(face_set_id, face_set_seed, face_set_color);
           }
         }
-        vbo_data.slice(face_range).fill(gpuSculptData{face_set_color, 0.0f});
-
-        if (mask_offset != -1) {
-          const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
-          for ([[maybe_unused]] const int i : IndexRange(face.len)) {
-            const int index = BM_elem_index_get(loop);
-            vbo_data[index].mask = BM_ELEM_CD_GET_FLOAT(loop->v, mask_offset);
-            loop = loop->next;
-          }
+        if (mask_offset == -1) {
+          vbo_data.slice(face_range).fill(gpuSculptData{face_set_color, 0.0f});
+          continue;
+        }
+        const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
+        for (const int corner : face_range) {
+          vbo_data[corner] = {face_set_color, BM_ELEM_CD_GET_FLOAT(loop->v, mask_offset)};
+          loop = loop->next;
         }
       }
     });
@@ -90,12 +89,12 @@ gpu::VertBufPtr extract_sculpt_data(const MeshRenderData &mr)
             BKE_paint_face_set_overlay_color_get(face_set_id, face_set_seed, face_set_color);
           }
         }
-        vbo_data.slice(face).fill(gpuSculptData{face_set_color, 0.0f});
-
-        if (!mask.is_empty()) {
-          for (const int corner : face) {
-            vbo_data[corner].mask = mask[corner_verts[corner]];
-          }
+        if (mask.is_empty()) {
+          vbo_data.slice(face).fill(gpuSculptData{face_set_color, 0.0f});
+          continue;
+        }
+        for (const int corner : face) {
+          vbo_data[corner] = {face_set_color, mask[corner_verts[corner]]};
         }
       }
     });
@@ -117,7 +116,7 @@ gpu::VertBufPtr extract_sculpt_data_subdiv(const MeshRenderData &mr,
 
   if (const VArray mask = *attributes.lookup<float>(".sculpt_mask", bke::AttrDomain::Point)) {
     GPUVertFormat mask_format = {0};
-    GPU_vertformat_attr_add(&mask_format, "msk", blender::gpu::VertAttrType::SFLOAT_32);
+    GPU_vertformat_attr_add(&mask_format, "msk", gpu::VertAttrType::SFLOAT_32);
     const Span<int> corner_verts = coarse_mesh.corner_verts();
     mask_vbo = GPU_vertbuf_calloc();
     GPU_vertbuf_init_with_format(*mask_vbo, mask_format);
@@ -134,7 +133,7 @@ gpu::VertBufPtr extract_sculpt_data_subdiv(const MeshRenderData &mr,
 
   /* Then, gather face sets. */
   GPUVertFormat face_set_format = {0};
-  GPU_vertformat_attr_add(&face_set_format, "msk", blender::gpu::VertAttrType::UNORM_8_8_8_8);
+  GPU_vertformat_attr_add(&face_set_format, "msk", gpu::VertAttrType::UNORM_8_8_8_8);
 
   gpu::VertBuf *face_set_vbo = GPU_vertbuf_calloc();
   GPU_vertbuf_init_with_format(*face_set_vbo, face_set_format);

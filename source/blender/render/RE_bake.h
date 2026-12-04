@@ -9,10 +9,13 @@
 #pragma once
 
 #include "BLI_string_ref.hh"
+#include "BLI_vector.hh"
 
 #include "DNA_scene_types.h"
 
 #include "RE_pipeline.h"
+
+namespace blender {
 
 struct Depsgraph;
 struct ImBuf;
@@ -33,20 +36,19 @@ struct BakeImage {
 
 struct BakeTargets {
   /* All images of the object. */
-  BakeImage *images;
-  int images_num;
+  Vector<BakeImage> images;
 
   /* Lookup table from Material number to BakeImage. */
-  struct Image **material_to_image;
-  int materials_num;
+  struct Image **material_to_image = nullptr;
+  int materials_num = 0;
 
   /* Pixel buffer to bake to. */
-  float *result;
-  int pixels_num;
-  int channels_num;
+  float *result = nullptr;
+  int pixels_num = 0;
+  int channels_num = 0;
 
   /* Baking to non-color data image. */
-  bool is_noncolor;
+  bool is_noncolor = false;
 };
 
 struct BakePixel {
@@ -55,6 +57,8 @@ struct BakePixel {
   float uv[2];
   float du_dx, du_dy;
   float dv_dx, dv_dy;
+  /* Is a margin pixel used to improve denoise quality and is not copied into final image. */
+  bool is_margin;
 };
 
 struct BakeHighPolyData {
@@ -76,7 +80,7 @@ bool RE_bake_engine(struct Render *re,
                     struct Object *object,
                     int object_id,
                     const BakePixel pixel_array[],
-                    const BakeTargets *targets,
+                    BakeTargets *targets,
                     eScenePassType pass_type,
                     int pass_filter,
                     float result[]);
@@ -102,7 +106,8 @@ void RE_bake_pixels_populate(struct Mesh *mesh,
                              struct BakePixel *pixel_array,
                              size_t pixels_num,
                              const struct BakeTargets *targets,
-                             blender::StringRef uv_layer);
+                             StringRef uv_layer,
+                             int margin);
 
 void RE_bake_mask_fill(const BakePixel pixel_array[], size_t pixels_num, char *mask);
 
@@ -111,7 +116,7 @@ void RE_bake_margin(struct ImBuf *ibuf,
                     int margin,
                     char margin_type,
                     const Mesh *mesh,
-                    blender::StringRef uv_layer,
+                    StringRef uv_layer,
                     const float uv_offset[2]);
 
 void RE_bake_normal_world_to_object(const BakePixel pixel_array[],
@@ -138,3 +143,5 @@ void RE_bake_normal_world_to_world(const BakePixel pixel_array[],
                                    const eBakeNormalSwizzle normal_swizzle[3]);
 
 void RE_bake_ibuf_clear(struct Image *image, bool is_tangent);
+
+}  // namespace blender

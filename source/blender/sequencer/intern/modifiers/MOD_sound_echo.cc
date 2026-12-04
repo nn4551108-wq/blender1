@@ -23,17 +23,14 @@ namespace blender::seq {
 
 static void echomodifier_init_data(StripModifierData *smd)
 {
-  EchoModifierData *emd = (EchoModifierData *)smd;
-
-  emd->delay = 1.0f;
-  emd->feedback = 0.5f;
-  emd->mix = 0.5f;
+  EchoModifierData *emd = reinterpret_cast<EchoModifierData *>(smd);
+  INIT_DEFAULT_STRUCT_AFTER(emd, modifier);
 }
 
 static void echomodifier_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = blender::ui::panel_custom_data_get(panel);
+  PointerRNA *ptr = ui::panel_custom_data_get(panel);
 
   layout.use_property_split_set(true);
 

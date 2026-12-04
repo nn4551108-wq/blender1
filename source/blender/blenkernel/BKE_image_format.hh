@@ -10,7 +10,11 @@
 
 #include <cstddef>
 
+#include "BLI_span.hh"
+
 #include "BKE_path_templates.hh"
+
+namespace blender {
 
 struct BlendDataReader;
 struct BlendWriter;
@@ -20,6 +24,7 @@ struct ImageFormatData;
 struct ImBuf;
 struct Scene;
 struct RenderData;
+enum eImbFileType : int8_t;
 
 /* Init/Copy/Free */
 
@@ -51,21 +56,21 @@ void BKE_image_format_set(ImageFormatData *imf, ID *owner_id, const char imtype)
  * \return If any template errors are encountered, returns those errors. On
  * success, returns an empty Vector.
  */
-blender::Vector<blender::bke::path_templates::Error> BKE_image_path_from_imformat(
+Vector<bke::path_templates::Error> BKE_image_path_from_imformat(
     char *filepath,
     const char *base,
     const char *relbase,
-    const blender::bke::path_templates::VariableMap *template_variables,
+    const bke::path_templates::VariableMap *template_variables,
     int frame,
     const ImageFormatData *im_format,
     bool use_ext,
     bool use_frames,
     const char *suffix);
-blender::Vector<blender::bke::path_templates::Error> BKE_image_path_from_imtype(
+Vector<bke::path_templates::Error> BKE_image_path_from_imtype(
     char *filepath,
     const char *base,
     const char *relbase,
-    const blender::bke::path_templates::VariableMap *template_variables,
+    const bke::path_templates::VariableMap *template_variables,
     int frame,
     char imtype,
     bool use_ext,
@@ -88,10 +93,9 @@ int BKE_image_path_ext_from_imformat(const ImageFormatData *im_format,
                                      const char *r_ext[BKE_IMAGE_PATH_EXT_MAX]);
 int BKE_image_path_ext_from_imtype(const char imtype, const char *r_ext[BKE_IMAGE_PATH_EXT_MAX]);
 
-int BKE_image_path_ext_from_imformat_ensure(char *filepath,
-                                            size_t filepath_maxncpy,
+int BKE_image_path_ext_from_imformat_ensure(MutableCStr filepath,
                                             const ImageFormatData *im_format);
-int BKE_image_path_ext_from_imtype_ensure(char *filepath, size_t filepath_maxncpy, char imtype);
+int BKE_image_path_ext_from_imtype_ensure(MutableCStr filepath, char imtype);
 
 /* File Types */
 
@@ -99,8 +103,8 @@ int BKE_image_path_ext_from_imtype_ensure(char *filepath, size_t filepath_maxncp
 #define IMA_CHAN_FLAG_RGB 2
 #define IMA_CHAN_FLAG_RGBA 4
 
-char BKE_ftype_to_imtype(int ftype, const ImbFormatOptions *options);
-int BKE_imtype_to_ftype(char imtype, ImbFormatOptions *r_options);
+char BKE_ftype_to_imtype(eImbFileType ftype, const ImbFormatOptions *options);
+eImbFileType BKE_imtype_to_ftype(char imtype, ImbFormatOptions *r_options);
 
 /* Returns true if the given imtype represents an image. This excludes multi-layer images, use
  * BKE_imtype_is_multi_layer_image to detect those images. */
@@ -112,9 +116,9 @@ bool BKE_imtype_supports_compress(char imtype);
 bool BKE_imtype_supports_quality(char imtype);
 bool BKE_imtype_requires_linear_float(char imtype);
 char BKE_imtype_valid_channels(char imtype);
-char BKE_imtype_valid_depths(char imtype);
-char BKE_imtype_valid_depths_with_video(char imtype, const ID *owner_id);
-char BKE_imtype_first_valid_depth(const char valid_depths);
+eImageFormatDepth BKE_imtype_valid_depths(char imtype);
+eImageFormatDepth BKE_imtype_valid_depths_with_video(char imtype, const ID *owner_id);
+eImageFormatDepth BKE_imtype_first_valid_depth(eImageFormatDepth valid_depths);
 
 /**
  * String is from command line `--render-format` argument,
@@ -143,3 +147,5 @@ void BKE_image_format_init_for_write(ImageFormatData *imf,
                                      const Scene *scene_src,
                                      const ImageFormatData *imf_src,
                                      const bool allow_video = false);
+
+}  // namespace blender

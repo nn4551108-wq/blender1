@@ -9,29 +9,32 @@
 #ifndef WITH_PYTHON_MODULE
 
 #  include <cerrno>
+#  include <cstdint>
 #  include <cstdlib>
 #  include <cstring>
+#  include <limits>
 
 #  include "MEM_guardedalloc.h"
 
 #  include "CLG_log.h"
 
 #  ifdef WIN32
-#    include "BLI_winstuff.h"
+#    include "BLI_winstuff.hh"
 #  endif
 
-#  include "BLI_args.h"
-#  include "BLI_dynstr.h"
-#  include "BLI_fileops.h"
-#  include "BLI_listbase.h"
+#  include "BLI_args.hh"
+#  include "BLI_dynstr.hh"
+#  include "BLI_fileops.hh"
+#  include "BLI_listbase.hh"
 #  include "BLI_path_utils.hh"
-#  include "BLI_string.h"
-#  include "BLI_string_utf8.h"
-#  include "BLI_system.h"
-#  include "BLI_threads.h"
-#  include "BLI_utildefines.h"
+#  include "BLI_string.hh"
+#  include "BLI_string_utf8.hh"
+#  include "BLI_string_utils.hh"
+#  include "BLI_system.hh"
+#  include "BLI_threads.hh"
+#  include "BLI_utildefines.hh"
 #  ifndef NDEBUG
-#    include "BLI_mempool.h"
+#    include "BLI_mempool.hh"
 #  endif
 
 #  include "BKE_appdir.hh"
@@ -75,6 +78,8 @@
 
 #  include "creator_intern.h" /* Own include. */
 
+namespace blender {
+
 /* -------------------------------------------------------------------- */
 /** \name Build Defines
  * \{ */
@@ -90,23 +95,23 @@
  * so it's preferable that known arguments are documented.
  */
 struct BuildDefs {
+  bool apple;
   bool win32;
   bool with_cycles;
   bool with_ffmpeg;
   bool with_freestyle;
   bool with_libmv;
-  bool with_opencolorio;
   bool with_opengl_backend;
   bool with_renderdoc;
-  bool with_vulkan_backend;
+  bool with_input_ndof;
   bool with_xr_openxr;
 };
 
 static void build_defs_init(BuildDefs *build_defs, bool force_all)
 {
   if (force_all) {
-    bool *var_end = (bool *)(build_defs + 1);
-    for (bool *var = (bool *)build_defs; var < var_end; var++) {
+    bool *var_end = reinterpret_cast<bool *>(build_defs + 1);
+    for (bool *var = reinterpret_cast<bool *>(build_defs); var < var_end; var++) {
       *var = true;
     }
     return;
@@ -114,6 +119,9 @@ static void build_defs_init(BuildDefs *build_defs, bool force_all)
 
   memset(build_defs, 0x0, sizeof(*build_defs));
 
+#  ifdef __APPLE__
+  build_defs->apple = true;
+#  endif
 #  ifdef WIN32
   build_defs->win32 = true;
 #  endif
@@ -132,14 +140,11 @@ static void build_defs_init(BuildDefs *build_defs, bool force_all)
 #  ifdef WITH_OPENGL_BACKEND
   build_defs->with_opengl_backend = true;
 #  endif
-#  ifdef WITH_OPENCOLORIO
-  build_defs->with_opencolorio = true;
-#  endif
 #  ifdef WITH_RENDERDOC
   build_defs->with_renderdoc = true;
 #  endif
-#  ifdef WITH_VULKAN_BACKEND
-  build_defs->with_vulkan_backend = true;
+#  ifdef WITH_INPUT_NDOF
+  build_defs->with_input_ndof = true;
 #  endif
 #  ifdef WITH_XR_OPENXR
   build_defs->with_xr_openxr = true;
@@ -333,7 +338,7 @@ static int *parse_int_relative_clamp_n(
     }
   }
 
-  int *values = MEM_malloc_arrayN<int>(size_t(len), __func__);
+  int *values = MEM_new_array_uninitialized<int>(size_t(len), __func__);
   int i = 0;
   while (true) {
     const char *str_end = strchr(str, sep);
@@ -361,7 +366,7 @@ static int *parse_int_relative_clamp_n(
   return values;
 
 fail:
-  MEM_freeN(values);
+  MEM_delete(values);
   return nullptr;
 }
 
@@ -389,7 +394,7 @@ static int (*parse_int_range_relative_clamp_n(const char *str,
     }
   }
 
-  int (*values)[2] = MEM_malloc_arrayN<int[2]>(size_t(len), __func__);
+  int (*values)[2] = MEM_new_array_uninitialized<int[2]>(size_t(len), __func__);
   int i = 0;
   while (true) {
     const char *str_end_range;
@@ -426,7 +431,7 @@ static int (*parse_int_range_relative_clamp_n(const char *str,
   return values;
 
 fail:
-  MEM_freeN(values);
+  MEM_delete(values);
   return nullptr;
 }
 
@@ -446,7 +451,7 @@ fail:
 #  ifdef WIN32
 static char **argv_duplicate(const char **argv, int argc)
 {
-  char **argv_copy = MEM_malloc_arrayN<char *>(size_t(argc), __func__);
+  char **argv_copy = MEM_new_array_uninitialized<char *>(size_t(argc), __func__);
   for (int i = 0; i < argc; i++) {
     argv_copy[i] = BLI_strdup(argv[i]);
   }
@@ -456,9 +461,9 @@ static char **argv_duplicate(const char **argv, int argc)
 static void argv_free(char **argv, int argc)
 {
   for (int i = 0; i < argc; i++) {
-    MEM_freeN(argv[i]);
+    MEM_delete(argv[i]);
   }
-  MEM_freeN(argv);
+  MEM_delete(argv);
 }
 #  endif /* !WIN32 */
 
@@ -479,7 +484,7 @@ static bool main_arg_deferred_is_set()
 static void main_arg_deferred_setup(BA_ArgCallback func, int argc, const char **argv, void *data)
 {
   BLI_assert(app_state.main_arg_deferred == nullptr);
-  BA_ArgCallback_Deferred *d = MEM_callocN<BA_ArgCallback_Deferred>(__func__);
+  BA_ArgCallback_Deferred *d = MEM_new_zeroed<BA_ArgCallback_Deferred>(__func__);
   d->func = func;
   d->argc = argc;
   d->argv = argv;
@@ -498,7 +503,7 @@ void main_arg_deferred_free()
 #  ifdef WIN32
   argv_free(const_cast<char **>(d->argv), d->argc);
 #  endif
-  MEM_freeN(d);
+  MEM_delete(d);
 }
 
 static void main_arg_deferred_exit_code_set(int exit_code)
@@ -534,10 +539,10 @@ static void arg_py_context_backup(bContext *C, BlendePyContextStore *c_py)
 {
   c_py->wm = CTX_wm_manager(C);
   c_py->scene = CTX_data_scene(C);
-  c_py->has_win = c_py->wm && !BLI_listbase_is_empty(&c_py->wm->windows);
+  c_py->has_win = c_py->wm && !c_py->wm->windows.is_empty();
   if (c_py->has_win) {
     c_py->win = CTX_wm_window(C);
-    CTX_wm_window_set(C, static_cast<wmWindow *>(c_py->wm->windows.first));
+    CTX_wm_window_set(C, c_py->wm->windows.first());
   }
   else {
     /* NOTE: this should never happen, although it may be possible when loading
@@ -718,6 +723,7 @@ static void print_help(bArgs *ba, bool all)
   BLI_args_print_arg_doc(ba, "--python-console");
   BLI_args_print_arg_doc(ba, "--python-exit-code");
   BLI_args_print_arg_doc(ba, "--python-use-system-env");
+  BLI_args_print_arg_doc(ba, "--python-use-user-env");
   BLI_args_print_arg_doc(ba, "--addons");
 
   PRINT("\n");
@@ -765,12 +771,14 @@ static void print_help(bArgs *ba, bool all)
   BLI_args_print_arg_doc(ba, "--debug-gpu-shader-debug-info");
   BLI_args_print_arg_doc(ba, "--debug-gpu-scope-capture");
   BLI_args_print_arg_doc(ba, "--debug-gpu-shader-source");
+  BLI_args_print_arg_doc(ba, "--debug-gpu-shader-no-preprocessor");
+  BLI_args_print_arg_doc(ba, "--debug-gpu-shader-no-dce");
+  BLI_args_print_arg_doc(ba, "--debug-gpu-no-texture-pool");
+  BLI_args_print_arg_doc(ba, "--debug-gpu-backend-no-fallback");
   if (defs.with_renderdoc) {
     BLI_args_print_arg_doc(ba, "--debug-gpu-renderdoc");
   }
-  if (defs.with_vulkan_backend) {
-    BLI_args_print_arg_doc(ba, "--debug-gpu-vulkan-local-read");
-  }
+  BLI_args_print_arg_doc(ba, "--debug-gpu-no-hw-raytracing");
   BLI_args_print_arg_doc(ba, "--debug-wm");
   if (defs.with_xr_openxr) {
     BLI_args_print_arg_doc(ba, "--debug-xr");
@@ -785,6 +793,7 @@ static void print_help(bArgs *ba, bool all)
   if (defs.with_freestyle) {
     BLI_args_print_arg_doc(ba, "--debug-freestyle");
   }
+  BLI_args_print_arg_doc(ba, "--console-crash-handler");
   BLI_args_print_arg_doc(ba, "--disable-crash-handler");
   BLI_args_print_arg_doc(ba, "--disable-abort-handler");
 
@@ -794,6 +803,8 @@ static void print_help(bArgs *ba, bool all)
   PRINT("\n");
   PRINT("GPU Options:\n");
   BLI_args_print_arg_doc(ba, "--gpu-backend");
+  BLI_args_print_arg_doc(ba, "--gpu-device");
+  BLI_args_print_arg_doc(ba, "--gpu-device-no-fallback");
   BLI_args_print_arg_doc(ba, "--gpu-vsync");
   if (defs.with_opengl_backend) {
     BLI_args_print_arg_doc(ba, "--gpu-compilation-subprocesses");
@@ -885,11 +896,18 @@ static void print_help(bArgs *ba, bool all)
   PRINT(
       "  $BLENDER_CUSTOM_SPLASH_BANNER Full path to an image to overlay on the splash screen.\n");
 
-  if (defs.with_opencolorio) {
+  PRINT(
+      "  $BLENDER_OCIO              Path to override the OpenColorIO configuration file.\n"
+      "                             If not set, the 'OCIO' environment variable is used.\n");
+
+  /* Non `BLENDER_` prefixed, conventions from 3rd party libraries or the operating system. */
+
+  if ((!defs.win32 && !defs.apple && defs.with_input_ndof) || all) {
     PRINT(
-        "  $BLENDER_OCIO              Path to override the OpenColorIO configuration file.\n"
-        "                             If not set, the 'OCIO' environment variable is used.\n");
+        "  $SPNAV_SOCKET              The socket path to connect to the 3D-mouse daemon "
+        "(Unix only).\n");
   }
+
   if (defs.win32 || all) {
     PRINT("  $TEMP                      Store temporary files here (MS-Windows).\n");
   }
@@ -934,7 +952,7 @@ static const char arg_handle_print_help_doc_win32[] =
     "Print this help text and exit (Windows only).";
 static int arg_handle_print_help(int /*argc*/, const char ** /*argv*/, void *data)
 {
-  bArgs *ba = (bArgs *)data;
+  bArgs *ba = static_cast<bArgs *>(data);
 
   print_help(ba, false);
 
@@ -977,13 +995,14 @@ static const char arg_handle_python_set_doc_disable[] =
 
 static int arg_handle_python_set(int /*argc*/, const char ** /*argv*/, void *data)
 {
-  if (bool(data)) {
+  const bool use_autoexec = bool(data);
+  if (use_autoexec) {
     G.f |= G_FLAG_SCRIPT_AUTOEXEC;
   }
   else {
     G.f &= ~G_FLAG_SCRIPT_AUTOEXEC;
   }
-  G.f |= G_FLAG_SCRIPT_OVERRIDE_PREF;
+  G.autoexec_override = use_autoexec;
   return 0;
 }
 
@@ -1005,6 +1024,15 @@ static int arg_handle_internet_allow_set(int /*argc*/, const char ** /*argv*/, v
     G.f &= ~G_FLAG_INTERNET_ALLOW;
     G.f |= G_FLAG_INTERNET_OVERRIDE_PREF_OFFLINE;
   }
+  return 0;
+}
+
+static const char arg_handle_crash_handler_console_doc[] =
+    "\n\t"
+    "Use the console to report crashes.";
+static int arg_handle_crash_handler_console(int /*argc*/, const char ** /*argv*/, void * /*data*/)
+{
+  app_state.signal.use_console_crash_handler = true;
   return 0;
 }
 
@@ -1061,7 +1089,7 @@ static void background_mode_set()
    *
    * In general background mode should strive to match the behavior of running
    * Blender inside a graphical session, any exception to this should have a well
-   * justified reason and be noted in the doc-string. */
+   * justified reason and be noted in the docstring. */
 
   /* NOTE(@ideasman42): While there is no requirement for sound to be disabled in background-mode,
    * the use case for playing audio in background mode is enough of a special-case
@@ -1101,7 +1129,8 @@ static int arg_handle_command_set(int argc, const char **argv, void *data)
 {
   if (!main_arg_deferred_is_set()) {
     if (argc < 2) {
-      fprintf(stderr, "%s requires at least one argument\n", argv[0]);
+      fprintf(
+          stderr, "%s requires at least one argument, see 'help' for all commands.\n", argv[0]);
       exit(EXIT_FAILURE);
       BLI_assert_unreachable();
     }
@@ -1234,7 +1263,7 @@ static int arg_handle_log_show_backtrace_set(int /*argc*/, const char ** /*argv*
 {
   /* Ensure types don't become incompatible. */
   void (*fn)(FILE *fp) = BLI_system_backtrace;
-  CLG_backtrace_fn_set((void (*)(void *))fn);
+  CLG_backtrace_fn_set(reinterpret_cast<void (*)(void *)>(fn));
   return 0;
 }
 
@@ -1261,7 +1290,7 @@ static int arg_handle_log_file_set(int argc, const char **argv, void * /*data*/)
       fprintf(stderr, "\nError: %s '%s %s'.\n", err_msg, arg_id, argv[1]);
     }
     else {
-      if (UNLIKELY(G.log.file != nullptr)) {
+      if (G.log.file != nullptr) [[unlikely]] {
         fclose(static_cast<FILE *>(G.log.file));
       }
       G.log.file = fp;
@@ -1408,17 +1437,24 @@ static const char arg_handle_debug_mode_generic_set_doc_depsgraph_pretty[] =
     "Enable colors for dependency graph debug messages.";
 static const char arg_handle_debug_mode_generic_set_doc_depsgraph_uid[] =
     "\n\t"
-    "Verify validness of session-wide identifiers assigned to ID data-blocks.";
+    "Verify validity of session-wide identifiers assigned to ID data-blocks.";
 static const char arg_handle_debug_mode_generic_set_doc_gpu_force_workarounds[] =
     "\n\t"
     "Enable workarounds for typical GPU issues and disable all GPU extensions.";
-static const char arg_handle_debug_mode_generic_set_doc_gpu_force_vulkan_local_read[] =
+static const char arg_handle_debug_mode_generic_set_doc_gpu_device_no_fallback[] =
     "\n\t"
-    "Force Vulkan dynamic rendering local read when supported by device.";
+    "Fail instead of falling back when '--gpu-device' does not match a usable Vulkan device.";
+static const char arg_handle_debug_mode_generic_set_doc_gpu_backend_no_fallback[] =
+    "\n\t"
+    "Fail instead of falling back to another GPU backend when the selected one is not supported.\n"
+    "\tSkips the GPU backend support check.";
+static const char arg_handle_debug_mode_generic_set_doc_gpu_no_hw_raytracing_set_doc[] =
+    "\n\t"
+    "Force disable hardware raytracing support (Vulkan only).";
 
 static int arg_handle_debug_mode_generic_set(int /*argc*/, const char ** /*argv*/, void *data)
 {
-  G.debug |= POINTER_AS_INT(data);
+  G.debug |= reinterpret_cast<uint64_t>(data);
   return 0;
 }
 
@@ -1530,11 +1566,11 @@ static int arg_handle_debug_gpu_compile_shaders_set(int /*argc*/,
 
 static const char arg_handle_debug_gpu_scope_capture_set_doc[] =
     "\n"
-    "\tCapture the GPU commands issued inside the give scope name.";
+    "\tCapture the GPU commands issued inside the given scope name.";
 static int arg_handle_debug_gpu_scope_capture_set(int argc, const char **argv, void * /*data*/)
 {
   if (argc > 1) {
-    STRNCPY(G.gpu_debug_scope_name, argv[1]);
+    STRNCPY_UTF8(G.gpu_debug_scope_name, argv[1]);
     return 1;
   }
   fprintf(stderr, "\nError: you must specify a scope name to capture.\n");
@@ -1544,15 +1580,49 @@ static int arg_handle_debug_gpu_scope_capture_set(int argc, const char **argv, v
 static const char arg_handle_debug_gpu_shader_source_doc[] =
     "\n"
     "\tSave the compiled GPU shader source code for the given shader name.\n"
-    "\tThe given name can contain leading or trailing wildcard \"*\" to match multiple shaders."
+    "\tThe given name can contain leading or trailing wildcard \"*\" to match multiple shaders.\n"
     "\tFiles are saved in the current working directory inside a directory named \"Shaders\".";
 static int arg_handle_debug_gpu_shader_source(int argc, const char **argv, void * /*data*/)
 {
   if (argc > 1) {
-    STRNCPY(G.gpu_debug_shader_source_name, argv[1]);
+    STRNCPY_UTF8(G.gpu_debug_shader_source_name, argv[1]);
     return 1;
   }
   fprintf(stderr, "\nError: you must specify a shader name to capture.\n");
+  return 0;
+}
+
+static const char arg_handle_debug_gpu_shader_no_preprocessor_doc[] =
+    "\n"
+    "\tSkip preprocessor pass and rely on driver or shader compiler preprocessor instead.\n"
+    "\tAlso disable dead code elimination.";
+static int arg_handle_debug_gpu_shader_no_preprocessor(int /*argc*/,
+                                                       const char ** /*argv*/,
+                                                       void * /*data*/)
+{
+  G.debug |= G_DEBUG_GPU_SHADER_NO_PREPROCESSOR;
+  return 0;
+}
+
+static const char arg_handle_debug_gpu_shader_no_dce_doc[] =
+    "\n"
+    "\tSkip dead code elimination pass.";
+static int arg_handle_debug_gpu_shader_no_dce(int /*argc*/,
+                                              const char ** /*argv*/,
+                                              void * /*data*/)
+{
+  G.debug |= G_DEBUG_GPU_SHADER_NO_DCE;
+  return 0;
+}
+
+static const char arg_handle_debug_gpu_no_texture_pool_set_doc[] =
+    "\n"
+    "\tDisable memory aliasing optimizations in the GPU texture pool.";
+static int arg_handle_debug_gpu_no_texture_pool_set(int /* argc */,
+                                                    const char ** /* argv */,
+                                                    void * /*data*/)
+{
+  G.debug |= G_DEBUG_GPU_NO_TEXTURE_POOL;
   return 0;
 }
 
@@ -1646,6 +1716,110 @@ static int arg_handle_gpu_backend_set(int argc, const char **argv, void * /*data
 
   GPU_backend_type_selection_set_override(gpu_backend);
 
+  return 1;
+}
+
+static void arg_handle_gpu_device_exit(const int exit_code)
+{
+  /* `BKE_blender_atexit` expects `BKE_appdir_init` to have been called.
+   * `--gpu-device` is parsed in the environment pass, before the usual appdir initialization. */
+  BKE_appdir_init();
+  BKE_blender_atexit();
+  exit(exit_code);
+  BLI_assert_unreachable();
+}
+
+static const char arg_handle_gpu_device_set_doc[] =
+    "<device>\n"
+    "\tSelect a specific GPU device, overriding the GPU device from user preferences for this\n"
+    "\trun only. Accepted forms:\n"
+    "\n"
+    "\t* '<vendor-hex>/<device-hex>/<index-hex>' (matches the identifier used in user\n"
+    "\t  preferences, with vendor PCI ID, device PCI ID and enumeration index all hex-encoded).\n"
+    "\t* '<index>' (no slashes) picks the Nth supported device by enumeration order, decimal.\n"
+    "\t* 'help' prints supported Vulkan devices and exits.\n"
+    "\n"
+    "\tOnly used with the Vulkan backend. Other backends print a warning and ignore this option.\n"
+    "\tIf the requested Vulkan device is unavailable, Blender falls back to the saved GPU\n"
+    "\tpreference unless '--gpu-device-no-fallback' is also set.";
+static int arg_handle_gpu_device_set(int argc, const char **argv, void * /*data*/)
+{
+  const char *arg_id = "--gpu-device";
+  if (argc < 2) {
+    fprintf(stderr, "\nError: GPU device specifier must follow '%s'.\n", arg_id);
+    arg_handle_gpu_device_exit(EXIT_FAILURE);
+  }
+
+  const char *spec = argv[1];
+  if (STREQ(spec, "help")) {
+    printf("Blender GPU Device Listing (Vulkan):\n");
+    printf("Pass an Index or Device-ID to '--gpu-device'.\n");
+#  ifdef WITH_VULKAN_BACKEND
+    GPU_vulkan_supported_devices_print(stdout);
+#  else
+    printf("  (Vulkan backend not built)\n");
+#  endif
+    arg_handle_gpu_device_exit(EXIT_SUCCESS);
+  }
+
+  int device_index = 0;
+  uint32_t device_vendor_id = 0;
+  uint32_t device_device_id = 0;
+
+  if (strchr(spec, '/') == nullptr) {
+    const char *err_msg = nullptr;
+    if (!parse_int_strict_range(spec, nullptr, 0, INT_MAX, &device_index, &err_msg)) {
+      fprintf(stderr,
+              "\nError: %s '%s %s', expected '<index>' (a non-negative integer) "
+              "or '<vendor-hex>/<device-hex>/<index-hex>'.\n",
+              err_msg,
+              arg_id,
+              spec);
+      arg_handle_gpu_device_exit(EXIT_FAILURE);
+    }
+    device_vendor_id = uint32_t(-1);
+    device_device_id = uint32_t(-1);
+  }
+  else {
+    const char *p1 = strchr(spec, '/');
+    const char *p2 = strchr(p1 + 1, '/');
+    if (p2 == nullptr) {
+      fprintf(stderr,
+              "\nError: unrecognized '%s %s', expected "
+              "'<vendor-hex>/<device-hex>/<index-hex>', '<index>' or 'help'.\n",
+              arg_id,
+              spec);
+      arg_handle_gpu_device_exit(EXIT_FAILURE);
+    }
+
+    char *end = nullptr;
+    errno = 0;
+    const ulong vendor_id = strtoul(spec, &end, 16);
+    const bool vendor_ok = (errno == 0) && (end == p1) && (end != spec) &&
+                           (vendor_id <= std::numeric_limits<uint32_t>::max());
+    errno = 0;
+    const ulong device_id = strtoul(p1 + 1, &end, 16);
+    const bool device_ok = (errno == 0) && (end == p2) && (end != p1 + 1) &&
+                           (device_id <= std::numeric_limits<uint32_t>::max());
+    errno = 0;
+    const ulong index = strtoul(p2 + 1, &end, 16);
+    const bool index_ok = (errno == 0) && (*end == '\0') && (end != p2 + 1) && (index <= INT_MAX);
+
+    if (!vendor_ok || !device_ok || !index_ok) {
+      fprintf(stderr,
+              "\nError: failed to parse '%s %s', "
+              "expected '<vendor-hex>/<device-hex>/<index-hex>'.\n",
+              arg_id,
+              spec);
+      arg_handle_gpu_device_exit(EXIT_FAILURE);
+    }
+
+    device_vendor_id = uint32_t(vendor_id);
+    device_device_id = uint32_t(device_id);
+    device_index = int(index);
+  }
+
+  GPU_backend_preferred_device_set_override(device_index, device_vendor_id, device_device_id);
   return 1;
 }
 
@@ -1751,7 +1925,7 @@ static int arg_handle_app_template(int argc, const char **argv, void * /*data*/)
 
 static const char arg_handle_factory_startup_set_doc[] =
     "\n\t"
-    "Skip reading the '" BLENDER_STARTUP_FILE "' in the users home directory.";
+    "Skip reading the '" BLENDER_STARTUP_FILE "' in the user's home directory.";
 static int arg_handle_factory_startup_set(int /*argc*/, const char ** /*argv*/, void * /*data*/)
 {
   G.factory_startup = true;
@@ -1947,7 +2121,7 @@ static bool arg_handle_extension_registration(const bool do_register, const bool
   bool result = WM_platform_associate_set(do_register, all_users, &error_msg);
   if (error_msg) {
     fprintf(stderr, "Error: %s\n", error_msg);
-    MEM_freeN(error_msg);
+    MEM_delete(error_msg);
   }
   return result;
 #  endif
@@ -2148,8 +2322,8 @@ static int arg_handle_engine_set(int argc, const char **argv, void *data)
 
     if (STREQ(engine_name, "help")) {
       printf("Blender Engine Listing:\n");
-      LISTBASE_FOREACH (RenderEngineType *, type, &R_engines) {
-        printf("\t%s\n", type->idname);
+      for (RenderEngineType &type : R_engines) {
+        printf("\t%s\n", type.idname);
       }
       WM_exit_ex(C, false, false);
       exit(0);
@@ -2226,7 +2400,7 @@ static int arg_handle_image_type_set(int argc, const char **argv, void *data)
 static const char arg_handle_threads_set_doc[] =
     "<threads>\n"
     "\tUse amount of <threads> for rendering and other operations\n"
-    "\t[1-" STRINGIFY(BLENDER_MAX_THREADS) "], 0 to use the systems processor count.";
+    "\t[1-" STRINGIFY(BLENDER_MAX_THREADS) "], 0 to use the system's processor count.";
 static int arg_handle_threads_set(int argc, const char **argv, void * /*data*/)
 {
   const char *arg_id = "-t / --threads";
@@ -2354,9 +2528,23 @@ static int arg_handle_render_frame(int argc, const char **argv, void *data)
         return 1;
       }
 
-      re = RE_NewSceneRender(scene);
       BKE_reports_init(&reports, RPT_STORE);
+
+      if (!RE_disable_save_output_allowed(true, *scene, &reports)) {
+        BKE_reports_free(&reports);
+        MEM_delete(frame_range_arr);
+        return 1;
+      }
+
+      if (!RE_is_rendering_allowed(*bmain, scene, nullptr, nullptr, &reports)) {
+        BKE_reports_free(&reports);
+        MEM_delete(frame_range_arr);
+        return 1;
+      }
+
+      re = RE_NewSceneRender(scene);
       RE_SetReports(re, &reports);
+
       for (int i = 0; i < frames_range_len; i++) {
         /* We could pass in frame ranges,
          * but prefer having exact behavior as passing in multiple frames. */
@@ -2370,7 +2558,7 @@ static int arg_handle_render_frame(int argc, const char **argv, void *data)
       }
       RE_SetReports(re, nullptr);
       BKE_reports_free(&reports);
-      MEM_freeN(frame_range_arr);
+      MEM_delete(frame_range_arr);
       return 1;
     }
     fprintf(stderr, "\nError: frame number must follow '%s'.\n", arg_id);
@@ -2391,10 +2579,23 @@ static int arg_handle_render_animation(int /*argc*/, const char ** /*argv*/, voi
     add_log_render_filter();
 
     Main *bmain = CTX_data_main(C);
-    Render *re = RE_NewSceneRender(scene);
+
     ReportList reports;
     BKE_reports_init(&reports, RPT_STORE);
+
+    if (!RE_disable_save_output_allowed(true, *scene, &reports)) {
+      BKE_reports_free(&reports);
+      return 0;
+    }
+
+    if (!RE_is_rendering_allowed(*bmain, scene, nullptr, nullptr, &reports)) {
+      BKE_reports_free(&reports);
+      return 0;
+    }
+
+    Render *re = RE_NewSceneRender(scene);
     RE_SetReports(re, &reports);
+
     RE_RenderAnim(
         re, bmain, scene, nullptr, nullptr, scene->r.sfra, scene->r.efra, scene->r.frame_step);
     RE_SetReports(re, nullptr);
@@ -2421,7 +2622,7 @@ static int arg_handle_scene_set(int argc, const char **argv, void *data)
        * otherwise scripts that run later won't get this scene back from the context. */
       wmWindow *win = CTX_wm_window(C);
       if (win == nullptr) {
-        win = static_cast<wmWindow *>(CTX_wm_manager(C)->windows.first);
+        win = CTX_wm_manager(C)->windows.first();
       }
       if (win != nullptr) {
         WM_window_set_active_scene(CTX_data_main(C), C, win, scene);
@@ -2540,7 +2741,7 @@ static int arg_handle_python_file_run(int argc, const char **argv, void *data)
     /* Make the path absolute because its needed for relative linked blends to be found. */
     char filepath[FILE_MAX];
     STRNCPY(filepath, argv[1]);
-    BLI_path_canonicalize_native(filepath, sizeof(filepath));
+    BLI_path_canonicalize_native(filepath);
 
     bool ok;
     BPY_CTX_SETUP(ok = BPY_run_filepath(C, filepath, nullptr));
@@ -2571,7 +2772,7 @@ static int arg_handle_python_text_run(int argc, const char **argv, void *data)
 #  ifdef WITH_PYTHON
     Main *bmain = CTX_data_main(C);
     /* Make the path absolute because its needed for relative linked blends to be found. */
-    Text *text = (Text *)BKE_libblock_find_name(bmain, ID_TXT, argv[1]);
+    Text *text = reinterpret_cast<Text *>(BKE_libblock_find_name(bmain, ID_TXT, argv[1]));
     bool ok;
 
     if (text) {
@@ -2600,7 +2801,10 @@ static int arg_handle_python_text_run(int argc, const char **argv, void *data)
 
 static const char arg_handle_python_expr_run_doc[] =
     "<expression>\n"
-    "\tRun the given expression as a Python script.";
+    "\tRun the given expression as a Python script.\n"
+    "\n"
+    "\tThe expression may be a complete multi-line script;\n"
+    "\tyou are limited only by the platform's maximum argument length.";
 static int arg_handle_python_expr_run(int argc, const char **argv, void *data)
 {
   bContext *C = static_cast<bContext *>(data);
@@ -2672,15 +2876,29 @@ static int arg_handle_python_exit_code_set(int argc, const char **argv, void * /
 }
 
 static const char arg_handle_python_use_system_env_set_doc[] =
-    "\n\t"
-    "Allow Python to use system environment variables such as 'PYTHONPATH' and the user "
-    "site-packages directory.";
+    "\n"
+    "\tAllow Python to use system environment variables such as 'PYTHONPATH'.\n"
+    "\tThis also enables user environment, see: '--python-use-user-env'.";
 static int arg_handle_python_use_system_env_set(int /*argc*/,
                                                 const char ** /*argv*/,
                                                 void * /*data*/)
 {
 #  ifdef WITH_PYTHON
   BPY_python_use_system_env();
+#  endif
+  return 0;
+}
+
+static const char arg_handle_python_use_user_env_set_doc[] =
+    "\n"
+    "\tAllow Python to use user's site-packages directory.\n"
+    "\tThis disables full isolation for the Python environment.";
+static int arg_handle_python_use_user_env_set(int /*argc*/,
+                                              const char ** /*argv*/,
+                                              void * /*data*/)
+{
+#  ifdef WITH_PYTHON
+  BPY_python_use_user_env();
 #  endif
   return 0;
 }
@@ -2693,17 +2911,14 @@ static int arg_handle_addons_set(int argc, const char **argv, void *data)
   /* Workaround for scripts not getting a `bpy.context.scene`, causes internal errors elsewhere. */
   if (argc > 1) {
 #  ifdef WITH_PYTHON
-    const char script_str[] =
+    char *str = BLI_string_joinN(
         "from _bpy_internal.addons.cli import set_from_cli\n"
-        "set_from_cli('%s')";
-    const int slen = strlen(argv[1]) + (sizeof(script_str) - 2);
-    char *str = static_cast<char *>(malloc(slen));
+        "set_from_cli('",
+        argv[1],
+        "')");
     bContext *C = static_cast<bContext *>(data);
-    BLI_snprintf(str, slen, script_str, argv[1]);
-
-    BLI_assert(strlen(str) + 1 == slen);
     BPY_CTX_SETUP(BPY_run_string_exec(C, nullptr, str));
-    free(str);
+    MEM_delete(str);
 #  else
     UNUSED_VARS(argv, data);
 #  endif /* WITH_PYTHON */
@@ -2732,7 +2947,9 @@ static bool handle_load_file(bContext *C, const char *filepath_arg, const bool l
   /* Make the path absolute because its needed for relative linked blends to be found. */
   char filepath[FILE_MAX];
   STRNCPY(filepath, filepath_arg);
-  BLI_path_canonicalize_native(filepath, sizeof(filepath));
+  BLI_path_canonicalize_native(filepath);
+
+  const bool is_directory = BLI_is_dir(filepath);
 
   /* Load the file. */
   ReportList reports;
@@ -2742,7 +2959,9 @@ static bool handle_load_file(bContext *C, const char *filepath_arg, const bool l
    * Instead, enabling auto-execution via `--enable-autoexec` causes the auto-execution
    * check to be skipped (if it's set), so it's fine to always enable the check here. */
   const bool use_scripts_autoexec_check = true;
-  const bool success = WM_file_read(C, filepath, use_scripts_autoexec_check, &reports);
+  const bool success = !is_directory ?
+                           WM_file_read(C, filepath, use_scripts_autoexec_check, &reports) :
+                           WM_file_read_project(C, filepath, &reports);
 
   wmWindowManager *wm = CTX_wm_manager(C);
   WM_reports_from_reports_move(wm, &reports);
@@ -2753,55 +2972,59 @@ static bool handle_load_file(bContext *C, const char *filepath_arg, const bool l
       /* Ensure we use 'C->data.scene' for background render. */
       CTX_wm_window_set(C, nullptr);
     }
+    return true;
   }
-  else {
-    /* Failed to load file, stop processing arguments if running in background mode. */
-    if (G.background) {
-      /* Set `is_break` if running in the background mode so
-       * blender will return non-zero exit code which then
-       * could be used in automated script to control how
-       * good or bad things are. */
-      G.is_break = true;
-      return false;
-    }
 
-    const char *error_msg_generic = "file could not be loaded";
-    const char *error_msg = nullptr;
-
-    if (load_empty_file == false) {
-      error_msg = error_msg_generic;
-    }
-    else if (!BKE_blendfile_extension_check(filepath)) {
-      /* Non-blend. Continue loading and give warning. */
-      G_MAIN->is_read_invalid = true;
-      return true;
-    }
-    else if (BLI_exists(filepath)) {
-      /* When a file is found but can't be loaded, handling it as a new file
-       * could cause it to be unintentionally overwritten (data loss).
-       * Further this is almost certainly not that a user would expect or want.
-       * If they do, they can delete the file beforehand. */
-      error_msg = error_msg_generic;
-    }
-
-    if (error_msg) {
-      fprintf(stderr, "Error: %s, exiting! %s\n", error_msg, filepath);
-      WM_exit(C, EXIT_FAILURE);
-      /* Unreachable, return for clarity. */
-      return false;
-    }
-
-    /* Behave as if a file was loaded, calling "Save" will write to the `filepath` from the CLI.
-     *
-     * WARNING: The path referenced may be incorrect, no attempt is made to validate the path
-     * here or check that writing to it will work. If the users enters the path of a directory
-     * that doesn't exist (for example) saving will fail.
-     * Attempting to create the file at this point is possible but likely to cause more
-     * trouble than it's worth (what with network drives), removable devices ... etc. */
-
-    STRNCPY(G_MAIN->filepath, filepath);
-    printf("... opened default scene instead; saving will write to: %s\n", filepath);
+  /* Failed to load file, stop processing arguments if running in background mode. */
+  if (G.background) {
+    /* Set `is_break` if running in the background mode so
+     * blender will return non-zero exit code which then
+     * could be used in automated script to control how
+     * good or bad things are. */
+    G.is_break = true;
+    return false;
   }
+
+  if (is_directory) {
+    return false;
+  }
+
+  const char *error_msg_generic = "file could not be loaded";
+  const char *error_msg = nullptr;
+
+  if (load_empty_file == false) {
+    error_msg = error_msg_generic;
+  }
+  else if (!BKE_blendfile_extension_check(filepath)) {
+    /* Non-blend. Continue loading and give warning. */
+    G_MAIN->is_read_invalid = true;
+    return true;
+  }
+  else if (BLI_exists(filepath)) {
+    /* When a file is found but can't be loaded, handling it as a new file
+     * could cause it to be unintentionally overwritten (data loss).
+     * Further this is almost certainly not that a user would expect or want.
+     * If they do, they can delete the file beforehand. */
+    error_msg = error_msg_generic;
+  }
+
+  if (error_msg) {
+    fprintf(stderr, "Error: %s, exiting! %s\n", error_msg, filepath);
+    WM_exit(C, EXIT_FAILURE);
+    /* Unreachable, return for clarity. */
+    return false;
+  }
+
+  /* Behave as if a file was loaded, calling "Save" will write to the `filepath` from the CLI.
+   *
+   * WARNING: The path referenced may be incorrect, no attempt is made to validate the path
+   * here or check that writing to it will work. If the users enters the path of a directory
+   * that doesn't exist (for example) saving will fail.
+   * Attempting to create the file at this point is possible but likely to cause more
+   * trouble than it's worth (what with network drives), removable devices ... etc. */
+
+  STRNCPY(G_MAIN->filepath, filepath);
+  printf("... opened default scene instead; saving will write to: %s\n", filepath);
 
   return true;
 }
@@ -2827,13 +3050,13 @@ static const char arg_handle_load_last_file_doc[] =
     "Open the most recently opened blend file, instead of the default startup file.";
 static int arg_handle_load_last_file(int /*argc*/, const char ** /*argv*/, void *data)
 {
-  if (BLI_listbase_is_empty(&G.recent_files)) {
+  if (G.recent_files.is_empty()) {
     fprintf(stderr, "Warning: no recent files known, opening default startup file instead.\n");
     return -1;
   }
 
   bContext *C = static_cast<bContext *>(data);
-  const RecentFile *recent_file = static_cast<const RecentFile *>(G.recent_files.first);
+  const RecentFile *recent_file = G.recent_files.first();
   if (!handle_load_file(C, recent_file->filepath, false)) {
     return -1;
   }
@@ -2842,11 +3065,11 @@ static int arg_handle_load_last_file(int /*argc*/, const char ** /*argv*/, void 
 
 void main_args_setup(bContext *C, bArgs *ba, bool all)
 {
-/** Expand the doc-string from the function. */
+/** Expand the docstring from the function. */
 #  define CB(a) a##_doc, a
 /** A version of `CB` that expands an additional suffix. */
 #  define CB_EX(a, b) a##_doc_##b, a
-/** A version of `CB` that uses `all`, needed when the doc-string depends on build options. */
+/** A version of `CB` that uses `all`, needed when the docstring depends on build options. */
 #  define CB_ALL(a) (all ? a##_doc_all : a##_doc), a
 
   BuildDefs defs;
@@ -2864,6 +3087,8 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
   BLI_args_pass_set(ba, ARG_PASS_ENVIRONMENT);
   BLI_args_add(
       ba, nullptr, "--python-use-system-env", CB(arg_handle_python_use_system_env_set), nullptr);
+  BLI_args_add(
+      ba, nullptr, "--python-use-user-env", CB(arg_handle_python_use_user_env_set), nullptr);
 
   /* Note that we could add used environment variables too. */
   BLI_args_add(
@@ -2892,6 +3117,17 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
   /* GPU backend selection should be part of #ARG_PASS_ENVIRONMENT for correct GPU context
    * selection for animation player. */
   BLI_args_add(ba, nullptr, "--gpu-backend", CB_ALL(arg_handle_gpu_backend_set), nullptr);
+  BLI_args_add(ba, nullptr, "--gpu-device", CB(arg_handle_gpu_device_set), nullptr);
+  BLI_args_add(ba,
+               nullptr,
+               "--gpu-device-no-fallback",
+               CB_EX(arg_handle_debug_mode_generic_set, gpu_device_no_fallback),
+               reinterpret_cast<void *>(G_DEBUG_GPU_DEVICE_NO_FALLBACK));
+  BLI_args_add(ba,
+               nullptr,
+               "--debug-gpu-backend-no-fallback",
+               CB_EX(arg_handle_debug_mode_generic_set, gpu_backend_no_fallback),
+               reinterpret_cast<void *>(G_DEBUG_GPU_BACKEND_NO_FALLBACK));
   BLI_args_add(ba, nullptr, "--gpu-vsync", CB(arg_handle_gpu_vsync_set), nullptr);
   if (defs.with_opengl_backend) {
     BLI_args_add(ba,
@@ -2914,15 +3150,30 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
   BLI_args_add(ba, "-v", "--version", CB(arg_handle_print_version), nullptr);
   BLI_args_add(ba, nullptr, "--log-list-categories", CB(arg_handle_list_clog_cats), nullptr);
 
-  BLI_args_add(ba, "-y", "--enable-autoexec", CB_EX(arg_handle_python_set, enable), (void *)true);
-  BLI_args_add(
-      ba, "-Y", "--disable-autoexec", CB_EX(arg_handle_python_set, disable), (void *)false);
+  BLI_args_add(ba,
+               "-y",
+               "--enable-autoexec",
+               CB_EX(arg_handle_python_set, enable),
+               reinterpret_cast<void *>(true));
+  BLI_args_add(ba,
+               "-Y",
+               "--disable-autoexec",
+               CB_EX(arg_handle_python_set, disable),
+               reinterpret_cast<void *>(false));
+
+  BLI_args_add(ba,
+               nullptr,
+               "--offline-mode",
+               CB_EX(arg_handle_internet_allow_set, offline),
+               reinterpret_cast<void *>(false));
+  BLI_args_add(ba,
+               nullptr,
+               "--online-mode",
+               CB_EX(arg_handle_internet_allow_set, online),
+               reinterpret_cast<void *>(true));
 
   BLI_args_add(
-      ba, nullptr, "--offline-mode", CB_EX(arg_handle_internet_allow_set, offline), (void *)false);
-  BLI_args_add(
-      ba, nullptr, "--online-mode", CB_EX(arg_handle_internet_allow_set, online), (void *)true);
-
+      ba, nullptr, "--console-crash-handler", CB(arg_handle_crash_handler_console), nullptr);
   BLI_args_add(
       ba, nullptr, "--disable-crash-handler", CB(arg_handle_crash_handler_disable), nullptr);
   BLI_args_add(
@@ -2960,47 +3211,50 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
                  nullptr,
                  "--debug-freestyle",
                  CB_EX(arg_handle_debug_mode_generic_set, freestyle),
-                 (void *)G_DEBUG_FREESTYLE);
+                 reinterpret_cast<void *>(G_DEBUG_FREESTYLE));
   }
   BLI_args_add(ba,
                nullptr,
                "--debug-python",
                CB_EX(arg_handle_debug_mode_generic_set, python),
-               (void *)G_DEBUG_PYTHON);
+               reinterpret_cast<void *>(G_DEBUG_PYTHON));
   BLI_args_add(ba,
                nullptr,
                "--debug-events",
                CB_EX(arg_handle_debug_mode_generic_set, events),
-               (void *)G_DEBUG_EVENTS);
+               reinterpret_cast<void *>(G_DEBUG_EVENTS));
   BLI_args_add(ba,
                nullptr,
                "--debug-handlers",
                CB_EX(arg_handle_debug_mode_generic_set, handlers),
-               (void *)G_DEBUG_HANDLERS);
-  BLI_args_add(
-      ba, nullptr, "--debug-wm", CB_EX(arg_handle_debug_mode_generic_set, wm), (void *)G_DEBUG_WM);
+               reinterpret_cast<void *>(G_DEBUG_HANDLERS));
+  BLI_args_add(ba,
+               nullptr,
+               "--debug-wm",
+               CB_EX(arg_handle_debug_mode_generic_set, wm),
+               reinterpret_cast<void *>(G_DEBUG_WM));
   if (defs.with_xr_openxr) {
     BLI_args_add(ba,
                  nullptr,
                  "--debug-xr",
                  CB_EX(arg_handle_debug_mode_generic_set, xr),
-                 (void *)G_DEBUG_XR);
+                 reinterpret_cast<void *>(G_DEBUG_XR));
     BLI_args_add(ba,
                  nullptr,
                  "--debug-xr-time",
                  CB_EX(arg_handle_debug_mode_generic_set, xr_time),
-                 (void *)G_DEBUG_XR_TIME);
+                 reinterpret_cast<void *>(G_DEBUG_XR_TIME));
   }
   BLI_args_add(ba,
                nullptr,
                "--debug-ghost",
                CB_EX(arg_handle_debug_mode_generic_set, ghost),
-               (void *)G_DEBUG_GHOST);
+               reinterpret_cast<void *>(G_DEBUG_GHOST));
   BLI_args_add(ba,
                nullptr,
                "--debug-wintab",
                CB_EX(arg_handle_debug_mode_generic_set, wintab),
-               (void *)G_DEBUG_WINTAB);
+               reinterpret_cast<void *>(G_DEBUG_WINTAB));
   BLI_args_add(ba, nullptr, "--debug-all", CB(arg_handle_debug_mode_all), nullptr);
 
   BLI_args_add(ba, nullptr, "--debug-io", CB(arg_handle_debug_mode_io), nullptr);
@@ -3020,7 +3274,7 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
                nullptr,
                "--debug-jobs",
                CB_EX(arg_handle_debug_mode_generic_set, jobs),
-               (void *)G_DEBUG_JOBS);
+               reinterpret_cast<void *>(G_DEBUG_JOBS));
   BLI_args_add(ba, nullptr, "--debug-gpu", CB(arg_handle_debug_gpu_set), nullptr);
   BLI_args_add(ba,
                nullptr,
@@ -3029,11 +3283,23 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
                nullptr);
   BLI_args_add(ba,
                nullptr,
+               "--debug-gpu-no-texture-pool",
+               CB(arg_handle_debug_gpu_no_texture_pool_set),
+               nullptr);
+  BLI_args_add(ba,
+               nullptr,
                "--debug-gpu-scope-capture",
                CB(arg_handle_debug_gpu_scope_capture_set),
                nullptr);
   BLI_args_add(
       ba, nullptr, "--debug-gpu-shader-source", CB(arg_handle_debug_gpu_shader_source), nullptr);
+  BLI_args_add(ba,
+               nullptr,
+               "--debug-gpu-shader-no-preprocessor",
+               CB(arg_handle_debug_gpu_shader_no_preprocessor),
+               nullptr);
+  BLI_args_add(
+      ba, nullptr, "--debug-gpu-shader-no-dce", CB(arg_handle_debug_gpu_shader_no_dce), nullptr);
   if (defs.with_renderdoc) {
     BLI_args_add(
         ba, nullptr, "--debug-gpu-renderdoc", CB(arg_handle_debug_gpu_renderdoc_set), nullptr);
@@ -3048,61 +3314,59 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
                nullptr,
                "--debug-depsgraph",
                CB_EX(arg_handle_debug_mode_generic_set, depsgraph),
-               (void *)G_DEBUG_DEPSGRAPH);
+               reinterpret_cast<void *>(G_DEBUG_DEPSGRAPH));
   BLI_args_add(ba,
                nullptr,
                "--debug-depsgraph-build",
                CB_EX(arg_handle_debug_mode_generic_set, depsgraph_build),
-               (void *)G_DEBUG_DEPSGRAPH_BUILD);
+               reinterpret_cast<void *>(G_DEBUG_DEPSGRAPH_BUILD));
   BLI_args_add(ba,
                nullptr,
                "--debug-depsgraph-eval",
                CB_EX(arg_handle_debug_mode_generic_set, depsgraph_eval),
-               (void *)G_DEBUG_DEPSGRAPH_EVAL);
+               reinterpret_cast<void *>(G_DEBUG_DEPSGRAPH_EVAL));
   BLI_args_add(ba,
                nullptr,
                "--debug-depsgraph-tag",
                CB_EX(arg_handle_debug_mode_generic_set, depsgraph_tag),
-               (void *)G_DEBUG_DEPSGRAPH_TAG);
+               reinterpret_cast<void *>(G_DEBUG_DEPSGRAPH_TAG));
   BLI_args_add(ba,
                nullptr,
                "--debug-depsgraph-time",
                CB_EX(arg_handle_debug_mode_generic_set, depsgraph_time),
-               (void *)G_DEBUG_DEPSGRAPH_TIME);
+               reinterpret_cast<void *>(G_DEBUG_DEPSGRAPH_TIME));
   BLI_args_add(ba,
 
                nullptr,
                "--debug-depsgraph-no-threads",
                CB_EX(arg_handle_debug_mode_generic_set, depsgraph_no_threads),
-               (void *)G_DEBUG_DEPSGRAPH_NO_THREADS);
+               reinterpret_cast<void *>(G_DEBUG_DEPSGRAPH_NO_THREADS));
   BLI_args_add(ba,
                nullptr,
                "--debug-depsgraph-pretty",
                CB_EX(arg_handle_debug_mode_generic_set, depsgraph_pretty),
-               (void *)G_DEBUG_DEPSGRAPH_PRETTY);
+               reinterpret_cast<void *>(G_DEBUG_DEPSGRAPH_PRETTY));
   BLI_args_add(ba,
                nullptr,
                "--debug-depsgraph-uid",
                CB_EX(arg_handle_debug_mode_generic_set, depsgraph_uid),
-               (void *)G_DEBUG_DEPSGRAPH_UID);
+               reinterpret_cast<void *>(G_DEBUG_DEPSGRAPH_UID));
   BLI_args_add(ba,
                nullptr,
                "--debug-gpu-force-workarounds",
                CB_EX(arg_handle_debug_mode_generic_set, gpu_force_workarounds),
-               (void *)G_DEBUG_GPU_FORCE_WORKAROUNDS);
-  if (defs.with_vulkan_backend) {
-    BLI_args_add(ba,
-                 nullptr,
-                 "--debug-gpu-vulkan-local-read",
-                 CB_EX(arg_handle_debug_mode_generic_set, gpu_force_vulkan_local_read),
-                 (void *)G_DEBUG_GPU_FORCE_VULKAN_LOCAL_READ);
-  }
+               reinterpret_cast<void *>(G_DEBUG_GPU_FORCE_WORKAROUNDS));
+  BLI_args_add(ba,
+               nullptr,
+               "--debug-gpu-no-hw-raytracing",
+               CB_EX(arg_handle_debug_mode_generic_set, gpu_no_hw_raytracing_set_doc),
+               reinterpret_cast<void *>(G_DEBUG_GPU_NO_HW_RAYTRACING));
   BLI_args_add(ba, nullptr, "--debug-exit-on-error", CB(arg_handle_debug_exit_on_error), nullptr);
 
   BLI_args_add(ba, nullptr, "--verbose", CB(arg_handle_verbosity_set), nullptr);
 
   BLI_args_add(ba, nullptr, "--app-template", CB(arg_handle_app_template), nullptr);
-  BLI_args_add(ba, nullptr, "--factory-startup", CB(arg_handle_factory_startup_set), nullptr);
+  BLI_args_add(ba, "-X", "--factory-startup", CB(arg_handle_factory_startup_set), nullptr);
   BLI_args_add(
       ba, nullptr, "--enable-event-simulate", CB(arg_handle_enable_event_simulate), nullptr);
 
@@ -3166,5 +3430,7 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
 }
 
 /** \} */
+
+}  // namespace blender
 
 #endif /* !WITH_PYTHON_MODULE */

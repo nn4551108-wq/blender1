@@ -8,22 +8,22 @@
  * Wrapper between `ED_undo.hh` and `BKE_undo_system.hh` API's.
  */
 
-#include "BLI_sys_types.h"
+#include "BLI_sys_types.hh"
 
-#include "BLI_ghash.h"
-#include "BLI_listbase.h"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
 
 #include "DNA_ID.h"
-#include "DNA_collection_types.h"
-#include "DNA_node_types.h"
+#include "DNA_mesh_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
 #include "BKE_blender_undo.hh"
+#include "BKE_compositor.hh"
 #include "BKE_context.hh"
+#include "BKE_idtype.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_main.hh"
-#include "BKE_node.hh"
 #include "BKE_preview_image.hh"
 #include "BKE_scene.hh"
 #include "BKE_scene_runtime.hh"
@@ -41,6 +41,8 @@
 #include "../blenloader/BLO_undofile.hh"
 
 #include "undo_intern.hh"
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Implements ED Undo System
@@ -69,18 +71,18 @@ static bool memfile_undosys_poll(bContext *C)
 
 static bool memfile_undosys_step_encode(bContext * /*C*/, Main *bmain, UndoStep *us_p)
 {
-  MemFileUndoStep *us = (MemFileUndoStep *)us_p;
+  MemFileUndoStep *us = reinterpret_cast<MemFileUndoStep *>(us_p);
 
   /* Important we only use 'main' from the context (see: BKE_undosys_stack_init_from_main). */
   UndoStack *ustack = ED_undo_stack_get();
 
   if (bmain->is_memfile_undo_flush_needed) {
-    ED_editors_flush_edits_ex(bmain, false, true);
+    ED_editors_flush_edits_ex(bmain, true);
   }
 
   /* can be null, use when set. */
-  MemFileUndoStep *us_prev = (MemFileUndoStep *)BKE_undosys_step_find_by_type(
-      ustack, BKE_UNDOSYS_TYPE_MEMFILE);
+  MemFileUndoStep *us_prev = reinterpret_cast<MemFileUndoStep *>(
+      BKE_undosys_step_find_by_type(ustack, BKE_UNDOSYS_TYPE_MEMFILE));
   us->data = BKE_memfile_undo_encode(bmain, us_prev ? us_prev->data : nullptr);
   us->step.data_size = us->data->undo_size;
 
@@ -111,11 +113,11 @@ static int memfile_undosys_step_id_reused_cb(LibraryIDLinkCallbackData *cb_data)
   ID *id = *id_pointer;
   if (id != nullptr && !ID_IS_LINKED(id) && (id->tag & ID_TAG_UNDO_OLD_ID_REUSED_UNCHANGED) == 0) {
     bool do_stop_iter = true;
-    if (GS(self_id->name) == ID_OB) {
-      Object *ob_self = (Object *)self_id;
+    if (self_id->id_type() == ID_OB) {
+      Object *ob_self = id_cast<Object *>(self_id);
       if (ob_self->type == OB_ARMATURE) {
         if (ob_self->data == id) {
-          BLI_assert(GS(id->name) == ID_AR);
+          BLI_assert(id->id_type() == ID_AR);
           if (ob_self->pose != nullptr) {
             /* We have a changed/re-read armature used by an unchanged armature object: our beloved
              * Bone pointers from the object's pose need their usual special treatment. */
@@ -133,32 +135,6 @@ static int memfile_undosys_step_id_reused_cb(LibraryIDLinkCallbackData *cb_data)
   }
 
   return IDWALK_RET_NOP;
-}
-
-/**
- * ID previews may be generated in a parallel job. So whatever operation generates the preview
- * likely does the undo push before the preview is actually done and stored in the ID. Hence they
- * get some extra treatment here:
- * When undoing back to the moment the preview generation was triggered, this function schedules
- * the preview for regeneration.
- */
-static void memfile_undosys_unfinished_id_previews_restart(ID *id)
-{
-  PreviewImage *preview = BKE_previewimg_id_get(id);
-  if (!preview) {
-    return;
-  }
-
-  for (int i = 0; i < NUM_ICON_SIZES; i++) {
-    if (preview->flag[i] & PRV_USER_EDITED) {
-      /* Don't modify custom previews. */
-      continue;
-    }
-
-    if (!BKE_previewimg_is_finished(preview, i)) {
-      ED_preview_restart_queue_add(id, eIconSizes(i));
-    }
-  }
 }
 
 static void memfile_undosys_step_decode(
@@ -205,10 +181,11 @@ static void memfile_undosys_step_decode(
 
   ED_editors_exit(bmain, false);
   /* Ensure there's no preview job running. Unfinished previews will be scheduled for regeneration
-   * via #memfile_undosys_unfinished_id_previews_restart(). */
-  ED_preview_kill_jobs(CTX_wm_manager(C), bmain);
+   * via #PRV_TAG_RESTART_RENDERING in BKE_previewimg_blend_read. */
+  ED_preview_kill_jobs_for_undo(CTX_wm_manager(C), bmain);
+  const bool need_preview_render_restart = bmain->need_preview_render_restart;
 
-  MemFileUndoStep *us = (MemFileUndoStep *)us_p;
+  MemFileUndoStep *us = reinterpret_cast<MemFileUndoStep *>(us_p);
   BKE_memfile_undo_decode(us->data, undo_direction, use_old_bmain_data, C);
 
   for (UndoStep *us_iter = us_p->next; us_iter; us_iter = us_iter->next) {
@@ -228,6 +205,10 @@ static void memfile_undosys_step_decode(
   bmain = CTX_data_main(C);
   ED_editors_init_for_undo(bmain);
 
+  /* Cancelled preview jobs set this on the old bmain, carry it over to
+   * restart previews that were interrupted. */
+  bmain->need_preview_render_restart |= need_preview_render_restart;
+
   if (use_old_bmain_data) {
     /* Restore previous depsgraphs into current bmain. */
     BKE_scene_undo_depsgraphs_restore(bmain, depsgraphs);
@@ -241,23 +222,23 @@ static void memfile_undosys_step_decode(
             bmain, id, memfile_undosys_step_id_reused_cb, nullptr, IDWALK_READONLY);
       }
 
-      if (GS(id->name) == ID_SCE) {
+      if (id->id_type() == ID_SCE) {
         Scene *scene = reinterpret_cast<Scene *>(id);
         /* TODO: We should be able to restore these depsgraphs properly as part of
          * #BKE_scene_undo_depsgraphs_restore but this is currently only done for depsgraphs in the
          * scene.depsgraph_hash map. So the safest option is to just delete the following
          * depsgraphs for now. */
-        if (scene->compositing_node_group) {
+        if (bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Preview)) {
           /* Ensure undo calls from the UI update the interactive compositor preview depsgraph, see
            * #compo_initjob. */
-          blender::bke::CompositorRuntime &compositor_runtime = scene->runtime->compositor;
+          bke::CompositorRuntime &compositor_runtime = scene->runtime->compositor;
           DEG_graph_free(compositor_runtime.preview_depsgraph);
           compositor_runtime.preview_depsgraph = nullptr;
         }
 
         if (scene->runtime->sequencer.depsgraph) {
           /* Ensure that the depsgraph created in #get_depsgraph_for_scene_strip are updated. */
-          blender::bke::SequencerRuntime &seq_runtime = scene->runtime->sequencer;
+          bke::SequencerRuntime &seq_runtime = scene->runtime->sequencer;
           DEG_graph_free(seq_runtime.depsgraph);
           seq_runtime.depsgraph = nullptr;
         }
@@ -276,31 +257,15 @@ static void memfile_undosys_step_decode(
         DEG_id_tag_update_ex(bmain, id, recalc_flags);
       }
 
-      bNodeTree *nodetree = blender::bke::node_tree_from_id(id);
-      if (nodetree != nullptr) {
-        recalc_flags = nodetree->id.recalc;
-        if (id->tag & ID_TAG_UNDO_OLD_ID_REREAD_IN_PLACE) {
-          recalc_flags |= ID_RECALC_SYNC_TO_EVAL;
+      BKE_idtype_id_foreach_embedded_id(id, [&](ID &embedded_id) {
+        const uint embedded_recalc_flags = embedded_id.recalc |
+                                           ((id->tag & ID_TAG_UNDO_OLD_ID_REREAD_IN_PLACE) ?
+                                                ID_RECALC_SYNC_TO_EVAL :
+                                                IDRecalcFlag(0));
+        if (embedded_recalc_flags != 0) {
+          DEG_id_tag_update_ex(bmain, &embedded_id, embedded_recalc_flags);
         }
-        if (recalc_flags != 0) {
-          DEG_id_tag_update_ex(bmain, &nodetree->id, recalc_flags);
-        }
-      }
-      if (GS(id->name) == ID_SCE) {
-        Scene *scene = (Scene *)id;
-        if (scene->master_collection != nullptr) {
-          recalc_flags = scene->master_collection->id.recalc;
-          if (id->tag & ID_TAG_UNDO_OLD_ID_REREAD_IN_PLACE) {
-            recalc_flags |= ID_RECALC_SYNC_TO_EVAL;
-          }
-          if (recalc_flags != 0) {
-            DEG_id_tag_update_ex(bmain, &scene->master_collection->id, recalc_flags);
-          }
-        }
-      }
-
-      /* Restart preview generation if the undo state was generating previews. */
-      memfile_undosys_unfinished_id_previews_restart(id);
+      });
     }
     FOREACH_MAIN_ID_END;
 
@@ -313,24 +278,8 @@ static void memfile_undosys_step_decode(
        * are already part of the current undo state. This is done in a second
        * loop because DEG_id_tag_update may set tags on other datablocks. */
       id->recalc_after_undo_push = 0;
-      bNodeTree *nodetree = blender::bke::node_tree_from_id(id);
-      if (nodetree != nullptr) {
-        nodetree->id.recalc_after_undo_push = 0;
-      }
-      if (GS(id->name) == ID_SCE) {
-        Scene *scene = (Scene *)id;
-        if (scene->master_collection != nullptr) {
-          scene->master_collection->id.recalc_after_undo_push = 0;
-        }
-      }
-    }
-    FOREACH_MAIN_ID_END;
-  }
-  else {
-    ID *id = nullptr;
-    FOREACH_MAIN_ID_BEGIN (bmain, id) {
-      /* Restart preview generation if the undo state was generating previews. */
-      memfile_undosys_unfinished_id_previews_restart(id);
+      BKE_idtype_id_foreach_embedded_id(
+          id, [](ID &embedded_id) { embedded_id.recalc_after_undo_push = 0; });
     }
     FOREACH_MAIN_ID_END;
   }
@@ -342,11 +291,11 @@ static void memfile_undosys_step_free(UndoStep *us_p)
 {
   /* To avoid unnecessary slow down, free backwards
    * (so we don't need to merge when clearing all). */
-  MemFileUndoStep *us = (MemFileUndoStep *)us_p;
+  MemFileUndoStep *us = reinterpret_cast<MemFileUndoStep *>(us_p);
   if (us_p->next != nullptr) {
     UndoStep *us_next_p = BKE_undosys_step_same_type_next(us_p);
     if (us_next_p != nullptr) {
-      MemFileUndoStep *us_next = (MemFileUndoStep *)us_next_p;
+      MemFileUndoStep *us_next = reinterpret_cast<MemFileUndoStep *>(us_next_p);
       BLO_memfile_merge(&us->data->memfile, &us_next->data->memfile);
     }
   }
@@ -356,7 +305,7 @@ static void memfile_undosys_step_free(UndoStep *us_p)
 
 void ED_memfile_undosys_type(UndoType *ut)
 {
-  ut->name = "Global Undo";
+  ut->identifier = "GLOBAL_UNDO";
   ut->poll = memfile_undosys_poll;
   ut->step_encode = memfile_undosys_step_encode;
   ut->step_decode = memfile_undosys_step_decode;
@@ -372,26 +321,13 @@ void ED_memfile_undosys_type(UndoType *ut)
 /* -------------------------------------------------------------------- */
 /** \name Utilities
  * \{ */
-
-/**
- * Ideally we wouldn't need to export global undo internals,
- * there are some cases where it's needed though.
- */
-static MemFile *ed_undosys_step_get_memfile(UndoStep *us_p)
-{
-  MemFileUndoStep *us = (MemFileUndoStep *)us_p;
-  return &us->data->memfile;
-}
-
-MemFile *ED_undosys_stack_memfile_get_if_active(UndoStack *ustack)
+bool ED_undosys_autosave_compatible(UndoStack *ustack)
 {
   if (!ustack->step_active) {
-    return nullptr;
+    return false;
   }
-  if (ustack->step_active->type != BKE_UNDOSYS_TYPE_MEMFILE) {
-    return nullptr;
-  }
-  return ed_undosys_step_get_memfile(ustack->step_active);
+
+  return ELEM(ustack->step_active->type, BKE_UNDOSYS_TYPE_MEMFILE, BKE_UNDOSYS_TYPE_IMAGE);
 }
 
 void ED_undosys_stack_memfile_id_changed_tag(UndoStack *ustack, ID *id)
@@ -401,13 +337,15 @@ void ED_undosys_stack_memfile_id_changed_tag(UndoStack *ustack, ID *id)
     return;
   }
 
-  MemFile *memfile = &((MemFileUndoStep *)us)->data->memfile;
-  LISTBASE_FOREACH (MemFileChunk *, mem_chunk, &memfile->chunks) {
-    if (mem_chunk->id_session_uid == id->session_uid) {
-      mem_chunk->is_identical_future = false;
+  MemFile *memfile = &(reinterpret_cast<MemFileUndoStep *>(us))->data->memfile;
+  for (MemFileChunk &mem_chunk : memfile->chunks) {
+    if (mem_chunk.id_session_uid == id->session_uid) {
+      mem_chunk.is_identical_future = false;
       break;
     }
   }
 }
 
 /** \} */
+
+}  // namespace blender

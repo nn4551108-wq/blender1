@@ -8,11 +8,19 @@
 
 #pragma once
 
+#include "DNA_listBase.h"
+
+#include "ED_keyframes_edit.hh"
+
+struct Depsgraph;
+struct SnapObjectContext;
+namespace blender {
+
 struct ID;
-struct ListBase;
 struct PointerRNA;
 
 struct Brush;
+struct CfraElem;
 struct GP_SpaceConversion;
 struct bGPDframe;
 struct bGPDlayer;
@@ -22,13 +30,11 @@ struct bGPdata;
 struct tGPspoint;
 
 struct ARegion;
-struct Depsgraph;
 struct Main;
 struct RegionView3D;
 struct ReportList;
 struct Scene;
 struct ScrArea;
-struct SnapObjectContext;
 struct ToolSettings;
 struct View3D;
 struct bContext;
@@ -146,7 +152,7 @@ bool ED_gpencil_layer_frames_looper(bGPDlayer *gpl,
 /**
  * Make a listing all the gp-frames in a layer as cfraelems.
  */
-void ED_gpencil_layer_make_cfra_list(bGPDlayer *gpl, ListBase *elems, bool onlysel);
+void ED_gpencil_layer_make_cfra_list(bGPDlayer *gpl, ListBaseT<CfraElem> *elems, bool onlysel);
 
 /**
  * Check if one of the frames in this layer is selected.
@@ -155,26 +161,29 @@ bool ED_gpencil_layer_frame_select_check(const bGPDlayer *gpl);
 /**
  * Set all/none/invert select.
  */
-void ED_gpencil_layer_frame_select_set(bGPDlayer *gpl, short mode);
+void ED_gpencil_layer_frame_select_set(bGPDlayer *gpl, eEditKeyframes_Select select_mode);
 /**
  * Select the frames in this layer that occur within the bounds specified.
  */
-void ED_gpencil_layer_frames_select_box(bGPDlayer *gpl, float min, float max, short select_mode);
+void ED_gpencil_layer_frames_select_box(bGPDlayer *gpl,
+                                        float min,
+                                        float max,
+                                        eEditKeyframes_Select select_mode);
 /**
  * Select the frames in this layer that occur within the lasso/circle region specified.
  */
 void ED_gpencil_layer_frames_select_region(KeyframeEditData *ked,
                                            bGPDlayer *gpl,
-                                           short tool,
-                                           short select_mode);
+                                           eEditKeyframes_Validate tool,
+                                           eEditKeyframes_Select select_mode);
 /**
  * Set all/none/invert select (like above, but with SELECT_* modes).
  */
-void ED_gpencil_select_frames(bGPDlayer *gpl, short select_mode);
+void ED_gpencil_select_frames(bGPDlayer *gpl, eEditKeyframes_Select select_mode);
 /**
  * Select the frame in this layer that occurs on this frame (there should only be one at most).
  */
-void ED_gpencil_select_frame(bGPDlayer *gpl, int selx, short select_mode);
+void ED_gpencil_select_frame(bGPDlayer *gpl, int selx, eEditKeyframes_Select select_mode);
 
 /**
  * Set the layer's channel as active
@@ -208,7 +217,7 @@ void ED_gpencil_layer_snap_frames(bGPDlayer *gpl, Scene *scene, short mode);
 void ED_gpencil_layer_mirror_frames(bGPDlayer *gpl, Scene *scene, short mode);
 
 /**
- * This function frees any MEM_calloc'ed copy/paste buffer data.
+ * This function frees any allocated copy/paste buffer data.
  */
 void ED_gpencil_anim_copybuf_free();
 /**
@@ -235,3 +244,5 @@ tGPspoint *ED_gpencil_sbuffer_ensure(tGPspoint *buffer_array,
                                      int *buffer_size,
                                      int *buffer_used,
                                      bool clear);
+
+}  // namespace blender

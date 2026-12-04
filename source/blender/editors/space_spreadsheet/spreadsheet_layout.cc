@@ -13,10 +13,12 @@
 #include "BLI_math_matrix.hh"
 #include "BLI_math_quaternion_types.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BKE_instances.hh"
 #include "BKE_lib_id.hh"
+
+#include "DEG_depsgraph_query.hh"
 
 #include "ED_outliner.hh"
 
@@ -26,7 +28,10 @@
 #include "spreadsheet_data_source_geometry.hh"
 #include "spreadsheet_layout.hh"
 
+#include "DNA_collection_types.h"
 #include "DNA_meshdata_types.h"
+#include "DNA_sound_types.h"
+#include "DNA_vfont_types.h"
 
 #include "UI_interface.hh"
 #include "UI_resources.hh"
@@ -91,7 +96,8 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
 
   void draw_top_row_cell(int column_index, const CellDrawParams &params) const final
   {
-    const StringRefNull name = spreadsheet_layout_.columns[column_index].values->name();
+    const ColumnValues &values = *spreadsheet_layout_.columns[column_index].values;
+    const StringRefNull name = values.name();
     ui::Button *but = uiDefIconTextBut(params.block,
                                        ui::ButtonType::Label,
                                        ICON_NONE,
@@ -102,13 +108,15 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
                                        params.height,
                                        nullptr,
                                        std::nullopt);
+    std::string description = values.description().is_empty() ?
+                                  std::string(name) :
+                                  fmt::format("{}\n{}", name, values.description());
     button_func_tooltip_set(
         but,
         [](bContext * /*C*/, void *arg, StringRef /*tip*/) {
           return *static_cast<std::string *>(arg);
         },
-        MEM_new<std::string>(__func__, name),
-        [](void *arg) { MEM_delete(static_cast<std::string *>(arg)); });
+        MEM_new<std::string>(__func__, std::move(description)));
     /* Center-align column headers. */
     button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
     button_drawflag_disable(but, ui::BUT_TEXT_RIGHT);
@@ -213,10 +221,9 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       button_func_tooltip_set(
           but,
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
-            return fmt::format("{:f}", *((float *)argN));
+            return fmt::format("{:f}", *(static_cast<float *>(argN)));
           },
-          MEM_dupallocN<float>(__func__, value),
-          MEM_freeN);
+          MEM_new<float>(__func__, value));
       /* Right-align Floats. */
       button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
       button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
@@ -246,6 +253,11 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
     if (type.is<float3>()) {
       const float3 value = *value_ptr.get<float3>();
       this->draw_float_vector(params, Span(&value.x, 3));
+      return;
+    }
+    if (type.is<float4>()) {
+      const float4 value = *value_ptr.get<float4>();
+      this->draw_float_vector(params, Span(&value.x, 4));
       return;
     }
     if (type.is<ColorGeometry4f>()) {
@@ -297,7 +309,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       return;
     }
     if (type.is<MStringProperty>()) {
-      MStringProperty *prop = MEM_callocN<MStringProperty>(__func__);
+      MStringProperty *prop = MEM_new_zeroed<MStringProperty>(__func__);
       *prop = *value_ptr.get<MStringProperty>();
       ui::Button *but = uiDefIconTextBut(params.block,
                                          ui::ButtonType::Label,
@@ -316,8 +328,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
             const MStringProperty &prop = *static_cast<MStringProperty *>(argN);
             return std::string(StringRef(prop.s, prop.s_len));
           },
-          prop,
-          MEM_freeN);
+          prop);
       return;
     }
     if (type.is<nodes::BundleItemValue>()) {
@@ -326,42 +337,56 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
               std::get_if<nodes::BundleItemSocketValue>(&value.value))
       {
         const bke::SocketValueVariant &value_variant = socket_value->value;
-        if (value_variant.is_single()) {
-          const GPointer single_value_ptr = value_variant.get_single_ptr();
-          this->draw_content_cell_value(single_value_ptr, params, column);
-          return;
-        }
+        this->draw_content_cell_value(&value_variant, params, column);
+        return;
       }
       this->draw_undrawable(params);
       return;
     }
     if (type.is<Object *>()) {
-      Object *object = *value_ptr.get<Object *>();
-      if (object) {
-        const int icon = ED_outliner_icon_from_id(object->id);
-        uiDefIconTextBut(params.block,
-                         ui::ButtonType::Label,
-                         icon,
-                         BKE_id_name(object->id),
-                         params.xmin,
-                         params.ymin,
-                         params.width,
-                         params.height,
-                         nullptr,
-                         std::nullopt);
+      this->draw_data_block(params, *value_ptr.get<Object *>());
+      return;
+    }
+    if (type.is<Collection *>()) {
+      const Collection *collection = *value_ptr.get<Collection *>();
+      /* Using original collection because changing the color tag does not cause the eval copy to
+       * be updated. */
+      const Collection *orig_collection = DEG_get_original(collection);
+      if (orig_collection) {
+        int icon = ED_outliner_icon_from_id(orig_collection->id);
+        if (orig_collection->color_tag != COLLECTION_COLOR_NONE) {
+          icon = int(ICON_COLLECTION_COLOR_01) + int(orig_collection->color_tag);
+        }
+        this->draw_data_block(params, collection, icon);
+        return;
       }
-      else {
-        uiDefIconTextBut(params.block,
-                         ui::ButtonType::Label,
-                         ICON_OBJECT_DATA,
-                         "",
-                         params.xmin,
-                         params.ymin,
-                         params.width,
-                         params.height,
-                         nullptr,
-                         std::nullopt);
+      this->draw_data_block(params, collection);
+      return;
+    }
+    if (type.is<Material *>()) {
+      this->draw_data_block(params, *value_ptr.get<Material *>());
+      return;
+    }
+    if (type.is<VFont *>()) {
+      this->draw_data_block(params, *value_ptr.get<VFont *>());
+      return;
+    }
+    if (type.is<bSound *>()) {
+      this->draw_data_block(params, *value_ptr.get<bSound *>());
+      return;
+    }
+    if (type.is<Image *>()) {
+      this->draw_data_block(params, *value_ptr.get<Image *>());
+      return;
+    }
+    if (type.is<bke::SocketValueVariant>()) {
+      const bke::SocketValueVariant &value_variant = *value_ptr.get<bke::SocketValueVariant>();
+      if (value_variant.is_single()) {
+        const GPointer single_value_ptr = value_variant.get();
+        this->draw_content_cell_value(single_value_ptr, params, column);
+        return;
       }
+      this->draw_undrawable(params);
       return;
     }
     this->draw_undrawable(params);
@@ -390,10 +415,9 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       button_func_tooltip_set(
           but,
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
-            return fmt::format("{:f}", *((float *)argN));
+            return fmt::format("{:f}", *(static_cast<float *>(argN)));
           },
-          MEM_dupallocN<float>(__func__, value),
-          MEM_freeN);
+          MEM_new<float>(__func__, value));
       /* Right-align Floats. */
       button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
       button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
@@ -435,21 +459,19 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
             but,
             [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
               char dst[BLI_STR_FORMAT_INT64_GROUPED_SIZE];
-              BLI_str_format_int64_grouped(dst, *(int64_t *)argN);
+              BLI_str_format_int64_grouped(dst, *static_cast<int64_t *>(argN));
               return fmt::format("{} {}", dst, TIP_("bytes"));
             },
-            MEM_dupallocN<int64_t>(__func__, value),
-            MEM_freeN);
+            MEM_new<int64_t>(__func__, value));
         break;
       }
       default: {
         button_func_tooltip_set(
             but,
             [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
-              return fmt::format("{}", *(int64_t *)argN);
+              return fmt::format("{}", *static_cast<int64_t *>(argN));
             },
-            MEM_dupallocN<int64_t>(__func__, value),
-            MEM_freeN);
+            MEM_new<int64_t>(__func__, value));
         break;
       }
     }
@@ -480,10 +502,9 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       button_func_tooltip_set(
           but,
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
-            return fmt::format("{}", *((int *)argN));
+            return fmt::format("{}", *(static_cast<int *>(argN)));
           },
-          MEM_dupallocN<int>(__func__, value),
-          MEM_freeN);
+          MEM_new<int>(__func__, value));
       /* Right-align Floats. */
       button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
       button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
@@ -519,7 +540,8 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
           but,
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
             const uint32_t uint_color = POINTER_AS_UINT(argN);
-            ColorGeometry4b color = *(ColorGeometry4b *)&uint_color;
+            ColorGeometry4b color = *reinterpret_cast<ColorGeometry4b *>(
+                const_cast<uint32_t *>(&uint_color));
             return fmt::format(fmt::runtime(TIP_("Byte Color (sRGB encoded):\n{}  {}  {}  {}")),
                                color.r,
                                color.g,
@@ -543,8 +565,38 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
           tooltip_text_field_add(
               tip, format_matrix_to_grid(matrix), {}, ui::TIP_STYLE_MONO, ui::TIP_LC_VALUE);
         },
-        MEM_dupallocN<float4x4>(__func__, value),
-        MEM_freeN);
+        MEM_new<float4x4>(__func__, value));
+  }
+
+  template<typename T>
+  void draw_data_block(const CellDrawParams &params,
+                       const T *id,
+                       const std::optional<int> icon_override = std::nullopt) const
+  {
+    if (!id) {
+      uiDefIconTextBut(params.block,
+                       ui::ButtonType::Label,
+                       icon_override.value_or(ui::icon_from_idcode(int(T::id_type))),
+                       "",
+                       params.xmin,
+                       params.ymin,
+                       params.width,
+                       params.height,
+                       nullptr,
+                       std::nullopt);
+      return;
+    }
+    const int icon = icon_override.value_or(ED_outliner_icon_from_id(id_cast<const ID &>(*id)));
+    uiDefIconTextBut(params.block,
+                     ui::ButtonType::Label,
+                     icon,
+                     BKE_id_name(id_cast<const ID &>(*id)),
+                     params.xmin,
+                     params.ymin,
+                     params.width,
+                     params.height,
+                     nullptr,
+                     std::nullopt);
   }
 
   ui::Button *draw_undrawable(const CellDrawParams &params) const
@@ -617,23 +669,37 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
           [](const int value) { return fmt::format("{}", value); });
     }
     case SPREADSHEET_VALUE_TYPE_INT32: {
-      return estimate_max_column_width<int>(
+      return estimate_max_column_width<int>(get_min_width(3 * SPREADSHEET_WIDTH_UNIT),
+                                            fontid,
+                                            max_sample_size,
+                                            data_.typed<int>(),
+                                            [](const int value) {
+                                              char dst[BLI_STR_FORMAT_INT32_GROUPED_SIZE];
+                                              BLI_str_format_int_grouped(dst, value);
+                                              return std::string(dst);
+                                            });
+    }
+    case SPREADSHEET_VALUE_TYPE_INT64: {
+      const ColumnValueDisplayHint display_hint = this->display_hint();
+      return estimate_max_column_width<int64_t>(
           get_min_width(3 * SPREADSHEET_WIDTH_UNIT),
           fontid,
           max_sample_size,
-          data_.typed<int>(),
-          [](const int value) { return fmt::format("{}", value); });
-    }
-    case SPREADSHEET_VALUE_TYPE_INT64: {
-      return estimate_max_column_width<int64_t>(get_min_width(3 * SPREADSHEET_WIDTH_UNIT),
-                                                fontid,
-                                                max_sample_size,
-                                                data_.typed<int64_t>(),
-                                                [](const int64_t value) {
-                                                  char dst[BLI_STR_FORMAT_INT64_GROUPED_SIZE];
-                                                  BLI_str_format_int64_grouped(dst, value);
-                                                  return std::string(dst);
-                                                });
+          data_.typed<int64_t>(),
+          [display_hint](const int64_t value) {
+            switch (display_hint) {
+              case ColumnValueDisplayHint::Bytes: {
+                char dst[BLI_STR_FORMAT_INT64_BYTE_UNIT_SIZE];
+                BLI_str_format_byte_unit(dst, value, true);
+                return std::string(dst);
+              }
+              default: {
+                char dst[BLI_STR_FORMAT_INT64_GROUPED_SIZE];
+                BLI_str_format_int64_grouped(dst, value);
+                return std::string(dst);
+              }
+            }
+          });
     }
     case SPREADSHEET_VALUE_TYPE_FLOAT: {
       return estimate_max_column_width<float>(
@@ -685,6 +751,17 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
             return fmt::format("{:.3f}  {:.3f}  {:.3f}", value.x, value.y, value.z);
           });
     }
+    case SPREADSHEET_VALUE_TYPE_FLOAT4: {
+      return estimate_max_column_width<float4>(
+          get_min_width(12 * SPREADSHEET_WIDTH_UNIT),
+          fontid,
+          max_sample_size,
+          data_.typed<float4>(),
+          [](const float4 value) {
+            return fmt::format(
+                "{:.3f}  {:.3f}  {:.3f}  {:.3f}", value.x, value.y, value.z, value.w);
+          });
+    }
     case SPREADSHEET_VALUE_TYPE_COLOR: {
       return estimate_max_column_width<ColorGeometry4f>(
           get_min_width(12 * SPREADSHEET_WIDTH_UNIT),
@@ -703,7 +780,9 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
           max_sample_size,
           data_.typed<ColorGeometry4b>(),
           [](const ColorGeometry4b value) {
-            return fmt::format("{}  {}  {}  {}", value.r, value.g, value.b, value.a);
+            const ColorGeometry4f color = color::decode(value);
+            return fmt::format(
+                "{:.3f}  {:.3f}  {:.3f}  {:.3f}", color.r, color.g, color.b, color.a);
           });
     }
     case SPREADSHEET_VALUE_TYPE_QUATERNION: {

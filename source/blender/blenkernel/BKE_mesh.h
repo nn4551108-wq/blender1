@@ -12,7 +12,10 @@
 #include "BLI_array.hh"
 #include "BLI_string_ref.hh"
 
+#include "DNA_listBase.h"
 #include "DNA_mesh_types.h"
+
+namespace blender {
 
 struct BMesh;
 struct BMeshCreateParams;
@@ -23,7 +26,6 @@ struct CustomData_MeshMasks;
 struct Depsgraph;
 struct KeyBlock;
 struct LinkNode;
-struct ListBase;
 struct MDeformVert;
 struct MDisps;
 struct MFace;
@@ -32,6 +34,14 @@ struct MemArena;
 struct Mesh;
 struct Object;
 struct Scene;
+struct DispList;
+struct Nurb;
+
+namespace draw {
+struct MeshBatchCache;
+}
+
+enum eMSelect_Type : int;
 
 /* TODO: Move to `BKE_mesh_types.hh` when possible. */
 enum eMeshBatchDirtyMode : int8_t {
@@ -130,14 +140,13 @@ Mesh *BKE_mesh_copy_for_eval(const Mesh &source);
  * contrary to #BKE_mesh_to_curve_nurblist which modifies ob itself.
  */
 Mesh *BKE_mesh_new_nomain_from_curve(const Object *ob);
-Mesh *BKE_mesh_new_nomain_from_curve_displist(const Object *ob, const ListBase *dispbase);
+Mesh *BKE_mesh_new_nomain_from_curve_displist(const Object *ob,
+                                              const ListBaseT<DispList> *dispbase);
 
-bool BKE_mesh_attribute_required(blender::StringRef name);
+bool BKE_mesh_attribute_required(StringRef name);
 
-blender::Array<blender::float3> BKE_mesh_orco_verts_get(const Object *ob);
-void BKE_mesh_orco_verts_transform(Mesh *mesh,
-                                   blender::MutableSpan<blender::float3> orco,
-                                   bool invert);
+Array<float3> BKE_mesh_orco_verts_get(const Object *ob);
+void BKE_mesh_orco_verts_transform(Mesh *mesh, MutableSpan<float3> orco, bool invert);
 void BKE_mesh_orco_verts_transform(Mesh *mesh, float (*orco)[3], int totvert, bool invert);
 
 /**
@@ -147,7 +156,7 @@ void BKE_mesh_orco_ensure(Object *ob, Mesh *mesh);
 
 Mesh *BKE_mesh_from_object(Object *ob);
 void BKE_mesh_assign_object(Main *bmain, Object *ob, Mesh *mesh);
-void BKE_mesh_to_curve_nurblist(const Mesh *mesh, ListBase *nurblist, int edge_users_test);
+void BKE_mesh_to_curve_nurblist(const Mesh *mesh, ListBaseT<Nurb> *nurblist, int edge_users_test);
 void BKE_mesh_to_curve(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object *ob);
 void BKE_mesh_to_pointcloud(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object *ob);
 void BKE_pointcloud_to_mesh(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object *ob);
@@ -213,12 +222,12 @@ void BKE_mesh_mselect_validate(Mesh *mesh);
 /**
  * \return the index within `me->mselect`, or -1
  */
-int BKE_mesh_mselect_find(const Mesh *mesh, int index, int type);
+int BKE_mesh_mselect_find(const Mesh *mesh, int index, eMSelect_Type type);
 /**
  * \return The index of the active element.
  */
-int BKE_mesh_mselect_active_get(const Mesh *mesh, int type);
-void BKE_mesh_mselect_active_set(Mesh *mesh, int index, int type);
+int BKE_mesh_mselect_active_get(const Mesh *mesh, eMSelect_Type type);
+void BKE_mesh_mselect_active_set(Mesh *mesh, int index, eMSelect_Type type);
 
 void BKE_mesh_count_selected_items(const Mesh *mesh, int r_count[3]);
 
@@ -247,7 +256,7 @@ struct MLoopNorSpace {
   /** Third vector, orthogonal to #vec_lnor and #vec_ref. */
   float vec_ortho[3];
   /**
-   * Reference angle around #vec_ortho, in ]0, pi] range, between #vec_lnor and the reference edge.
+   * Reference angle around #vec_ortho, in (0, pi] range, between #vec_lnor and the reference edge.
    *
    * A 0.0 value marks that space as invalid, as it can only happen in extremely degenerate
    * geometry cases (it would mean that the default normal is perfectly aligned with the reference
@@ -255,7 +264,7 @@ struct MLoopNorSpace {
    */
   float ref_alpha;
   /**
-   * Reference angle around #vec_lnor, in ]0, 2pi] range, between the reference edge and the other
+   * Reference angle around #vec_lnor, in (0, 2pi] range, between the reference edge and the other
    * border edge of the fan.
    *
    * A 0.0 value marks that space as invalid, as it can only happen in degenerate geometry cases
@@ -265,9 +274,10 @@ struct MLoopNorSpace {
   float ref_beta;
   /**
    * All loops using this lnor space (i.e. smooth fan of loops),
-   * as (depending on owning MLoopNorSpaceArrary.data_type):
+   * as (depending on owning MLoopNorSpaceArray.data_type):
    * - Indices (uint_in_ptr), or
-   * - BMLoop pointers. */
+   * - BMLoop pointers.
+   */
   struct LinkNode *loops;
   char flags;
 };
@@ -321,7 +331,7 @@ void BKE_lnor_spacearr_tls_init(MLoopNorSpaceArray *lnors_spacearr,
 void BKE_lnor_spacearr_tls_join(MLoopNorSpaceArray *lnors_spacearr,
                                 MLoopNorSpaceArray *lnors_spacearr_tls);
 
-MLoopNorSpace *BKE_lnor_space_create(MLoopNorSpaceArray *lnors_spacearr);
+[[nodiscard]] MLoopNorSpace *BKE_lnor_space_create(MLoopNorSpaceArray *lnors_spacearr) ATTR_MALLOC;
 
 /**
  * Should only be called once.
@@ -333,7 +343,7 @@ void BKE_lnor_space_define(MLoopNorSpace *lnor_space,
                            const float lnor[3],
                            const float vec_ref[3],
                            const float vec_other[3],
-                           blender::Span<blender::float3> edge_vectors);
+                           Span<float3> edge_vectors);
 
 /**
  * Add a new given loop to given lnor_space.
@@ -385,7 +395,7 @@ bool BKE_mesh_center_of_volume(const Mesh *mesh, float r_cent[3]);
  */
 void BKE_mesh_calc_volume(const float (*vert_positions)[3],
                           int mverts_num,
-                          const blender::int3 *corner_tris,
+                          const int3 *corner_tris,
                           int corner_tris_num,
                           const int *corner_verts,
                           float *r_volume,
@@ -436,10 +446,10 @@ void BKE_mesh_eval_geometry(Depsgraph *depsgraph, Mesh *mesh);
 
 /* Draw Cache */
 void BKE_mesh_batch_cache_dirty_tag(Mesh *mesh, eMeshBatchDirtyMode mode);
-void BKE_mesh_batch_cache_free(void *batch_cache);
+void BKE_mesh_batch_cache_free(draw::MeshBatchCache *batch_cache);
 
 extern void (*BKE_mesh_batch_cache_dirty_tag_cb)(Mesh *mesh, eMeshBatchDirtyMode mode);
-extern void (*BKE_mesh_batch_cache_free_cb)(void *batch_cache);
+extern void (*BKE_mesh_batch_cache_free_cb)(draw::MeshBatchCache *batch_cache);
 
 /* `mesh_debug.cc` */
 
@@ -447,3 +457,5 @@ extern void (*BKE_mesh_batch_cache_free_cb)(void *batch_cache);
 char *BKE_mesh_debug_info(const Mesh *mesh) ATTR_NONNULL(1) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 void BKE_mesh_debug_print(const Mesh *mesh) ATTR_NONNULL(1);
 #endif
+
+}  // namespace blender

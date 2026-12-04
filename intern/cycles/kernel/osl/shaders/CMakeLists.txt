@@ -10,6 +10,7 @@ set(SRC_OSL
   node_attribute.osl
   node_background.osl
   node_bevel.osl
+  node_boolean_math.osl
   node_brick_texture.osl
   node_brightness.osl
   node_bump.osl
@@ -34,12 +35,14 @@ set(SRC_OSL
   node_gabor_texture.osl
   node_gamma.osl
   node_geometry.osl
+  node_get_vector_component.osl
   node_glass_bsdf.osl
   node_glossy_bsdf.osl
   node_gradient_texture.osl
   node_hair_info.osl
   node_point_info.osl
   node_scatter_volume.osl
+  node_scene_time.osl
   node_absorption_volume.osl
   node_volume_coefficients.osl
   node_principled_volume.osl
@@ -55,6 +58,7 @@ set(SRC_OSL
   node_map_range.osl
   node_mapping.osl
   node_math.osl
+  node_integer_math.osl
   node_metallic_bsdf.osl
   node_mix.osl
   node_mix_closure.osl
@@ -71,6 +75,9 @@ set(SRC_OSL
   node_output_volume.osl
   node_particle_info.osl
   node_ray_portal_bsdf.osl
+  node_raycast.osl
+  node_raycast_attr_float.osl
+  node_raycast_attr_vector.osl
   node_refraction_bsdf.osl
   node_rgb_curves.osl
   node_rgb_ramp.osl
@@ -92,7 +99,6 @@ set(SRC_OSL
   node_vector_map_range.osl
   node_vector_rotate.osl
   node_vector_transform.osl
-  node_vertex_color.osl
   node_voronoi_texture.osl
   node_wavelength.osl
   node_blackbody.osl
@@ -104,7 +110,46 @@ set(SRC_OSL
   node_uv_map.osl
   node_principled_bsdf.osl
   node_rgb_to_bw.osl
+  node_open_pbr_bsdf.osl
 )
+
+get_filename_component(OSL_SHADER_HINT ${OSL_COMPILER} DIRECTORY)
+
+set(_osl_SEARCH_DIRS
+  ${OSL_SHADER_HINT}
+  ${OSL_SHADER_HINT}/../
+  /usr/share/OSL/
+  /usr/include/OSL/
+)
+
+if(DEFINED OSL_ROOT_DIR)
+  list(APPEND _osl_SEARCH_DIRS ${OSL_ROOT_DIR})
+endif()
+
+if(DEFINED OSL_HOME_DIR)
+  list(APPEND _osl_SEARCH_DIRS ${OSL_HOME_DIR})
+endif()
+
+find_path(OSL_SHADER_DIR
+  NAMES
+    stdosl.h
+  HINTS
+    ${_osl_SEARCH_DIRS}
+  PATH_SUFFIXES
+    share/OSL/shaders
+    share/openshadinglanguage/shaders
+    shaders
+)
+mark_as_advanced(OSL_SHADER_DIR)
+unset(_osl_SEARCH_DIRS)
+
+if(NOT EXISTS "${OSL_SHADER_DIR}")
+  if(WITH_STRICT_BUILD_OPTIONS)
+    message(SEND_ERROR "Precompiled OSL shader headers are not found, stopping")
+  else()
+    message(STATUS "Precompiled OSL shader headers are not found, continuing without")
+  endif()
+endif()
 
 # The headers that OSL ships differs per release so we can not
 # hard-code this.
@@ -121,6 +166,7 @@ set(SRC_OSL_HEADERS
   node_noise.h
   node_ramp_util.h
   node_radial_tiling_shared.h
+  node_scatter.h
   node_voronoi.h
   stdcycles.h
   ${SRC_OSL_HEADER_DIST}

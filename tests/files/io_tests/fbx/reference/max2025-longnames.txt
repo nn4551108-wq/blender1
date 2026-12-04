@@ -2,6 +2,14 @@
 - Mesh 'Mesh' vtx:50 face:48 loop:192 edge:96
     - 0 6 7 1 1 ... 30 49 36 18 24 
     - 0/6 6/7 1/7 0/1 7/8 ... 30/48 6/49 48/49 36/49 24/49 
+  - attr 'custom_normal' INT16_2D CORNER
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+      ...
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
   - attr 'position' FLOAT_VECTOR POINT
     - (-17.651, -5.224, 0.000)
     - (-10.590, -5.224, 0.000)
@@ -12,14 +20,6 @@
     - (-17.651, 0.000, 2.799)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 1 0 0 1 0 ... 1 0 0 0 0 
-  - attr 'custom_normal' INT16_2D CORNER
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-      ...
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
   - vertex groups:
     - 0=1.000
     - 0=1.000
@@ -30,6 +30,14 @@
 - Mesh 'Mesh.001' vtx:12 face:20 loop:60 edge:30
     - 0 1 2 0 2 ... 10 9 11 6 10 
     - 0/1 1/2 0/2 2/3 0/3 ... 7/11 6/11 8/11 9/11 10/11 
+  - attr 'custom_normal' INT16_2D CORNER
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+      ...
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
   - attr 'position' FLOAT_VECTOR POINT
     - (0.000, 0.000, 2.055)
     - (1.838, 0.000, 0.919)
@@ -40,6 +48,10 @@
     - (0.000, 0.000, -2.055)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 0 0 0 0 0 ... 0 0 0 0 0 
+
+- Mesh 'Mesh.002' vtx:50 face:48 loop:192 edge:96
+    - 0 6 7 1 1 ... 30 49 36 18 24 
+    - 0/6 6/7 1/7 0/1 7/8 ... 30/48 6/49 48/49 36/49 24/49 
   - attr 'custom_normal' INT16_2D CORNER
     - (0, 0)
     - (0, 0)
@@ -48,10 +60,6 @@
     - (0, 0)
     - (0, 0)
     - (0, 0)
-
-- Mesh 'Mesh.002' vtx:50 face:48 loop:192 edge:96
-    - 0 6 7 1 1 ... 30 49 36 18 24 
-    - 0/6 6/7 1/7 0/1 7/8 ... 30/48 6/49 48/49 36/49 24/49 
   - attr 'position' FLOAT_VECTOR POINT
     - (-17.651, -5.224, 0.000)
     - (-10.590, -5.224, 0.000)
@@ -62,14 +70,6 @@
     - (-17.651, 0.000, 2.799)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 1 0 0 1 0 ... 1 0 0 0 0 
-  - attr 'custom_normal' INT16_2D CORNER
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-      ...
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
   - vertex groups:
     - 0=1.000
     - 0=1.000
@@ -80,6 +80,14 @@
 - Mesh 'Mesh.003' vtx:8 face:6 loop:24 edge:12
     - 0 2 3 1 4 ... 7 2 0 4 6 
     - 0/2 2/3 1/3 0/1 4/5 ... 4/6 1/5 0/4 3/7 2/6 
+  - attr 'custom_normal' INT16_2D CORNER
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+      ...
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
   - attr 'position' FLOAT_VECTOR POINT
     - (-7.618, -3.593, 0.000)
     - (7.618, -3.593, 0.000)
@@ -90,14 +98,6 @@
     - (7.618, 3.593, 4.662)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 1 1 1 1 1 ... 1 1 1 1 1 
-  - attr 'custom_normal' INT16_2D CORNER
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-      ...
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
 
 ==== Objects: 6
 - Obj 'Armature' ARMATURE data:'Armature'
@@ -166,18 +166,30 @@
   - anim act:Take 001 slot:OBPoint_Light_Object_Color_Blue_Light_Color_Animated_With_A_Long_Name_Here_Point_Light_Object_Color_Blue_Light_Color_Animated_With_A_Long_Name_Here_Point_Light_Object_Color_Blue_Light_Color_Animated_With_A_Long_Name_Here_Point_Light_Object_Color_Blue_Light_ blend:REPLACE drivers:0
   - props: int:MaxHandle=15
 - Obj 'Sphere_Parented_To_Bone' MESH data:'Mesh.001' par:'Armature' par_type:BONE par_bone:'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.002'
-  - pos 6.099, -21.143, 2.790
+  - pos 6.099, -20.588, 2.790
   - rot -0.390, 0.143, 0.733 (XYZ)
   - scl 1.000, 1.000, 1.000
+  - anim act:Take 001 slot:OBSphere_Parented_To_Bone blend:REPLACE drivers:0
   - props: int:MaxHandle=9
 
 ==== Lights: 1
 - Light 'Light' POINT col:(0.493, 0.172, 0.135) energy:1.000
+  - anim act:Take 001 slot:LALight blend:REPLACE drivers:0
 
 ==== Actions: 1
 - Action 'Take 001' curverange:(1.0 .. 6.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:3
+ - Keyframe strip channelbags:5
+ - Channelbag slot 'LALight' curves:3
+  - fcu 'color[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
+    - (1.000, 0.493) lh:(-0.667, 0.493 AUTO_CLAMPED) rh:(2.667, 0.493 AUTO_CLAMPED)
+    - (6.000, 0.335) lh:(4.333, 0.335 AUTO_CLAMPED) rh:(7.667, 0.335 AUTO_CLAMPED)
+  - fcu 'color[1]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
+    - (1.000, 0.172) lh:(-0.667, 0.172 AUTO_CLAMPED) rh:(2.667, 0.172 AUTO_CLAMPED)
+    - (6.000, 0.674) lh:(4.333, 0.674 AUTO_CLAMPED) rh:(7.667, 0.674 AUTO_CLAMPED)
+  - fcu 'color[2]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
+    - (1.000, 0.135) lh:(-0.667, 0.135 AUTO_CLAMPED) rh:(2.667, 0.135 AUTO_CLAMPED)
+    - (6.000, 0.207) lh:(4.333, 0.207 AUTO_CLAMPED) rh:(7.667, 0.207 AUTO_CLAMPED)
  - Channelbag slot 'OBArmature' curves:40
   - fcu 'pose.bones["Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.002"].location[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.002'
     - (1.000, 0.000) lh:(-0.667, 0.000 AUTO_CLAMPED) rh:(2.667, 0.000 AUTO_CLAMPED)
@@ -224,6 +236,34 @@
   - fcu 'pose.bones["Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.003"].rotation_quaternion[1]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.003'
     - (1.000, 0.000) lh:(-0.667, 0.000 AUTO_CLAMPED) rh:(2.667, 0.000 AUTO_CLAMPED)
     - (6.000, 0.000) lh:(4.333, 0.000 AUTO_CLAMPED) rh:(7.667, 0.000 AUTO_CLAMPED)
+ - Channelbag slot 'OBSphere_Parented_To_Bone' curves:9
+  - fcu 'location[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Sphere_Parented_To_Bone'
+    - (1.000, 6.099) lh:(-0.667, 6.099 AUTO_CLAMPED) rh:(2.667, 6.099 AUTO_CLAMPED)
+    - (6.000, 5.975) lh:(4.333, 5.975 AUTO_CLAMPED) rh:(7.667, 5.975 AUTO_CLAMPED)
+  - fcu 'location[1]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Sphere_Parented_To_Bone'
+    - (1.000, -20.588) lh:(-0.667, -20.588 AUTO_CLAMPED) rh:(2.667, -20.588 AUTO_CLAMPED)
+    - (6.000, -10.600) lh:(4.333, -10.600 AUTO_CLAMPED) rh:(7.667, -10.600 AUTO_CLAMPED)
+  - fcu 'location[2]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Sphere_Parented_To_Bone'
+    - (1.000, 2.790) lh:(-0.667, 2.790 AUTO_CLAMPED) rh:(2.667, 2.790 AUTO_CLAMPED)
+    - (6.000, 2.800) lh:(4.333, 2.800 AUTO_CLAMPED) rh:(7.667, 2.800 AUTO_CLAMPED)
+  - fcu 'rotation_euler[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Sphere_Parented_To_Bone'
+    - (1.000, -0.390) lh:(-0.667, -0.390 AUTO_CLAMPED) rh:(2.667, -0.390 AUTO_CLAMPED)
+    - (6.000, 0.239) lh:(4.333, 0.239 AUTO_CLAMPED) rh:(7.667, 0.239 AUTO_CLAMPED)
+  - fcu 'rotation_euler[1]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Sphere_Parented_To_Bone'
+    - (1.000, 0.143) lh:(-0.667, 0.143 AUTO_CLAMPED) rh:(2.667, 0.143 AUTO_CLAMPED)
+    - (6.000, -0.531) lh:(4.333, -0.531 AUTO_CLAMPED) rh:(7.667, -0.531 AUTO_CLAMPED)
+  - fcu 'rotation_euler[2]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Sphere_Parented_To_Bone'
+    - (1.000, 0.733) lh:(-0.667, 0.733 AUTO_CLAMPED) rh:(2.667, 0.733 AUTO_CLAMPED)
+    - (6.000, 0.899) lh:(4.333, 0.899 AUTO_CLAMPED) rh:(7.667, 0.899 AUTO_CLAMPED)
+  - fcu 'scale[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Sphere_Parented_To_Bone'
+    - (1.000, 1.000) lh:(-0.667, 1.000 AUTO_CLAMPED) rh:(2.667, 1.000 AUTO_CLAMPED)
+    - (6.000, 1.000) lh:(4.333, 1.000 AUTO_CLAMPED) rh:(7.667, 1.000 AUTO_CLAMPED)
+  - fcu 'scale[1]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Sphere_Parented_To_Bone'
+    - (1.000, 1.000) lh:(-0.667, 1.000 AUTO_CLAMPED) rh:(2.667, 1.000 AUTO_CLAMPED)
+    - (6.000, 1.000) lh:(4.333, 1.000 AUTO_CLAMPED) rh:(7.667, 1.000 AUTO_CLAMPED)
+  - fcu 'scale[2]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Sphere_Parented_To_Bone'
+    - (1.000, 1.000) lh:(-0.667, 1.000 AUTO_CLAMPED) rh:(2.667, 1.000 AUTO_CLAMPED)
+    - (6.000, 1.000) lh:(4.333, 1.000 AUTO_CLAMPED) rh:(7.667, 1.000 AUTO_CLAMPED)
  - Channelbag slot 'OBBox_Yellow_That_Is_Animated_And_Also_With_A_Long_Name_Let_Us_See_What_Happens_Here_Box_Yellow_That_Is_Animated_And_Also_With_A_Long_Name_Let_Us_See_What_Happens_Here_Box_Yellow_That_Is_Animated_And_Also_With_A_Long_Name_Let_Us_See_What_Happens_Here_Box_Ye' curves:9
   - fcu 'location[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2 grp:'Box_Yellow_That_Is_Animated_And_Also_With_A_Long_Name_Let_Us_Se'
     - (1.000, -0.261) lh:(0.000, -0.261 AUTO_CLAMPED) rh:(2.000, -0.261 AUTO_CLAMPED)
@@ -287,7 +327,7 @@
       1.000 0.012 0.000 0.097
       0.000 0.000 1.000 0.000
       0.012 -1.000 0.000 -1.241
-  - bone 'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.002' parent:'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.001' h:(15.289, -15.289, 0.000) t:(15.289, 0.000, 0.000) radius h:0.100 t:0.050
+  - bone 'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.002' parent:'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.001' h:(15.289, -15.289, 0.000) t:(15.289, -0.554, 0.000) radius h:0.100 t:0.050
       1.000 0.012 0.000 15.385
       0.000 0.000 1.000 0.000
       0.012 -1.000 0.000 -1.057
@@ -299,7 +339,7 @@
       1.000 0.012 0.000 0.097
       0.000 0.000 1.000 0.000
       0.012 -1.000 0.000 16.086
-  - bone 'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.005' parent:'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.004' h:(15.289, -15.289, 0.000) t:(15.289, 0.000, 0.000) radius h:0.100 t:0.050
+  - bone 'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.005' parent:'Likewise_Here_Is_A_Bone_With_A_Long_Name_To_See_What_Happen.004' h:(15.289, -15.289, 0.000) t:(15.289, -0.554, 0.000) radius h:0.100 t:0.050
       1.000 0.012 0.000 15.385
       0.000 0.000 1.000 0.000
       0.012 -1.000 0.000 16.271

@@ -12,6 +12,7 @@
 #include "usd_reader_material.hh"
 #include "usd_reader_mesh.hh"
 #include "usd_reader_nurbs.hh"
+#include "usd_reader_particlefield.hh"
 #include "usd_reader_pointinstancer.hh"
 #include "usd_reader_points.hh"
 #include "usd_reader_prim.hh"
@@ -45,29 +46,35 @@
 #include <pxr/usd/usdShade/material.h>
 
 #include "BLI_map.hh"
-#include "BLI_math_base.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
+#include "BLI_math_base_c.hh"
+#include "BLI_math_euler_types.hh"
+#include "BLI_math_matrix.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_matrix_types.hh"
 #include "BLI_sort.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BKE_collection.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_modifier.hh"
+#include "BKE_object.hh"
 #include "BKE_report.hh"
 
 #include "CLG_log.h"
 
 #include "DNA_collection_types.h"
 #include "DNA_material_types.h"
+#include "DNA_object_types.h"
 
 #include "WM_types.hh"
 
 #include <fmt/core.h>
 
+namespace blender {
+
 static CLG_LogRef LOG = {"io.usd"};
 
-namespace blender::io::usd {
+namespace io::usd {
 
 static void decref(USDPrimReader *reader)
 {
@@ -126,12 +133,7 @@ static void convert_to_z_up(pxr::UsdStageRefPtr stage, ImportSettings &settings)
   settings.do_convert_mat = true;
 
   /* Rotate 90 degrees about the X-axis. */
-  float rmat[3][3];
-  float axis[3] = {1.0f, 0.0f, 0.0f};
-  axis_angle_normalized_to_mat3(rmat, axis, M_PI_2);
-
-  unit_m4(settings.conversion_mat);
-  copy_m4_m3(settings.conversion_mat, rmat);
+  settings.conversion_mat = math::from_rotation<float4x4>(math::EulerXYZ(M_PI_2, 0.0f, 0.0f));
 }
 
 /**
@@ -187,7 +189,7 @@ static void determine_blender_compat(pxr::UsdStageRefPtr stage, ImportSettings &
   const std::string doc = stage->GetRootLayer()->GetDocumentation();
 
   /* Was the incoming Stage written by Blender? If so, set some broad compatibility flags. */
-  if (doc.find("Blender v", 0) == 0) {
+  if (doc.starts_with("Blender v")) {
     /* Set flag if the Blender Stage was from before version 4.4. */
     settings.blender_stage_version_prior_44 = doc < "Blender v4.4";
   }
@@ -269,6 +271,9 @@ USDPrimReader *USDStageReader::create_reader_if_allowed(const pxr::UsdPrim &prim
   if (params_.import_volumes && prim.IsA<pxr::UsdVolVolume>()) {
     return new USDVolumeReader(prim, params_, settings_);
   }
+  if (prim.IsA<pxr::UsdVolParticleField3DGaussianSplat>()) {
+    return new USDParticleFieldReader(prim, params_, settings_);
+  }
   if (params_.import_skeletons && prim.IsA<pxr::UsdSkelSkeleton>()) {
     return new USDSkeletonReader(prim, params_, settings_);
   }
@@ -282,16 +287,13 @@ USDPrimReader *USDStageReader::create_reader_if_allowed(const pxr::UsdPrim &prim
   return nullptr;
 }
 
-USDPrimReader *USDStageReader::create_reader(const pxr::UsdPrim &prim)
+USDPrimReader *USDStageReader::create_reader_for_cache(const pxr::UsdPrim &prim)
 {
   if (params_.support_scene_instancing && prim.IsInstance()) {
     return new USDInstanceReader(prim, params_, settings_);
   }
   if (is_primitive_prim(prim)) {
     return new USDShapeReader(prim, params_, settings_);
-  }
-  if (prim.IsA<pxr::UsdGeomCamera>()) {
-    return new USDCameraReader(prim, params_, settings_);
   }
   if (prim.IsA<pxr::UsdGeomBasisCurves>()) {
     return new USDBasisCurvesReader(prim, params_, settings_);
@@ -302,18 +304,8 @@ USDPrimReader *USDStageReader::create_reader(const pxr::UsdPrim &prim)
   if (prim.IsA<pxr::UsdGeomMesh>()) {
     return new USDMeshReader(prim, params_, settings_);
   }
-  if (prim.IsA<pxr::UsdLuxDomeLight>() || prim.IsA<pxr::UsdLuxDomeLight_1>()) {
-    /* We don't handle dome lights. */
-    return nullptr;
-  }
-  if (prim.IsA<pxr::UsdLuxBoundableLightBase>() || prim.IsA<pxr::UsdLuxNonboundableLightBase>()) {
-    return new USDLightReader(prim, params_, settings_);
-  }
-  if (prim.IsA<pxr::UsdVolVolume>()) {
-    return new USDVolumeReader(prim, params_, settings_);
-  }
-  if (prim.IsA<pxr::UsdSkelSkeleton>()) {
-    return new USDSkeletonReader(prim, params_, settings_);
+  if (prim.IsA<pxr::UsdVolParticleField3DGaussianSplat>()) {
+    return new USDParticleFieldReader(prim, params_, settings_);
   }
   if (prim.IsA<pxr::UsdGeomPoints>()) {
     return new USDPointsReader(prim, params_, settings_);
@@ -321,6 +313,15 @@ USDPrimReader *USDStageReader::create_reader(const pxr::UsdPrim &prim)
   if (prim.IsA<pxr::UsdGeomPointInstancer>()) {
     return new USDPointInstancerReader(prim, params_, settings_);
   }
+
+  /* Special case dome lights since they are outside the typical Xform/Geom reader hierarchy but
+   * are still considered imageable by USD. These do not support any form of cache reader. */
+  if (prim.IsA<pxr::UsdLuxDomeLight>() || prim.IsA<pxr::UsdLuxDomeLight_1>()) {
+    return nullptr;
+  }
+
+  /* The generic `UsdGeomImageable` check must be done last. If the USD prim is imageable, and
+   * doesn't need a type-specific reader, then the USDXformReader can be used. */
   if (prim.IsA<pxr::UsdGeomImageable>()) {
     return new USDXformReader(prim, params_, settings_);
   }
@@ -417,8 +418,9 @@ bool USDStageReader::merge_with_parent(USDPrimReader *reader) const
     return false;
   }
 
-  /* Don't merge if the prim has authored transform ops. */
-  if (xform_reader->prim_has_xform_ops()) {
+  /* Don't merge if the prim has authored transform ops or doesn't inherit the parent's
+   * transform. */
+  if (xform_reader->prim_has_xform_ops() || xform_reader->resets_xform_stack()) {
     return false;
   }
 
@@ -523,6 +525,16 @@ USDPrimReader *USDStageReader::collect_readers(const pxr::UsdPrim &prim,
 
   /* Set each child reader's parent. */
   for (USDPrimReader *child_reader : child_readers) {
+    /* A prim that resets the transform stack doesn't inherit its parent's transform. It keeps its
+     * parent, with a parent inverse matrix that cancels the parent's transform (see
+     * #import_startjob). That only holds while the parent doesn't move, so it is imported without
+     * a parent when an ancestor's transform is animated. */
+    const USDXformReader *xform_reader = dynamic_cast<const USDXformReader *>(child_reader);
+    if (xform_reader && xform_reader->resets_xform_stack() &&
+        xform_reader->ancestor_xform_might_be_time_varying())
+    {
+      continue;
+    }
     child_reader->parent(reader);
   }
 
@@ -608,8 +620,31 @@ void USDStageReader::process_armature_modifiers() const
                   "%s: Couldn't find armature object corresponding to USD skeleton %s",
                   __func__,
                   skel_path.GetAsString().c_str());
+      continue;
     }
     amd->object = object;
+
+    /* Per the UsdSkel spec, a skinned mesh's own and ancestor xformOps below the SkelRoot do not
+     * position the skinned result: the geometry is placed by the bound Skeleton's world transform,
+     * with `primvars:skel:geomBindTransform` aligning it (skinned mesh world =
+     * skeleton world * geomBindTransform). Blender's armature deform reproduces this when the mesh
+     * object is a child of the armature with its local transform equal to the geomBindTransform.
+     * USDMeshReader::get_local_usd_xform already set the mesh local transform to the
+     * geomBindTransform (or the identity when no usable geomBindTransform is authored), so
+     * re-parent the mesh to the armature (with an identity parent-inverse) here. Otherwise the
+     * mesh keeps the transform of its USD-hierarchy parent and ends up mis-scaled/rotated whenever
+     * that differs from the skeleton's transform. */
+    Object *mesh_object = reader->object();
+
+    /* Guard against a parent cycle in the unusual case where the bound Skeleton prim is a USD
+     * descendant of the skinned mesh, in which case the armature is already parented to the mesh.
+     */
+    if (mesh_object == object || BKE_object_parent_loop_check(object, mesh_object)) {
+      continue;
+    }
+
+    mesh_object->parent = object;
+    unit_m4(mesh_object->parentinv);
   }
 }
 
@@ -631,7 +666,7 @@ void USDStageReader::import_all_materials(Main *bmain)
       continue;
     }
 
-    if (blender::io::usd::find_existing_material(
+    if (io::usd::find_existing_material(
             prim.GetPath(), params_, settings_.mat_name_to_mat, settings_.usd_path_to_mat))
     {
       /* The material already exists. */
@@ -648,7 +683,7 @@ void USDStageReader::import_all_materials(Main *bmain)
 
     settings_.mat_name_to_mat.add_new(new_mtl->id.name + 2, new_mtl);
 
-    if (params_.mtl_name_collision_mode == USD_MTL_NAME_COLLISION_MAKE_UNIQUE) {
+    if (params_.mtl_name_collision_mode == MtlNameCollisionMode::MakeUnique) {
       /* Record the Blender material we created for the USD material with the given path.
        * This is to prevent importing the material again when assigning materials to objects
        * elsewhere in the code. */
@@ -702,7 +737,7 @@ void USDStageReader::call_material_import_hooks(Main *bmain) const
       continue;
     }
 
-    bool success = blender::io::usd::call_material_import_hooks(
+    bool success = io::usd::call_material_import_hooks(
         stage_, item.value, usd_mtl, params_, reports());
 
     if (!success) {
@@ -747,7 +782,7 @@ void USDStageReader::clear_readers()
 
 void USDStageReader::sort_readers()
 {
-  blender::parallel_sort(
+  parallel_sort(
       readers_.begin(), readers_.end(), [](const USDPrimReader *a, const USDPrimReader *b) {
         int result = BLI_strcasecmp(a->name().c_str(), b->name().c_str());
 
@@ -971,4 +1006,5 @@ UsdPathSet USDStageReader::collect_point_instancer_proto_paths() const
   return result;
 }
 
-}  // namespace blender::io::usd
+}  // namespace io::usd
+}  // namespace blender

@@ -9,6 +9,7 @@ set(INC
   ../compositor
   ../compositor/cached_resources
   ../compositor/derived_resources
+  ../functions
   ../draw/intern
   ../gpu/intern
   ../makesrna
@@ -58,13 +59,12 @@ set(LIB
   PRIVATE bf::depsgraph
   PRIVATE bf::dna
   PRIVATE bf::draw
-  PRIVATE bf::extern::fmtlib
   PRIVATE bf::gpu
   PRIVATE bf::imbuf
   PRIVATE bf::imbuf::movie
   PRIVATE bf::intern::guardedalloc
   bf_compositor
-  PRIVATE bf::intern::atomic
+  bf_imbuf_openexr
   PRIVATE bf::intern::clog
   PRIVATE bf::nodes
   PRIVATE bf::sequencer
@@ -76,13 +76,6 @@ if(WITH_PYTHON)
   list(APPEND INC
     ../python
   )
-endif()
-
-if(WITH_IMAGE_OPENEXR)
-  list(APPEND LIB
-    bf_imbuf_openexr
-  )
-  add_definitions(-DWITH_IMAGE_OPENEXR)
 endif()
 
 if(WITH_FREESTYLE)

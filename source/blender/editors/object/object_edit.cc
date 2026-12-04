@@ -16,11 +16,11 @@
 #include "BLI_path_utils.hh"
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_rotation.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -101,7 +101,6 @@
 
 /* For menu/popup icons etc. */
 
-#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "WM_api.hh"
@@ -118,7 +117,7 @@ namespace blender::ed::object {
 static CLG_LogRef LOG = {"object.edit"};
 
 /* prototypes */
-static ListBase selected_objects_get(bContext *C);
+static ListBaseT<LinkData> selected_objects_get(bContext *C);
 
 /* -------------------------------------------------------------------- */
 /** \name Internal Utilities
@@ -146,7 +145,7 @@ static bool object_mode_set_ok_or_report(ReportList *reports)
 
 Object *context_object(const bContext *C)
 {
-  return static_cast<Object *>(CTX_data_pointer_get_type(C, "object", &RNA_Object).data);
+  return static_cast<Object *>(CTX_data_pointer_get_type(C, "object", RNA_Object).data);
 }
 
 Object *context_active_object(const bContext *C)
@@ -166,9 +165,10 @@ Vector<Object *> objects_in_mode_or_selected(bContext *C,
                                              void *filter_user_data)
 {
   ScrArea *area = CTX_wm_area(C);
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Object *ob_active = BKE_view_layer_active_object_get(view_layer);
   ID *id_pin = nullptr;
   const bool use_objects_in_mode = (ob_active != nullptr) &&
@@ -179,13 +179,13 @@ Vector<Object *> objects_in_mode_or_selected(bContext *C,
   bool use_ob = true;
 
   if (space_type == SPACE_PROPERTIES) {
-    SpaceProperties *sbuts = static_cast<SpaceProperties *>(area->spacedata.first);
+    SpaceProperties *sbuts = area->spacedata.first_as<SpaceProperties>();
     id_pin = sbuts->pinid;
   }
 
-  if (id_pin && (GS(id_pin->name) == ID_OB)) {
+  if (id_pin && (id_pin->id_type() == ID_OB)) {
     /* Pinned data takes priority, in this case ignore selection & other objects in the mode. */
-    ob = (Object *)id_pin;
+    ob = id_cast<Object *>(id_pin);
   }
   else if ((space_type == SPACE_PROPERTIES) && (use_objects_in_mode == false)) {
     /* When using the space-properties, we don't want to use the entire selection
@@ -196,9 +196,7 @@ Vector<Object *> objects_in_mode_or_selected(bContext *C,
      * irrespective of selection. */
     ob = ob_active;
   }
-  else if (ob_active && (ob_active->mode &
-                         (OB_MODE_ALL_PAINT | OB_MODE_ALL_SCULPT | OB_MODE_ALL_PAINT_GPENCIL)))
-  {
+  else if (ob_active && (ob_active->mode & (OB_MODE_ALL_PAINT_MESH | OB_MODE_ALL_PAINT_GPENCIL))) {
     /* When painting, limit to active. */
     ob = ob_active;
   }
@@ -213,9 +211,7 @@ Vector<Object *> objects_in_mode_or_selected(bContext *C,
     }
     return ob ? Vector<Object *>({ob}) : Vector<Object *>();
   }
-  const View3D *v3d = (space_type == SPACE_VIEW3D) ?
-                          static_cast<const View3D *>(area->spacedata.first) :
-                          nullptr;
+  const View3D *v3d = (space_type == SPACE_VIEW3D) ? area->spacedata.first_as<View3D>() : nullptr;
 
   /* When in a mode that supports multiple active objects, use "objects in mode"
    * instead of the object's selection. */
@@ -225,7 +221,8 @@ Vector<Object *> objects_in_mode_or_selected(bContext *C,
     params.no_dup_data = true;
     params.filter_fn = filter_fn;
     params.filter_userdata = filter_user_data;
-    return BKE_view_layer_array_from_objects_in_mode_params(scene, view_layer, v3d, &params);
+    return BKE_view_layer_array_from_objects_in_mode_params(
+        *bmain, scene, view_layer, v3d, &params);
   }
 
   ObjectsInViewLayerParams params{};
@@ -241,7 +238,8 @@ Vector<Object *> objects_in_mode_or_selected(bContext *C,
 /** \name Object Index Lookup/Creation
  * \{ */
 
-int object_in_mode_to_index(const Scene *scene,
+int object_in_mode_to_index(const Main &bmain,
+                            const Scene *scene,
                             ViewLayer *view_layer,
                             const eObjectMode mode,
                             const Object *ob)
@@ -252,7 +250,7 @@ int object_in_mode_to_index(const Scene *scene,
    * invalid-parameters. */
   int index = -1;
   int i = 0;
-  FOREACH_BASE_IN_MODE_BEGIN (scene, view_layer, nullptr, -1, mode, base_iter) {
+  FOREACH_BASE_IN_MODE_BEGIN (&bmain, scene, view_layer, nullptr, -1, mode, base_iter) {
     if (base_iter->object == ob) {
       index = i;
       break;
@@ -263,7 +261,8 @@ int object_in_mode_to_index(const Scene *scene,
   return index;
 }
 
-Object *object_in_mode_from_index(const Scene *scene,
+Object *object_in_mode_from_index(const Main &bmain,
+                                  const Scene *scene,
                                   ViewLayer *view_layer,
                                   const eObjectMode mode,
                                   int index)
@@ -271,7 +270,7 @@ Object *object_in_mode_from_index(const Scene *scene,
   BLI_assert(index >= 0);
   Object *ob = nullptr;
   int i = 0;
-  FOREACH_BASE_IN_MODE_BEGIN (scene, view_layer, nullptr, -1, mode, base_iter) {
+  FOREACH_BASE_IN_MODE_BEGIN (&bmain, scene, view_layer, nullptr, -1, mode, base_iter) {
     if (index == i) {
       ob = base_iter->object;
       break;
@@ -298,22 +297,28 @@ static bool object_hide_poll(bContext *C)
 
 static wmOperatorStatus object_hide_view_clear_exec(bContext *C, wmOperator *op)
 {
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
+  const View3D *v3d = CTX_wm_view3d(C);
   const bool select = RNA_boolean_get(op->ptr, "select");
   bool changed = false;
 
-  BKE_view_layer_synced_ensure(scene, view_layer);
-  LISTBASE_FOREACH (Base *, base, BKE_view_layer_object_bases_get(view_layer)) {
-    if (base->flag & BASE_HIDDEN) {
-      base->flag &= ~BASE_HIDDEN;
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
+    if (v3d && v3d->localvd && (base.local_view_bits & v3d->local_view_uid) == 0) {
+      continue;
+    }
+
+    if (base.flag & BASE_HIDDEN) {
+      base.flag &= ~BASE_HIDDEN;
       changed = true;
 
       if (select) {
         /* We cannot call `base_select` because
          * base is not selectable while it is hidden. */
-        base->flag |= BASE_SELECTED;
-        BKE_scene_object_base_flag_sync_from_base(base);
+        base.flag |= BASE_SELECTED;
+        BKE_scene_object_base_flag_sync_from_base(&base);
       }
     }
   }
@@ -349,32 +354,34 @@ void OBJECT_OT_hide_view_clear(wmOperatorType *ot)
 
 static wmOperatorStatus object_hide_view_set_exec(bContext *C, wmOperator *op)
 {
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
+  const View3D *v3d = CTX_wm_view3d(C);
   const bool unselected = RNA_boolean_get(op->ptr, "unselected");
   bool changed = false;
   const bool confirm = op->flag & OP_IS_INVOKE;
   uint hide_count = 0;
 
   /* Hide selected or unselected objects. */
-  BKE_view_layer_synced_ensure(scene, view_layer);
-  LISTBASE_FOREACH (Base *, base, BKE_view_layer_object_bases_get(view_layer)) {
-    if (!(base->flag & BASE_ENABLED_AND_VISIBLE_IN_DEFAULT_VIEWPORT)) {
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
+    if (!BKE_base_is_visible(v3d, &base)) {
       continue;
     }
 
     if (!unselected) {
-      if (base->flag & BASE_SELECTED) {
-        base_select(base, BA_DESELECT);
-        base->flag |= BASE_HIDDEN;
+      if (base.flag & BASE_SELECTED) {
+        base_select(&base, BA_DESELECT);
+        base.flag |= BASE_HIDDEN;
         hide_count++;
         changed = true;
       }
     }
     else {
-      if (!(base->flag & BASE_SELECTED)) {
-        base_select(base, BA_DESELECT);
-        base->flag |= BASE_HIDDEN;
+      if (!(base.flag & BASE_SELECTED)) {
+        base_select(&base, BA_DESELECT);
+        base.flag |= BASE_HIDDEN;
         hide_count++;
         changed = true;
       }
@@ -424,6 +431,7 @@ static wmOperatorStatus object_hide_collection_exec(bContext *C, wmOperator *op)
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   const bool toggle = RNA_boolean_get(op->ptr, "toggle");
 
+  Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   LayerCollection *lc = BKE_layer_collection_from_index(view_layer, index);
@@ -440,10 +448,10 @@ static wmOperatorStatus object_hide_collection_exec(bContext *C, wmOperator *op)
     }
     if (toggle) {
       lc->local_collections_bits ^= v3d->local_collections_uid;
-      BKE_layer_collection_local_sync(scene, view_layer, v3d);
+      BKE_layer_collection_local_sync(*bmain, scene, view_layer, v3d);
     }
     else {
-      BKE_layer_collection_isolate_local(scene, view_layer, v3d, lc, extend);
+      BKE_layer_collection_isolate_local(*bmain, scene, view_layer, v3d, lc, extend);
     }
   }
   else {
@@ -459,33 +467,34 @@ static wmOperatorStatus object_hide_collection_exec(bContext *C, wmOperator *op)
 
 void collection_hide_menu_draw(const bContext *C, ui::Layout &layout)
 {
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  LayerCollection *lc_scene = static_cast<LayerCollection *>(view_layer->layer_collections.first);
+  LayerCollection *lc_scene = view_layer->layer_collections.first();
 
   /* Use the "invoke" operator context so the "Shift" modifier is used to extend. */
   layout.operator_context_set(wm::OpCallContext::InvokeRegionWin);
 
-  LISTBASE_FOREACH (LayerCollection *, lc, &lc_scene->layer_collections) {
-    int index = BKE_layer_collection_findindex(view_layer, lc);
+  for (LayerCollection &lc : lc_scene->layer_collections) {
+    int index = BKE_layer_collection_findindex(view_layer, &lc);
     ui::Layout &row = layout.row(false);
 
-    if (lc->flag & LAYER_COLLECTION_EXCLUDE) {
+    if (lc.flag & LAYER_COLLECTION_EXCLUDE) {
       continue;
     }
 
-    if (lc->collection->flag & COLLECTION_HIDE_VIEWPORT) {
+    if (lc.collection->flag & COLLECTION_HIDE_VIEWPORT) {
       continue;
     }
 
     int icon = ICON_NONE;
-    if (BKE_layer_collection_has_selected_objects(scene, view_layer, lc)) {
+    if (BKE_layer_collection_has_selected_objects(*bmain, scene, view_layer, &lc)) {
       icon = ICON_LAYER_ACTIVE;
     }
-    else if (lc->runtime_flag & LAYER_COLLECTION_HAS_OBJECTS) {
+    else if (lc.runtime_flag & LAYER_COLLECTION_HAS_OBJECTS) {
       icon = ICON_LAYER_USED;
     }
-    PointerRNA op_ptr = row.op("OBJECT_OT_hide_collection", lc->collection->id.name + 2, icon);
+    PointerRNA op_ptr = row.op("OBJECT_OT_hide_collection", lc.collection->id.name + 2, icon);
     RNA_int_set(&op_ptr, "collection_index", index);
   }
 }
@@ -562,17 +571,17 @@ void OBJECT_OT_hide_collection(wmOperatorType *ot)
 static void flush_bone_selection_to_pose(Object &ob)
 {
   BLI_assert(ob.pose);
-  LISTBASE_FOREACH (bPoseChannel *, pose_bone, &ob.pose->chanbase) {
-    pose_bone->flag &= ~(POSE_SELECTED | POSE_SELECTED_ROOT | POSE_SELECTED_TIP);
-    const Bone *bone = pose_bone->bone;
+  for (bPoseChannel &pose_bone : ob.pose->chanbase) {
+    pose_bone.flag &= ~(POSE_SELECTED | POSE_SELECTED_ROOT | POSE_SELECTED_TIP);
+    const Bone *bone = pose_bone.bone_get(ob);
     if (bone->flag & BONE_ROOTSEL) {
-      pose_bone->flag |= POSE_SELECTED_ROOT;
+      pose_bone.flag |= POSE_SELECTED_ROOT;
     }
     if (bone->flag & BONE_TIPSEL) {
-      pose_bone->flag |= POSE_SELECTED_TIP;
+      pose_bone.flag |= POSE_SELECTED_TIP;
     }
     if (bone->flag & BONE_SELECTED) {
-      pose_bone->flag |= POSE_SELECTED;
+      pose_bone.flag |= POSE_SELECTED;
     }
   }
 }
@@ -580,16 +589,16 @@ static void flush_bone_selection_to_pose(Object &ob)
 static void flush_pose_selection_to_bone(Object &ob)
 {
   BLI_assert(ob.pose);
-  LISTBASE_FOREACH (bPoseChannel *, pose_bone, &ob.pose->chanbase) {
-    pose_bone->bone->flag &= ~(BONE_ROOTSEL | BONE_TIPSEL | BONE_SELECTED);
-    Bone *bone = pose_bone->bone;
-    if (pose_bone->flag & POSE_SELECTED_ROOT) {
+  for (bPoseChannel &pose_bone : ob.pose->chanbase) {
+    Bone *bone = pose_bone.bone_get(ob);
+    bone->flag &= ~(BONE_ROOTSEL | BONE_TIPSEL | BONE_SELECTED);
+    if (pose_bone.flag & POSE_SELECTED_ROOT) {
       bone->flag |= BONE_ROOTSEL;
     }
-    if (pose_bone->flag & POSE_SELECTED_TIP) {
+    if (pose_bone.flag & POSE_SELECTED_TIP) {
       bone->flag |= BONE_TIPSEL;
     }
-    if (pose_bone->flag & POSE_SELECTED) {
+    if (pose_bone.flag & POSE_SELECTED) {
       bone->flag |= BONE_SELECTED;
     }
   }
@@ -601,13 +610,15 @@ static bool mesh_needs_keyindex(Main *bmain, const Mesh *mesh)
     return false; /* will be added */
   }
 
-  LISTBASE_FOREACH (const Object *, ob, &bmain->objects) {
-    if ((ob->parent) && (ob->parent->data == mesh) && ELEM(ob->partype, PARVERT1, PARVERT3)) {
+  for (const Object &ob : bmain->objects) {
+    if ((ob.parent) && (ob.parent->data == id_cast<const ID *>(mesh)) &&
+        ELEM(ob.partype, PARVERT1, PARVERT3))
+    {
       return true;
     }
-    if (ob->data == mesh) {
-      LISTBASE_FOREACH (const ModifierData *, md, &ob->modifiers) {
-        if (md->type == eModifierType_Hook) {
+    if (ob.data == id_cast<const ID *>(mesh)) {
+      for (const ModifierData &md : ob.modifiers) {
+        if (md.type == eModifierType_Hook) {
           return true;
         }
       }
@@ -634,17 +645,14 @@ static bool editmode_load_free_ex(Main *bmain,
   }
 
   if (obedit->type == OB_MESH) {
-    Mesh *mesh = static_cast<Mesh *>(obedit->data);
+    Mesh *mesh = id_cast<Mesh *>(obedit->data);
     if (mesh->runtime->edit_mesh == nullptr) {
       return false;
     }
-
-    if (mesh->runtime->edit_mesh->bm->totvert > MESH_MAX_VERTS) {
+    const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
+    if (bm->totvert > MESH_MAX_VERTS) {
       /* This used to be warned int the UI, we could warn again although it's quite rare. */
-      CLOG_WARN(&LOG,
-                "Too many vertices for mesh '%s' (%d)",
-                mesh->id.name + 2,
-                mesh->runtime->edit_mesh->bm->totvert);
+      CLOG_WARN(&LOG, "Too many vertices for mesh '%s' (%d)", mesh->id.name + 2, bm->totvert);
       return false;
     }
 
@@ -663,23 +671,23 @@ static bool editmode_load_free_ex(Main *bmain,
     }
   }
   else if (obedit->type == OB_ARMATURE) {
-    const bArmature *arm = static_cast<const bArmature *>(obedit->data);
+    const bArmature *arm = id_cast<const bArmature *>(obedit->data);
     if (arm->edbo == nullptr) {
       return false;
     }
 
     if (load_data) {
-      ED_armature_from_edit(bmain, static_cast<bArmature *>(obedit->data));
+      ED_armature_from_edit(bmain, id_cast<bArmature *>(obedit->data));
     }
 
     if (free_data) {
-      ED_armature_edit_free(static_cast<bArmature *>(obedit->data));
+      ED_armature_edit_free(id_cast<bArmature *>(obedit->data));
 
       if (load_data == false) {
         /* Don't keep unused pose channels created by duplicating bones
          * which may have been deleted/undone, see: #87631. */
         if (obedit->pose != nullptr) {
-          BKE_pose_channels_clear_with_null_bone(obedit->pose, true);
+          BKE_pose_channels_clear_with_null_bone(obedit, true);
         }
       }
     }
@@ -693,7 +701,7 @@ static bool editmode_load_free_ex(Main *bmain,
     DEG_relations_tag_update(bmain);
   }
   else if (ELEM(obedit->type, OB_CURVES_LEGACY, OB_SURF)) {
-    const Curve *cu = static_cast<const Curve *>(obedit->data);
+    const Curve *cu = id_cast<const Curve *>(obedit->data);
     if (cu->editnurb == nullptr) {
       return false;
     }
@@ -707,7 +715,7 @@ static bool editmode_load_free_ex(Main *bmain,
     }
   }
   else if (obedit->type == OB_FONT) {
-    const Curve *cu = static_cast<const Curve *>(obedit->data);
+    const Curve *cu = id_cast<const Curve *>(obedit->data);
     if (cu->editfont == nullptr) {
       return false;
     }
@@ -721,7 +729,7 @@ static bool editmode_load_free_ex(Main *bmain,
     }
   }
   else if (obedit->type == OB_LATTICE) {
-    const Lattice *lt = static_cast<const Lattice *>(obedit->data);
+    const Lattice *lt = id_cast<const Lattice *>(obedit->data);
     if (lt->editlatt == nullptr) {
       return false;
     }
@@ -735,7 +743,7 @@ static bool editmode_load_free_ex(Main *bmain,
     }
   }
   else if (obedit->type == OB_MBALL) {
-    const MetaBall *mb = static_cast<const MetaBall *>(obedit->data);
+    const MetaBall *mb = id_cast<const MetaBall *>(obedit->data);
     if (mb->editelems == nullptr) {
       return false;
     }
@@ -756,8 +764,7 @@ static bool editmode_load_free_ex(Main *bmain,
   }
 
   if (load_data) {
-    char *needs_flush_ptr = BKE_object_data_editmode_flush_ptr_get(
-        static_cast<ID *>(obedit->data));
+    char *needs_flush_ptr = BKE_object_data_editmode_flush_ptr_get(obedit->data);
     if (needs_flush_ptr) {
       *needs_flush_ptr = false;
     }
@@ -778,12 +785,12 @@ bool editmode_exit_ex(Main *bmain, Scene *scene, Object *obedit, int flag)
   if (editmode_load_free_ex(bmain, obedit, true, free_data) == false) {
     /* in rare cases (background mode) its possible active object
      * is flagged for editmode, without 'obedit' being set #35489. */
-    if (UNLIKELY(obedit && obedit->mode & OB_MODE_EDIT)) {
+    if (obedit && obedit->mode & OB_MODE_EDIT) [[unlikely]] {
       obedit->mode &= ~OB_MODE_EDIT;
       /* Also happens when mesh is shared across multiple objects. #69834. */
       DEG_id_tag_update(&obedit->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
       /* Leaving edit mode may modify the original object data; tag that as well. */
-      DEG_id_tag_update(static_cast<ID *>(obedit->data), ID_RECALC_GEOMETRY);
+      DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
     }
     return true;
   }
@@ -791,15 +798,15 @@ bool editmode_exit_ex(Main *bmain, Scene *scene, Object *obedit, int flag)
   /* `free_data` only false now on file saves and render. */
   if (free_data) {
     /* flag object caches as outdated */
-    ListBase pidlist;
+    ListBaseT<PTCacheID> pidlist;
     BKE_ptcache_ids_from_object(&pidlist, obedit, scene, 0);
-    LISTBASE_FOREACH (PTCacheID *, pid, &pidlist) {
+    for (PTCacheID &pid : pidlist) {
       /* particles don't need reset on geometry change */
-      if (pid->type != PTCACHE_TYPE_PARTICLES) {
-        pid->cache->flag |= PTCACHE_OUTDATED;
+      if (pid.type != PTCACHE_TYPE_PARTICLES) {
+        pid.cache->flag |= PTCACHE_OUTDATED;
       }
     }
-    BLI_freelistN(&pidlist);
+    pidlist.free_no_destruct();
 
     BKE_particlesystem_reset_all(obedit);
     BKE_ptcache_object_reset(scene, obedit, PTCACHE_RESET_OUTDATED);
@@ -807,7 +814,7 @@ bool editmode_exit_ex(Main *bmain, Scene *scene, Object *obedit, int flag)
     /* also flush ob recalc, doesn't take much overhead, but used for particles */
     DEG_id_tag_update(&obedit->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
     /* Leaving edit mode may modify the original object data; tag that as well. */
-    DEG_id_tag_update(static_cast<ID *>(obedit->data), ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
 
     WM_main_add_notifier(NC_SCENE | ND_MODE | NS_MODE_OBJECT, scene);
 
@@ -832,7 +839,7 @@ bool editmode_free_ex(Main *bmain, Object *obedit)
 
 bool editmode_exit_multi_ex(Main *bmain, Scene *scene, ViewLayer *view_layer, int flag)
 {
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
   if (obedit == nullptr) {
     return false;
@@ -840,11 +847,11 @@ bool editmode_exit_multi_ex(Main *bmain, Scene *scene, ViewLayer *view_layer, in
   bool changed = false;
   const short obedit_type = obedit->type;
 
-  BKE_view_layer_synced_ensure(scene, view_layer);
-  LISTBASE_FOREACH (Base *, base, BKE_view_layer_object_bases_get(view_layer)) {
-    Object *ob = base->object;
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
+    Object *ob = base.object;
     if ((ob->type == obedit_type) && (ob->mode & OB_MODE_EDIT)) {
-      changed |= editmode_exit_ex(bmain, scene, base->object, flag);
+      changed |= editmode_exit_ex(bmain, scene, base.object, flag);
     }
   }
   return changed;
@@ -862,7 +869,7 @@ bool editmode_enter_ex(Main *bmain, Scene *scene, Object *ob, int flag)
 {
   bool ok = false;
 
-  if (ELEM(nullptr, ob, ob->data) || !ID_IS_EDITABLE(ob) || ID_IS_OVERRIDE_LIBRARY(ob) ||
+  if (ELEM(nullptr, ob, ob->data) || !ID_IS_EDITABLE(ob) || !ID_IS_EDITABLE(ob->data) ||
       ID_IS_OVERRIDE_LIBRARY(ob->data))
   {
     return false;
@@ -888,13 +895,13 @@ bool editmode_enter_ex(Main *bmain, Scene *scene, Object *ob, int flag)
   if (ob->type == OB_MESH) {
     ok = true;
 
-    const bool use_key_index = mesh_needs_keyindex(bmain, static_cast<const Mesh *>(ob->data));
+    const bool use_key_index = mesh_needs_keyindex(bmain, id_cast<const Mesh *>(ob->data));
 
     EDBM_mesh_make(ob, scene->toolsettings->selectmode, use_key_index);
 
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    if (LIKELY(em)) {
-      BKE_editmesh_looptris_and_normals_calc(em);
+    EditMesh *em = BKE_editmesh_from_object(ob);
+    if (em) [[likely]] {
+      BKE_editmesh_looptris_and_normals_calc(em, BKE_editmesh_bmesh_ensure(ob));
     }
 
     WM_main_add_notifier(NC_SCENE | ND_MODE | NS_EDITMODE_MESH, nullptr);
@@ -907,7 +914,7 @@ bool editmode_enter_ex(Main *bmain, Scene *scene, Object *ob, int flag)
       flush_pose_selection_to_bone(*ob);
     }
 
-    bArmature *arm = static_cast<bArmature *>(ob->data);
+    bArmature *arm = id_cast<bArmature *>(ob->data);
     ok = true;
     ED_armature_to_edit(arm);
     /* To ensure all goes in rest-position and without striding. */
@@ -935,7 +942,7 @@ bool editmode_enter_ex(Main *bmain, Scene *scene, Object *ob, int flag)
     WM_main_add_notifier(NC_SCENE | ND_MODE | NS_EDITMODE_TEXT, scene);
   }
   else if (ob->type == OB_MBALL) {
-    MetaBall *mb = static_cast<MetaBall *>(ob->data);
+    MetaBall *mb = id_cast<MetaBall *>(ob->data);
 
     ok = true;
     ED_mball_editmball_make(ob);
@@ -962,7 +969,7 @@ bool editmode_enter_ex(Main *bmain, Scene *scene, Object *ob, int flag)
   }
   else if (ob->type == OB_GREASE_PENCIL) {
     ok = true;
-    blender::ed::greasepencil::ensure_selection_domain(scene->toolsettings, ob);
+    ed::greasepencil::ensure_selection_domain(scene->toolsettings, ob);
     WM_main_add_notifier(NC_SCENE | ND_MODE | NS_EDITMODE_GREASE_PENCIL, scene);
   }
   else if (ob->type == OB_POINTCLOUD) {
@@ -1000,7 +1007,7 @@ static wmOperatorStatus editmode_toggle_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_scene(C);
   View3D *v3d = CTX_wm_view3d(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   const int mode_flag = OB_MODE_EDIT;
   const bool is_mode_set = (obact->mode & mode_flag) != 0;
@@ -1031,7 +1038,7 @@ static wmOperatorStatus editmode_toggle_exec(bContext *C, wmOperator *op)
     editmode_exit_ex(bmain, scene, obact, EM_FREEDATA);
 
     if ((obact->mode & mode_flag) == 0) {
-      FOREACH_OBJECT_BEGIN (scene, view_layer, ob) {
+      FOREACH_OBJECT_BEGIN (bmain, scene, view_layer, ob) {
         if ((ob != obact) && (ob->type == obact->type)) {
           editmode_exit_ex(bmain, scene, ob, EM_FREEDATA);
         }
@@ -1053,12 +1060,13 @@ static bool editmode_toggle_poll(bContext *C)
 {
   /* Get object the same way as in editmode_toggle_exec(). Otherwise overriding context can crash,
    * see #137998. */
+  const Main *bmain = CTX_data_main(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(CTX_data_scene(C), view_layer);
+  BKE_view_layer_synced_ensure(*bmain, CTX_data_scene(C), view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   /* Covers liboverrides too. */
-  if (ELEM(nullptr, ob, ob->data) || !ID_IS_EDITABLE(ob->data) || ID_IS_OVERRIDE_LIBRARY(ob) ||
+  if (ELEM(nullptr, ob, ob->data) || !ID_IS_EDITABLE(ob) || !ID_IS_EDITABLE(ob->data) ||
       ID_IS_OVERRIDE_LIBRARY(ob->data))
   {
     return false;
@@ -1126,7 +1134,7 @@ static wmOperatorStatus posemode_exec(bContext *C, wmOperator *op)
   }
 
   {
-    BKE_view_layer_synced_ensure(scene, view_layer);
+    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
     Object *obedit = BKE_view_layer_edit_object_get(view_layer);
     if (obact == obedit) {
       editmode_exit_ex(bmain, scene, obedit, EM_FREEDATA);
@@ -1137,7 +1145,7 @@ static wmOperatorStatus posemode_exec(bContext *C, wmOperator *op)
   if (is_mode_set) {
     bool ok = ED_object_posemode_exit(C, obact);
     if (ok) {
-      FOREACH_OBJECT_BEGIN (scene, view_layer, ob) {
+      FOREACH_OBJECT_BEGIN (bmain, scene, view_layer, ob) {
         if ((ob != obact) && (ob->type == OB_ARMATURE) && (ob->mode & mode_flag)) {
           ED_object_posemode_exit_ex(bmain, ob);
         }
@@ -1216,7 +1224,7 @@ void check_force_modifiers(Main *bmain, Scene *scene, Object *object)
 
 static wmOperatorStatus forcefield_toggle_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *ob = CTX_data_active_object(C);
+  Object *ob = ed::object::context_active_object(C);
 
   if (ob->pd == nullptr) {
     ob->pd = BKE_partdeflect_new(PFIELD_FORCE);
@@ -1227,7 +1235,7 @@ static wmOperatorStatus forcefield_toggle_exec(bContext *C, wmOperator * /*op*/)
     ob->empty_drawtype = OB_PLAINAXES;
   }
   else {
-    ob->pd->forcefield = 0;
+    ob->pd->forcefield = ePFieldType{};
   }
 
   check_force_modifiers(CTX_data_main(C), CTX_data_scene(C), ob);
@@ -1261,45 +1269,6 @@ void OBJECT_OT_forcefield_toggle(wmOperatorType *ot)
 /** \name Calculate Motion Paths Operator
  * \{ */
 
-static eAnimvizCalcRange object_path_convert_range(eObjectPathCalcRange range)
-{
-  switch (range) {
-    case OBJECT_PATH_CALC_RANGE_CURRENT_FRAME:
-      return ANIMVIZ_CALC_RANGE_CURRENT_FRAME;
-    case OBJECT_PATH_CALC_RANGE_CHANGED:
-      return ANIMVIZ_CALC_RANGE_CHANGED;
-    case OBJECT_PATH_CALC_RANGE_FULL:
-      return ANIMVIZ_CALC_RANGE_FULL;
-  }
-  return ANIMVIZ_CALC_RANGE_FULL;
-}
-
-void motion_paths_recalc_selected(bContext *C, Scene *scene, eObjectPathCalcRange range)
-{
-  ListBase selected_objects = {nullptr, nullptr};
-  CTX_DATA_BEGIN (C, Object *, ob, selected_editable_objects) {
-    BLI_addtail(&selected_objects, BLI_genericNodeN(ob));
-  }
-  CTX_DATA_END;
-
-  motion_paths_recalc(C, scene, range, &selected_objects);
-
-  BLI_freelistN(&selected_objects);
-}
-
-void motion_paths_recalc_visible(bContext *C, Scene *scene, eObjectPathCalcRange range)
-{
-  ListBase visible_objects = {nullptr, nullptr};
-  CTX_DATA_BEGIN (C, Object *, ob, visible_objects) {
-    BLI_addtail(&visible_objects, BLI_genericNodeN(ob));
-  }
-  CTX_DATA_END;
-
-  motion_paths_recalc(C, scene, range, &visible_objects);
-
-  BLI_freelistN(&visible_objects);
-}
-
 static bool has_object_motion_paths(Object *ob)
 {
   return (ob->avs.path_bakeflag & MOTIONPATH_BAKE_HAS_PATHS) != 0;
@@ -1310,23 +1279,14 @@ static bool has_pose_motion_paths(Object *ob)
   return ob->pose && (ob->pose->avs.path_bakeflag & MOTIONPATH_BAKE_HAS_PATHS) != 0;
 }
 
-void motion_paths_recalc(bContext *C,
-                         Scene *scene,
-                         eObjectPathCalcRange range,
-                         ListBase *ld_objects)
+void motion_paths_recalc(bContext *C, Scene *scene, const Span<Object *> objects)
 {
-  /* Transform doesn't always have context available to do update. */
-  if (C == nullptr) {
-    return;
-  }
-
+  BLI_assert(C != nullptr);
   Main *bmain = CTX_data_main(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
-  Vector<MPathTarget *> targets;
-  LISTBASE_FOREACH (LinkData *, link, ld_objects) {
-    Object *ob = static_cast<Object *>(link->data);
-
+  Vector<MPathTarget> targets;
+  for (Object *ob : objects) {
     /* set flag to force recalc, then grab path(s) from object */
     if (has_object_motion_paths(ob)) {
       ob->avs.recalc |= ANIMVIZ_RECALC_PATHS;
@@ -1339,41 +1299,20 @@ void motion_paths_recalc(bContext *C,
     animviz_build_motionpath_targets(ob, targets);
   }
 
-  Depsgraph *depsgraph;
-  bool free_depsgraph = false;
-  /* For a single frame update it's faster to re-use existing dependency graph and avoid overhead
-   * of building all the relations and so on for a temporary one. */
-  if (range == OBJECT_PATH_CALC_RANGE_CURRENT_FRAME) {
-    /* NOTE: Dependency graph will be evaluated at all the frames, but we first need to access some
-     * nested pointers, like animation data. */
-    depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    free_depsgraph = false;
-  }
-  else {
-    depsgraph = animviz_depsgraph_build(bmain, scene, view_layer, targets);
-    free_depsgraph = true;
-  }
+  Depsgraph *depsgraph = animviz_depsgraph_build(bmain, scene, view_layer, targets);
 
-  animviz_calc_motionpaths(
-      depsgraph, bmain, scene, targets, object_path_convert_range(range), true);
-  animviz_free_motionpath_targets(targets);
+  animviz_calc_motionpaths(depsgraph, scene, targets, BKE_scene_frame_get(scene));
 
-  if (range != OBJECT_PATH_CALC_RANGE_CURRENT_FRAME) {
-    /* Tag objects for copy-on-eval - so paths will draw/redraw
-     * For currently frame only we update evaluated object directly. */
-    LISTBASE_FOREACH (LinkData *, link, ld_objects) {
-      Object *ob = static_cast<Object *>(link->data);
-
-      if (has_object_motion_paths(ob) || has_pose_motion_paths(ob)) {
-        DEG_id_tag_update(&ob->id, ID_RECALC_SYNC_TO_EVAL);
-      }
+  /* Tag objects for copy-on-eval - so paths will draw/redraw
+   * For currently frame only we update evaluated object directly. */
+  for (Object *ob : objects) {
+    if (has_object_motion_paths(ob) || has_pose_motion_paths(ob)) {
+      DEG_id_tag_update(&ob->id, ID_RECALC_SYNC_TO_EVAL);
     }
   }
 
   /* Free temporary depsgraph. */
-  if (free_depsgraph) {
-    DEG_graph_free(depsgraph);
-  }
+  DEG_graph_free(depsgraph);
 }
 
 /* show popup to determine settings */
@@ -1381,11 +1320,7 @@ static wmOperatorStatus object_calculate_paths_invoke(bContext *C,
                                                       wmOperator *op,
                                                       const wmEvent * /*event*/)
 {
-  Object *ob = CTX_data_active_object(C);
-
-  if (ob == nullptr) {
-    return OPERATOR_CANCELLED;
-  }
+  Object *ob = ed::object::context_active_object(C);
 
   /* set default settings from existing/stored settings */
   {
@@ -1404,9 +1339,10 @@ static wmOperatorStatus object_calculate_paths_invoke(bContext *C,
 static wmOperatorStatus object_calculate_paths_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
-  short path_type = RNA_enum_get(op->ptr, "display_type");
-  short path_range = RNA_enum_get(op->ptr, "range");
+  eMotionPaths_Types path_type = RNA_enum_get<eMotionPaths_Types>(op->ptr, "display_type");
+  eMotionPath_Ranges path_range = RNA_enum_get<eMotionPath_Ranges>(op->ptr, "range");
 
+  Vector<Object *> selected_objects;
   /* set up path data for objects being calculated */
   CTX_DATA_BEGIN (C, Object *, ob, selected_editable_objects) {
     bAnimVizSettings *avs = &ob->avs;
@@ -1416,12 +1352,16 @@ static wmOperatorStatus object_calculate_paths_exec(bContext *C, wmOperator *op)
     animviz_motionpath_compute_range(ob, scene);
 
     /* verify that the selected object has the appropriate settings */
-    animviz_verify_motionpaths(op->reports, scene, ob, nullptr);
+    bke::motionpath::ensure(op->reports, scene, ob, nullptr);
+    if (ob->mpath) {
+      ed::motionpath::tag_for_recalc(*ob->mpath);
+      selected_objects.append(ob);
+    }
   }
   CTX_DATA_END;
 
   /* calculate the paths for objects that have them (and are tagged to get refreshed) */
-  motion_paths_recalc_selected(C, scene, OBJECT_PATH_CALC_RANGE_FULL);
+  motion_paths_recalc(C, scene, selected_objects);
 
   /* notifiers for updates */
   WM_event_add_notifier(C, NC_OBJECT | ND_DRAW_ANIMVIZ, nullptr);
@@ -1485,15 +1425,20 @@ static wmOperatorStatus object_update_paths_exec(bContext *C, wmOperator *op)
   if (scene == nullptr) {
     return OPERATOR_CANCELLED;
   }
+  Vector<Object *> selected_objects;
   CTX_DATA_BEGIN (C, Object *, ob, selected_editable_objects) {
     animviz_motionpath_compute_range(ob, scene);
     /* verify that the selected object has the appropriate settings */
-    animviz_verify_motionpaths(op->reports, scene, ob, nullptr);
+    bke::motionpath::ensure(op->reports, scene, ob, nullptr);
+    if (ob->mpath) {
+      ed::motionpath::tag_for_recalc(*ob->mpath);
+      selected_objects.append(ob);
+    }
   }
   CTX_DATA_END;
 
   /* calculate the paths for objects that have them (and are tagged to get refreshed) */
-  motion_paths_recalc_selected(C, scene, OBJECT_PATH_CALC_RANGE_FULL);
+  motion_paths_recalc(C, scene, selected_objects);
 
   /* notifiers for updates */
   WM_event_add_notifier(C, NC_OBJECT | ND_DRAW_ANIMVIZ, nullptr);
@@ -1537,8 +1482,27 @@ static wmOperatorStatus object_update_all_paths_exec(bContext *C, wmOperator * /
   if (scene == nullptr) {
     return OPERATOR_CANCELLED;
   }
-
-  motion_paths_recalc_visible(C, scene, OBJECT_PATH_CALC_RANGE_FULL);
+  Vector<Object *> visible_objects_with_mpath;
+  CTX_DATA_BEGIN (C, Object *, ob, visible_objects) {
+    bool has_any_motion_path = false;
+    if (ob->mpath) {
+      ed::motionpath::tag_for_recalc(*ob->mpath);
+      has_any_motion_path = true;
+    }
+    if (ob->pose) {
+      for (bPoseChannel &pchan : ob->pose->chanbase) {
+        if (pchan.mpath) {
+          ed::motionpath::tag_for_recalc(*pchan.mpath);
+          has_any_motion_path = true;
+        }
+      }
+    }
+    if (has_any_motion_path) {
+      visible_objects_with_mpath.append(ob);
+    }
+  }
+  CTX_DATA_END;
+  motion_paths_recalc(C, scene, visible_objects_with_mpath);
 
   WM_event_add_notifier(C, NC_OBJECT | ND_POSE | ND_TRANSFORM, nullptr);
 
@@ -1570,7 +1534,7 @@ void OBJECT_OT_paths_update_visible(wmOperatorType *ot)
 static void object_clear_mpath(Object *ob)
 {
   if (ob->mpath) {
-    animviz_free_motionpath(ob->mpath);
+    bke::motionpath::free(ob->mpath);
     ob->mpath = nullptr;
     ob->avs.path_bakeflag &= ~MOTIONPATH_BAKE_HAS_PATHS;
 
@@ -1657,7 +1621,7 @@ static bool is_smooth_by_angle_modifier(const ModifierData &md)
     return false;
   }
   const NodesModifierData &nmd = reinterpret_cast<const NodesModifierData &>(md);
-  if (!nmd.node_group) {
+  if (!nmd.node_group || ID_MISSING(nmd.node_group)) {
     return false;
   }
   if (const LibraryWeakReference *library_ref = nmd.node_group->id.library_weak_reference) {
@@ -1697,11 +1661,12 @@ static wmOperatorStatus shade_smooth_exec(bContext *C, wmOperator *op)
 
   /* For modes that only use an active object, don't handle the whole selection. */
   {
+    const Main *bmain = CTX_data_main(C);
     Scene *scene = CTX_data_scene(C);
     ViewLayer *view_layer = CTX_data_view_layer(C);
-    BKE_view_layer_synced_ensure(scene, view_layer);
+    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
     Object *obact = BKE_view_layer_active_object_get(view_layer);
-    if (obact && (obact->mode & OB_MODE_ALL_PAINT)) {
+    if (obact && (obact->mode & OB_MODE_ALL_PAINT_MESH)) {
       ctx_objects.append(RNA_id_pointer_create(&obact->id));
     }
   }
@@ -1713,14 +1678,14 @@ static wmOperatorStatus shade_smooth_exec(bContext *C, wmOperator *op)
   Set<ID *> object_data;
   for (const PointerRNA &ptr : ctx_objects) {
     Object *ob = static_cast<Object *>(ptr.data);
-    if (ID *data = static_cast<ID *>(ob->data)) {
+    if (ID *data = ob->data) {
       object_data.add(data);
 
       if (ob->type == OB_MESH) {
         if (use_flat || use_smooth) {
-          LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-            if (is_smooth_by_angle_modifier(*md)) {
-              modifier_remove(op->reports, bmain, scene, ob, md);
+          for (ModifierData &md : ob->modifiers) {
+            if (is_smooth_by_angle_modifier(md)) {
+              modifier_remove(op->reports, bmain, scene, ob, &md);
               DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
               WM_main_add_notifier(NC_OBJECT | ND_MODIFIER | NA_REMOVED, ob);
               break;
@@ -1740,7 +1705,7 @@ static wmOperatorStatus shade_smooth_exec(bContext *C, wmOperator *op)
     }
 
     bool changed = false;
-    if (GS(data->name) == ID_ME) {
+    if (data->id_type() == ID_ME) {
       Mesh &mesh = *reinterpret_cast<Mesh *>(data);
       const bool keep_sharp_edges = RNA_boolean_get(op->ptr, "keep_sharp_edges");
       bke::mesh_smooth_set(mesh, use_smooth || use_smooth_by_angle, keep_sharp_edges);
@@ -1751,7 +1716,7 @@ static wmOperatorStatus shade_smooth_exec(bContext *C, wmOperator *op)
       BKE_mesh_batch_cache_dirty_tag(reinterpret_cast<Mesh *>(data), BKE_MESH_BATCH_DIRTY_ALL);
       changed = true;
     }
-    else if (GS(data->name) == ID_CU_LEGACY) {
+    else if (data->id_type() == ID_CU_LEGACY) {
       BKE_curve_smooth_flag_set(reinterpret_cast<Curve *>(data), use_smooth);
       changed = true;
     }
@@ -1772,9 +1737,10 @@ static wmOperatorStatus shade_smooth_exec(bContext *C, wmOperator *op)
 
 static bool shade_poll(bContext *C)
 {
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   if (obact != nullptr) {
     /* Doesn't handle edit-data, sculpt dynamic-topology, or their undo systems. */
@@ -1914,7 +1880,7 @@ static wmOperatorStatus shade_auto_smooth_exec(bContext *C, wmOperator *op)
       if (!node_group_id) {
         return OPERATOR_CANCELLED;
       }
-      if (GS(node_group_id->name) != ID_NT) {
+      if (node_group_id->id_type() != ID_NT) {
         return OPERATOR_CANCELLED;
       }
       node_group = reinterpret_cast<bNodeTree *>(node_group_id);
@@ -1924,7 +1890,7 @@ static wmOperatorStatus shade_auto_smooth_exec(bContext *C, wmOperator *op)
         break;
       }
       /* Remove the weak library reference, since the already loaded group is not valid anymore. */
-      MEM_SAFE_FREE(node_group_id->library_weak_reference);
+      MEM_SAFE_DELETE(node_group_id->library_weak_reference);
       /* Stay in the loop and load the asset again. */
       node_group = nullptr;
     }
@@ -1934,14 +1900,14 @@ static wmOperatorStatus shade_auto_smooth_exec(bContext *C, wmOperator *op)
     for (const PointerRNA &ob_ptr : ctx_objects) {
       Object *object = static_cast<Object *>(ob_ptr.data);
       if (object->type == OB_MESH) {
-        Mesh *mesh = static_cast<Mesh *>(object->data);
+        Mesh *mesh = id_cast<Mesh *>(object->data);
         bke::mesh_smooth_set(*mesh, true, true);
         DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
       }
       NodesModifierData *smooth_by_angle_nmd = nullptr;
-      LISTBASE_FOREACH (ModifierData *, md, &object->modifiers) {
-        if (is_smooth_by_angle_modifier(*md)) {
-          smooth_by_angle_nmd = reinterpret_cast<NodesModifierData *>(md);
+      for (ModifierData &md : object->modifiers) {
+        if (is_smooth_by_angle_modifier(md)) {
+          smooth_by_angle_nmd = reinterpret_cast<NodesModifierData *>(&md);
           break;
         }
       }
@@ -1954,21 +1920,20 @@ static wmOperatorStatus shade_auto_smooth_exec(bContext *C, wmOperator *op)
         smooth_by_angle_nmd->modifier.flag |= eModifierFlag_PinLast;
         smooth_by_angle_nmd->node_group = node_group;
         id_us_plus(&node_group->id);
-        MOD_nodes_update_interface(object, smooth_by_angle_nmd);
+        MOD_nodes_update_interface(bmain, object, smooth_by_angle_nmd);
         smooth_by_angle_nmd->flag |= NODES_MODIFIER_HIDE_DATABLOCK_SELECTOR |
                                      NODES_MODIFIER_HIDE_MANAGE_PANEL;
         STRNCPY_UTF8(smooth_by_angle_nmd->modifier.name, DATA_(node_group->id.name + 2));
         BKE_modifier_unique_name(&object->modifiers, &smooth_by_angle_nmd->modifier);
       }
 
-      IDProperty *angle_prop = IDP_GetPropertyFromGroup(smooth_by_angle_nmd->settings.properties,
-                                                        angle_identifier.c_str());
-      if (angle_prop->type == IDP_FLOAT) {
-        IDP_float_set(angle_prop, angle);
-      }
-      else if (angle_prop->type == IDP_DOUBLE) {
-        IDP_double_set(angle_prop, angle);
-      }
+      PointerRNA nmd_ptr = RNA_pointer_create_discrete(
+          &object->id, RNA_NodesModifier, smooth_by_angle_nmd);
+      PointerRNA properties_ptr = RNA_pointer_get(&nmd_ptr, "properties");
+      PointerRNA inputs_ptr = RNA_pointer_get(&properties_ptr, "inputs");
+      PointerRNA input_ptr = RNA_pointer_get(&inputs_ptr, angle_identifier.c_str());
+
+      RNA_float_set(&input_ptr, "value", angle);
 
       DEG_id_tag_update(&object->id, ID_RECALC_GEOMETRY);
       WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, object);
@@ -1977,9 +1942,9 @@ static wmOperatorStatus shade_auto_smooth_exec(bContext *C, wmOperator *op)
   else {
     for (const PointerRNA &ob_ptr : ctx_objects) {
       Object *object = static_cast<Object *>(ob_ptr.data);
-      LISTBASE_FOREACH (ModifierData *, md, &object->modifiers) {
-        if (is_smooth_by_angle_modifier(*md)) {
-          modifier_remove(op->reports, &bmain, &scene, object, md);
+      for (ModifierData &md : object->modifiers) {
+        if (is_smooth_by_angle_modifier(md)) {
+          modifier_remove(op->reports, &bmain, &scene, object, &md);
           WM_main_add_notifier(NC_OBJECT | ND_MODIFIER | NA_REMOVED, object);
           break;
         }
@@ -2085,7 +2050,7 @@ static wmOperatorStatus object_mode_set_exec(bContext *C, wmOperator *op)
 {
   const bool use_submode = STREQ(op->idname, "OBJECT_OT_mode_set_with_submode");
   Object *ob = CTX_data_active_object(C);
-  eObjectMode mode = eObjectMode(RNA_enum_get(op->ptr, "mode"));
+  eObjectMode mode = RNA_enum_get<eObjectMode>(op->ptr, "mode");
   const bool toggle = RNA_boolean_get(op->ptr, "toggle");
 
   if (!mode_compat_test(ob, mode)) {
@@ -2119,7 +2084,7 @@ static wmOperatorStatus object_mode_set_exec(bContext *C, wmOperator *op)
     }
   }
   else {
-    const eObjectMode mode_prev = eObjectMode(ob->mode);
+    const eObjectMode mode_prev = ob->mode;
     /* When toggling object mode, we always use the restore mode,
      * otherwise there is nothing to do. */
     if (mode == OB_MODE_OBJECT) {
@@ -2131,7 +2096,7 @@ static wmOperatorStatus object_mode_set_exec(bContext *C, wmOperator *op)
       }
       else {
         if (ob->restore_mode != OB_MODE_OBJECT) {
-          mode_set_ex(C, eObjectMode(ob->restore_mode), true, op->reports);
+          mode_set_ex(C, ob->restore_mode, true, op->reports);
         }
       }
     }
@@ -2146,7 +2111,7 @@ static wmOperatorStatus object_mode_set_exec(bContext *C, wmOperator *op)
       }
       else {
         if (ob->restore_mode != OB_MODE_OBJECT) {
-          mode_set_ex(C, eObjectMode(ob->restore_mode), true, op->reports);
+          mode_set_ex(C, ob->restore_mode, true, op->reports);
         }
         else {
           mode_set_ex(C, OB_MODE_OBJECT, true, op->reports);
@@ -2172,7 +2137,12 @@ static wmOperatorStatus object_mode_set_exec(bContext *C, wmOperator *op)
   wmWindowManager *wm = CTX_wm_manager(C);
   if (wm) {
     if (WM_autosave_is_scheduled(wm)) {
-      WM_autosave_write(wm, CTX_data_main(C));
+      /* Note, this uses the global `ReportList` rather than the operator, as we do not want to
+       * interpret this failure as a failure of switching modes. */
+      const bool success = WM_autosave_write(wm, CTX_data_main(C), &wm->runtime->reports);
+      if (!success) {
+        WM_report_banner_show(wm, CTX_wm_window(C));
+      }
     }
   }
 
@@ -2226,9 +2196,9 @@ void OBJECT_OT_mode_set_with_submode(wmOperatorType *ot)
 /** \name Object Link/Move to Collection Operator
  * \{ */
 
-static ListBase selected_objects_get(bContext *C)
+static ListBaseT<LinkData> selected_objects_get(bContext *C)
 {
-  ListBase objects = {nullptr};
+  ListBaseT<LinkData> objects = {nullptr};
 
   if (CTX_wm_space_outliner(C) != nullptr) {
     ED_outliner_selected_objects_get(C, &objects);
@@ -2272,13 +2242,14 @@ static wmOperatorStatus move_to_collection_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  if (!ID_IS_EDITABLE(collection) || ID_IS_OVERRIDE_LIBRARY(collection)) {
-    BKE_report(
-        op->reports, RPT_ERROR, "Cannot add objects to a library override or linked collection");
+  std::string reason;
+  if (!BKE_collection_is_content_editable(collection, &reason)) {
+    BKE_reportf(
+        op->reports, RPT_ERROR, "Cannot add objects to the collection. %s", reason.c_str());
     return OPERATOR_CANCELLED;
   }
 
-  ListBase objects = selected_objects_get(C);
+  ListBaseT<LinkData> objects = selected_objects_get(C);
 
   if (is_new) {
     char new_collection_name[MAX_ID_NAME - 2];
@@ -2286,9 +2257,8 @@ static wmOperatorStatus move_to_collection_exec(bContext *C, wmOperator *op)
     collection = BKE_collection_add(bmain, collection, new_collection_name);
   }
 
-  Object *single_object = BLI_listbase_is_single(&objects) ?
-                              static_cast<Object *>(((LinkData *)objects.first)->data) :
-                              nullptr;
+  Object *single_object = objects.is_single() ? static_cast<Object *>((objects.first())->data) :
+                                                nullptr;
 
   if ((single_object != nullptr) && is_link &&
       BKE_collection_has_object(collection, single_object))
@@ -2298,12 +2268,12 @@ static wmOperatorStatus move_to_collection_exec(bContext *C, wmOperator *op)
                 "%s already in %s",
                 single_object->id.name + 2,
                 BKE_collection_ui_name_get(collection));
-    BLI_freelistN(&objects);
+    objects.free_no_destruct();
     return OPERATOR_CANCELLED;
   }
 
-  LISTBASE_FOREACH (LinkData *, link, &objects) {
-    Object *ob = static_cast<Object *>(link->data);
+  for (LinkData &link : objects) {
+    Object *ob = static_cast<Object *>(link.data);
 
     if (!is_link) {
       BKE_collection_object_move(bmain, src_scene, collection, nullptr, ob);
@@ -2312,7 +2282,7 @@ static wmOperatorStatus move_to_collection_exec(bContext *C, wmOperator *op)
       BKE_collection_object_add(bmain, collection, ob);
     }
   }
-  BLI_freelistN(&objects);
+  objects.free_no_destruct();
 
   if (is_link) {
     if (single_object != nullptr) {
@@ -2363,12 +2333,12 @@ static wmOperatorStatus move_to_collection_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent * /*event*/)
 {
-  ListBase objects = selected_objects_get(C);
-  if (BLI_listbase_is_empty(&objects)) {
+  ListBaseT<LinkData> objects = selected_objects_get(C);
+  if (objects.is_empty()) {
     BKE_report(op->reports, RPT_ERROR, "No objects selected");
     return OPERATOR_CANCELLED;
   }
-  BLI_freelistN(&objects);
+  objects.free_no_destruct();
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "collection_uid");
   bool is_move = STREQ(op->type->idname, "OBJECT_OT_move_to_collection");
   if (!RNA_property_is_set(op->ptr, prop)) {
@@ -2407,7 +2377,10 @@ static wmOperatorStatus move_to_collection_invoke(bContext *C,
   return move_to_collection_exec(C, op);
 }
 
-static void move_to_collection_menu_draw(Menu *menu, Collection *collection, int icon)
+static void move_to_collection_menu_draw(Menu *menu,
+                                         Collection *collection,
+                                         int icon,
+                                         const bool is_scene_collection = false)
 {
   ui::Layout &layout = *menu->layout;
   bool is_move = ELEM(StringRefNull(menu->type->idname),
@@ -2418,23 +2391,26 @@ static void move_to_collection_menu_draw(Menu *menu, Collection *collection, int
 
   layout.operator_context_set(wm::OpCallContext::InvokeDefault);
 
+  if (!is_scene_collection) {
+    PointerRNA op_ptr = layout.op(
+        ot, is_move ? IFACE_("Move Inside") : IFACE_("Link Inside"), ICON_NONE);
+    RNA_int_set(&op_ptr, "collection_uid", collection->id.session_uid);
+    layout.separator();
+  }
+
   PointerRNA op_ptr = layout.op(
       ot, CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "New Collection"), ICON_ADD);
   RNA_int_set(&op_ptr, "collection_uid", collection->id.session_uid);
   RNA_boolean_set(&op_ptr, "is_new", true);
-  layout.separator();
 
-  op_ptr = layout.op(ot, BKE_collection_ui_name_get(collection), icon);
-  RNA_int_set(&op_ptr, "collection_uid", collection->id.session_uid);
+  if (is_scene_collection) {
+    layout.separator();
+    op_ptr = layout.op(ot, BKE_collection_ui_name_get(collection), icon);
+    RNA_int_set(&op_ptr, "collection_uid", collection->id.session_uid);
+  }
 
-  LISTBASE_FOREACH (CollectionChild *, child, &collection->children) {
-    collection = child->collection;
-    if (BLI_listbase_is_empty(&collection->children)) {
-      op_ptr = layout.op(
-          ot, BKE_collection_ui_name_get(collection), ui::icon_color_from_collection(collection));
-      RNA_int_set(&op_ptr, "collection_uid", collection->id.session_uid);
-      continue;
-    }
+  for (CollectionChild &child : collection->children) {
+    collection = child.collection;
     const PointerRNA ptr = RNA_id_pointer_create(&collection->id);
     layout.context_ptr_set("collection", &ptr);
     layout.menu(is_move ? "OBJECT_MT_move_to_collection_recursive" :
@@ -2447,7 +2423,7 @@ static void move_to_collection_menu_draw(Menu *menu, Collection *collection, int
 static void move_to_collection_recursive_menu_draw(const bContext * /*C*/, Menu *menu)
 {
   ui::Layout &layout = *menu->layout;
-  const PointerRNA *ptr = layout.context_ptr_get("collection", &RNA_Collection);
+  const PointerRNA *ptr = layout.context_ptr_get("collection", RNA_Collection);
   Collection *collection = ptr ? ptr->data_as<Collection>() : nullptr;
   if (!collection) {
     return;
@@ -2467,13 +2443,13 @@ static void move_to_collection_menu_draw(const bContext *C, Menu *menu)
     RNA_string_set(&op_ptr, "menu_idname", menu->type->idname);
     layout.separator();
   }
-  move_to_collection_menu_draw(menu, scene->master_collection, ICON_SCENE_DATA);
+  move_to_collection_menu_draw(menu, scene->master_collection, ICON_SCENE_DATA, true);
 }
 
 void move_to_collection_menu_register()
 {
   /* Add recursive sub-menu type, to avoid each sub-menu from showing the main menu shortcut. */
-  MenuType *mt = MEM_callocN<MenuType>("OBJECT_MT_move_to_collection_recursive");
+  MenuType *mt = MEM_new_zeroed<MenuType>("OBJECT_MT_move_to_collection_recursive");
   STRNCPY_UTF8(mt->idname, "OBJECT_MT_move_to_collection_recursive");
   STRNCPY_UTF8(mt->label, N_("Move to Collection Recursive"));
   STRNCPY_UTF8(mt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
@@ -2481,7 +2457,7 @@ void move_to_collection_menu_register()
   mt->flag = MenuTypeFlag::ContextDependent;
   WM_menutype_add(mt);
 
-  mt = MEM_callocN<MenuType>("OBJECT_MT_move_to_collection");
+  mt = MEM_new_zeroed<MenuType>("OBJECT_MT_move_to_collection");
   STRNCPY_UTF8(mt->idname, "OBJECT_MT_move_to_collection");
   STRNCPY_UTF8(mt->label, N_("Move to Collection"));
   STRNCPY_UTF8(mt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
@@ -2493,7 +2469,7 @@ void move_to_collection_menu_register()
 void link_to_collection_menu_register()
 {
   /* Add recursive sub-menu type, to avoid each sub-menu from showing the main menu shortcut. */
-  MenuType *mt = MEM_callocN<MenuType>("OBJECT_MT_link_to_collection_recursive");
+  MenuType *mt = MEM_new_zeroed<MenuType>("OBJECT_MT_link_to_collection_recursive");
   STRNCPY_UTF8(mt->idname, "OBJECT_MT_link_to_collection_recursive");
   STRNCPY_UTF8(mt->label, N_("Link to Collection Recursive"));
   STRNCPY_UTF8(mt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
@@ -2501,7 +2477,7 @@ void link_to_collection_menu_register()
   mt->flag = MenuTypeFlag::ContextDependent;
   WM_menutype_add(mt);
 
-  mt = MEM_callocN<MenuType>("OBJECT_MT_link_to_collection");
+  mt = MEM_new_zeroed<MenuType>("OBJECT_MT_link_to_collection");
   STRNCPY_UTF8(mt->idname, "OBJECT_MT_link_to_collection");
   STRNCPY_UTF8(mt->label, N_("Link to Collection"));
   STRNCPY_UTF8(mt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);

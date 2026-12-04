@@ -19,16 +19,19 @@
 
 #include "DNA_scene_types.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_vector.h"
-#include "BLI_task.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_task_c.hh"
 
 #include "bmesh.hh"
+#include "bmesh_iterators_parallel.hh"
 #include "bmesh_query_uv.hh"
 #include "bmesh_structure.hh"
 
 /* For '_FLAG_OVERLAP'. */
 #include "bmesh_private.hh"
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Recounting total selection.
@@ -43,7 +46,7 @@ static void recount_totsels_range_vert_func(void * /*userdata*/,
                                             const TaskParallelTLS *__restrict tls)
 {
   SelectionCountChunkData *count = static_cast<SelectionCountChunkData *>(tls->userdata_chunk);
-  const BMVert *eve = (const BMVert *)iter;
+  const BMVert *eve = reinterpret_cast<const BMVert *>(iter);
   if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
     count->selection_len += 1;
   }
@@ -54,7 +57,7 @@ static void recount_totsels_range_edge_func(void * /*userdata*/,
                                             const TaskParallelTLS *__restrict tls)
 {
   SelectionCountChunkData *count = static_cast<SelectionCountChunkData *>(tls->userdata_chunk);
-  const BMEdge *eed = (const BMEdge *)iter;
+  const BMEdge *eed = reinterpret_cast<const BMEdge *>(iter);
   if (BM_elem_flag_test(eed, BM_ELEM_SELECT)) {
     count->selection_len += 1;
   }
@@ -65,7 +68,7 @@ static void recount_totsels_range_face_func(void * /*userdata*/,
                                             const TaskParallelTLS *__restrict tls)
 {
   SelectionCountChunkData *count = static_cast<SelectionCountChunkData *>(tls->userdata_chunk);
-  const BMFace *efa = (const BMFace *)iter;
+  const BMFace *efa = reinterpret_cast<const BMFace *>(iter);
   if (BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
     count->selection_len += 1;
   }
@@ -330,7 +333,7 @@ static void bm_mesh_select_mode_flush_vert_to_edge_iter_fn(void * /*userdata*/,
 {
   SelectionFlushChunkData *chunk_data = static_cast<SelectionFlushChunkData *>(
       tls->userdata_chunk);
-  BMEdge *e = (BMEdge *)iter;
+  BMEdge *e = reinterpret_cast<BMEdge *>(iter);
   const bool is_selected = BM_elem_flag_test(e, BM_ELEM_SELECT);
   const bool is_hidden = BM_elem_flag_test(e, BM_ELEM_HIDDEN);
   if (!is_hidden &&
@@ -351,7 +354,7 @@ static void bm_mesh_select_mode_flush_edge_to_face_iter_fn(void * /*userdata*/,
 {
   SelectionFlushChunkData *chunk_data = static_cast<SelectionFlushChunkData *>(
       tls->userdata_chunk);
-  BMFace *f = (BMFace *)iter;
+  BMFace *f = reinterpret_cast<BMFace *>(iter);
   BMLoop *l_iter;
   BMLoop *l_first;
   const bool is_selected = BM_elem_flag_test(f, BM_ELEM_SELECT);
@@ -833,7 +836,7 @@ void BM_mesh_select_mode_set(BMesh *bm, int selectmode)
 
     BM_ITER_MESH (ele, &iter, bm, BM_EDGES_OF_MESH) {
       if (BM_elem_flag_test(ele, BM_ELEM_SELECT)) {
-        BM_edge_select_set(bm, (BMEdge *)ele, true);
+        BM_edge_select_set(bm, reinterpret_cast<BMEdge *>(ele), true);
       }
     }
     BM_mesh_select_mode_flush(bm);
@@ -847,7 +850,7 @@ void BM_mesh_select_mode_set(BMesh *bm, int selectmode)
 #endif
     BM_ITER_MESH (ele, &iter, bm, BM_FACES_OF_MESH) {
       if (BM_elem_flag_test(ele, BM_ELEM_SELECT)) {
-        BM_face_select_set(bm, (BMFace *)ele, true);
+        BM_face_select_set(bm, reinterpret_cast<BMFace *>(ele), true);
       }
     }
     BM_mesh_select_mode_flush(bm);
@@ -923,13 +926,13 @@ void BM_elem_select_set(BMesh *bm, BMElem *ele, const bool select)
 {
   switch (ele->head.htype) {
     case BM_VERT:
-      BM_vert_select_set(bm, (BMVert *)ele, select);
+      BM_vert_select_set(bm, reinterpret_cast<BMVert *>(ele), select);
       break;
     case BM_EDGE:
-      BM_edge_select_set(bm, (BMEdge *)ele, select);
+      BM_edge_select_set(bm, reinterpret_cast<BMEdge *>(ele), select);
       break;
     case BM_FACE:
-      BM_face_select_set(bm, (BMFace *)ele, select);
+      BM_face_select_set(bm, reinterpret_cast<BMFace *>(ele), select);
       break;
     default:
       BLI_assert(0);
@@ -971,10 +974,10 @@ BMFace *BM_mesh_active_face_get(BMesh *bm, const bool is_sloppy, const bool is_s
     BMEditSelection *ese;
 
     /* Find the latest non-hidden face from the BMEditSelection */
-    ese = static_cast<BMEditSelection *>(bm->selected.last);
+    ese = bm->selected.last();
     for (; ese; ese = ese->prev) {
       if (ese->htype == BM_FACE) {
-        f = (BMFace *)ese->ele;
+        f = reinterpret_cast<BMFace *>(ese->ele);
 
         if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
           f = nullptr;
@@ -1002,11 +1005,11 @@ BMFace *BM_mesh_active_face_get(BMesh *bm, const bool is_sloppy, const bool is_s
 
 BMEdge *BM_mesh_active_edge_get(BMesh *bm)
 {
-  if (bm->selected.last) {
-    BMEditSelection *ese = static_cast<BMEditSelection *>(bm->selected.last);
+  if (bm->selected.last()) {
+    BMEditSelection *ese = bm->selected.last();
 
     if (ese && ese->htype == BM_EDGE) {
-      return (BMEdge *)ese->ele;
+      return reinterpret_cast<BMEdge *>(ese->ele);
     }
   }
 
@@ -1015,11 +1018,11 @@ BMEdge *BM_mesh_active_edge_get(BMesh *bm)
 
 BMVert *BM_mesh_active_vert_get(BMesh *bm)
 {
-  if (bm->selected.last) {
-    BMEditSelection *ese = static_cast<BMEditSelection *>(bm->selected.last);
+  if (bm->selected.last()) {
+    BMEditSelection *ese = bm->selected.last();
 
     if (ese && ese->htype == BM_VERT) {
-      return (BMVert *)ese->ele;
+      return reinterpret_cast<BMVert *>(ese->ele);
     }
   }
 
@@ -1028,8 +1031,8 @@ BMVert *BM_mesh_active_vert_get(BMesh *bm)
 
 BMElem *BM_mesh_active_elem_get(BMesh *bm)
 {
-  if (bm->selected.last) {
-    BMEditSelection *ese = static_cast<BMEditSelection *>(bm->selected.last);
+  if (bm->selected.last()) {
+    BMEditSelection *ese = bm->selected.last();
 
     if (ese) {
       return ese->ele;
@@ -1042,15 +1045,15 @@ BMElem *BM_mesh_active_elem_get(BMesh *bm)
 void BM_editselection_center(BMEditSelection *ese, float r_center[3])
 {
   if (ese->htype == BM_VERT) {
-    BMVert *eve = (BMVert *)ese->ele;
+    BMVert *eve = reinterpret_cast<BMVert *>(ese->ele);
     copy_v3_v3(r_center, eve->co);
   }
   else if (ese->htype == BM_EDGE) {
-    BMEdge *eed = (BMEdge *)ese->ele;
+    BMEdge *eed = reinterpret_cast<BMEdge *>(ese->ele);
     mid_v3_v3v3(r_center, eed->v1->co, eed->v2->co);
   }
   else if (ese->htype == BM_FACE) {
-    BMFace *efa = (BMFace *)ese->ele;
+    BMFace *efa = reinterpret_cast<BMFace *>(ese->ele);
     BM_face_calc_center_median(efa, r_center);
   }
 }
@@ -1058,11 +1061,11 @@ void BM_editselection_center(BMEditSelection *ese, float r_center[3])
 void BM_editselection_normal(BMEditSelection *ese, float r_normal[3])
 {
   if (ese->htype == BM_VERT) {
-    BMVert *eve = (BMVert *)ese->ele;
+    BMVert *eve = reinterpret_cast<BMVert *>(ese->ele);
     copy_v3_v3(r_normal, eve->no);
   }
   else if (ese->htype == BM_EDGE) {
-    BMEdge *eed = (BMEdge *)ese->ele;
+    BMEdge *eed = reinterpret_cast<BMEdge *>(ese->ele);
     float plane[3]; /* need a plane to correct the normal */
     float vec[3];   /* temp vec storage */
 
@@ -1078,7 +1081,7 @@ void BM_editselection_normal(BMEditSelection *ese, float r_normal[3])
     normalize_v3(r_normal);
   }
   else if (ese->htype == BM_FACE) {
-    BMFace *efa = (BMFace *)ese->ele;
+    BMFace *efa = reinterpret_cast<BMFace *>(ese->ele);
     copy_v3_v3(r_normal, efa->no);
   }
 }
@@ -1086,7 +1089,7 @@ void BM_editselection_normal(BMEditSelection *ese, float r_normal[3])
 void BM_editselection_plane(BMEditSelection *ese, float r_plane[3])
 {
   if (ese->htype == BM_VERT) {
-    BMVert *eve = (BMVert *)ese->ele;
+    BMVert *eve = reinterpret_cast<BMVert *>(ese->ele);
     float vec[3] = {0.0f, 0.0f, 0.0f};
 
     if (ese->prev) { /* use previously selected data to make a useful vertex plane */
@@ -1112,7 +1115,7 @@ void BM_editselection_plane(BMEditSelection *ese, float r_plane[3])
     normalize_v3(r_plane);
   }
   else if (ese->htype == BM_EDGE) {
-    BMEdge *eed = (BMEdge *)ese->ele;
+    BMEdge *eed = reinterpret_cast<BMEdge *>(ese->ele);
 
     if (BM_edge_is_boundary(eed)) {
       sub_v3_v3v3(r_plane, eed->l->v->co, eed->l->next->v->co);
@@ -1134,16 +1137,16 @@ void BM_editselection_plane(BMEditSelection *ese, float r_plane[3])
     normalize_v3(r_plane);
   }
   else if (ese->htype == BM_FACE) {
-    BMFace *efa = (BMFace *)ese->ele;
+    BMFace *efa = reinterpret_cast<BMFace *>(ese->ele);
     BM_face_calc_tangent_auto(efa, r_plane);
   }
 }
 
 static BMEditSelection *bm_select_history_create(BMHeader *ele)
 {
-  BMEditSelection *ese = MEM_callocN<BMEditSelection>("BMEdit Selection");
+  BMEditSelection *ese = MEM_new_zeroed<BMEditSelection>("BMEdit Selection");
   ese->htype = ele->htype;
-  ese->ele = (BMElem *)ele;
+  ese->ele = reinterpret_cast<BMElem *>(ele);
   return ese;
 }
 
@@ -1207,14 +1210,14 @@ void _bm_select_history_store_after(BMesh *bm, BMEditSelection *ese_ref, BMHeade
 
 void BM_select_history_clear(BMesh *bm)
 {
-  BLI_freelistN(&bm->selected);
+  bm->selected.free_no_destruct();
 }
 
 void BM_select_history_validate(BMesh *bm)
 {
   BMEditSelection *ese, *ese_next;
 
-  for (ese = static_cast<BMEditSelection *>(bm->selected.first); ese; ese = ese_next) {
+  for (ese = bm->selected.first(); ese; ese = ese_next) {
     ese_next = ese->next;
     if (!BM_elem_flag_test(ese->ele, BM_ELEM_SELECT)) {
       BLI_freelinkN(&(bm->selected), ese);
@@ -1225,8 +1228,8 @@ void BM_select_history_validate(BMesh *bm)
 char BM_select_history_htype_all(const BMesh *bm)
 {
   char htype_selected = 0;
-  LISTBASE_FOREACH (const BMEditSelection *, ese, &bm->selected) {
-    htype_selected |= ese->htype;
+  for (const BMEditSelection &ese : bm->selected) {
+    htype_selected |= ese.htype;
     /* Early exit if all types found. */
     if (htype_selected == (BM_VERT | BM_EDGE | BM_FACE)) {
       break;
@@ -1237,7 +1240,7 @@ char BM_select_history_htype_all(const BMesh *bm)
 
 bool BM_select_history_active_get(BMesh *bm, BMEditSelection *ese)
 {
-  BMEditSelection *ese_last = static_cast<BMEditSelection *>(bm->selected.last);
+  BMEditSelection *ese_last = bm->selected.last();
   BMFace *efa = BM_mesh_active_face_get(bm, false, true);
 
   ese->next = ese->prev = nullptr;
@@ -1246,7 +1249,7 @@ bool BM_select_history_active_get(BMesh *bm, BMEditSelection *ese)
     /* If there is an active face, use it over the last selected face. */
     if (ese_last->htype == BM_FACE) {
       if (efa) {
-        ese->ele = (BMElem *)efa;
+        ese->ele = reinterpret_cast<BMElem *>(efa);
       }
       else {
         ese->ele = ese_last->ele;
@@ -1260,7 +1263,7 @@ bool BM_select_history_active_get(BMesh *bm, BMEditSelection *ese)
   }
   else if (efa) {
     /* no edit-selection, fall back to active face */
-    ese->ele = (BMElem *)efa;
+    ese->ele = reinterpret_cast<BMElem *>(efa);
     ese->htype = BM_FACE;
   }
   else {
@@ -1271,40 +1274,40 @@ bool BM_select_history_active_get(BMesh *bm, BMEditSelection *ese)
   return true;
 }
 
-GHash *BM_select_history_map_create(BMesh *bm)
+Map<BMElem *, BMEditSelection *> BM_select_history_map_create(BMesh *bm)
 {
-  if (BLI_listbase_is_empty(&bm->selected)) {
-    return nullptr;
+  Map<BMElem *, BMEditSelection *> map;
+
+  if (bm->selected.is_empty()) {
+    return map;
   }
 
-  GHash *map = BLI_ghash_ptr_new(__func__);
-
-  LISTBASE_FOREACH (BMEditSelection *, ese, &bm->selected) {
-    BLI_ghash_insert(map, ese->ele, ese);
+  for (BMEditSelection &ese : bm->selected) {
+    map.add_new(ese.ele, &ese);
   }
 
   return map;
 }
 
 void BM_select_history_merge_from_targetmap(BMesh *bm,
-                                            blender::Map<void *, void *> *vert_map,
-                                            blender::Map<void *, void *> *edge_map,
-                                            blender::Map<void *, void *> *face_map,
+                                            Map<void *, void *> *vert_map,
+                                            Map<void *, void *> *edge_map,
+                                            Map<void *, void *> *face_map,
                                             const bool use_chain)
 {
 
 #ifndef NDEBUG
-  LISTBASE_FOREACH (BMEditSelection *, ese, &bm->selected) {
-    BLI_assert(BM_ELEM_API_FLAG_TEST(ese->ele, _FLAG_OVERLAP) == 0);
+  for (BMEditSelection &ese : bm->selected) {
+    BLI_assert(BM_ELEM_API_FLAG_TEST(ese.ele, _FLAG_OVERLAP) == 0);
   }
 #endif
 
-  LISTBASE_FOREACH (BMEditSelection *, ese, &bm->selected) {
-    BM_ELEM_API_FLAG_ENABLE(ese->ele, _FLAG_OVERLAP);
+  for (BMEditSelection &ese : bm->selected) {
+    BM_ELEM_API_FLAG_ENABLE(ese.ele, _FLAG_OVERLAP);
 
     /* Only loop when (use_chain == true). */
-    blender::Map<void *, void *> *map = nullptr;
-    switch (ese->ele->head.htype) {
+    Map<void *, void *> *map = nullptr;
+    switch (ese.ele->head.htype) {
       case BM_VERT:
         map = vert_map;
         break;
@@ -1319,7 +1322,7 @@ void BM_select_history_merge_from_targetmap(BMesh *bm,
         break;
     }
     if (map != nullptr) {
-      BMElem *ele_dst = ese->ele;
+      BMElem *ele_dst = ese.ele;
       while (true) {
         BMElem *ele_dst_next = static_cast<BMElem *>(map->lookup_default(ele_dst, nullptr));
         BLI_assert(ele_dst != ele_dst_next);
@@ -1328,7 +1331,7 @@ void BM_select_history_merge_from_targetmap(BMesh *bm,
         }
         ele_dst = ele_dst_next;
         /* Break loop on circular reference (should never happen). */
-        if (UNLIKELY(ele_dst == ese->ele)) {
+        if (ele_dst == ese.ele) [[unlikely]] {
           BLI_assert(0);
           break;
         }
@@ -1336,14 +1339,12 @@ void BM_select_history_merge_from_targetmap(BMesh *bm,
           break;
         }
       }
-      ese->ele = ele_dst;
+      ese.ele = ele_dst;
     }
   }
 
   /* Remove overlapping duplicates. */
-  for (BMEditSelection *ese = static_cast<BMEditSelection *>(bm->selected.first), *ese_next; ese;
-       ese = ese_next)
-  {
+  for (BMEditSelection *ese = bm->selected.first(), *ese_next; ese; ese = ese_next) {
     ese_next = ese->next;
     if (BM_ELEM_API_FLAG_TEST(ese->ele, _FLAG_OVERLAP)) {
       BM_ELEM_API_FLAG_DISABLE(ese->ele, _FLAG_OVERLAP);
@@ -1401,7 +1402,7 @@ void BM_mesh_elem_hflag_disable_test(BMesh *bm,
         ele = static_cast<BMElem *>(BM_iter_new(&iter, bm, iter_types[i], nullptr));
         for (; ele; ele = static_cast<BMElem *>(BM_iter_step(&iter))) {
 
-          if (UNLIKELY(respecthide && BM_elem_flag_test(ele, BM_ELEM_HIDDEN))) {
+          if (respecthide && BM_elem_flag_test(ele, BM_ELEM_HIDDEN)) [[unlikely]] {
             /* pass */
           }
           else if (!hflag_test || BM_elem_flag_test(ele, hflag_test)) {
@@ -1455,7 +1456,7 @@ void BM_mesh_elem_hflag_enable_test(BMesh *bm,
       ele = static_cast<BMElem *>(BM_iter_new(&iter, bm, iter_types[i], nullptr));
       for (; ele; ele = static_cast<BMElem *>(BM_iter_step(&iter))) {
 
-        if (UNLIKELY(respecthide && BM_elem_flag_test(ele, BM_ELEM_HIDDEN))) {
+        if (respecthide && BM_elem_flag_test(ele, BM_ELEM_HIDDEN)) [[unlikely]] {
           /* pass */
         }
         else if (!hflag_test || BM_elem_flag_test(ele, hflag_test)) {
@@ -1612,24 +1613,26 @@ void _bm_elem_hide_set(BMesh *bm, BMHeader *head, const bool hide)
   switch (head->htype) {
     case BM_VERT:
       if (hide) {
-        BM_vert_select_set(bm, (BMVert *)head, false);
+        BM_vert_select_set(bm, reinterpret_cast<BMVert *>(head), false);
       }
-      BM_vert_hide_set((BMVert *)head, hide);
+      BM_vert_hide_set(reinterpret_cast<BMVert *>(head), hide);
       break;
     case BM_EDGE:
       if (hide) {
-        BM_edge_select_set(bm, (BMEdge *)head, false);
+        BM_edge_select_set(bm, reinterpret_cast<BMEdge *>(head), false);
       }
-      BM_edge_hide_set((BMEdge *)head, hide);
+      BM_edge_hide_set(reinterpret_cast<BMEdge *>(head), hide);
       break;
     case BM_FACE:
       if (hide) {
-        BM_face_select_set(bm, (BMFace *)head, false);
+        BM_face_select_set(bm, reinterpret_cast<BMFace *>(head), false);
       }
-      BM_face_hide_set((BMFace *)head, hide);
+      BM_face_hide_set(reinterpret_cast<BMFace *>(head), hide);
       break;
     default:
       BMESH_ASSERT(0);
       break;
   }
 }
+
+}  // namespace blender

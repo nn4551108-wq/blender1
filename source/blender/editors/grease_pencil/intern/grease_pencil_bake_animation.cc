@@ -8,7 +8,7 @@
 
 #include <fmt/format.h>
 
-#include "ANIM_action_legacy.hh"
+#include "ANIM_animdata.hh"
 
 #include "BKE_anim_data.hh"
 #include "BKE_context.hh"
@@ -17,7 +17,7 @@
 #include "BKE_material.hh"
 #include "BKE_scene.hh"
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_set.hh"
 
@@ -35,7 +35,9 @@
 
 #include "WM_types.hh"
 
-namespace blender::ed::greasepencil {
+namespace blender {
+
+namespace ed::greasepencil {
 static void ensure_valid_frame_end(Main * /*main*/, Scene * /*scene*/, PointerRNA *ptr)
 {
   const int frame_start = RNA_int_get(ptr, "frame_start");
@@ -72,7 +74,7 @@ static wmOperatorStatus bake_grease_pencil_animation_invoke(bContext *C,
       C, op, 250, IFACE_("Bake Object Transform to Grease Pencil"), IFACE_("Bake"));
 }
 
-static Vector<Object *> get_bake_targets(bContext &C, Depsgraph &depsgraph, Scene &scene)
+static Vector<Object *> get_bake_targets(bContext &C, Depsgraph &depsgraph)
 {
   Vector<Object *> bake_targets;
   Object *active_object = CTX_data_active_object(&C);
@@ -83,7 +85,7 @@ static Vector<Object *> get_bake_targets(bContext &C, Depsgraph &depsgraph, Scen
     bake_targets.append(active_object);
   }
   else if (active_object->type == OB_EMPTY) {
-    object_duplilist(&depsgraph, &scene, active_object, nullptr, duplilist);
+    object_duplilist(&depsgraph, active_object, nullptr, duplilist);
     for (DupliObject &duplicate_object : duplilist) {
       if (duplicate_object.ob->type != OB_GREASE_PENCIL) {
         continue;
@@ -103,7 +105,7 @@ static Vector<Object *> get_bake_targets(bContext &C, Depsgraph &depsgraph, Scen
       bake_targets.append(object);
     }
     else if (object->type == OB_EMPTY) {
-      object_duplilist(&depsgraph, &scene, active_object, nullptr, duplilist);
+      object_duplilist(&depsgraph, active_object, nullptr, duplilist);
       for (DupliObject &duplicate_object : duplilist) {
         if (duplicate_object.ob->type != OB_GREASE_PENCIL) {
           continue;
@@ -123,7 +125,7 @@ static Set<int> get_selected_object_keyframes(Span<Object *> bake_targets)
   Set<int> keyframes;
   for (Object *bake_target : bake_targets) {
     AnimData *adt = BKE_animdata_from_id(&bake_target->id);
-    for (FCurve *fcurve : blender::animrig::legacy::fcurves_for_assigned_action(adt)) {
+    for (FCurve *fcurve : animrig::fcurves_for_assigned_action(adt)) {
       for (const int i : IndexRange(fcurve->totvert)) {
         BezTriple bezt = fcurve->bezt[i];
         if (bezt.f2 & SELECT) {
@@ -156,12 +158,12 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
 
   const bool only_selected = RNA_boolean_get(op->ptr, "only_selected");
   const int frame_offset = RNA_int_get(op->ptr, "frame_target") - frame_start;
-  const ReprojectMode reproject_mode = ReprojectMode(RNA_enum_get(op->ptr, "project_type"));
+  const ReprojectMode reproject_mode = RNA_enum_get<ReprojectMode>(op->ptr, "project_type");
 
   View3D *v3d = CTX_wm_view3d(C);
   ARegion *region = CTX_wm_region(C);
 
-  Vector<Object *> bake_targets = get_bake_targets(*C, depsgraph, scene);
+  Vector<Object *> bake_targets = get_bake_targets(*C, depsgraph);
 
   uint8_t local_view_bits = (v3d && v3d->localvd) ? v3d->local_view_uid : 0;
   Object *target_object = object::add_type(
@@ -171,7 +173,7 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
 
   WM_cursor_wait(true);
 
-  GreasePencil &target = *static_cast<GreasePencil *>(target_object->data);
+  GreasePencil &target = *id_cast<GreasePencil *>(target_object->data);
   Object *target_object_eval = DEG_get_evaluated(&depsgraph, target_object);
 
   std::optional<Set<int>> keyframes;
@@ -195,11 +197,9 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
 
     for (Object *source_object : bake_targets) {
       Object *source_object_eval = DEG_get_evaluated(&depsgraph, source_object);
-      GreasePencil &source_eval_grease_pencil = *static_cast<GreasePencil *>(
-          source_object_eval->data);
-      const float4x4 to_target = source_object_eval->object_to_world() * target_imat;
-
+      GreasePencil &source_eval_grease_pencil = *id_cast<GreasePencil *>(source_object_eval->data);
       for (const Layer *source_layer : source_eval_grease_pencil.layers()) {
+        const float4x4 to_target = target_imat * source_layer->to_world_space(*source_object_eval);
         std::string layer_name = fmt::format(
             "{}_{}", source_object->id.name + 2, source_layer->name());
         TreeNode *node = target.find_node_by_name(layer_name);
@@ -231,7 +231,7 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
             "material_index", bke::AttrDomain::Curve, 0);
         bke::CurvesGeometry &target_strokes = target_drawing.strokes_for_write();
         bke::SpanAttributeWriter<int> target_material_indices =
-            target_strokes.attributes_for_write().lookup_or_add_for_write_span<int>(
+            target_strokes.attributes_for_write().ensure_for_write_span<int>(
                 "material_index", bke::AttrDomain::Curve);
 
         for (const int i : target_drawing.strokes().curves_range()) {
@@ -362,10 +362,12 @@ static void GREASE_PENCIL_OT_bake_grease_pencil_animation(wmOperatorType *ot)
                "Projection Type",
                "");
 }
-}  // namespace blender::ed::greasepencil
+}  // namespace ed::greasepencil
 
 void ED_operatortypes_grease_pencil_bake_animation()
 {
   using namespace blender::ed::greasepencil;
   WM_operatortype_append(GREASE_PENCIL_OT_bake_grease_pencil_animation);
 }
+
+}  // namespace blender

@@ -30,6 +30,7 @@
 // clang-format on
 
 #include "util/guiding.h"  // IWYU pragma: keep
+#include "util/list.h"
 #include "util/unique_ptr.h"
 
 CCL_NAMESPACE_BEGIN
@@ -37,9 +38,10 @@ CCL_NAMESPACE_BEGIN
 class CPUDevice : public Device {
  public:
   KernelGlobalsCPU kernel_globals;
+  vector<ThreadKernelGlobalsCPU> kernel_thread_globals_;
 
-  device_vector<TextureInfo> texture_info;
-  bool need_texture_info;
+  unique_ptr<device_vector<KernelImageInfo>> image_info;
+  list<unique_ptr<device_vector<KernelImageInfo>>> old_image_infos;
 
 #ifdef WITH_OSL
   OSLGlobals osl_globals;
@@ -59,11 +61,7 @@ class CPUDevice : public Device {
   CPUDevice(const DeviceInfo &info_, Stats &stats_, Profiler &profiler_, bool headless_);
   ~CPUDevice() override;
 
-  BVHLayoutMask get_bvh_layout_mask(uint /*kernel_features*/) const override;
-
-  /* Returns true if the texture info was copied to the device (meaning, some more
-   * re-initialization might be needed). */
-  bool load_texture_info();
+  BVHLayoutMask get_bvh_layout_mask(uint64_t kernel_features) const override;
 
   void mem_alloc(device_memory &mem) override;
   void mem_copy_to(device_memory &mem) override;
@@ -72,6 +70,7 @@ class CPUDevice : public Device {
       device_memory &mem, const size_t y, size_t w, const size_t h, size_t elem) override;
   void mem_zero(device_memory &mem) override;
   void mem_free(device_memory &mem) override;
+  void mem_or_from_device(device_memory &mem) override;
   device_ptr mem_alloc_sub_ptr(device_memory &mem, const size_t offset, size_t /*size*/) override;
 
   void const_copy_to(const char *name, void *host, const size_t size) override;
@@ -79,19 +78,23 @@ class CPUDevice : public Device {
   void global_alloc(device_memory &mem);
   void global_free(device_memory &mem);
 
-  void tex_alloc(device_texture &mem);
-  void tex_free(device_texture &mem);
+  void image_alloc(device_image &mem);
+  void image_free(device_image &mem);
+
+  bool has_unified_image_memory_all() const override;
 
   void build_bvh(BVH *bvh, Progress &progress, bool refit) override;
 
   void *get_guiding_device() const override;
 
-  void get_cpu_kernel_thread_globals(
-      vector<ThreadKernelGlobalsCPU> &kernel_thread_globals) override;
+  vector<ThreadKernelGlobalsCPU> *acquire_cpu_kernel_thread_globals() override;
+  void release_cpu_kernel_thread_globals() override;
   OSLGlobals *get_cpu_osl_memory() override;
+  void set_image_cache_func(KernelImageLoadRequestedCPU image_load_requested_cpu,
+                            KernelImageLoadRequestedGPU image_load_requested_gpu) override;
 
  protected:
-  bool load_kernels(uint /*kernel_features*/) override;
+  bool load_kernels(uint64_t kernel_features) override;
 };
 
 CCL_NAMESPACE_END

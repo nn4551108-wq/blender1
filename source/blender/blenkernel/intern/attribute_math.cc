@@ -2,10 +2,18 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
+#include <algorithm>
+
 #include "BLI_array_utils.hh"
 #include "BLI_math_euler.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_quaternion.hh"
+
+#include "PRF_profile.hh"
 
 #include "BKE_attribute_math.hh"
 
@@ -87,7 +95,7 @@ ColorGeometry4fMixer::ColorGeometry4fMixer(MutableSpan<ColorGeometry4f> buffer,
     : buffer_(buffer), default_color_(default_color), total_weights_(buffer.size(), 0.0f)
 {
   const ColorGeometry4f zero{0.0f, 0.0f, 0.0f, 0.0f};
-  mask.foreach_index([&](const int64_t i) { buffer_[i] = zero; });
+  index_mask::masked_fill(buffer_, zero, mask);
 }
 
 void ColorGeometry4fMixer::set(const int64_t index,
@@ -151,7 +159,7 @@ ColorGeometry4bMixer::ColorGeometry4bMixer(MutableSpan<ColorGeometry4b> buffer,
       accumulation_buffer_(buffer.size(), float4(0, 0, 0, 0))
 {
   const ColorGeometry4b zero{0, 0, 0, 0};
-  mask.foreach_index([&](const int64_t i) { buffer_[i] = zero; });
+  index_mask::masked_fill(buffer_, zero, mask);
 }
 
 void ColorGeometry4bMixer::ColorGeometry4bMixer::set(int64_t index,
@@ -182,6 +190,7 @@ void ColorGeometry4bMixer::finalize()
 
 void ColorGeometry4bMixer::finalize(const IndexMask &mask)
 {
+  PRF_scope_with_name("ColorGeometry4bMixer::finalize", ProfileCategory::Default);
   mask.foreach_index([&](const int64_t i) {
     const float weight = total_weights_[i];
     const float4 &accum_value = accumulation_buffer_[i];
@@ -241,6 +250,7 @@ void float4x4Mixer::finalize()
 
 void float4x4Mixer::finalize(const IndexMask &mask)
 {
+  PRF_scope_with_name("float4x4Mixer::finalize", ProfileCategory::Default);
   mask.foreach_index([&](const int64_t i) {
     const float weight = total_weights_[i];
     if (weight > 0.0f) {
@@ -256,61 +266,132 @@ void float4x4Mixer::finalize(const IndexMask &mask)
   });
 }
 
-void gather(const GSpan src, const Span<int> map, GMutableSpan dst)
+float4x4 mix_indices(const Span<float4x4> src, const Span<int> indices)
 {
-  attribute_math::convert_to_static_type(src.type(), [&](auto dummy) {
-    using T = decltype(dummy);
-    array_utils::gather(src.typed<T>(), map, dst.typed<T>());
+  if (indices.is_empty()) {
+    return float4x4::identity();
+  }
+  float3 location_accum(0);
+  float3 expmap_accum(0);
+  float3 scale_accum(0);
+  for (const int i : indices) {
+    float3 location;
+    math::Quaternion rotation;
+    float3 scale;
+    math::to_loc_rot_scale_safe<true>(src[i], location, rotation, scale);
+    location_accum += location;
+    expmap_accum += rotation.expmap();
+    scale_accum += scale;
+  }
+
+  const float weight_inv = math::rcp(float(indices.size()));
+  return math::from_loc_rot_scale<float4x4>(location_accum * weight_inv,
+                                            math::Quaternion::expmap(expmap_accum * weight_inv),
+                                            scale_accum * weight_inv);
+}
+
+template<typename T>
+void mix_groups(const Span<T> src,
+                const OffsetIndices<int> groups,
+                const Span<int> all_indices,
+                const IndexMask &dst_mask,
+                MutableSpan<T> dst)
+{
+  PRF_scope_with_name("attribute_math::mix_groups", ProfileCategory::Default);
+  dst_mask.foreach_index([&](const int dst_i, const int group_i) {
+    dst[dst_i] = mix_indices(src, all_indices.slice(groups[group_i]));
   });
 }
 
-void gather(const GVArray &src, const Span<int> map, GMutableSpan dst)
+float4x4 mix_indices(const Span<float4x4> src, const Span<int> indices, const Span<float> weights)
 {
-  attribute_math::convert_to_static_type(src.type(), [&](auto dummy) {
-    using T = decltype(dummy);
-    array_utils::gather(src.typed<T>(), map, dst.typed<T>());
+  float3 location_accum(0);
+  float3 expmap_accum(0);
+  float3 scale_accum(0);
+  float total_weight = 0.0f;
+  for (const int i : indices.index_range()) {
+    const float weight = weights[i];
+    float3 location;
+    math::Quaternion rotation;
+    float3 scale;
+    math::to_loc_rot_scale_safe<true>(src[indices[i]], location, rotation, scale);
+    location_accum += location * weight;
+    expmap_accum += rotation.expmap() * weight;
+    scale_accum += scale * weight;
+    total_weight += weight;
+  }
+
+  if (total_weight == 0.0f) {
+    return float4x4::identity();
+  }
+  const float weight_inv = math::rcp(total_weight);
+  return math::from_loc_rot_scale<float4x4>(location_accum * weight_inv,
+                                            math::Quaternion::expmap(expmap_accum * weight_inv),
+                                            scale_accum * weight_inv);
+}
+
+template<typename T>
+void mix_groups(const Span<T> src,
+                const OffsetIndices<int> groups,
+                const Span<int> all_indices,
+                const Span<float> all_weights,
+                const IndexMask &dst_mask,
+                MutableSpan<T> dst)
+{
+  PRF_scope_with_name("attribute_math::mix_groups", ProfileCategory::Default);
+  dst_mask.foreach_index([&](const int dst_i, const int group_i) {
+    dst[dst_i] = mix_indices(
+        src, all_indices.slice(groups[group_i]), all_weights.slice(groups[group_i]));
   });
 }
 
-void gather_group_to_group(const OffsetIndices<int> src_offsets,
-                           const OffsetIndices<int> dst_offsets,
-                           const IndexMask &selection,
-                           const GSpan src,
-                           GMutableSpan dst)
+void mix_groups(const GSpan src,
+                const OffsetIndices<int> groups,
+                const Span<int> all_indices,
+                const std::optional<Span<float>> all_weights,
+                GMutableSpan dst)
 {
-  attribute_math::convert_to_static_type(src.type(), [&](auto dummy) {
-    using T = decltype(dummy);
-    array_utils::gather_group_to_group(
-        src_offsets, dst_offsets, selection, src.typed<T>(), dst.typed<T>());
-  });
+  BLI_assert(groups.size() == dst.size());
+  mix_groups(src, groups, all_indices, all_weights, IndexMask(dst.size()), dst);
 }
 
-void gather_ranges_to_groups(const Span<IndexRange> src_ranges,
-                             const OffsetIndices<int> dst_offsets,
-                             const GSpan src,
-                             GMutableSpan dst)
+void mix_groups(const GSpan src,
+                const OffsetIndices<int> groups,
+                const Span<int> all_indices,
+                const std::optional<Span<float>> all_weights,
+                const IndexMask &dst_mask,
+                GMutableSpan dst)
 {
-  attribute_math::convert_to_static_type(src.type(), [&](auto dummy) {
-    using T = decltype(dummy);
-    Span<T> src_span = src.typed<T>();
-    MutableSpan<T> dst_span = dst.typed<T>();
+  BLI_assert(groups.size() == dst_mask.size());
+  BLI_assert(groups.total_size() == all_indices.size());
+  BLI_assert(!all_weights || groups.total_size() == all_weights->size());
 
-    threading::parallel_for(src_ranges.index_range(), 512, [&](const IndexRange range) {
-      for (const int i : range) {
-        dst_span.slice(dst_offsets[i]).copy_from(src_span.slice(src_ranges[i]));
-      }
-    });
-  });
-}
-
-void gather_to_groups(const OffsetIndices<int> dst_offsets,
-                      const IndexMask &src_selection,
-                      const GSpan src,
-                      GMutableSpan dst)
-{
-  attribute_math::convert_to_static_type(src.type(), [&](auto dummy) {
-    using T = decltype(dummy);
-    array_utils::gather_to_groups(dst_offsets, src_selection, src.typed<T>(), dst.typed<T>());
+  to_static_type(src.type(), [&]<typename T>() {
+    if constexpr (!std::is_same_v<T, std::string>) {
+      threading::parallel_for(
+          groups.index_range(),
+          2048,
+          [&](const IndexRange range) {
+            const IndexMask dst_mask_slice = dst_mask.slice(range);
+            if (all_weights) {
+              mix_groups(src.typed<T>(),
+                         groups.slice(range),
+                         all_indices,
+                         *all_weights,
+                         dst_mask_slice,
+                         dst.typed<T>());
+            }
+            else {
+              mix_groups(src.typed<T>(),
+                         groups.slice(range),
+                         all_indices,
+                         dst_mask_slice,
+                         dst.typed<T>());
+            }
+          },
+          threading::accumulated_task_sizes(
+              [&](const IndexRange range) { return groups[range].size(); }));
+    }
   });
 }
 

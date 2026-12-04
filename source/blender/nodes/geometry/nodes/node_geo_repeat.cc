@@ -2,8 +2,8 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 
 #include "NOD_geo_repeat.hh"
 #include "NOD_socket.hh"
@@ -26,7 +26,9 @@
 #include "node_geometry_util.hh"
 #include "shader/node_shader_util.hh"
 
-namespace blender::nodes::node_geo_repeat_cc {
+namespace blender {
+
+namespace nodes::node_geo_repeat_cc {
 
 /** Shared between repeat zone input and output node. */
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *current_node_ptr)
@@ -47,7 +49,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *current_
   }
   bNode &output_node = const_cast<bNode &>(*zone->output_node());
   PointerRNA output_node_ptr = RNA_pointer_create_discrete(
-      current_node_ptr->owner_id, &RNA_Node, &output_node);
+      current_node_ptr->owner_id, RNA_Node, &output_node);
 
   if (ui::Layout *panel = layout.panel(C, "repeat_items", false, IFACE_("Repeat Items"))) {
     socket_items::ui::draw_items_list_with_operators<RepeatItemsAccessor>(
@@ -71,9 +73,9 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.use_custom_socket_order();
   b.allow_any_socket_order();
-  b.add_output<decl::Int>("Iteration")
+  b.add_output<decl::Int>("Iteration"_ustr)
       .description("Index of the current iteration. Starts counting at zero");
-  b.add_input<decl::Int>("Iterations").min(0).default_value(1);
+  b.add_input<decl::Int>("Iterations"_ustr).min(0).default_value(1);
 
   const bNode *node = b.node_or_null();
   const bNodeTree *tree = b.tree_or_null();
@@ -84,42 +86,41 @@ static void node_declare(NodeDeclarationBuilder &b)
           output_node->storage);
       for (const int i : IndexRange(output_storage.items_num)) {
         const NodeRepeatItem &item = output_storage.items[i];
-        const eNodeSocketDatatype socket_type = eNodeSocketDatatype(item.socket_type);
-        const StringRef name = item.name ? item.name : "";
-        const std::string identifier = RepeatItemsAccessor::socket_identifier_for_item(item);
+        const eNodeSocketDatatype socket_type = item.socket_type;
+        const UString name = item.name ? UString(item.name) : ""_ustr;
+        const UString identifier(RepeatItemsAccessor::socket_identifier_for_item(item));
         auto &input_decl = b.add_input(socket_type, name, identifier)
                                .socket_name_ptr(
-                                   &tree->id, RepeatItemsAccessor::item_srna, &item, "name");
-        auto &output_decl = b.add_output(socket_type, name, identifier).align_with_previous();
-        if (socket_type_supports_fields(socket_type)) {
-          input_decl.supports_field();
-          output_decl.dependent_field({input_decl.index()});
-        }
-        input_decl.structure_type(StructureType::Dynamic);
-        output_decl.structure_type(StructureType::Dynamic);
+                                   &tree->id, *RepeatItemsAccessor::item_srna, &item, "name")
+                               .structure_type(StructureType::Dynamic)
+                               .compositor_realization_mode(CompositorInputRealizationMode::None);
+        b.add_output(socket_type, name, identifier)
+            .align_with_previous()
+            .propagate_all({input_decl.index()})
+            .inferred_structure_type({input_decl.index()})
+            .structure_type(StructureType::Dynamic);
       }
     }
   }
-  b.add_input<decl::Extend>("", "__extend__").structure_type(StructureType::Dynamic);
-  b.add_output<decl::Extend>("", "__extend__")
+  b.add_input<decl::Extend>(""_ustr, "__extend__"_ustr)
+      .structure_type(StructureType::Dynamic)
+      .custom_draw(socket_items::ui::draw_extend_socket_fn<RepeatItemsAccessor>());
+  b.add_output<decl::Extend>(""_ustr, "__extend__"_ustr)
       .structure_type(StructureType::Dynamic)
       .align_with_previous();
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryRepeatInput *data = MEM_callocN<NodeGeometryRepeatInput>(__func__);
+  NodeGeometryRepeatInput *data = MEM_new<NodeGeometryRepeatInput>(__func__);
   /* Needs to be initialized for the node to work. */
   data->output_node_id = 0;
   node->storage = data;
 }
 
-static void node_label(const bNodeTree * /*ntree*/,
-                       const bNode * /*node*/,
-                       char *label,
-                       const int label_maxncpy)
+static void node_label(const bNodeTree * /*ntree*/, const bNode * /*node*/, MutableCStr label)
 {
-  BLI_strncpy_utf8(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, "Repeat"), label_maxncpy);
+  STRNCPY_UTF8(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, "Repeat"));
 }
 
 static bool node_insert_link(bke::NodeInsertLinkParams &params)
@@ -144,9 +145,10 @@ static int node_shader_fn(GPUMaterial *mat,
 
 static void node_register()
 {
-  static blender::bke::bNodeType ntype;
-  sh_geo_node_type_base(&ntype, "GeometryNodeRepeatInput", GEO_NODE_REPEAT_INPUT);
+  static bke::bNodeType ntype;
+  common_node_type_base(&ntype, "GeometryNodeRepeatInput"_ustr, GEO_NODE_REPEAT_INPUT);
   ntype.ui_name = "Repeat Input";
+  ntype.ui_description = "Input data for the repeat zone";
   ntype.enum_name_legacy = "REPEAT_INPUT";
   ntype.nclass = NODE_CLASS_INTERFACE;
   ntype.initfunc = node_init;
@@ -157,9 +159,11 @@ static void node_register()
   ntype.no_muting = true;
   ntype.draw_buttons_ex = node_layout_ex;
   ntype.gpu_fn = node_shader_fn;
-  blender::bke::node_type_storage(
-      ntype, "NodeGeometryRepeatInput", node_free_standard_storage, node_copy_standard_storage);
-  blender::bke::node_register_type(ntype);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryRepeatInput",
+                         node_free_standard_storage<NodeGeometryRepeatInput>,
+                         node_copy_standard_storage<NodeGeometryRepeatInput>);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 
@@ -179,35 +183,37 @@ static void node_declare(NodeDeclarationBuilder &b)
     const NodeGeometryRepeatOutput &storage = node_storage(*node);
     for (const int i : IndexRange(storage.items_num)) {
       const NodeRepeatItem &item = storage.items[i];
-      const eNodeSocketDatatype socket_type = eNodeSocketDatatype(item.socket_type);
-      const StringRef name = item.name ? item.name : "";
-      const std::string identifier = RepeatItemsAccessor::socket_identifier_for_item(item);
+      const eNodeSocketDatatype socket_type = item.socket_type;
+      const UString name = item.name ? UString(item.name) : ""_ustr;
+      const UString identifier(RepeatItemsAccessor::socket_identifier_for_item(item));
       auto &input_decl = b.add_input(socket_type, name, identifier)
                              .socket_name_ptr(
-                                 &tree->id, RepeatItemsAccessor::item_srna, &item, "name");
-      auto &output_decl = b.add_output(socket_type, name, identifier).align_with_previous();
-      if (socket_type_supports_fields(socket_type)) {
-        input_decl.supports_field();
-        output_decl.dependent_field({input_decl.index()});
-      }
-      input_decl.structure_type(StructureType::Dynamic);
-      output_decl.structure_type(StructureType::Dynamic);
+                                 &tree->id, *RepeatItemsAccessor::item_srna, &item, "name")
+                             .structure_type(StructureType::Dynamic)
+                             .compositor_realization_mode(CompositorInputRealizationMode::None);
+      b.add_output(socket_type, name, identifier)
+          .align_with_previous()
+          .propagate_all({input_decl.index()})
+          .inferred_structure_type({input_decl.index()})
+          .structure_type(StructureType::Dynamic);
     }
   }
-  b.add_input<decl::Extend>("", "__extend__").structure_type(StructureType::Dynamic);
-  b.add_output<decl::Extend>("", "__extend__")
+  b.add_input<decl::Extend>(""_ustr, "__extend__"_ustr)
+      .structure_type(StructureType::Dynamic)
+      .custom_draw(socket_items::ui::draw_extend_socket_fn<RepeatItemsAccessor>());
+  b.add_output<decl::Extend>(""_ustr, "__extend__"_ustr)
       .structure_type(StructureType::Dynamic)
       .align_with_previous();
 }
 
 static void node_init(bNodeTree *tree, bNode *node)
 {
-  NodeGeometryRepeatOutput *data = MEM_callocN<NodeGeometryRepeatOutput>(__func__);
+  NodeGeometryRepeatOutput *data = MEM_new<NodeGeometryRepeatOutput>(__func__);
 
   data->next_identifier = 0;
 
   if (tree->type == NTREE_GEOMETRY) {
-    data->items = MEM_calloc_arrayN<NodeRepeatItem>(1, __func__);
+    data->items = MEM_new_array<NodeRepeatItem>(1, __func__);
     data->items[0].name = BLI_strdup(DATA_("Geometry"));
     data->items[0].socket_type = SOCK_GEOMETRY;
     data->items[0].identifier = data->next_identifier++;
@@ -220,13 +226,13 @@ static void node_init(bNodeTree *tree, bNode *node)
 static void node_free_storage(bNode *node)
 {
   socket_items::destruct_array<RepeatItemsAccessor>(*node);
-  MEM_freeN(node->storage);
+  MEM_delete(reinterpret_cast<NodeGeometryRepeatOutput *>(node->storage));
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeGeometryRepeatOutput &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_dupallocN<NodeGeometryRepeatOutput>(__func__, src_storage);
+  auto *dst_storage = MEM_new<NodeGeometryRepeatOutput>(__func__, dna::shallow_copy(src_storage));
   dst_node->storage = dst_storage;
 
   socket_items::copy_array<RepeatItemsAccessor>(*src_node, *dst_node);
@@ -246,33 +252,41 @@ static void node_operators()
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 {
   const bNodeSocket &other_socket = params.other_socket();
-  if (!RepeatItemsAccessor::supports_socket_type(eNodeSocketDatatype(other_socket.type),
-                                                 params.node_tree().type))
-  {
+  if (!RepeatItemsAccessor::supports_socket_type(other_socket.type, params.node_tree().type)) {
     return;
   }
+  if (other_socket.in_out == SOCK_OUT) {
+    params.add_item_full_name(
+        std::string(IFACE_("Repeat")) + " " + UI_MENU_ARROW_SEP + IFACE_("Iterations"),
+        [](LinkSearchOpParams &params) {
+          bNode &input_node = params.add_node("GeometryNodeRepeatInput"_ustr);
+          bNode &output_node = params.add_node("GeometryNodeRepeatOutput"_ustr);
+          output_node.location[0] = 300;
+
+          auto &input_storage = *static_cast<NodeGeometryRepeatInput *>(input_node.storage);
+          input_storage.output_node_id = output_node.identifier;
+          socket_items::clear<RepeatItemsAccessor>(output_node);
+
+          params.update_and_connect_available_socket(input_node, "Iterations"_ustr);
+        });
+  }
   params.add_item_full_name(IFACE_("Repeat"), [](LinkSearchOpParams &params) {
-    bNode &input_node = params.add_node("GeometryNodeRepeatInput");
-    bNode &output_node = params.add_node("GeometryNodeRepeatOutput");
+    bNode &input_node = params.add_node("GeometryNodeRepeatInput"_ustr);
+    bNode &output_node = params.add_node("GeometryNodeRepeatOutput"_ustr);
     output_node.location[0] = 300;
 
     auto &input_storage = *static_cast<NodeGeometryRepeatInput *>(input_node.storage);
     input_storage.output_node_id = output_node.identifier;
 
     socket_items::clear<RepeatItemsAccessor>(output_node);
-    socket_items::add_item_with_socket_type_and_name<RepeatItemsAccessor>(
-        params.node_tree,
-        output_node,
-        eNodeSocketDatatype(params.socket.type),
-        params.socket.name);
+    const UString name(params.socket.name);
+    auto *item = socket_items::add_item_with_socket_type_and_name<RepeatItemsAccessor>(
+        params.node_tree, output_node, params.socket.type, name.c_str());
     update_node_declaration_and_sockets(params.node_tree, input_node);
     update_node_declaration_and_sockets(params.node_tree, output_node);
-    if (params.socket.in_out == SOCK_IN) {
-      params.connect_available_socket(output_node, params.socket.name);
-    }
-    else {
-      params.connect_available_socket(input_node, params.socket.name);
-    }
+    bNode &node = params.socket.in_out == SOCK_IN ? output_node : input_node;
+    params.connect_available_socket_by_identifier(
+        node, UString(RepeatItemsAccessor::socket_identifier_for_item(*item)));
     params.node_tree.ensure_topology_cache();
     bke::node_add_link(params.node_tree,
                        input_node,
@@ -304,9 +318,10 @@ static int node_shader_fn(GPUMaterial *mat,
 
 static void node_register()
 {
-  static blender::bke::bNodeType ntype;
-  sh_geo_node_type_base(&ntype, "GeometryNodeRepeatOutput", GEO_NODE_REPEAT_OUTPUT);
+  static bke::bNodeType ntype;
+  common_node_type_base(&ntype, "GeometryNodeRepeatOutput"_ustr, GEO_NODE_REPEAT_OUTPUT);
   ntype.ui_name = "Repeat Output";
+  ntype.ui_description = "Output data from the repeat zone";
   ntype.enum_name_legacy = "REPEAT_OUTPUT";
   ntype.nclass = NODE_CLASS_INTERFACE;
   ntype.initfunc = node_init;
@@ -320,23 +335,22 @@ static void node_register()
   ntype.blend_write_storage_content = node_blend_write;
   ntype.blend_data_read_storage_content = node_blend_read;
   ntype.gpu_fn = node_shader_fn;
-  blender::bke::node_type_storage(
-      ntype, "NodeGeometryRepeatOutput", node_free_storage, node_copy_storage);
-  blender::bke::node_register_type(ntype);
+  bke::node_type_storage(ntype, "NodeGeometryRepeatOutput", node_free_storage, node_copy_storage);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 
 }  // namespace repeat_output_node
 
-}  // namespace blender::nodes::node_geo_repeat_cc
+}  // namespace nodes::node_geo_repeat_cc
 
-namespace blender::nodes {
+namespace nodes {
 
-StructRNA *RepeatItemsAccessor::item_srna = &RNA_RepeatItem;
+StructRNA **RepeatItemsAccessor::item_srna = &RNA_RepeatItem;
 
 void RepeatItemsAccessor::blend_write_item(BlendWriter *writer, const ItemT &item)
 {
-  BLO_write_string(writer, item.name);
+  writer->write_string(item.name);
 }
 
 void RepeatItemsAccessor::blend_read_data_item(BlendDataReader *reader, ItemT &item)
@@ -344,14 +358,16 @@ void RepeatItemsAccessor::blend_read_data_item(BlendDataReader *reader, ItemT &i
   BLO_read_string(reader, &item.name);
 }
 
-}  // namespace blender::nodes
+}  // namespace nodes
 
-blender::Span<NodeRepeatItem> NodeGeometryRepeatOutput::items_span() const
+Span<NodeRepeatItem> NodeGeometryRepeatOutput::items_span() const
 {
-  return blender::Span<NodeRepeatItem>(items, items_num);
+  return Span<NodeRepeatItem>(items, items_num);
 }
 
-blender::MutableSpan<NodeRepeatItem> NodeGeometryRepeatOutput::items_span()
+MutableSpan<NodeRepeatItem> NodeGeometryRepeatOutput::items_span()
 {
-  return blender::MutableSpan<NodeRepeatItem>(items, items_num);
+  return MutableSpan<NodeRepeatItem>(items, items_num);
 }
+
+}  // namespace blender

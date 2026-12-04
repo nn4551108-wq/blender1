@@ -6,6 +6,7 @@
  * \ingroup edobj
  */
 
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -27,13 +28,13 @@
 #include "DNA_scene_types.h"
 #include "DNA_vfont_types.h"
 
-#include "BLI_kdtree.hh"
-#include "BLI_linklist.h"
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_kdtree_new.hh"
+#include "BLI_linklist.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 #include "BLI_vector_set.hh"
 
 #include "BLT_translation.hh"
@@ -54,6 +55,7 @@
 #include "BKE_lib_override.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_lib_remap.hh"
+#include "BKE_light_linking.h"
 #include "BKE_main.hh"
 #include "BKE_material.hh"
 #include "BKE_mesh_types.hh"
@@ -63,6 +65,7 @@
 #include "BKE_node_tree_interface.hh"
 #include "BKE_object.hh"
 #include "BKE_object_types.hh"
+#include "BKE_paint.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 
@@ -125,16 +128,16 @@ static wmOperatorStatus vertex_parent_set_exec(bContext *C, wmOperator *op)
   /* we need 1 to 3 selected vertices */
 
   if (obedit->type == OB_MESH) {
-    Mesh *mesh = static_cast<Mesh *>(obedit->data);
+    Mesh *mesh = id_cast<Mesh *>(obedit->data);
 
     EDBM_mesh_load(bmain, obedit);
     EDBM_mesh_make(obedit, scene->toolsettings->selectmode, true);
 
-    DEG_id_tag_update(static_cast<ID *>(obedit->data), 0);
+    DEG_id_tag_update(obedit->data, 0);
 
-    BMEditMesh *em = mesh->runtime->edit_mesh.get();
+    EditMesh *em = mesh->runtime->edit_mesh.get();
 
-    BKE_editmesh_looptris_and_normals_calc(em);
+    BKE_editmesh_looptris_and_normals_calc(em, BKE_editmesh_bmesh_ensure(mesh));
 
     /* Make sure the evaluated mesh is updated.
      *
@@ -146,7 +149,8 @@ static wmOperatorStatus vertex_parent_set_exec(bContext *C, wmOperator *op)
     BMVert *eve;
     BMIter iter;
     int curr_index;
-    BM_ITER_MESH_INDEX (eve, &iter, em->bm, BM_VERTS_OF_MESH, curr_index) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, curr_index) {
       if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
         if (par1 == INDEX_UNSET) {
           par1 = curr_index;
@@ -167,9 +171,9 @@ static wmOperatorStatus vertex_parent_set_exec(bContext *C, wmOperator *op)
     }
   }
   else if (ELEM(obedit->type, OB_SURF, OB_CURVES_LEGACY)) {
-    ListBase *editnurb = object_editcurve_get(obedit);
+    ListBaseT<Nurb> *editnurb = object_editcurve_get(obedit);
     int curr_index = 0;
-    for (Nurb *nu = static_cast<Nurb *>(editnurb->first); nu != nullptr; nu = nu->next) {
+    for (Nurb *nu = editnurb->first(); nu != nullptr; nu = nu->next) {
       if (nu->type == CU_BEZIER) {
         BezTriple *bezt = nu->bezt;
         for (int nurb_index = 0; nurb_index < nu->pntsu; nurb_index++, bezt++, curr_index++) {
@@ -218,7 +222,7 @@ static wmOperatorStatus vertex_parent_set_exec(bContext *C, wmOperator *op)
     }
   }
   else if (obedit->type == OB_LATTICE) {
-    Lattice *lt = static_cast<Lattice *>(obedit->data);
+    Lattice *lt = id_cast<Lattice *>(obedit->data);
 
     const int points_num = lt->editlatt->latt->pntsu * lt->editlatt->latt->pntsv *
                            lt->editlatt->latt->pntsw;
@@ -258,8 +262,9 @@ static wmOperatorStatus vertex_parent_set_exec(bContext *C, wmOperator *op)
         BKE_report(op->reports, RPT_ERROR, "Loop in parents");
       }
       else {
-        BKE_view_layer_synced_ensure(scene, view_layer);
+        BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
         ob->parent = BKE_view_layer_active_object_get(view_layer);
+        BKE_collection_object_parented_sort_index_reset(*bmain, *ob);
         if (par3 != INDEX_UNSET) {
           ob->partype = PARVERT3;
           ob->par1 = par1;
@@ -338,26 +343,26 @@ static void object_remove_parent_deform_modifiers(Object *ob, const Object *par)
     ModifierData *md, *mdn;
 
     /* assume that we only need to remove the first instance of matching deform modifier here */
-    for (md = static_cast<ModifierData *>(ob->modifiers.first); md; md = mdn) {
+    for (md = ob->modifiers.first(); md; md = mdn) {
       bool free = false;
 
       mdn = md->next;
 
       /* need to match types (modifier + parent) and references */
       if ((md->type == eModifierType_Armature) && (par->type == OB_ARMATURE)) {
-        ArmatureModifierData *amd = (ArmatureModifierData *)md;
+        ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
         if (amd->object == par) {
           free = true;
         }
       }
       else if ((md->type == eModifierType_Lattice) && (par->type == OB_LATTICE)) {
-        LatticeModifierData *lmd = (LatticeModifierData *)md;
+        LatticeModifierData *lmd = reinterpret_cast<LatticeModifierData *>(md);
         if (lmd->object == par) {
           free = true;
         }
       }
       else if ((md->type == eModifierType_Curve) && (par->type == OB_CURVES_LEGACY)) {
-        CurveModifierData *cmd = (CurveModifierData *)md;
+        CurveModifierData *cmd = reinterpret_cast<CurveModifierData *>(md);
         if (cmd->object == par) {
           free = true;
         }
@@ -381,12 +386,15 @@ static void parent_clear_data(Object *ob)
   ob->parsubstr[0] = '\0';
 }
 
-void parent_clear(Object *ob, const int type)
+void parent_clear(Main *bmain, Object *ob, const int type)
 {
   if (ob->parent == nullptr) {
     return;
   }
   uint flags = ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION;
+  if (type != CLEAR_PARENT_INVERSE) {
+    BKE_collection_object_parent_clear_sort_index_reset(*bmain, *ob);
+  }
   switch (type) {
     case CLEAR_PARENT_ALL: {
       /* for deformers, remove corresponding modifiers to prevent
@@ -430,7 +438,7 @@ static wmOperatorStatus parent_clear_exec(bContext *C, wmOperator *op)
   const int type = RNA_enum_get(op->ptr, "type");
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_editable_objects) {
-    parent_clear(ob, type);
+    parent_clear(bmain, ob, type);
   }
   CTX_DATA_END;
 
@@ -463,7 +471,7 @@ void OBJECT_OT_parent_clear(wmOperatorType *ot)
 /** \name Make Parent Operator
  * \{ */
 
-void parent_set(Object *ob, Object *par, const int type, const char *substr)
+void parent_set(Object *ob, Object *par, const eObject_Partype type, const char *substr)
 {
   /* Always clear parentinv matrix for sake of consistency, see #41950. */
   unit_m4(ob->parentinv);
@@ -534,8 +542,8 @@ static bool parent_set_with_depsgraph(ReportList *reports,
       if (par->type != OB_CURVES_LEGACY) {
         return false;
       }
-      Curve *cu = static_cast<Curve *>(par->data);
-      Curve *cu_eval = static_cast<Curve *>(parent_eval->data);
+      Curve *cu = id_cast<Curve *>(par->data);
+      Curve *cu_eval = id_cast<Curve *>(parent_eval->data);
       if ((cu->flag & CU_PATH) == 0) {
         cu->flag |= CU_PATH | CU_FOLLOW;
         cu_eval->flag |= CU_PATH | CU_FOLLOW;
@@ -547,7 +555,7 @@ static bool parent_set_with_depsgraph(ReportList *reports,
         cu_eval->flag |= CU_FOLLOW;
       }
 
-      /* if follow, add F-Curve for ctime (i.e. "eval_time") so that path-follow works */
+      /* if follow, add F-Curve for `ctime` (i.e. "eval_time") so that path-follow works */
       if (partype == PAR_FOLLOW) {
         /* get or create F-Curve */
         bAction *act = animrig::id_action_ensure(bmain, &cu->id);
@@ -555,7 +563,7 @@ static bool parent_set_with_depsgraph(ReportList *reports,
         FCurve *fcu = animrig::action_fcurve_ensure_ex(bmain, act, &id_ptr, {"eval_time", 0});
 
         /* setup dummy 'generator' modifier here to get 1-1 correspondence still working */
-        if (!fcu->bezt && !fcu->fpt && !fcu->modifiers.first) {
+        if (!fcu->bezt && !fcu->fpt && !fcu->modifiers.first_) {
           add_fmodifier(&fcu->modifiers, FMODIFIER_TYPE_GENERATOR, fcu);
         }
       }
@@ -589,6 +597,7 @@ static bool parent_set_with_depsgraph(ReportList *reports,
   /* Set the parent (except for follow-path constraint option). */
   if (partype != PAR_PATH_CONST) {
     ob->parent = par;
+    BKE_collection_object_parented_sort_index_reset(*bmain, *ob);
     /* Always clear parentinv matrix for sake of consistency, see #41950. */
     unit_m4(ob->parentinv);
   }
@@ -636,7 +645,7 @@ static bool parent_set_with_depsgraph(ReportList *reports,
             if (BKE_modifiers_is_deformed_by_curve(ob) != par) {
               md = modifier_add(reports, bmain, scene, ob, nullptr, eModifierType_Curve);
               if (md) {
-                ((CurveModifierData *)md)->object = par;
+                (reinterpret_cast<CurveModifierData *>(md))->object = par;
               }
               if (par->runtime->curve_cache &&
                   par->runtime->curve_cache->anim_path_accum_length == nullptr)
@@ -668,13 +677,13 @@ static bool parent_set_with_depsgraph(ReportList *reports,
                 md = modifier_add(
                     reports, bmain, scene, ob, nullptr, eModifierType_GreasePencilArmature);
                 if (md) {
-                  ((GreasePencilArmatureModifierData *)md)->object = par;
+                  (reinterpret_cast<GreasePencilArmatureModifierData *>(md))->object = par;
                 }
               }
               else {
                 md = modifier_add(reports, bmain, scene, ob, nullptr, eModifierType_Armature);
                 if (md) {
-                  ((ArmatureModifierData *)md)->object = par;
+                  (reinterpret_cast<ArmatureModifierData *>(md))->object = par;
                 }
               }
             }
@@ -684,16 +693,16 @@ static bool parent_set_with_depsgraph(ReportList *reports,
       break;
     case PAR_BONE:
       ob->partype = PARBONE; /* NOTE: DNA define, not operator property. */
-      if (pchan->bone) {
-        pchan->bone->flag &= ~BONE_RELATIVE_PARENTING;
-        pchan_eval->bone->flag &= ~BONE_RELATIVE_PARENTING;
+      if (Bone *bone = pchan->bone_get(*par)) {
+        bone->flag &= ~BONE_RELATIVE_PARENTING;
+        pchan_eval->bone_get(*parent_eval)->flag &= ~BONE_RELATIVE_PARENTING;
       }
       break;
     case PAR_BONE_RELATIVE:
       ob->partype = PARBONE; /* NOTE: DNA define, not operator property. */
-      if (pchan->bone) {
-        pchan->bone->flag |= BONE_RELATIVE_PARENTING;
-        pchan_eval->bone->flag |= BONE_RELATIVE_PARENTING;
+      if (Bone *bone = pchan->bone_get(*par)) {
+        bone->flag |= BONE_RELATIVE_PARENTING;
+        pchan_eval->bone_get(*parent_eval)->flag |= BONE_RELATIVE_PARENTING;
       }
       break;
     case PAR_VERTEX:
@@ -806,26 +815,32 @@ bool parent_set(ReportList *reports,
                                    vert_par);
 }
 
-static void parent_set_vert_find(KDTree_3d *tree, Object *child, int vert_par[3], bool is_tri)
+static void parent_set_vert_find(const KDTree<float3> &tree,
+                                 const Span<int> orig_indices,
+                                 Object *child,
+                                 int vert_par[3],
+                                 bool is_tri)
 {
-  const float *co_find = child->object_to_world().location();
+  const auto to_orig_index = [&](const int index) {
+    return orig_indices.is_empty() ? index : orig_indices[index];
+  };
+  const float3 co_find = child->object_to_world().location();
   if (is_tri) {
-    KDTreeNearest_3d nearest[3];
-    int tot;
-
-    tot = kdtree_3d_find_nearest_n(tree, co_find, nearest, 3);
+    std::array<KDTree<float3>::Nearest, 3> nearest;
+    const int tot = tree.find_nearest_n(co_find, std::numeric_limits<float>::max(), nearest);
     BLI_assert(tot == 3);
-    UNUSED_VARS(tot);
+    UNUSED_VARS_NDEBUG(tot);
 
-    vert_par[0] = nearest[0].index;
-    vert_par[1] = nearest[1].index;
-    vert_par[2] = nearest[2].index;
+    vert_par[0] = to_orig_index(nearest[0].index);
+    vert_par[1] = to_orig_index(nearest[1].index);
+    vert_par[2] = to_orig_index(nearest[2].index);
 
-    BLI_assert(min_iii(UNPACK3(vert_par)) >= 0);
+    BLI_assert(std::min({UNPACK3(vert_par)}) >= 0);
   }
   else {
-    vert_par[0] = kdtree_3d_find_nearest(tree, co_find, nullptr);
-    BLI_assert(vert_par[0] >= 0);
+    const int nearest = tree.find_nearest(co_find);
+    BLI_assert(nearest >= 0);
+    vert_par[0] = to_orig_index(nearest);
     vert_par[1] = 0;
     vert_par[2] = 0;
   }
@@ -875,7 +890,8 @@ static bool parent_set_nonvertex_parent(bContext *C, ParentingContext *parenting
 
 static bool parent_set_vertex_parent_with_kdtree(bContext *C,
                                                  ParentingContext *parenting_context,
-                                                 KDTree_3d *tree)
+                                                 const KDTree<float3> &tree,
+                                                 const Span<int> orig_indices)
 {
   int vert_par[3] = {0, 0, 0};
 
@@ -886,7 +902,7 @@ static bool parent_set_vertex_parent_with_kdtree(bContext *C,
       continue;
     }
 
-    parent_set_vert_find(tree, ob, vert_par, parenting_context->is_vertex_tri);
+    parent_set_vert_find(tree, orig_indices, ob, vert_par, parenting_context->is_vertex_tri);
     if (!parent_set(parenting_context->reports,
                     C,
                     parenting_context->scene,
@@ -906,24 +922,20 @@ static bool parent_set_vertex_parent_with_kdtree(bContext *C,
 
 static bool parent_set_vertex_parent(bContext *C, ParentingContext *parenting_context)
 {
-  KDTree_3d *tree = nullptr;
-  int tree_tot;
-
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   Object *par_eval = DEG_get_evaluated(depsgraph, parenting_context->par);
 
-  tree = BKE_object_as_kdtree(par_eval, &tree_tot);
-  BLI_assert(tree != nullptr);
+  Vector<int> orig_indices;
+  /* Empty for unsupported object types. */
+  const Vector<float3> positions = BKE_object_positions_for_kdtree(par_eval, orig_indices);
 
-  if (tree_tot < (parenting_context->is_vertex_tri ? 3 : 1)) {
+  if (positions.size() < (parenting_context->is_vertex_tri ? 3 : 1)) {
     BKE_report(parenting_context->reports, RPT_ERROR, "Not enough vertices for vertex-parent");
-    kdtree_3d_free(tree);
     return false;
   }
 
-  const bool ok = parent_set_vertex_parent_with_kdtree(C, parenting_context, tree);
-  kdtree_3d_free(tree);
-  return ok;
+  const KDTree<float3> tree(positions);
+  return parent_set_vertex_parent_with_kdtree(C, parenting_context, tree, orig_indices);
 }
 
 static wmOperatorStatus parent_set_exec(bContext *C, wmOperator *op)
@@ -964,7 +976,7 @@ static wmOperatorStatus parent_set_invoke_menu(bContext *C, wmOperatorType *ot)
   ui::Layout &layout = *popup_menu_layout(pup);
 
   PointerRNA opptr = layout.op(
-      ot, IFACE_("Object"), ICON_NONE, wm::OpCallContext::ExecDefault, UI_ITEM_NONE);
+      ot, IFACE_("Object"), ICON_OBJECT_DATA, wm::OpCallContext::ExecDefault, UI_ITEM_NONE);
   RNA_enum_set(&opptr, "type", PAR_OBJECT);
   RNA_boolean_set(&opptr, "keep_transform", false);
 
@@ -1019,7 +1031,7 @@ static wmOperatorStatus parent_set_invoke_menu(bContext *C, wmOperatorType *ot)
   if (parent->type == OB_ARMATURE) {
 
     if (can_support.armature_deform) {
-      op_ptr = layout.op(ot, IFACE_("Armature Deform"), ICON_NONE);
+      op_ptr = layout.op(ot, IFACE_("Armature Deform"), ICON_OUTLINER_OB_ARMATURE);
       RNA_enum_set(&op_ptr, "type", PAR_ARMATURE);
     }
     if (can_support.empty_groups) {
@@ -1034,21 +1046,21 @@ static wmOperatorStatus parent_set_invoke_menu(bContext *C, wmOperatorType *ot)
       op_ptr = layout.op(ot, IFACE_("   With Automatic Weights"), ICON_NONE);
       RNA_enum_set(&op_ptr, "type", PAR_ARMATURE_AUTO);
     }
-    op_ptr = layout.op(ot, IFACE_("Bone"), ICON_NONE);
+    op_ptr = layout.op(ot, IFACE_("Bone"), ICON_BONE_DATA);
     RNA_enum_set(&op_ptr, "type", PAR_BONE);
     op_ptr = layout.op(ot, IFACE_("Bone Relative"), ICON_NONE);
     RNA_enum_set(&op_ptr, "type", PAR_BONE_RELATIVE);
   }
   else if (parent->type == OB_CURVES_LEGACY) {
-    op_ptr = layout.op(ot, IFACE_("Curve Deform"), ICON_NONE);
+    op_ptr = layout.op(ot, IFACE_("Curve Deform"), ICON_OUTLINER_OB_CURVE);
     RNA_enum_set(&op_ptr, "type", PAR_CURVE);
-    op_ptr = layout.op(ot, IFACE_("Follow Path"), ICON_NONE);
+    op_ptr = layout.op(ot, IFACE_("Follow Path"), ICON_CURVE_PATH);
     RNA_enum_set(&op_ptr, "type", PAR_FOLLOW);
     op_ptr = layout.op(ot, IFACE_("Path Constraint"), ICON_NONE);
     RNA_enum_set(&op_ptr, "type", PAR_PATH_CONST);
   }
   else if (parent->type == OB_LATTICE) {
-    op_ptr = layout.op(ot, IFACE_("Lattice Deform"), ICON_NONE);
+    op_ptr = layout.op(ot, IFACE_("Lattice Deform"), ICON_OUTLINER_OB_LATTICE);
     RNA_enum_set(&op_ptr, "type", PAR_LATTICE);
   }
   else if (parent->type == OB_MESH) {
@@ -1059,7 +1071,7 @@ static wmOperatorStatus parent_set_invoke_menu(bContext *C, wmOperatorType *ot)
 
   /* vertex parenting */
   if (OB_TYPE_SUPPORT_PARVERT(parent->type)) {
-    op_ptr = layout.op(ot, IFACE_("Vertex"), ICON_NONE);
+    op_ptr = layout.op(ot, IFACE_("Vertex"), ICON_VERTEXSEL);
     RNA_enum_set(&op_ptr, "type", PAR_VERTEX);
     op_ptr = layout.op(ot, IFACE_("Vertex (Triangle)"), ICON_NONE);
     RNA_enum_set(&op_ptr, "type", PAR_VERTEX_TRI);
@@ -1184,7 +1196,9 @@ void OBJECT_OT_parent_no_inverse_set(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->exec = parent_noinv_set_exec;
-  ot->poll = ED_operator_object_active_editable;
+  /* The active object [which will become the parent] does not need to be editable, only other
+   * selected object(s) [which will become the child(ren)] do. */
+  ot->poll = ED_operator_object_active;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
@@ -1235,7 +1249,7 @@ static wmOperatorStatus object_track_clear_exec(bContext *C, wmOperator *op)
     DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
 
     /* also remove all tracking constraints */
-    for (con = static_cast<bConstraint *>(ob->constraints.last); con; con = pcon) {
+    for (con = ob->constraints.last(); con; con = pcon) {
       pcon = con->prev;
       if (ELEM(con->type,
                CONSTRAINT_TYPE_TRACKTO,
@@ -1421,7 +1435,7 @@ static void link_to_scene(Main * /*bmain*/, ushort /*nr*/)
 
   for (base = FIRSTBASE; base; base = base->next) {
     if (BASE_SELECTED(v3d, base)) {
-      nbase = MEM_mallocN(sizeof(Base), "newbase");
+      nbase = MEM_new_uninitialized<Base>("newbase");
       *nbase = *base;
       BLI_addhead(&(sce->base), nbase);
       id_us_plus((ID *)base->object);
@@ -1476,16 +1490,47 @@ enum {
   MAKE_LINKS_GROUP = 4,
   MAKE_LINKS_DUPLICOLLECTION = 5,
   MAKE_LINKS_MODIFIERS = 6,
-  MAKE_LINKS_FONTS = 7,
-  MAKE_LINKS_SHADERFX = 8,
+  MAKE_LINKS_CONSTRAINTS = 7,
+  MAKE_LINKS_FONTS = 8,
+  MAKE_LINKS_SHADERFX = 9,
+  MAKE_LINKS_LIGHT_LINKING = 10,
+  MAKE_LINKS_SHADOW_LINKING = 11,
 };
+
+/* Matches has_geometry_visibility() from Python.
+ * Indicates whether an object has shading/visibility settings. */
+static bool has_geometry_visibility(const Object &object)
+{
+  if (ELEM(object.type,
+           OB_MESH,
+           OB_CURVES_LEGACY,
+           OB_SURF,
+           OB_FONT,
+           OB_MBALL,
+           OB_LAMP,
+           OB_VOLUME,
+           OB_POINTCLOUD,
+           OB_CURVES))
+  {
+    return true;
+  }
+
+  if (object.transflag & OB_DUPLICOLLECTION && object.instance_collection) {
+    return true;
+  }
+
+  return false;
+}
 
 /* Return true if make link data is allowed, false otherwise */
 static bool allow_make_links_data(const int type, Object *ob_src, Object *ob_dst)
 {
   switch (type) {
     case MAKE_LINKS_OBDATA:
-      if (ob_src->type == ob_dst->type && ob_src->type != OB_EMPTY) {
+      /* Replacing data of an object in edit-mode is not supported, see #160956. */
+      if (ob_src->type == ob_dst->type && ob_src->type != OB_EMPTY &&
+          (ob_dst->mode & OB_MODE_EDIT) == 0)
+      {
         return true;
       }
       break;
@@ -1508,10 +1553,12 @@ static bool allow_make_links_data(const int type, Object *ob_src, Object *ob_dst
     case MAKE_LINKS_GROUP:
       return true;
     case MAKE_LINKS_MODIFIERS:
-      if (!ELEM(OB_EMPTY, ob_src->type, ob_dst->type)) {
+      if (BKE_object_supports_modifiers(ob_src) && BKE_object_supports_modifiers(ob_dst)) {
         return true;
       }
       break;
+    case MAKE_LINKS_CONSTRAINTS:
+      return true;
     case MAKE_LINKS_FONTS:
       if ((ob_src->data != ob_dst->data) && (ob_src->type == OB_FONT) && (ob_dst->type == OB_FONT))
       {
@@ -1523,6 +1570,9 @@ static bool allow_make_links_data(const int type, Object *ob_src, Object *ob_dst
         return true;
       }
       break;
+    case MAKE_LINKS_LIGHT_LINKING:
+    case MAKE_LINKS_SHADOW_LINKING:
+      return has_geometry_visibility(*ob_src) && has_geometry_visibility(*ob_dst);
   }
   return false;
 }
@@ -1553,21 +1603,22 @@ static wmOperatorStatus make_links_data_exec(bContext *C, wmOperator *op)
 
     if (ob_src != ob_dst) {
       if (allow_make_links_data(type, ob_src, ob_dst)) {
-        obdata_id = static_cast<ID *>(ob_dst->data);
+        obdata_id = ob_dst->data;
 
         switch (type) {
           case MAKE_LINKS_OBDATA: /* obdata */
             id_us_min(obdata_id);
 
-            obdata_id = static_cast<ID *>(ob_src->data);
+            obdata_id = ob_src->data;
             id_us_plus(obdata_id);
             ob_dst->data = obdata_id;
 
+            BKE_sculptsession_free_pbvh(*ob_dst);
             /* if amount of material indices changed: */
-            BKE_object_materials_sync_length(bmain, ob_dst, static_cast<ID *>(ob_dst->data));
+            BKE_object_materials_sync_length(bmain, ob_dst, ob_dst->data);
 
             if (ob_dst->type == OB_ARMATURE) {
-              BKE_pose_rebuild(bmain, ob_dst, static_cast<bArmature *>(ob_dst->data), true);
+              BKE_pose_rebuild(bmain, ob_dst, id_cast<bArmature *>(ob_dst->data), true);
             }
             DEG_id_tag_update(&ob_dst->id, ID_RECALC_GEOMETRY);
             break;
@@ -1581,10 +1632,10 @@ static wmOperatorStatus make_links_data_exec(bContext *C, wmOperator *op)
             DEG_id_tag_update(&ob_dst->id, ID_RECALC_GEOMETRY);
             break;
           case MAKE_LINKS_ANIMDATA:
-            BKE_animdata_copy_id(bmain, (ID *)ob_dst, (ID *)ob_src, 0);
+            BKE_animdata_copy_id(bmain, id_cast<ID *>(ob_dst), id_cast<ID *>(ob_src), 0);
             if (ob_dst->data && ob_src->data) {
               if (BKE_id_is_editable(bmain, obdata_id)) {
-                BKE_animdata_copy_id(bmain, (ID *)ob_dst->data, (ID *)ob_src->data, 0);
+                BKE_animdata_copy_id(bmain, ob_dst->data, ob_src->data, 0);
               }
               else {
                 is_lib = true;
@@ -1626,9 +1677,15 @@ static wmOperatorStatus make_links_data_exec(bContext *C, wmOperator *op)
             DEG_id_tag_update(&ob_dst->id,
                               ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
             break;
+          case MAKE_LINKS_CONSTRAINTS:
+            BKE_constraints_free(&ob_dst->constraints);
+            BKE_constraints_copy(&ob_dst->constraints, &ob_src->constraints, true);
+            DEG_id_tag_update(&ob_dst->id, ID_RECALC_GEOMETRY | ID_RECALC_TRANSFORM);
+            WM_event_add_notifier(C, NC_OBJECT | ND_CONSTRAINT, nullptr);
+            break;
           case MAKE_LINKS_FONTS: {
-            Curve *cu_src = static_cast<Curve *>(ob_src->data);
-            Curve *cu_dst = static_cast<Curve *>(ob_dst->data);
+            Curve *cu_src = id_cast<Curve *>(ob_src->data);
+            Curve *cu_dst = id_cast<Curve *>(ob_dst->data);
 
             if (!BKE_id_is_editable(bmain, obdata_id)) {
               is_lib = true;
@@ -1660,6 +1717,12 @@ static wmOperatorStatus make_links_data_exec(bContext *C, wmOperator *op)
             shaderfx_link(ob_dst, ob_src);
             DEG_id_tag_update(&ob_dst->id,
                               ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
+            break;
+          case MAKE_LINKS_LIGHT_LINKING:
+            BKE_light_linking_copy_receiver_collection(bmain, *ob_dst, *ob_src);
+            break;
+          case MAKE_LINKS_SHADOW_LINKING:
+            BKE_light_linking_copy_blocker_collection(bmain, *ob_dst, *ob_src);
             break;
         }
       }
@@ -1732,11 +1795,22 @@ void OBJECT_OT_make_links_data(wmOperatorType *ot)
       {MAKE_LINKS_FONTS, "FONTS", 0, "Link Fonts to Text", "Replace Text object Fonts"},
       RNA_ENUM_ITEM_SEPR,
       {MAKE_LINKS_MODIFIERS, "MODIFIERS", 0, "Copy Modifiers", "Replace Modifiers"},
+      {MAKE_LINKS_CONSTRAINTS, "CONSTRAINTS", 0, "Copy Constraints", "Replace Constraints"},
       {MAKE_LINKS_SHADERFX,
        "EFFECTS",
        0,
        "Copy Grease Pencil Effects",
        "Replace Grease Pencil Effects"},
+      {MAKE_LINKS_LIGHT_LINKING,
+       "LIGHT_LINKING",
+       0,
+       "Copy Light Linking",
+       "Replace assigned Light Linking collection"},
+      {MAKE_LINKS_SHADOW_LINKING,
+       "SHADOW_LINKING",
+       0,
+       "Copy Shadow Linking",
+       "Replace assigned Shadow Linking collection"},
       {0, nullptr, 0, nullptr, nullptr},
   };
 
@@ -1747,7 +1821,9 @@ void OBJECT_OT_make_links_data(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->exec = make_links_data_exec;
-  ot->poll = ED_operator_object_active;
+  /* The object must not be in edit-mode because multiple objects in edit-mode
+   * sharing data is an invalid state which can cause crashes. See: #160956. */
+  ot->poll = ED_operator_object_active_objectmode;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
@@ -1778,15 +1854,12 @@ static void libblock_relink_collection(Main *bmain,
     BKE_libblock_relink_to_newid(bmain, &collection->id, 0);
   }
 
-  for (CollectionObject *cob = static_cast<CollectionObject *>(collection->gobject.first);
-       cob != nullptr;
-       cob = cob->next)
-  {
+  for (CollectionObject *cob = collection->gobject.first(); cob != nullptr; cob = cob->next) {
     BKE_libblock_relink_to_newid(bmain, &cob->ob->id, 0);
   }
 
-  LISTBASE_FOREACH (CollectionChild *, child, &collection->children) {
-    libblock_relink_collection(bmain, child->collection, true);
+  for (CollectionChild &child : collection->children) {
+    libblock_relink_collection(bmain, child.collection, true);
   }
 }
 
@@ -1800,15 +1873,15 @@ static Collection *single_object_users_collection(Main *bmain,
   /* Generate new copies for objects in given collection and all its children,    * and
    * optionally also copy collections themselves. */
   if (copy_collections && !is_master_collection) {
-    Collection *collection_new = (Collection *)BKE_id_copy_ex(
-        bmain, &collection->id, nullptr, LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS);
+    Collection *collection_new = id_cast<Collection *>(BKE_id_copy_ex(
+        bmain, &collection->id, nullptr, LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
     id_us_min(&collection_new->id);
-    collection = static_cast<Collection *>(ID_NEW_SET(collection, collection_new));
+    collection = id_cast<Collection *>(ID_NEW_SET(collection, collection_new));
   }
 
   /* We do not remap to new objects here, this is done in separate step. */
-  LISTBASE_FOREACH (CollectionObject *, cob, &collection->gobject) {
-    Object *ob = cob->ob;
+  for (CollectionObject &cob : collection->gobject) {
+    Object *ob = cob.ob;
     /* an object may be in more than one collection */
     if ((ob->id.newid == nullptr) && ((ob->flag & flag) == flag)) {
       if (!ID_IS_LINKED(ob) && BKE_object_scenes_users_get(bmain, ob) > 1) {
@@ -1823,8 +1896,8 @@ static Collection *single_object_users_collection(Main *bmain,
   /* Since master collection has already be duplicated as part of scene copy,    * we do not
    * duplicate it here. However, this means its children need to be re-added manually here,    *
    * otherwise their parent lists are empty (which will lead to crashes, see #63101). */
-  CollectionChild *child_next, *child = static_cast<CollectionChild *>(collection->children.first);
-  CollectionChild *orig_child_last = static_cast<CollectionChild *>(collection->children.last);
+  CollectionChild *child_next, *child = collection->children.first();
+  CollectionChild *orig_child_last = collection->children.last();
   for (; child != nullptr; child = child_next) {
     child_next = child->next;
     Collection *collection_child_new = single_object_users_collection(
@@ -1837,7 +1910,7 @@ static Collection *single_object_users_collection(Main *bmain,
        * refresh view-layers/collections caching at the end. */
       BKE_collection_child_add_no_sync(bmain, collection, collection_child_new);
       BLI_remlink(&collection->children, child);
-      MEM_freeN(child);
+      MEM_delete(child);
       if (child == orig_child_last) {
         break;
       }
@@ -1888,16 +1961,11 @@ void object_single_user_make(Main *bmain, Scene *scene, Object *ob)
 static void single_obdata_users(
     Main *bmain, Scene *scene, ViewLayer *view_layer, View3D *v3d, const int flag)
 {
-  Light *la;
-  Curve *cu;
-  Camera *cam;
-  Mesh *mesh;
-  Lattice *lat;
   ID *id;
 
-  FOREACH_OBJECT_FLAG_BEGIN (scene, view_layer, v3d, flag, ob) {
+  FOREACH_OBJECT_FLAG_BEGIN (bmain, scene, view_layer, v3d, flag, ob) {
     if (BKE_id_is_editable(bmain, &ob->id)) {
-      id = static_cast<ID *>(ob->data);
+      id = ob->data;
       if (single_data_needs_duplication(id)) {
         DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
 
@@ -1910,30 +1978,29 @@ static void single_obdata_users(
                                                  LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
             break;
           case OB_LAMP:
-            ob->data = la = static_cast<Light *>(
-                ID_NEW_SET(ob->data,
-                           BKE_id_copy_ex(bmain,
-                                          static_cast<const ID *>(ob->data),
-                                          nullptr,
-                                          LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS)));
+            ob->data = ID_NEW_SET(ob->data,
+                                  BKE_id_copy_ex(bmain,
+                                                 static_cast<const ID *>(ob->data),
+                                                 nullptr,
+                                                 LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
             break;
-          case OB_CAMERA:
-            ob->data = cam = static_cast<Camera *>(
-                ID_NEW_SET(ob->data,
-                           BKE_id_copy_ex(bmain,
-                                          static_cast<const ID *>(ob->data),
-                                          nullptr,
-                                          LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS)));
+          case OB_CAMERA: {
+            ob->data = ID_NEW_SET(ob->data,
+                                  BKE_id_copy_ex(bmain,
+                                                 static_cast<const ID *>(ob->data),
+                                                 nullptr,
+                                                 LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
+            Camera *cam = id_cast<Camera *>(ob->data);
             ID_NEW_REMAP(cam->dof.focus_object);
             break;
+          }
           case OB_MESH:
             /* Needed to remap texcomesh below. */
-            ob->data = mesh = static_cast<Mesh *>(
-                ID_NEW_SET(ob->data,
-                           BKE_id_copy_ex(bmain,
-                                          static_cast<const ID *>(ob->data),
-                                          nullptr,
-                                          LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS)));
+            ob->data = ID_NEW_SET(ob->data,
+                                  BKE_id_copy_ex(bmain,
+                                                 static_cast<const ID *>(ob->data),
+                                                 nullptr,
+                                                 LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
             break;
           case OB_MBALL:
             ob->data = ID_NEW_SET(ob->data,
@@ -1944,23 +2011,23 @@ static void single_obdata_users(
             break;
           case OB_CURVES_LEGACY:
           case OB_SURF:
-          case OB_FONT:
-            ob->data = cu = static_cast<Curve *>(
-                ID_NEW_SET(ob->data,
-                           BKE_id_copy_ex(bmain,
-                                          static_cast<const ID *>(ob->data),
-                                          nullptr,
-                                          LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS)));
+          case OB_FONT: {
+            ob->data = ID_NEW_SET(ob->data,
+                                  BKE_id_copy_ex(bmain,
+                                                 static_cast<const ID *>(ob->data),
+                                                 nullptr,
+                                                 LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
+            Curve *cu = id_cast<Curve *>(ob->data);
             ID_NEW_REMAP(cu->bevobj);
             ID_NEW_REMAP(cu->taperobj);
             break;
+          }
           case OB_LATTICE:
-            ob->data = lat = static_cast<Lattice *>(
-                ID_NEW_SET(ob->data,
-                           BKE_id_copy_ex(bmain,
-                                          static_cast<const ID *>(ob->data),
-                                          nullptr,
-                                          LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS)));
+            ob->data = ID_NEW_SET(ob->data,
+                                  BKE_id_copy_ex(bmain,
+                                                 static_cast<const ID *>(ob->data),
+                                                 nullptr,
+                                                 LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
             break;
           case OB_ARMATURE:
             DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
@@ -1969,7 +2036,7 @@ static void single_obdata_users(
                                                  static_cast<const ID *>(ob->data),
                                                  nullptr,
                                                  LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
-            BKE_pose_rebuild(bmain, ob, static_cast<bArmature *>(ob->data), true);
+            BKE_pose_rebuild(bmain, ob, id_cast<bArmature *>(ob->data), true);
             break;
           case OB_SPEAKER:
             ob->data = ID_NEW_SET(ob->data,
@@ -2028,7 +2095,7 @@ static void single_obdata_users(
   }
   FOREACH_OBJECT_FLAG_END;
 
-  mesh = static_cast<Mesh *>(bmain->meshes.first);
+  Mesh *mesh = bmain->meshes.first();
   while (mesh) {
     ID_NEW_REMAP(mesh->texcomesh);
     mesh = static_cast<Mesh *>(mesh->id.next);
@@ -2051,14 +2118,14 @@ void single_obdata_user_make(Main *bmain, Scene *scene, Object *ob)
 static void single_object_action_users(
     Main *bmain, Scene *scene, ViewLayer *view_layer, View3D *v3d, const int flag)
 {
-  FOREACH_OBJECT_FLAG_BEGIN (scene, view_layer, v3d, flag, ob) {
+  FOREACH_OBJECT_FLAG_BEGIN (bmain, scene, view_layer, v3d, flag, ob) {
     if (BKE_id_is_editable(bmain, &ob->id)) {
       AnimData *adt = BKE_animdata_from_id(&ob->id);
       if (adt == nullptr) {
         continue;
       }
 
-      ID *id_act = (ID *)adt->action;
+      ID *id_act = id_cast<ID *>(adt->action);
       if (single_data_needs_duplication(id_act)) {
         DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
         BKE_animdata_duplicate_id_action(bmain, &ob->id, USER_DUP_ACT | USER_DUP_LINKED_ID);
@@ -2071,15 +2138,15 @@ static void single_object_action_users(
 static void single_objectdata_action_users(
     Main *bmain, Scene *scene, ViewLayer *view_layer, View3D *v3d, const int flag)
 {
-  FOREACH_OBJECT_FLAG_BEGIN (scene, view_layer, v3d, flag, ob) {
+  FOREACH_OBJECT_FLAG_BEGIN (bmain, scene, view_layer, v3d, flag, ob) {
     if (BKE_id_is_editable(bmain, &ob->id) && ob->data != nullptr) {
-      ID *id_obdata = (ID *)ob->data;
+      ID *id_obdata = ob->data;
       AnimData *adt = BKE_animdata_from_id(id_obdata);
       if (adt == nullptr) {
         continue;
       }
 
-      ID *id_act = (ID *)adt->action;
+      ID *id_act = id_cast<ID *>(adt->action);
       if (single_data_needs_duplication(id_act)) {
         DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
         BKE_animdata_duplicate_id_action(bmain, id_obdata, USER_DUP_ACT | USER_DUP_LINKED_ID);
@@ -2095,15 +2162,21 @@ static void single_mat_users(
   Material *ma, *man;
   int a;
 
-  FOREACH_OBJECT_FLAG_BEGIN (scene, view_layer, v3d, flag, ob) {
+  FOREACH_OBJECT_FLAG_BEGIN (bmain, scene, view_layer, v3d, flag, ob) {
     if (BKE_id_is_editable(bmain, &ob->id)) {
+      const bool is_obdata_editable = ob->data ? BKE_id_is_editable(bmain, ob->data) : false;
       for (a = 1; a <= ob->totcol; a++) {
+        if (!ob->matbits[a - 1] && !is_obdata_editable) {
+          /* Cannot edit material usage of obdata if it's not editable (e.g. local object using a
+           * linked mesh). See also #161211. */
+          continue;
+        }
         ma = BKE_object_material_get(ob, short(a));
         if (single_data_needs_duplication(&ma->id)) {
-          man = (Material *)BKE_id_copy_ex(
-              bmain, &ma->id, nullptr, LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS);
+          man = id_cast<Material *>(
+              BKE_id_copy_ex(bmain, &ma->id, nullptr, LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
           man->id.us = 0;
-          BKE_object_material_assign(bmain, ob, man, short(a), BKE_MAT_ASSIGN_USERPREF);
+          BKE_object_material_assign(bmain, ob, man, short(a), BKE_MAT_ASSIGN_EXISTING);
         }
       }
     }
@@ -2148,7 +2221,7 @@ static void tag_localizable_objects(bContext *C, const int mode)
 
     /* If obdata is also going to become local, mark it as such too. */
     if (mode == MAKE_LOCAL_SELECT_OBDATA && object->data) {
-      ID *data_id = (ID *)object->data;
+      ID *data_id = object->data;
       data_id->tag |= ID_TAG_DOIT;
     }
   }
@@ -2160,7 +2233,7 @@ static void tag_localizable_objects(bContext *C, const int mode)
    * FIXME This is ignoring all other linked ID types potentially using the selected tagged
    * objects! Probably works fine in most 'usual' cases though.
    */
-  for (Object *object = static_cast<Object *>(bmain->objects.first); object;
+  for (Object *object = bmain->objects.first(); object;
        object = static_cast<Object *>(object->id.next))
   {
     if ((object->id.tag & ID_TAG_DOIT) == 0 && ID_IS_LINKED(object)) {
@@ -2168,7 +2241,7 @@ static void tag_localizable_objects(bContext *C, const int mode)
           nullptr, &object->id, tag_localizable_looper, nullptr, IDWALK_READONLY);
     }
     if (object->data) {
-      ID *data_id = (ID *)object->data;
+      ID *data_id = object->data;
       if ((data_id->tag & ID_TAG_DOIT) == 0 && ID_IS_LINKED(data_id)) {
         BKE_library_foreach_ID_link(
             nullptr, data_id, tag_localizable_looper, nullptr, IDWALK_READONLY);
@@ -2191,16 +2264,14 @@ static bool make_local_all__instance_indirect_unused(Main *bmain,
   Object *ob;
   bool changed = false;
 
-  for (ob = static_cast<Object *>(bmain->objects.first); ob;
-       ob = static_cast<Object *>(ob->id.next))
-  {
+  for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     if (ID_IS_LINKED(ob) && (ob->id.us == 0)) {
       Base *base;
 
       id_us_plus(&ob->id);
 
       BKE_collection_object_add(bmain, collection, ob);
-      BKE_view_layer_synced_ensure(scene, view_layer);
+      BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
       base = BKE_view_layer_base_find(view_layer, ob);
       base_select(base, BA_SELECT);
       DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
@@ -2212,14 +2283,14 @@ static bool make_local_all__instance_indirect_unused(Main *bmain,
   return changed;
 }
 
-static void make_local_animdata_tag_strips(ListBase *strips)
+static void make_local_animdata_tag_strips(ListBaseT<NlaStrip> *strips)
 {
-  LISTBASE_FOREACH (NlaStrip *, strip, strips) {
-    if (strip->act) {
-      strip->act->id.tag &= ~ID_TAG_PRE_EXISTING;
+  for (NlaStrip &strip : *strips) {
+    if (strip.act) {
+      strip.act->id.tag &= ~ID_TAG_PRE_EXISTING;
     }
 
-    make_local_animdata_tag_strips(&strip->strips);
+    make_local_animdata_tag_strips(&strip.strips);
   }
 }
 
@@ -2239,8 +2310,8 @@ static void make_local_animdata_tag(AnimData *adt)
     /* TODO: need to handle the ID-targets too? */
 
     /* NLA Data */
-    LISTBASE_FOREACH (NlaTrack *, nlt, &adt->nla_tracks) {
-      make_local_animdata_tag_strips(&nlt->strips);
+    for (NlaTrack &nlt : adt->nla_tracks) {
+      make_local_animdata_tag_strips(&nlt.strips);
     }
   }
 }
@@ -2272,7 +2343,7 @@ static wmOperatorStatus make_local_exec(bContext *C, wmOperator *op)
     BKE_main_id_tag_all(bmain, ID_TAG_PRE_EXISTING, false);
 
     /* De-select so the user can differentiate newly instanced from existing objects. */
-    BKE_view_layer_base_deselect_all(scene, view_layer);
+    BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
 
     if (make_local_all__instance_indirect_unused(bmain, scene, view_layer, collection)) {
       BKE_report(op->reports,
@@ -2291,8 +2362,8 @@ static wmOperatorStatus make_local_exec(bContext *C, wmOperator *op)
 
       ob->id.tag &= ~ID_TAG_PRE_EXISTING;
       make_local_animdata_tag(BKE_animdata_from_id(&ob->id));
-      LISTBASE_FOREACH (ParticleSystem *, psys, &ob->particlesystem) {
-        psys->part->id.tag &= ~ID_TAG_PRE_EXISTING;
+      for (ParticleSystem &psys : ob->particlesystem) {
+        psys.part->id.tag &= ~ID_TAG_PRE_EXISTING;
       }
 
       if (mode == MAKE_LOCAL_SELECT_OBDATA_MATERIAL) {
@@ -2317,7 +2388,7 @@ static wmOperatorStatus make_local_exec(bContext *C, wmOperator *op)
       if (ELEM(mode, MAKE_LOCAL_SELECT_OBDATA, MAKE_LOCAL_SELECT_OBDATA_MATERIAL) &&
           ob->data != nullptr)
       {
-        ID *ob_data = static_cast<ID *>(ob->data);
+        ID *ob_data = ob->data;
         ob_data->tag &= ~ID_TAG_PRE_EXISTING;
         make_local_animdata_tag(BKE_animdata_from_id(ob_data));
       }
@@ -2373,13 +2444,13 @@ static bool make_override_library_object_overridable_check(Main *bmain, Object *
 {
   /* An object is actually overridable only if it is in at least one local collection.
    * Unfortunately 'direct link' flag is not enough here. */
-  LISTBASE_FOREACH (Collection *, collection, &bmain->collections) {
-    if (!ID_IS_LINKED(collection) && BKE_collection_has_object(collection, object)) {
+  for (Collection &collection : bmain->collections) {
+    if (!ID_IS_LINKED(&collection) && BKE_collection_has_object(&collection, object)) {
       return true;
     }
   }
-  LISTBASE_FOREACH (Scene *, scene, &bmain->scenes) {
-    if (!ID_IS_LINKED(scene) && BKE_collection_has_object(scene->master_collection, object)) {
+  for (Scene &scene : bmain->scenes) {
+    if (!ID_IS_LINKED(&scene) && BKE_collection_has_object(scene.master_collection, object)) {
       return true;
     }
   }
@@ -2414,7 +2485,7 @@ static wmOperatorStatus make_override_library_exec(bContext *C, wmOperator *op)
   }
   else if (!make_override_library_object_overridable_check(bmain, obact)) {
     const int i = RNA_property_int_get(op->ptr, op->type->prop);
-    const uint collection_session_uid = *((const uint *)&i);
+    const uint collection_session_uid = *(reinterpret_cast<const uint *>(&i));
     if (collection_session_uid == MAIN_ID_SESSION_UID_UNSET) {
       BKE_reportf(op->reports,
                   RPT_ERROR_INVALID_INPUT,
@@ -2489,14 +2560,14 @@ static wmOperatorStatus make_override_library_exec(bContext *C, wmOperator *op)
    * While this may not be the absolute best behavior in all cases, in most common one this
    * should match the expected result. */
   if (user_overrides_objects_uids != nullptr) {
-    LISTBASE_FOREACH (Collection *, coll_iter, &bmain->collections) {
-      if (ID_IS_LINKED(coll_iter)) {
+    for (Collection &coll_iter : bmain->collections) {
+      if (ID_IS_LINKED(&coll_iter)) {
         continue;
       }
-      LISTBASE_FOREACH (CollectionObject *, coll_ob_iter, &coll_iter->gobject) {
-        if (user_overrides_objects_uids->contains(coll_ob_iter->ob->id.session_uid)) {
+      for (CollectionObject &coll_ob_iter : coll_iter.gobject) {
+        if (user_overrides_objects_uids->contains(coll_ob_iter.ob->id.session_uid)) {
           /* Tag for remapping when creating overrides. */
-          coll_iter->id.tag |= ID_TAG_DOIT;
+          coll_iter.id.tag |= ID_TAG_DOIT;
           break;
         }
       }
@@ -2545,16 +2616,16 @@ static wmOperatorStatus make_override_library_exec(bContext *C, wmOperator *op)
       /* Remove the found root ID from the view layer. */
       switch (GS(id_root->name)) {
         case ID_GR: {
-          Collection *collection_root = (Collection *)id_root;
-          LISTBASE_FOREACH_MUTABLE (
-              CollectionParent *, collection_parent, &collection_root->runtime->parents)
+          Collection *collection_root = id_cast<Collection *>(id_root);
+          for (CollectionParent &collection_parent :
+               collection_root->runtime->parents.items_mutable())
           {
-            if (ID_IS_LINKED(collection_parent->collection) ||
-                !BKE_view_layer_has_collection(view_layer, collection_parent->collection))
+            if (ID_IS_LINKED(collection_parent.collection) ||
+                !BKE_view_layer_has_collection(view_layer, collection_parent.collection))
             {
               continue;
             }
-            BKE_collection_child_remove(bmain, collection_parent->collection, collection_root);
+            BKE_collection_child_remove(bmain, collection_parent.collection, collection_root);
           }
           break;
         }
@@ -2608,32 +2679,32 @@ static wmOperatorStatus make_override_library_invoke(bContext *C,
   }
 
   VectorSet<Collection *> potential_root_collections;
-  LISTBASE_FOREACH (Collection *, collection, &bmain->collections) {
+  for (Collection &collection : bmain->collections) {
     /* Only check for linked collections from the same library, in the current view-layer. */
-    if (!ID_IS_LINKED(&collection->id) || collection->id.lib != obact->id.lib ||
-        !BKE_view_layer_has_collection(view_layer, collection))
+    if (!ID_IS_LINKED(&collection.id) || collection.id.lib != obact->id.lib ||
+        !BKE_view_layer_has_collection(view_layer, &collection))
     {
       continue;
     }
-    if (!BKE_collection_has_object_recursive(collection, obact)) {
+    if (!BKE_collection_has_object_recursive(&collection, obact)) {
       continue;
     }
     if (potential_root_collections.is_empty()) {
-      potential_root_collections.add_new(collection);
+      potential_root_collections.add_new(&collection);
     }
     else {
       bool has_parents_in_potential_roots = false;
       bool is_potential_root = false;
       for (auto *collection_root_iter : potential_root_collections) {
-        if (BKE_collection_has_collection(collection_root_iter, collection)) {
-          BLI_assert_msg(!BKE_collection_has_collection(collection, collection_root_iter),
+        if (BKE_collection_has_collection(collection_root_iter, &collection)) {
+          BLI_assert_msg(!BKE_collection_has_collection(&collection, collection_root_iter),
                          "Invalid loop in collection hierarchy");
           /* Current potential root is already 'better' (higher up in the collection hierarchy)
            * than current collection, nothing else to do. */
           has_parents_in_potential_roots = true;
         }
-        else if (BKE_collection_has_collection(collection, collection_root_iter)) {
-          BLI_assert_msg(!BKE_collection_has_collection(collection_root_iter, collection),
+        else if (BKE_collection_has_collection(&collection, collection_root_iter)) {
+          BLI_assert_msg(!BKE_collection_has_collection(collection_root_iter, &collection),
                          "Invalid loop in collection hierarchy");
           /* Current potential root is in the current collection's hierarchy, so the later is a
            * better candidate as root collection. */
@@ -2649,7 +2720,7 @@ static wmOperatorStatus make_override_library_invoke(bContext *C,
       /* Only add the current collection as potential root if it is not a descendant of any
        * already known potential root collections. */
       if (is_potential_root && !has_parents_in_potential_roots) {
-        potential_root_collections.add_new(collection);
+        potential_root_collections.add_new(&collection);
       }
     }
   }
@@ -2660,7 +2731,8 @@ static wmOperatorStatus make_override_library_invoke(bContext *C,
   }
   if (potential_root_collections.size() == 1) {
     Collection *collection_root = potential_root_collections.pop();
-    RNA_property_int_set(op->ptr, op->type->prop, *((int *)&collection_root->id.session_uid));
+    RNA_property_int_set(
+        op->ptr, op->type->prop, *(reinterpret_cast<int *>(&collection_root->id.session_uid)));
     return make_override_library_exec(C, op);
   }
 
@@ -2676,7 +2748,7 @@ static bool make_override_library_poll(bContext *C)
 {
   Base *base_act = CTX_data_active_base(C);
   /* If the active object is not selected, do nothing (operators rely on selection too, they will
-   * misbehave if the active object is not also selected, see e.g. #120701. */
+   * misbehave if the active object is not also selected, see e.g. #120701). */
   if ((base_act == nullptr) || ((base_act->flag & BASE_SELECTED) == 0)) {
     return false;
   }
@@ -2733,7 +2805,7 @@ static bool reset_clear_override_library_poll(bContext *C)
 {
   Base *base_act = CTX_data_active_base(C);
   /* If the active object is not selected, do nothing (operators rely on selection too, they will
-   * misbehave if the active object is not also selected, see e.g. #120701. */
+   * misbehave if the active object is not also selected, see e.g. #120701). */
   if ((base_act == nullptr) || ((base_act->flag & BASE_SELECTED) == 0)) {
     return false;
   }
@@ -2806,7 +2878,7 @@ static wmOperatorStatus clear_override_library_exec(bContext *C, wmOperator * /*
     Object *ob_iter = static_cast<Object *>(todo_object_iter->link);
     if (BKE_lib_override_library_is_hierarchy_leaf(bmain, &ob_iter->id)) {
       bool do_remap_active = false;
-      BKE_view_layer_synced_ensure(scene, view_layer);
+      BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
       if (BKE_view_layer_active_object_get(view_layer) == ob_iter) {
         do_remap_active = true;
       }
@@ -2815,8 +2887,8 @@ static wmOperatorStatus clear_override_library_exec(bContext *C, wmOperator * /*
                          ob_iter->id.override_library->reference,
                          ID_REMAP_SKIP_INDIRECT_USAGE);
       if (do_remap_active) {
-        BKE_view_layer_synced_ensure(scene, view_layer);
-        Object *ref_object = (Object *)ob_iter->id.override_library->reference;
+        BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+        Object *ref_object = id_cast<Object *>(ob_iter->id.override_library->reference);
         Base *basact = BKE_view_layer_base_find(view_layer, ref_object);
         if (basact != nullptr) {
           view_layer->basact = basact;
@@ -2878,7 +2950,7 @@ static wmOperatorStatus make_single_user_exec(bContext *C, wmOperator *op)
 
   if (RNA_boolean_get(op->ptr, "object")) {
     if (flag == SELECT) {
-      BKE_view_layer_selected_objects_tag(scene, view_layer, OB_DONE);
+      BKE_view_layer_selected_objects_tag(*bmain, scene, view_layer, OB_DONE);
       single_object_users(bmain, scene, v3d, OB_DONE, copy_collections);
     }
     else {
@@ -2974,7 +3046,7 @@ void OBJECT_OT_make_single_user(wmOperatorType *ot)
 /** \name Drop Named Material on Object Operator
  * \{ */
 
-std::string drop_named_material_tooltip(bContext *C, const char *name, const int mval[2])
+std::string drop_named_material_tooltip(bContext *C, StringRef name, const int mval[2])
 {
   int mat_slot = 0;
   Object *ob = ED_view3d_give_material_slot_under_cursor(C, mval, &mat_slot);
@@ -3005,8 +3077,8 @@ static wmOperatorStatus drop_named_material_invoke(bContext *C,
   Object *ob = ED_view3d_give_material_slot_under_cursor(C, event->mval, &mat_slot);
   mat_slot = max_ii(mat_slot, 1);
 
-  Material *ma = (Material *)WM_operator_properties_id_lookup_from_name_or_session_uid(
-      bmain, op->ptr, ID_MA);
+  Material *ma = id_cast<Material *>(
+      WM_operator_properties_id_lookup_from_name_or_session_uid(bmain, op->ptr, ID_MA));
 
   if (ob == nullptr || ma == nullptr) {
     return OPERATOR_CANCELLED;
@@ -3014,9 +3086,7 @@ static wmOperatorStatus drop_named_material_invoke(bContext *C,
 
   int assign_type = BKE_MAT_ASSIGN_USERPREF;
   /* When trying to assign to non-editable object data, assign to the object instead. */
-  if (BKE_id_is_editable(bmain, &ob->id) && ob->data &&
-      !BKE_id_is_editable(bmain, static_cast<ID *>(ob->data)))
-  {
+  if (BKE_id_is_editable(bmain, &ob->id) && ob->data && !BKE_id_is_editable(bmain, ob->data)) {
     assign_type = BKE_MAT_ASSIGN_OBJECT;
   }
 
@@ -3081,9 +3151,7 @@ static bool check_geometry_node_group_sockets(wmOperator *op, const bNodeTree *t
       BKE_report(op->reports, RPT_ERROR, "The node group must have a geometry output socket");
       return false;
     }
-    const bke::bNodeSocketType *typeinfo = first_output->socket_typeinfo();
-    const eNodeSocketDatatype type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
-    if (type != SOCK_GEOMETRY) {
+    if (first_output->socket_typeinfo().type != SOCK_GEOMETRY) {
       BKE_report(op->reports, RPT_ERROR, "The first output must be a geometry socket");
       return false;
     }
@@ -3104,7 +3172,7 @@ static wmOperatorStatus drop_geometry_nodes_invoke(bContext *C,
   Scene *scene = CTX_data_scene(C);
 
   const uint32_t uid = RNA_int_get(op->ptr, "session_uid");
-  bNodeTree *node_tree = (bNodeTree *)BKE_libblock_find_session_uid(bmain, ID_NT, uid);
+  bNodeTree *node_tree = id_cast<bNodeTree *>(BKE_libblock_find_session_uid(bmain, ID_NT, uid));
   if (!node_tree) {
     return OPERATOR_CANCELLED;
   }
@@ -3117,8 +3185,8 @@ static wmOperatorStatus drop_geometry_nodes_invoke(bContext *C,
     return OPERATOR_CANCELLED;
   }
 
-  NodesModifierData *nmd = (NodesModifierData *)modifier_add(
-      op->reports, bmain, scene, ob, node_tree->id.name + 2, eModifierType_Nodes);
+  NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(
+      modifier_add(op->reports, bmain, scene, ob, node_tree->id.name + 2, eModifierType_Nodes));
   if (!nmd) {
     BKE_report(op->reports, RPT_ERROR, "Could not add geometry nodes modifier");
     return OPERATOR_CANCELLED;
@@ -3135,7 +3203,7 @@ static wmOperatorStatus drop_geometry_nodes_invoke(bContext *C,
 
   nmd->node_group = node_tree;
   id_us_plus(&node_tree->id);
-  MOD_nodes_update_interface(ob, nmd);
+  MOD_nodes_update_interface(*bmain, ob, nmd);
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
   WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, nullptr);
@@ -3191,9 +3259,9 @@ static wmOperatorStatus object_unlink_data_exec(bContext *C, wmOperator *op)
   id = pprop.ptr.owner_id;
 
   if (GS(id->name) == ID_OB) {
-    Object *ob = (Object *)id;
+    Object *ob = id_cast<Object *>(id);
     if (ob->data) {
-      ID *id_data = static_cast<ID *>(ob->data);
+      ID *id_data = ob->data;
 
       if (GS(id_data->name) == ID_IM) {
         id_us_min(id_data);

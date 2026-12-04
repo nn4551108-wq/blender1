@@ -4,15 +4,18 @@
 #pragma once
 
 #include "usd.hh"
+#include "usd_api_modifier.hh"
 #include "usd_reader_xform.hh"
+
+namespace blender {
 
 struct Mesh;
 
-namespace blender::bke {
+namespace bke {
 struct GeometrySet;
 }
 
-namespace blender::io::usd {
+namespace io::usd {
 
 class USDGeomReader : public USDXformReader {
 
@@ -34,7 +37,8 @@ class USDGeomReader : public USDXformReader {
   }
 
   void add_cache_modifier();
-  void add_subdiv_modifier();
+  void add_subdiv_modifier(bool is_simple);
 };
 
-}  // namespace blender::io::usd
+}  // namespace io::usd
+}  // namespace blender

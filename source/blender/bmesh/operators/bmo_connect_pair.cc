@@ -10,16 +10,18 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_heap_simple.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_heap_simple.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "bmesh.hh"
 
 #include "intern/bmesh_operators_private.hh" /* own include */
 
-#include "BLI_mempool.h"
+#include "BLI_mempool.hh"
+
+namespace blender {
 
 /**
  * Method for connecting across many faces.
@@ -40,7 +42,7 @@
  * - run the standard connect operator.
  */
 
-#define CONNECT_EPS 0.0001f
+#define CONNECT_EPS_BASIS 0.00001f
 #define VERT_OUT 1
 #define VERT_EXCLUDE 2
 
@@ -82,6 +84,8 @@ struct PathContext {
   HeapSimple *states;
   float matrix[3][3];
   float axis_sep;
+  /* CONNECT_EPS_BASIS scaled by geometry. */
+  float connect_eps;
 
   /* only to access BMO flags */
   BMesh *bm_bmoflag;
@@ -108,6 +112,11 @@ struct PathLinkState {
   float dist;
   float co_prev[3];
 };
+
+static void state_free(void *state)
+{
+  MEM_delete(static_cast<PathLinkState *>(state));
+}
 
 /* -------------------------------------------------------------------- */
 /** \name Min Dist Dir Utilities
@@ -171,8 +180,8 @@ static int state_isect_co_pair(const PathContext *pc, const float co_a[3], const
   const float diff_a = dot_m3_v3_row_x(pc->matrix, co_a) - pc->axis_sep;
   const float diff_b = dot_m3_v3_row_x(pc->matrix, co_b) - pc->axis_sep;
 
-  const int test_a = (fabsf(diff_a) < CONNECT_EPS) ? 0 : (diff_a < 0.0f) ? -1 : 1;
-  const int test_b = (fabsf(diff_b) < CONNECT_EPS) ? 0 : (diff_b < 0.0f) ? -1 : 1;
+  const int test_a = (fabsf(diff_a) < pc->connect_eps) ? 0 : (diff_a < 0.0f) ? -1 : 1;
+  const int test_b = (fabsf(diff_b) < pc->connect_eps) ? 0 : (diff_b < 0.0f) ? -1 : 1;
 
   if ((test_a && test_b) && (test_a != test_b)) {
     return 1; /* on either side */
@@ -183,7 +192,7 @@ static int state_isect_co_pair(const PathContext *pc, const float co_a[3], const
 static int state_isect_co_exact(const PathContext *pc, const float co[3])
 {
   const float diff = dot_m3_v3_row_x(pc->matrix, co) - pc->axis_sep;
-  return (fabsf(diff) <= CONNECT_EPS);
+  return (fabsf(diff) <= pc->connect_eps);
 }
 
 static float state_calc_co_pair_fac(const PathContext *pc,
@@ -266,10 +275,13 @@ static void state_link_add(PathContext *pc, PathLinkState *state, BMElem *ele, B
   {
     float co[3];
     if (ele->head.htype == BM_VERT) {
-      copy_v3_v3(co, ((BMVert *)ele)->co);
+      copy_v3_v3(co, (reinterpret_cast<BMVert *>(ele))->co);
     }
     else if (ele->head.htype == BM_EDGE) {
-      state_calc_co_pair(pc, ((BMEdge *)ele)->v1->co, ((BMEdge *)ele)->v2->co, co);
+      state_calc_co_pair(pc,
+                         (reinterpret_cast<BMEdge *>(ele))->v1->co,
+                         (reinterpret_cast<BMEdge *>(ele))->v2->co,
+                         co);
     }
     else {
       BLI_assert(0);
@@ -290,7 +302,7 @@ static void state_link_add(PathContext *pc, PathLinkState *state, BMElem *ele, B
 
 static PathLinkState *state_dupe_add(PathLinkState *state, const PathLinkState *state_orig)
 {
-  state = MEM_mallocN<PathLinkState>(__func__);
+  state = MEM_new_uninitialized<PathLinkState>(__func__);
   *state = *state_orig;
   return state;
 }
@@ -340,8 +352,8 @@ static PathLinkState *state_step__face_edges(PathContext *pc,
       sub_v3_v3v3(dist_dir, co_isect, state_orig->co_prev);
       dist_test = len_squared_v3(dist_dir);
       if ((index = min_dist_dir_test(mddir, dist_dir, dist_test)) != -1) {
-        BMElem *ele_next = (BMElem *)l_iter->e;
-        BMElem *ele_next_from = (BMElem *)l_iter->f;
+        BMElem *ele_next = reinterpret_cast<BMElem *>(l_iter->e);
+        BMElem *ele_next_from = reinterpret_cast<BMElem *>(l_iter->f);
 
         if (FACE_WALK_TEST((BMFace *)ele_next_from) &&
             (ELE_TOUCH_TEST_EDGE((BMEdge *)ele_next) == false))
@@ -356,8 +368,8 @@ static PathLinkState *state_step__face_edges(PathContext *pc,
 
   for (i = 0; i < 2; i++) {
     if ((l_iter = l_iter_best[i])) {
-      BMElem *ele_next = (BMElem *)l_iter->e;
-      BMElem *ele_next_from = (BMElem *)l_iter->f;
+      BMElem *ele_next = reinterpret_cast<BMElem *>(l_iter->e);
+      BMElem *ele_next_from = reinterpret_cast<BMElem *>(l_iter->f);
       state = state_link_add_test(pc, state, state_orig, ele_next, ele_next_from);
     }
   }
@@ -386,8 +398,8 @@ static PathLinkState *state_step__face_verts(PathContext *pc,
       sub_v3_v3v3(dist_dir, co_isect, state_orig->co_prev);
       dist_test = len_squared_v3(dist_dir);
       if ((index = min_dist_dir_test(mddir, dist_dir, dist_test)) != -1) {
-        BMElem *ele_next = (BMElem *)l_iter->v;
-        BMElem *ele_next_from = (BMElem *)l_iter->f;
+        BMElem *ele_next = reinterpret_cast<BMElem *>(l_iter->v);
+        BMElem *ele_next_from = reinterpret_cast<BMElem *>(l_iter->f);
 
         if (FACE_WALK_TEST((BMFace *)ele_next_from) &&
             (ELE_TOUCH_TEST_VERT((BMVert *)ele_next) == false))
@@ -402,8 +414,8 @@ static PathLinkState *state_step__face_verts(PathContext *pc,
 
   for (i = 0; i < 2; i++) {
     if ((l_iter = l_iter_best[i])) {
-      BMElem *ele_next = (BMElem *)l_iter->v;
-      BMElem *ele_next_from = (BMElem *)l_iter->f;
+      BMElem *ele_next = reinterpret_cast<BMElem *>(l_iter->v);
+      BMElem *ele_next_from = reinterpret_cast<BMElem *>(l_iter->f);
       state = state_link_add_test(pc, state, state_orig, ele_next, ele_next_from);
     }
   }
@@ -418,7 +430,7 @@ static bool state_step(PathContext *pc, PathLinkState *state)
   const void *ele_from = state->link_last->ele_from;
 
   if (ele->head.htype == BM_EDGE) {
-    BMEdge *e = (BMEdge *)ele;
+    BMEdge *e = reinterpret_cast<BMEdge *>(ele);
 
     BMIter liter;
     BMLoop *l_start;
@@ -434,7 +446,7 @@ static bool state_step(PathContext *pc, PathLinkState *state)
     }
   }
   else if (ele->head.htype == BM_VERT) {
-    BMVert *v = (BMVert *)ele;
+    BMVert *v = reinterpret_cast<BMVert *>(ele);
 
     /* Vert loops. */
     {
@@ -462,10 +474,10 @@ static bool state_step(PathContext *pc, PathLinkState *state)
       BMEdge *e;
       BM_ITER_ELEM (e, &eiter, v, BM_EDGES_OF_VERT) {
         BMVert *v_other = BM_edge_other_vert(e, v);
-        if (((BMElem *)e != ele_from) && VERT_WALK_TEST(v_other)) {
+        if ((reinterpret_cast<BMElem *>(e) != ele_from) && VERT_WALK_TEST(v_other)) {
           if (state_isect_co_exact(pc, v_other->co)) {
-            BMElem *ele_next = (BMElem *)v_other;
-            BMElem *ele_next_from = (BMElem *)e;
+            BMElem *ele_next = reinterpret_cast<BMElem *>(v_other);
+            BMElem *ele_next_from = reinterpret_cast<BMElem *>(e);
             if (ELE_TOUCH_TEST_VERT((BMVert *)ele_next) == false) {
               state = state_link_add_test(pc, state, &state_orig, ele_next, ele_next_from);
             }
@@ -525,7 +537,7 @@ static void bm_vert_pair_to_matrix(BMVert *v_pair[2], float r_unit_mat[3][3])
   cross_v3_v3v3(basis_tmp, basis_dir, basis_nor);
 
   /* Try get the axis from surrounding faces, fallback to 'ortho_v3_v3' */
-  if (UNLIKELY(normalize_v3(basis_tmp) < eps)) {
+  if (normalize_v3(basis_tmp) < eps) [[unlikely]] {
     /* vertex normals are directly opposite */
 
     /* find the loop with the lowest angle */
@@ -569,7 +581,7 @@ static void bm_vert_pair_to_matrix(BMVert *v_pair[2], float r_unit_mat[3][3])
     cross_v3_v3v3(basis_tmp, basis_dir, basis_nor);
 
     /* last resort, pick _any_ ortho axis */
-    if (UNLIKELY(normalize_v3(basis_tmp) < eps)) {
+    if (normalize_v3(basis_tmp) < eps) [[unlikely]] {
       ortho_v3_v3(basis_nor, basis_dir);
       normalize_v3(basis_nor);
       cross_v3_v3v3(basis_tmp, basis_dir, basis_nor);
@@ -598,8 +610,8 @@ void bmo_connect_vert_pair_exec(BMesh *bm, BMOperator *op)
   }
 
   pc.bm_bmoflag = bm;
-  pc.v_pair[0] = ((BMVert **)op_verts_slot->data.p)[0];
-  pc.v_pair[1] = ((BMVert **)op_verts_slot->data.p)[1];
+  pc.v_pair[0] = (static_cast<BMVert **>(op_verts_slot->data.p))[0];
+  pc.v_pair[1] = (static_cast<BMVert **>(op_verts_slot->data.p))[1];
 
   /* fail! */
   if (!(pc.v_pair[0] && pc.v_pair[1])) {
@@ -619,6 +631,11 @@ void bmo_connect_vert_pair_exec(BMesh *bm, BMOperator *op)
   {
     pc.states = BLI_heapsimple_new();
     pc.link_pool = BLI_mempool_create(sizeof(PathLink), 0, 512, BLI_MEMPOOL_NOP);
+    /* Scale CONNECT_EPS_BASIS by pair extends to avoid precision issues, see #113111. */
+    pc.connect_eps = CONNECT_EPS_BASIS *
+                     std::max(1.0f,
+                              sqrtf(std::max(len_squared_v3(pc.v_pair[0]->co),
+                                             len_squared_v3(pc.v_pair[1]->co))));
   }
 
   /* calculate matrix */
@@ -630,8 +647,8 @@ void bmo_connect_vert_pair_exec(BMesh *bm, BMOperator *op)
   /* add first vertex */
   {
     PathLinkState *state;
-    state = MEM_callocN<PathLinkState>(__func__);
-    state_link_add(&pc, state, (BMElem *)pc.v_pair[0], nullptr);
+    state = MEM_new_zeroed<PathLinkState>(__func__);
+    state_link_add(&pc, state, reinterpret_cast<BMElem *>(pc.v_pair[0]), nullptr);
     BLI_heapsimple_insert(pc.states, state->dist, state);
   }
 
@@ -647,7 +664,7 @@ void bmo_connect_vert_pair_exec(BMesh *bm, BMOperator *op)
       /* either we insert this into 'pc.states' or its freed */
       bool continue_search;
 
-      if (state->link_last->ele == (BMElem *)pc.v_pair[1]) {
+      if (state->link_last->ele == reinterpret_cast<BMElem *>(pc.v_pair[1])) {
 /* pass, wait until all are found */
 #ifdef DEBUG_PRINT
         printf("%s: state %p loop found %.4f\n", __func__, state, state->dist);
@@ -655,7 +672,7 @@ void bmo_connect_vert_pair_exec(BMesh *bm, BMOperator *op)
         state_best = *state;
 
         /* we're done, exit all loops */
-        BLI_heapsimple_clear(pc.states, MEM_freeN);
+        BLI_heapsimple_clear(pc.states, state_free);
         continue_search = false;
       }
       else if (state_step(&pc, state)) {
@@ -675,7 +692,7 @@ void bmo_connect_vert_pair_exec(BMesh *bm, BMOperator *op)
         BLI_heapsimple_insert(pc.states, state->dist, state);
       }
       else {
-        MEM_freeN(state);
+        MEM_delete(state);
       }
     }
   }
@@ -687,14 +704,23 @@ void bmo_connect_vert_pair_exec(BMesh *bm, BMOperator *op)
     link = state_best.link_last;
     do {
       if (link->ele->head.htype == BM_EDGE) {
-        BMEdge *e = (BMEdge *)link->ele;
+        BMEdge *e = reinterpret_cast<BMEdge *>(link->ele);
         BMVert *v_new;
         float e_fac = state_calc_co_pair_fac(&pc, e->v1->co, e->v2->co);
         v_new = BM_edge_split(bm, e, e->v1, nullptr, e_fac);
+        /* Adding vertices makes the face-normals stale.
+         * These are used for the `connect_verts` call next for projecting onto the face,
+         * so the normals must be recalculated here. */
+        if (e->l) {
+          BMLoop *l_iter = e->l;
+          do {
+            BM_face_normal_update(l_iter->f);
+          } while ((l_iter = l_iter->radial_next) != e->l);
+        }
         BMO_vert_flag_enable(bm, v_new, VERT_OUT);
       }
       else if (link->ele->head.htype == BM_VERT) {
-        BMVert *v = (BMVert *)link->ele;
+        BMVert *v = reinterpret_cast<BMVert *>(link->ele);
         BMO_vert_flag_enable(bm, v, VERT_OUT);
       }
       else {
@@ -708,7 +734,7 @@ void bmo_connect_vert_pair_exec(BMesh *bm, BMOperator *op)
 
   BLI_mempool_destroy(pc.link_pool);
 
-  BLI_heapsimple_free(pc.states, MEM_freeN);
+  BLI_heapsimple_free(pc.states, state_free);
 
 #if 1
   if (state_best.link_last) {
@@ -727,3 +753,5 @@ void bmo_connect_vert_pair_exec(BMesh *bm, BMOperator *op)
   }
 #endif
 }
+
+}  // namespace blender

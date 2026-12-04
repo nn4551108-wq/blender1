@@ -11,6 +11,8 @@
 #include "BLI_math_vector_types.hh"
 #include "BLI_offset_indices.hh"
 
+namespace blender {
+
 struct BMLoop;
 struct MemArena;
 
@@ -24,7 +26,7 @@ struct UvMapVert {
   bool separate;
 };
 
-/** Map from UV vertex to face. Used by select linked, UV subdivision-surface and obj exporter. */
+/** Map from UV vertex to face. Used by UV select linked. */
 struct UvVertMap {
   UvMapVert **vert;
   UvMapVert *buf;
@@ -99,16 +101,6 @@ struct MeshElemMap {
 
 /* mapping */
 
-UvVertMap *BKE_mesh_uv_vert_map_create(blender::OffsetIndices<int> faces,
-                                       blender::Span<int> corner_verts,
-                                       blender::Span<blender::float2> uv_map,
-                                       int verts_num,
-                                       const blender::float2 &limit,
-                                       bool use_winding);
-
-UvMapVert *BKE_mesh_uv_vert_map_get_vert(UvVertMap *vmap, unsigned int v);
-void BKE_mesh_uv_vert_map_free(UvVertMap *vmap);
-
 /**
  * Generates a map where the key is the edge and the value
  * is a list of corner_tris that use that edge.
@@ -117,7 +109,7 @@ void BKE_mesh_uv_vert_map_free(UvVertMap *vmap);
 void BKE_mesh_vert_corner_tri_map_create(MeshElemMap **r_map,
                                          int **r_mem,
                                          int totvert,
-                                         const blender::int3 *corner_tris,
+                                         const int3 *corner_tris,
                                          int tris_num,
                                          const int *corner_verts,
                                          int corners_num);
@@ -128,8 +120,8 @@ void BKE_mesh_vert_corner_tri_map_create(MeshElemMap **r_map,
  * This has the advantage that it can operate on any data-types.
  *
  * \param totsource: The total number of elements that \a final_origindex points to.
- * \param totfinal: The size of \a final_origindex
  * \param final_origindex: The size of the final array.
+ * \param totfinal: The size of \a final_origindex
  *
  * \note `totsource` could be `faces_num`,
  *       `totfinal` could be `tottessface` and `final_origindex` its ORIGINDEX custom-data.
@@ -143,7 +135,7 @@ void BKE_mesh_origindex_map_create(
  */
 void BKE_mesh_origindex_map_create_corner_tri(MeshElemMap **r_map,
                                               int **r_mem,
-                                              blender::OffsetIndices<int> faces,
+                                              OffsetIndices<int> faces,
                                               const int *corner_tri_faces,
                                               int corner_tris_num);
 
@@ -189,12 +181,12 @@ void BKE_mesh_loop_islands_add(MeshIslandStore *island_store,
                                int num_innercut_items,
                                int *innercut_item_indices);
 
-using MeshRemapIslandsCalc = bool (*)(blender::Span<blender::float3> vert_positions,
-                                      blender::Span<blender::int2> edges,
-                                      blender::Span<bool> uv_seams,
-                                      blender::OffsetIndices<int> faces,
-                                      blender::Span<int> corner_verts,
-                                      blender::Span<int> corner_edges,
+using MeshRemapIslandsCalc = bool (*)(Span<float3> vert_positions,
+                                      Span<int2> edges,
+                                      Span<bool> uv_seams,
+                                      OffsetIndices<int> faces,
+                                      Span<int> corner_verts,
+                                      Span<int> corner_edges,
                                       MeshIslandStore *r_island_store);
 
 /* Above vert/UV mapping stuff does not do what we need here, but does things we do not need here.
@@ -206,12 +198,12 @@ using MeshRemapIslandsCalc = bool (*)(blender::Span<blender::float3> vert_positi
  *
  * \param uv_seams: Optional (possibly empty) span.
  */
-bool BKE_mesh_calc_islands_loop_face_edgeseam(blender::Span<blender::float3> vert_positions,
-                                              blender::Span<blender::int2> edges,
-                                              blender::Span<bool> uv_seams,
-                                              blender::OffsetIndices<int> faces,
-                                              blender::Span<int> corner_verts,
-                                              blender::Span<int> corner_edges,
+bool BKE_mesh_calc_islands_loop_face_edgeseam(Span<float3> vert_positions,
+                                              Span<int2> edges,
+                                              Span<bool> uv_seams,
+                                              OffsetIndices<int> faces,
+                                              Span<int> corner_verts,
+                                              Span<int> corner_edges,
                                               MeshIslandStore *r_island_store);
 
 /**
@@ -221,13 +213,13 @@ bool BKE_mesh_calc_islands_loop_face_edgeseam(blender::Span<blender::float3> ver
  * \param sharp_faces: Optional (possibly empty) span.
  * \param r_totgroup: The total number of groups, 1 or more.
  * \return Face aligned array of group index values, starting at 1 (0 being used as 'invalid'
- * flag). Note that it's the callers responsibility to MEM_freeN the returned array.
+ * flag). Note that it's the callers responsibility to MEM_delete the returned array.
  */
 int *BKE_mesh_calc_smoothgroups(int edges_num,
-                                blender::OffsetIndices<int> faces,
-                                blender::Span<int> corner_edges,
-                                blender::Span<bool> sharp_edges,
-                                blender::Span<bool> sharp_faces,
+                                OffsetIndices<int> faces,
+                                Span<int> corner_edges,
+                                Span<bool> sharp_edges,
+                                Span<bool> sharp_faces,
                                 int *r_totgroup);
 /**
  * Same as #BKE_mesh_calc_smoothgroups, but use bit-flags instead of increasing numbers for each
@@ -249,16 +241,16 @@ int *BKE_mesh_calc_smoothgroups(int edges_num,
  * \param sharp_faces: Optional (possibly empty) span.
  * \param r_totgroup: The total number of groups, 1 or more.
  * \return Face aligned array of group bit-flags values (i.e. always powers of 2), starting at 1 (0
- * being used as 'invalid' flag). Note that it's the callers responsibility to MEM_freeN the
+ * being used as 'invalid' flag). Note that it's the callers responsibility to MEM_delete the
  * returned array.
  */
 int *BKE_mesh_calc_smoothgroups_bitflags(int edges_num,
                                          int verts_num,
-                                         blender::OffsetIndices<int> faces,
-                                         blender::Span<int> corner_edges,
-                                         blender::Span<int> corner_verts,
-                                         blender::Span<bool> sharp_edges,
-                                         blender::Span<bool> sharp_faces,
+                                         OffsetIndices<int> faces,
+                                         Span<int> corner_edges,
+                                         Span<int> corner_verts,
+                                         Span<bool> sharp_edges,
+                                         Span<bool> sharp_faces,
                                          bool use_boundary_vertices_for_bitflags,
                                          int *r_totgroup);
 
@@ -272,7 +264,25 @@ int *BKE_mesh_calc_smoothgroups_bitflags(int edges_num,
     ((_tri)[2] == _v) ? 2 : \
                         -1))
 
-namespace blender::bke::mesh {
+namespace bke::mesh {
+
+/**
+ * Find the "vertices" of UV map by grouping face corners that share a vertex and have connected
+ * UVs. Each group is made of the first remaining corner of the vertex, and every later corner
+ * whose UV differs from it by less than #STD_UV_CONNECT_LIMIT.
+ *
+ * UV vertices are ordered by their mesh vertex, then by the first corner in each group.
+ *
+ * \param use_winding: Faces of the corners must have the same UV winding to be connected.
+ * \param r_corner_uv_verts: The UV vertex index of every face corner.
+ * \return The number of UV vertices.
+ */
+int calc_uv_verts(OffsetIndices<int> faces,
+                  Span<int> corner_verts,
+                  GroupedSpan<int> vert_to_corner,
+                  Span<float2> uv_map,
+                  bool use_winding,
+                  MutableSpan<int> r_corner_uv_verts);
 
 Array<int> build_corner_to_face_map(OffsetIndices<int> faces);
 
@@ -308,4 +318,5 @@ GroupedSpan<int> build_edge_to_face_map(OffsetIndices<int> faces,
                                         Array<int> &r_offsets,
                                         Array<int> &r_indices);
 
-}  // namespace blender::bke::mesh
+}  // namespace bke::mesh
+}  // namespace blender

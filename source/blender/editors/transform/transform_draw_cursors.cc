@@ -10,7 +10,7 @@
 #include "GPU_matrix.hh"
 #include "GPU_state.hh"
 
-#include "BLI_math_rotation.h"
+#include "BLI_math_rotation_c.hh"
 
 #include "BKE_context.hh"
 
@@ -81,11 +81,11 @@ bool transform_draw_cursor_poll(bContext *C)
 }
 
 void transform_draw_cursor_draw(bContext *C,
-                                const blender::int2 &xy,
-                                const blender::float2 & /*tilt*/,
+                                const int2 &xy,
+                                const float2 & /*tilt*/,
                                 void *customdata)
 {
-  TransInfo *t = (TransInfo *)customdata;
+  TransInfo *t = static_cast<TransInfo *>(customdata);
 
   if (t->helpline == HLP_NONE) {
     return;
@@ -128,7 +128,7 @@ void transform_draw_cursor_draw(bContext *C,
   GPU_line_smooth(true);
   GPU_blend(GPU_BLEND_ALPHA);
   const uint pos_id = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+      immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   /* Dashed lines first. */
   if (ELEM(t->helpline, HLP_SPRING, HLP_ANGLE, HLP_ERROR_DASH)) {
@@ -196,7 +196,7 @@ void transform_draw_cursor_draw(bContext *C,
       break;
     case HLP_CARROW: {
       /* Draw arrow based on direction defined by custom-points. */
-      const int *data = static_cast<const int *>(t->mouse.data);
+      const int4 &data = t->mouse.custom_points;
       const float angle = -atan2f(data[2] - data[0], data[3] - data[1]);
       GPU_matrix_rotate_axis(RAD2DEGF(angle), 'Z');
       drawArrow(pos_id, UP);

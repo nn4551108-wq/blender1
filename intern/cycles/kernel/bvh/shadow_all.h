@@ -26,14 +26,9 @@ ccl_device
 #else
 ccl_device_inline
 #endif
-    bool
-    BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
-                                const ccl_private Ray *ray,
-                                IntegratorShadowState state,
-                                const uint visibility,
-                                const uint max_transparent_hits,
-                                ccl_private uint *r_num_recorded_hits,
-                                ccl_private float *r_throughput)
+    void BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
+                                     const ccl_private Ray *ccl_restrict ray,
+                                     ccl_private BVHShadowAllPayload &ccl_restrict payload)
 {
   /* todo:
    * - likely and unlikely for if() statements
@@ -54,18 +49,12 @@ ccl_device_inline
   float3 idir = bvh_inverse_direction(dir);
   float tmin = ray->tmin;
   int object = OBJECT_NONE;
-  uint num_transparent_hits = 0;
 
-  /* Max distance in world space. May be dynamically reduced when max number of
-   * recorded hits is exceeded and we no longer need to find hits beyond the max
-   * distance found. */
+  /* Max distance in world space. May be dynamically reduced when max number of recorded hits is
+   * exceeded and we no longer need to find hits beyond the max distance found. */
   const float tmax = ray->tmax;
-  float tmax_hits = tmax;
 
-  uint isect_index = 0;
-
-  *r_num_recorded_hits = 0;
-  *r_throughput = 1.0f;
+  const uint visibility = payload.base.ray_visibility;
 
   /* traversal loop */
   do {
@@ -199,7 +188,8 @@ ccl_device_inline
                 break;
               }
 #endif
-#if BVH_FEATURE(BVH_POINTCLOUD) && defined(__POINTCLOUD__)
+#if BVH_FEATURE(BVH_POINTCLOUD)
+#  if defined(__POINTCLOUD__)
               case PRIMITIVE_POINT:
               case PRIMITIVE_MOTION_POINT: {
                 if ((type & PRIMITIVE_MOTION) && kernel_data.bvh.use_bvh_steps) {
@@ -215,6 +205,25 @@ ccl_device_inline
                     kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray->time, point_type);
                 break;
               }
+#  endif
+#  if defined(__GSPLATS__)
+              case PRIMITIVE_GSPLAT:
+              case PRIMITIVE_MOTION_GSPLAT: {
+                if ((type & PRIMITIVE_MOTION) && kernel_data.bvh.use_bvh_steps) {
+                  const float2 prim_time = kernel_data_fetch(prim_time, prim_addr);
+                  if (ray->time < prim_time.x || ray->time > prim_time.y) {
+                    hit = false;
+                    break;
+                  }
+                }
+
+                /* TODO(sergey): Accumulate throughput instead of recording intersection. */
+                const int point_type = kernel_data_fetch(prim_type, prim_addr);
+                hit = gsplat_intersect(
+                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray->time, point_type);
+                break;
+              }
+#  endif
 #endif /* BVH_FEATURE(BVH_POINTCLOUD) */
               default: {
                 hit = false;
@@ -222,76 +231,15 @@ ccl_device_inline
               }
             }
 
-            /* shadow ray early termination */
             if (hit) {
-              /* Detect if this surface has a shader with transparent shadows. */
-              /* TODO: optimize so primitive visibility flag indicates if the primitive has a
-               * transparent shadow shader? */
-              const int flags = intersection_get_shader_flags(kg, isect.prim, isect.type);
-              if ((flags & SD_HAS_TRANSPARENT_SHADOW) == 0) {
-                /* If no transparent shadows, all light is blocked and we can stop immediately. */
-                return true;
-              }
-
-              /* If the intersection is already recoded ignore it completely: don't update
-               * throughput as it has been already updated. But also don't count it for num_hits
-               * as that could result in situation when the same ray will be considered transparent
-               * when spatial split is off, and be opaque when spatial split is on. */
-              if (intersection_skip_shadow_already_recoded(
-                      state, isect.object, isect.prim, *r_num_recorded_hits))
+              if (!bvh_shadow_all_anyhit_filter<ISECT_TEST_NONE>(kg,
+                                                                 payload.state,
+                                                                 payload,
+                                                                 payload.base.ray_self,
+                                                                 payload.base.ray_visibility,
+                                                                 isect))
               {
-                continue;
-              }
-
-              /* Only count transparent bounces, volume bounds bounces are counted when shading. */
-              num_transparent_hits += !(flags & SD_HAS_ONLY_VOLUME);
-              if (num_transparent_hits > max_transparent_hits) {
-                return true;
-              }
-
-              bool record_intersection = true;
-
-              /* Always use baked shadow transparency for curves. */
-              if (isect.type & PRIMITIVE_CURVE) {
-                *r_throughput *= intersection_curve_shadow_transparency(
-                    kg, isect.object, isect.prim, isect.type, isect.u);
-
-                if (*r_throughput < CURVE_SHADOW_TRANSPARENCY_CUTOFF) {
-                  return true;
-                }
-                else {
-                  record_intersection = false;
-                }
-              }
-
-              if (record_intersection) {
-                /* Test if we need to record this transparent intersection. */
-
-                /* Always increase the number of recorded hits, even beyond the maximum,
-                 * so that we can detect this and trace another ray if needed. */
-                ++(*r_num_recorded_hits);
-
-                const uint max_record_hits = (uint)INTEGRATOR_SHADOW_ISECT_SIZE;
-                if (*r_num_recorded_hits <= max_record_hits || isect.t < tmax_hits) {
-                  integrator_state_write_shadow_isect(state, &isect, isect_index);
-
-                  if (*r_num_recorded_hits >= max_record_hits) {
-                    /* If the maximum number of hits is reached, find the furthest intersection to
-                     * replace it with the next closer one. We want N closest intersections. */
-                    isect_index = 0;
-                    tmax_hits = INTEGRATOR_STATE_ARRAY(state, shadow_isect, 0, t);
-                    for (uint i = 1; i < max_record_hits; ++i) {
-                      const float isect_t = INTEGRATOR_STATE_ARRAY(state, shadow_isect, i, t);
-                      if (isect_t > tmax_hits) {
-                        isect_index = i;
-                        tmax_hits = isect_t;
-                      }
-                    }
-                  }
-                  else {
-                    isect_index = *r_num_recorded_hits;
-                  }
-                }
+                return;
               }
             }
           }
@@ -326,20 +274,13 @@ ccl_device_inline
       --stack_ptr;
     }
   } while (node_addr != ENTRYPOINT_SENTINEL);
-
-  return false;
 }
 
-ccl_device_inline bool BVH_FUNCTION_NAME(KernelGlobals kg,
-                                         const ccl_private Ray *ray,
-                                         IntegratorShadowState state,
-                                         const uint visibility,
-                                         const uint max_transparent_hits,
-                                         ccl_private uint *num_recorded_hits,
-                                         ccl_private float *throughput)
+ccl_device_inline void BVH_FUNCTION_NAME(KernelGlobals kg,
+                                         const ccl_private Ray *ccl_restrict ray,
+                                         ccl_private BVHShadowAllPayload &ccl_restrict payload)
 {
-  return BVH_FUNCTION_FULL_NAME(BVH)(
-      kg, ray, state, visibility, max_transparent_hits, num_recorded_hits, throughput);
+  BVH_FUNCTION_FULL_NAME(BVH)(kg, ray, payload);
 }
 
 #undef BVH_FUNCTION_NAME

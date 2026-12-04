@@ -12,8 +12,8 @@
 #  include "BKE_file_handler.hh"
 #  include "BKE_report.hh"
 
-#  include "BLI_string.h"
-#  include "BLI_string_utf8.h"
+#  include "BLI_string.hh"
+#  include "BLI_string_utf8.hh"
 
 #  include "WM_api.hh"
 #  include "WM_types.hh"
@@ -36,6 +36,18 @@
 #  include "io_stl_ops.hh"
 #  include "io_utils.hh"
 
+namespace blender {
+
+static const EnumPropertyItem io_stl_export_evaluation_mode[] = {
+    {DAG_EVAL_RENDER, "DAG_EVAL_RENDER", 0, "Render", "Export objects as they appear in render"},
+    {DAG_EVAL_VIEWPORT,
+     "DAG_EVAL_VIEWPORT",
+     0,
+     "Viewport",
+     "Export objects as they appear in the viewport (Multiresolution modifiers in Sculpt Mode "
+     "will not be evaluated)"},
+    {0, nullptr, 0, nullptr, nullptr}};
+
 static wmOperatorStatus wm_stl_export_invoke(bContext *C,
                                              wmOperator *op,
                                              const wmEvent * /*event*/)
@@ -54,10 +66,11 @@ static wmOperatorStatus wm_stl_export_exec(bContext *C, wmOperator *op)
   }
   STLExportParams export_params;
   RNA_string_get(op->ptr, "filepath", export_params.filepath);
-  export_params.forward_axis = eIOAxis(RNA_enum_get(op->ptr, "forward_axis"));
-  export_params.up_axis = eIOAxis(RNA_enum_get(op->ptr, "up_axis"));
+  export_params.forward_axis = RNA_enum_get<eIOAxis>(op->ptr, "forward_axis");
+  export_params.up_axis = RNA_enum_get<eIOAxis>(op->ptr, "up_axis");
   export_params.global_scale = RNA_float_get(op->ptr, "global_scale");
   export_params.apply_modifiers = RNA_boolean_get(op->ptr, "apply_modifiers");
+  export_params.evaluation_mode = RNA_enum_get<eEvaluationMode>(op->ptr, "evaluation_mode");
   export_params.export_selected_objects = RNA_boolean_get(op->ptr, "export_selected_objects");
   export_params.use_scene_unit = RNA_boolean_get(op->ptr, "use_scene_unit");
   export_params.ascii_format = RNA_boolean_get(op->ptr, "ascii_format");
@@ -79,17 +92,16 @@ static wmOperatorStatus wm_stl_export_exec(bContext *C, wmOperator *op)
 
 static void wm_stl_export_draw(bContext *C, wmOperator *op)
 {
-  blender::ui::Layout &layout = *op->layout;
+  ui::Layout &layout = *op->layout;
   PointerRNA *ptr = op->ptr;
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
 
-  if (blender::ui::Layout *panel = layout.panel(C, "STL_export_general", false, IFACE_("General")))
-  {
-    blender::ui::Layout &col = panel->column(false);
+  if (ui::Layout *panel = layout.panel(C, "STL_export_general", false, IFACE_("General"))) {
+    ui::Layout &col = panel->column(false);
 
-    blender::ui::Layout *sub = &col.column(false, IFACE_("Format"));
+    ui::Layout *sub = &col.column(false, IFACE_("Format"));
     sub->prop(ptr, "ascii_format", UI_ITEM_NONE, IFACE_("ASCII"), ICON_NONE);
 
     /* The Batch mode and Selection only options only make sense when using regular export. */
@@ -106,11 +118,10 @@ static void wm_stl_export_draw(bContext *C, wmOperator *op)
     sub->prop(ptr, "up_axis", UI_ITEM_NONE, IFACE_("Up"), ICON_NONE);
   }
 
-  if (blender::ui::Layout *panel = layout.panel(
-          C, "STL_export_geometry", false, IFACE_("Geometry")))
-  {
-    blender::ui::Layout &col = panel->column(false);
+  if (ui::Layout *panel = layout.panel(C, "STL_export_geometry", false, IFACE_("Geometry"))) {
+    ui::Layout &col = panel->column(false);
     col.prop(ptr, "apply_modifiers", UI_ITEM_NONE, IFACE_("Apply Modifiers"), ICON_NONE);
+    col.prop(ptr, "evaluation_mode", UI_ITEM_NONE, IFACE_("Properties"), ICON_NONE);
   }
 }
 
@@ -127,7 +138,7 @@ static bool wm_stl_export_check(bContext * /*C*/, wmOperator *op)
   /* Enforce an extension on the filepath unless Batch mode is used. Batch mode
    * will perform substitutions, including the extension, during its processing. */
   if (!use_batch && !BLI_path_extension_check(filepath, ".stl")) {
-    BLI_path_extension_ensure(filepath, FILE_MAX, ".stl");
+    BLI_path_extension_ensure(filepath, ".stl");
     RNA_string_set(op->ptr, "filepath", filepath);
     changed = true;
   }
@@ -195,6 +206,14 @@ void WM_OT_stl_export(wmOperatorType *ot)
   RNA_def_boolean(
       ot->srna, "apply_modifiers", true, "Apply Modifiers", "Apply modifiers to exported meshes");
 
+  RNA_def_enum(ot->srna,
+               "evaluation_mode",
+               io_stl_export_evaluation_mode,
+               DAG_EVAL_VIEWPORT,
+               "Object Properties",
+               "Determines properties like object visibility, modifiers etc., where they differ "
+               "for Render and Viewport");
+
   /* Only show `.stl` files by default. */
   prop = RNA_def_string(ot->srna, "filter_glob", "*.stl", 0, "Extension Filter", "");
   RNA_def_property_flag(prop, PROP_HIDDEN);
@@ -203,8 +222,8 @@ void WM_OT_stl_export(wmOperatorType *ot)
 static wmOperatorStatus wm_stl_import_exec(bContext *C, wmOperator *op)
 {
   STLImportParams params;
-  params.forward_axis = eIOAxis(RNA_enum_get(op->ptr, "forward_axis"));
-  params.up_axis = eIOAxis(RNA_enum_get(op->ptr, "up_axis"));
+  params.forward_axis = RNA_enum_get<eIOAxis>(op->ptr, "forward_axis");
+  params.up_axis = RNA_enum_get<eIOAxis>(op->ptr, "up_axis");
   params.use_facet_normal = RNA_boolean_get(op->ptr, "use_facet_normal");
   params.use_scene_unit = RNA_boolean_get(op->ptr, "use_scene_unit");
   params.global_scale = RNA_float_get(op->ptr, "global_scale");
@@ -212,7 +231,7 @@ static wmOperatorStatus wm_stl_import_exec(bContext *C, wmOperator *op)
 
   params.reports = op->reports;
 
-  const auto paths = blender::ed::io::paths_from_operator_properties(op->ptr);
+  const auto paths = ed::io::paths_from_operator_properties(op->ptr);
 
   if (paths.is_empty()) {
     BKE_report(op->reports, RPT_ERROR, "No filepath given");
@@ -245,25 +264,21 @@ static bool wm_stl_import_check(bContext * /*C*/, wmOperator *op)
   return false;
 }
 
-static void ui_stl_import_settings(const bContext *C, blender::ui::Layout *layout, PointerRNA *ptr)
+static void ui_stl_import_settings(const bContext *C, ui::Layout *layout, PointerRNA *ptr)
 {
   layout->use_property_split_set(true);
   layout->use_property_decorate_set(false);
 
-  if (blender::ui::Layout *panel = layout->panel(
-          C, "STL_import_general", false, IFACE_("General")))
-  {
-    blender::ui::Layout &col = panel->column(false);
+  if (ui::Layout *panel = layout->panel(C, "STL_import_general", false, IFACE_("General"))) {
+    ui::Layout &col = panel->column(false);
     col.prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "use_scene_unit", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "forward_axis", UI_ITEM_NONE, IFACE_("Forward Axis"), ICON_NONE);
     col.prop(ptr, "up_axis", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  if (blender::ui::Layout *panel = layout->panel(
-          C, "STL_import_options", false, IFACE_("Options")))
-  {
-    blender::ui::Layout &col = panel->column(false);
+  if (ui::Layout *panel = layout->panel(C, "STL_import_options", false, IFACE_("Options"))) {
+    ui::Layout &col = panel->column(false);
     col.prop(ptr, "use_facet_normal", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "use_mesh_validate", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
@@ -282,7 +297,7 @@ void WM_OT_stl_import(wmOperatorType *ot)
   ot->description = "Import an STL file as an object";
   ot->idname = "WM_OT_stl_import";
 
-  ot->invoke = blender::ed::io::filesel_drop_import_invoke;
+  ot->invoke = ed::io::filesel_drop_import_invoke;
   ot->exec = wm_stl_import_exec;
   ot->poll = WM_operator_winactive;
   ot->check = wm_stl_import_check;
@@ -325,7 +340,7 @@ void WM_OT_stl_import(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
-namespace blender::ed::io {
+namespace ed::io {
 void stl_file_handler_add()
 {
   auto fh = std::make_unique<bke::FileHandlerType>();
@@ -337,6 +352,7 @@ void stl_file_handler_add()
   fh->poll_drop = poll_file_object_drop;
   bke::file_handler_add(std::move(fh));
 }
-}  // namespace blender::ed::io
+}  // namespace ed::io
+}  // namespace blender
 
 #endif /* WITH_IO_STL */

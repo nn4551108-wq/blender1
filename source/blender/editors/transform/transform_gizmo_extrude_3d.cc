@@ -6,11 +6,11 @@
  * \ingroup edmesh
  */
 
-#include "BLI_array_utils.h"
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_span.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
 #include "BKE_global.hh"
@@ -112,7 +112,7 @@ static void gizmo_mesh_extrude_orientation_matrix_set_for_adjust(GizmoExtrudeGro
 
 static void gizmo_mesh_extrude_setup(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  GizmoExtrudeGroup *ggd = MEM_callocN<GizmoExtrudeGroup>(__func__);
+  GizmoExtrudeGroup *ggd = MEM_new_zeroed<GizmoExtrudeGroup>(__func__);
   gzgroup->customdata = ggd;
 
   const wmGizmoType *gzt_arrow = WM_gizmotype_find("GIZMO_GT_arrow_3d", true);
@@ -137,8 +137,10 @@ static void gizmo_mesh_extrude_setup(const bContext *C, wmGizmoGroup *gzgroup)
   {
     PropertyRNA *prop = RNA_struct_find_property(ggd->invoke_xyz_no[3]->ptr, "shape");
     for (int i = 0; i < 4; i++) {
-      RNA_property_string_set_bytes(
-          ggd->invoke_xyz_no[i]->ptr, prop, (const char *)shape_plus, ARRAY_SIZE(shape_plus));
+      RNA_property_string_set_bytes(ggd->invoke_xyz_no[i]->ptr,
+                                    prop,
+                                    reinterpret_cast<const char *>(shape_plus),
+                                    ARRAY_SIZE(shape_plus));
     }
   }
 
@@ -240,7 +242,7 @@ static void gizmo_mesh_extrude_refresh(const bContext *C, wmGizmoGroup *gzgroup)
   int axis_type;
   {
     PointerRNA ptr;
-    bToolRef *tref = WM_toolsystem_ref_from_context((bContext *)C);
+    bToolRef *tref = WM_toolsystem_ref_from_context(const_cast<bContext *>(C));
     WM_toolsystem_ref_properties_ensure_from_gizmo_group(tref, gzgroup->type, &ptr);
     axis_type = RNA_property_enum_get(&ptr, ggd->gzgt_axis_type_prop);
   }
@@ -282,9 +284,9 @@ static void gizmo_mesh_extrude_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 
   /* Adjust current operator. */
   /* Don't use 'WM_operator_last_redo' because selection actions will be ignored. */
-  wmOperator *op = static_cast<wmOperator *>(CTX_wm_manager(C)->runtime->operators.last);
+  wmOperator *op = CTX_wm_manager(C)->runtime->operators.last();
   bool has_redo = (op && op->type == ggd->ot_extrude);
-  wmOperator *op_xform = static_cast<wmOperator *>(has_redo ? op->macro.last : nullptr);
+  wmOperator *op_xform = has_redo ? op->macro.last() : nullptr;
 
   bool adjust_is_flip = false;
   wmGizmo *gz_adjust = nullptr;
@@ -391,8 +393,8 @@ static void gizmo_mesh_extrude_draw_prepare(const bContext *C, wmGizmoGroup *gzg
   /* Basic ordering for drawing only. */
   {
     RegionView3D *rv3d = CTX_wm_region_view3d(C);
-    LISTBASE_FOREACH (wmGizmo *, gz, &gzgroup->gizmos) {
-      gz->temp.f = dot_v3v3(rv3d->viewinv[2], gz->matrix_offset[3]);
+    for (wmGizmo &gz : gzgroup->gizmos) {
+      gz.temp.f = dot_v3v3(rv3d->viewinv[2], gz.matrix_offset[3]);
     }
     BLI_listbase_sort(&gzgroup->gizmos, WM_gizmo_cmp_temp_fl_reverse);
 
@@ -432,8 +434,7 @@ static void gizmo_mesh_extrude_invoke_prepare(const bContext * /*C*/,
   }
   else {
     /* Workaround for extrude action modifying normals. */
-    const int i = BLI_array_findindex(ggd->invoke_xyz_no, ARRAY_SIZE(ggd->invoke_xyz_no), &gz);
-    BLI_assert(i != -1);
+    const int i = Span(ggd->invoke_xyz_no, ARRAY_SIZE(ggd->invoke_xyz_no)).first_index(gz);
     bool use_normal_matrix = false;
     if (i == 3) {
       use_normal_matrix = true;
@@ -476,7 +477,7 @@ static void gizmo_mesh_extrude_message_subscribe(const bContext *C,
   {
     Scene *scene = CTX_data_scene(C);
     PointerRNA toolsettings_ptr = RNA_pointer_create_discrete(
-        &scene->id, &RNA_ToolSettings, scene->toolsettings);
+        &scene->id, RNA_ToolSettings, scene->toolsettings);
     const PropertyRNA *props[] = {
         &rna_ToolSettings_workspace_tool_type,
     };

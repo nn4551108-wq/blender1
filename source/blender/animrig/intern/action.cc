@@ -9,16 +9,15 @@
 #include "DNA_action_types.h"
 #include "DNA_anim_types.h"
 #include "DNA_array_utils.hh"
-#include "DNA_defaults.h"
 #include "DNA_scene_types.h"
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_map.hh"
-#include "BLI_math_base.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
+#include "BLI_math_base_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "BKE_action.hh"
 #include "BKE_anim_data.hh"
@@ -50,12 +49,15 @@
 
 #include "action_runtime.hh"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
+namespace blender {
+
 static CLG_LogRef LOG = {"anim.action"};
 
-namespace blender::animrig {
+namespace animrig {
 
 namespace {
 /**
@@ -78,7 +80,7 @@ constexpr const char *layer_default_name = "Layer";
 
 static animrig::Layer &ActionLayer_alloc()
 {
-  ActionLayer *layer = DNA_struct_default_alloc(ActionLayer);
+  ActionLayer *layer = MEM_new<ActionLayer>(__func__);
   return layer->wrap();
 }
 
@@ -88,10 +90,10 @@ template<typename T> static void grow_array(T **array, int *num, const int add_n
 {
   BLI_assert(add_num > 0);
   const int new_array_num = *num + add_num;
-  T *new_array = MEM_calloc_arrayN<T>(new_array_num, "animrig::action/grow_array");
+  T *new_array = MEM_new_array_zeroed<T>(new_array_num, "animrig::action/grow_array");
 
-  blender::uninitialized_relocate_n(*array, *num, new_array);
-  MEM_SAFE_FREE(*array);
+  uninitialized_relocate_n(*array, *num, new_array);
+  MEM_SAFE_DELETE(*array);
 
   *array = new_array;
   *num = new_array_num;
@@ -108,13 +110,13 @@ static void grow_array_and_insert(T **array, int *num, const int index, T item)
 {
   BLI_assert(index >= 0 && index <= *num);
   const int new_array_num = *num + 1;
-  T *new_array = MEM_calloc_arrayN<T>(new_array_num, __func__);
+  T *new_array = MEM_new_array_zeroed<T>(new_array_num, __func__);
 
-  blender::uninitialized_relocate_n(*array, index, new_array);
+  uninitialized_relocate_n(*array, index, new_array);
   new_array[index] = item;
-  blender::uninitialized_relocate_n(*array + index, *num - index, new_array + index + 1);
+  uninitialized_relocate_n(*array + index, *num - index, new_array + index + 1);
 
-  MEM_SAFE_FREE(*array);
+  MEM_SAFE_DELETE(*array);
 
   *array = new_array;
   *num = new_array_num;
@@ -125,16 +127,16 @@ template<typename T> static void shrink_array(T **array, int *num, const int shr
   BLI_assert(shrink_num > 0);
   const int new_array_num = *num - shrink_num;
   if (new_array_num == 0) {
-    MEM_freeN(*array);
+    MEM_delete(*array);
     *array = nullptr;
     *num = 0;
     return;
   }
 
-  T *new_array = MEM_calloc_arrayN<T>(new_array_num, __func__);
+  T *new_array = MEM_new_array_zeroed<T>(new_array_num, __func__);
 
-  blender::uninitialized_move_n(*array, new_array_num, new_array);
-  MEM_freeN(*array);
+  uninitialized_move_n(*array, new_array_num, new_array);
+  MEM_delete(*array);
 
   *array = new_array;
   *num = new_array_num;
@@ -144,11 +146,11 @@ template<typename T> static void shrink_array_and_remove(T **array, int *num, co
 {
   BLI_assert(index >= 0 && index < *num);
   const int new_array_num = *num - 1;
-  T *new_array = MEM_calloc_arrayN<T>(new_array_num, __func__);
+  T *new_array = MEM_new_array_zeroed<T>(new_array_num, __func__);
 
-  blender::uninitialized_move_n(*array, index, new_array);
-  blender::uninitialized_move_n(*array + index + 1, *num - index - 1, new_array + index);
-  MEM_freeN(*array);
+  uninitialized_move_n(*array, index, new_array);
+  uninitialized_move_n(*array + index + 1, *num - index - 1, new_array + index);
+  MEM_delete(*array);
 
   *array = new_array;
   *num = new_array_num;
@@ -163,14 +165,14 @@ template<typename T> static void shrink_array_and_swap_remove(T **array, int *nu
 {
   BLI_assert(index >= 0 && index < *num);
   const int new_array_num = *num - 1;
-  T *new_array = MEM_calloc_arrayN<T>(new_array_num, __func__);
+  T *new_array = MEM_new_array_zeroed<T>(new_array_num, __func__);
 
-  blender::uninitialized_move_n(*array, index, new_array);
+  uninitialized_move_n(*array, index, new_array);
   if (index < new_array_num) {
     new_array[index] = (*array)[new_array_num];
-    blender::uninitialized_move_n(*array + index + 1, *num - index - 2, new_array + index + 1);
+    uninitialized_move_n(*array + index + 1, *num - index - 2, new_array + index + 1);
   }
-  MEM_freeN(*array);
+  MEM_delete(*array);
 
   *array = new_array;
   *num = new_array_num;
@@ -216,24 +218,12 @@ static void array_shift_range(
 
 bool Action::is_empty() const
 {
-  /* The check for emptiness has to include the check for an empty `groups` ListBase because of the
-   * animation filtering code. With the functions `rearrange_action_channels` and
+  /* The check for emptiness has to include the check for an empty `groups` ListBaseT because of
+   * the animation filtering code. With the functions `rearrange_action_channels` and
    * `join_groups_action_temp` the ownership of FCurves is temporarily transferred to the `groups`
-   * ListBase leaving `curves` potentially empty. */
-  return this->layer_array_num == 0 && this->slot_array_num == 0 &&
-         BLI_listbase_is_empty(&this->curves) && BLI_listbase_is_empty(&this->groups);
-}
-bool Action::is_action_legacy() const
-{
-  /* This is a valid legacy Action only if there is no layered info. */
-  return this->layer_array_num == 0 && this->slot_array_num == 0;
-}
-bool Action::is_action_layered() const
-{
-  /* This is a valid layered Action if there is ANY layered info (because that
-   * takes precedence) or when there is no legacy info. */
-  return this->layer_array_num > 0 || this->slot_array_num > 0 ||
-         (BLI_listbase_is_empty(&this->curves) && BLI_listbase_is_empty(&this->groups));
+   * ListBaseT leaving `curves` potentially empty. */
+  return this->layer_array_num == 0 && this->slot_array_num == 0 && this->curves.is_empty() &&
+         this->groups.is_empty();
 }
 
 Span<const Layer *> Action::layers() const
@@ -263,7 +253,8 @@ Layer &Action::layer_add(const std::optional<StringRefNull> name)
     STRNCPY_UTF8(new_layer.name, DATA_(layer_default_name));
   }
 
-  grow_array_and_append<::ActionLayer *>(&this->layer_array, &this->layer_array_num, &new_layer);
+  grow_array_and_append<blender::ActionLayer *>(
+      &this->layer_array, &this->layer_array_num, &new_layer);
   this->layer_active_index = this->layer_array_num - 1;
 
   /* If this is the first layer in this Action, it means that it could have been
@@ -395,7 +386,7 @@ static void slot_identifier_ensure_unique(Action &action, Slot &slot)
     return false;
   };
 
-  BLI_uniquename_cb(check_name_is_used, "", '.', slot.identifier, sizeof(slot.identifier));
+  BLI_uniquename_cb(check_name_is_used, "", '.', slot.identifier);
 }
 
 void Action::slot_display_name_set(Main &bmain, Slot &slot, StringRefNull new_display_name)
@@ -446,7 +437,7 @@ void Action::slot_identifier_define(Slot &slot, const StringRefNull new_identifi
 void Action::slot_identifier_propagate(Main &bmain, const Slot &slot)
 {
   /* Just loop over all animatable IDs in the main database. */
-  ListBase *lb;
+  ListBaseT<ID> *lb;
   ID *id;
   FOREACH_MAIN_LISTBASE_BEGIN (&bmain, lb) {
     FOREACH_MAIN_LISTBASE_ID_BEGIN (lb, id) {
@@ -507,7 +498,7 @@ Slot &Action::slot_add()
   BLI_strncpy_utf8(slot.identifier + 2, DATA_(slot_default_name), ARRAY_SIZE(slot.identifier) - 2);
 
   /* Append the Slot to the Action. */
-  grow_array_and_append<::ActionSlot *>(&this->slot_array, &this->slot_array_num, &slot);
+  grow_array_and_append<blender::ActionSlot *>(&this->slot_array, &this->slot_array_num, &slot);
 
   slot_identifier_ensure_unique(*this, slot);
 
@@ -540,7 +531,7 @@ Slot &Action::slot_add_for_id_type(const ID_Type idtype)
 Slot &Action::slot_add_for_id(const ID &animated_id)
 {
   Slot &slot = this->slot_add();
-  slot.idtype = GS(animated_id.name);
+  slot.idtype = animated_id.id_type();
 
   /* Determine the identifier for this slot, prioritizing transparent
    * auto-selection when toggling between Actions. That's why the last-used slot
@@ -727,7 +718,7 @@ void Action::slot_setup_for_id(Slot &slot, const ID &animated_id)
     return;
   }
 
-  slot.idtype = GS(animated_id.name);
+  slot.idtype = animated_id.id_type();
   this->slot_identifier_ensure_prefix(slot);
 }
 
@@ -841,8 +832,8 @@ static float2 get_frame_range_of_fcurves(Span<const FCurve *> fcurves,
     /* if include_modifiers is enabled, need to consider modifiers too
      * - only really care about the last modifier
      */
-    if ((include_modifiers) && (fcu->modifiers.last)) {
-      FModifier *fcm = static_cast<FModifier *>(fcu->modifiers.last);
+    if ((include_modifiers) && (fcu->modifiers.last())) {
+      FModifier *fcm = fcu->modifiers.last();
 
       /* only use the maximum sensible limits of the modifiers if they are more extreme */
       switch (fcm->type) {
@@ -893,12 +884,12 @@ static float2 get_frame_range_of_fcurves(Span<const FCurve *> fcurves,
 
 Layer *Layer::duplicate_with_shallow_strip_copies(const StringRefNull allocation_name) const
 {
-  ActionLayer *copy = MEM_callocN<ActionLayer>(allocation_name.c_str());
+  ActionLayer *copy = MEM_new<ActionLayer>(allocation_name.c_str());
   *copy = *reinterpret_cast<const ActionLayer *>(this);
 
   /* Make a shallow copy of the Strips, without copying their data. */
-  copy->strip_array = MEM_calloc_arrayN<ActionStrip *>(this->strip_array_num,
-                                                       allocation_name.c_str());
+  copy->strip_array = MEM_new_array_zeroed<ActionStrip *>(this->strip_array_num,
+                                                          allocation_name.c_str());
   for (int i : this->strips().index_range()) {
     Strip *strip_copy = MEM_new<Strip>(allocation_name.c_str(), *this->strip(i));
     copy->strip_array[i] = strip_copy;
@@ -912,7 +903,7 @@ Layer::~Layer()
   for (Strip *strip : this->strips()) {
     MEM_delete(strip);
   }
-  MEM_SAFE_FREE(this->strip_array);
+  MEM_SAFE_DELETE(this->strip_array);
   this->strip_array_num = 0;
 }
 
@@ -938,7 +929,8 @@ Strip &Layer::strip_add(Action &owning_action, const Strip::Type strip_type)
   Strip &strip = Strip::create(owning_action, strip_type);
 
   /* Add the new strip to the strip array. */
-  grow_array_and_append<::ActionStrip *>(&this->strip_array, &this->strip_array_num, &strip);
+  grow_array_and_append<blender::ActionStrip *>(
+      &this->strip_array, &this->strip_array_num, &strip);
 
   return strip;
 }
@@ -990,8 +982,8 @@ int64_t Layer::find_strip_index(const Strip &strip) const
 
 Slot::Slot()
 {
-  /* Zero-initialize the DNA struct. 'this' is a C++ class, and shouldn't be memset like this. */
-  memset(static_cast<ActionSlot *>(this), 0, sizeof(ActionSlot));
+  /* Zero-initialize the DNA struct. 'this' is a C++ class, and shouldn't be `memset` like this. */
+  _DNA_internal_memzero(this, sizeof(ActionSlot));
   this->runtime = MEM_new<SlotRuntime>(__func__);
 }
 
@@ -1019,7 +1011,7 @@ bool Slot::is_suitable_for(const ID &animated_id) const
   }
 
   /* Check that the ID type is compatible with this slot. */
-  const int animated_idtype = GS(animated_id.name);
+  const int animated_idtype = animated_id.id_type();
   return this->idtype == animated_idtype;
 }
 
@@ -1089,22 +1081,62 @@ Vector<ID *> Slot::runtime_users()
   return this->runtime->users;
 }
 
+Vector<ID *> Slot::runtime_owners()
+{
+  BLI_assert_msg(this->runtime, "Slot::runtime should always be allocated");
+  return this->runtime->owners;
+}
+
 void Slot::users_add(ID &animated_id)
 {
   BLI_assert(this->runtime);
-  this->runtime->users.append_non_duplicates(&animated_id);
+  BLI_assert(this->runtime->users.size() == this->runtime->owners.size());
+
+  if (this->runtime->users.contains(&animated_id)) {
+    /* Already tracked, so don't bother adding again. */
+    return;
+  }
+  this->runtime->users.append(&animated_id);
+
+  ID *owner_id = (animated_id.flag & ID_FLAG_EMBEDDED_DATA) ? BKE_id_owner_get(&animated_id) :
+                                                              &animated_id;
+  BLI_assert(owner_id);
+  this->runtime->owners.append(owner_id);
+  BLI_assert(this->runtime->users.size() == this->runtime->owners.size());
 }
 
 void Slot::users_remove(ID &animated_id)
 {
   BLI_assert(this->runtime);
   Vector<ID *> &users = this->runtime->users;
+  Vector<ID *> &owners = this->runtime->owners;
+  BLI_assert(users.size() == owners.size());
 
   /* Even though users_add() ensures that there are no duplicates, there's still things like
    * pointer swapping etc. that can happen via the foreach-id looping code. That means that the
    * entries in the user map are not 100% under control of the user_add() and user_remove()
    * function, and thus we cannot assume that there are no duplicates. */
-  users.remove_if([&](const ID *user) { return user == &animated_id; });
+
+  while (true) {
+    const int index = users.first_index_of_try(&animated_id);
+    if (index < 0) {
+      break;
+    }
+    users.remove_and_reorder(index);
+    owners.remove_and_reorder(index);
+  }
+
+  /* When an owner ID is removed, its embedded IDs should also be removed. */
+  while (true) {
+    const int index = owners.first_index_of_try(&animated_id);
+    if (index < 0) {
+      break;
+    }
+    users.remove_and_reorder(index);
+    owners.remove_and_reorder(index);
+  }
+
+  BLI_assert(users.size() == owners.size());
 }
 
 void Slot::users_invalidate(Main &bmain)
@@ -1167,7 +1199,8 @@ void Slot::identifier_ensure_prefix()
 Action &action_add(Main &bmain, const StringRefNull name)
 {
   bAction *dna_action = BKE_action_add(&bmain, name.c_str());
-  id_us_clear_real(&dna_action->id);
+  BLI_assert(dna_action->id.us == 1);
+  id_us_min(&dna_action->id);
   return dna_action->wrap();
 }
 
@@ -1566,8 +1599,7 @@ std::optional<std::pair<Action *, Slot *>> get_action_slot_pair(ID &animated_id)
 Strip &Strip::create(Action &owning_action, const Strip::Type type)
 {
   /* Create the strip. */
-  ActionStrip *strip = MEM_callocN<ActionStrip>(__func__);
-  *strip = *DNA_struct_default_get(ActionStrip);
+  ActionStrip *strip = MEM_new<ActionStrip>(__func__);
   strip->strip_type = int8_t(type);
 
   /* Create the strip's data on the owning Action. */
@@ -1635,8 +1667,8 @@ template<> StripKeyframeData &Strip::data<StripKeyframeData>(Action &owning_acti
 StripKeyframeData::StripKeyframeData(const StripKeyframeData &other)
     : ActionStripKeyframeData(other)
 {
-  this->channelbag_array = MEM_calloc_arrayN<ActionChannelbag *>(other.channelbag_array_num,
-                                                                 __func__);
+  this->channelbag_array = MEM_new_array_zeroed<ActionChannelbag *>(other.channelbag_array_num,
+                                                                    __func__);
   Span<const Channelbag *> channelbags_src = other.channelbags();
   for (int i : channelbags_src.index_range()) {
     this->channelbag_array[i] = MEM_new<animrig::Channelbag>(__func__, *other.channelbag(i));
@@ -1648,7 +1680,7 @@ StripKeyframeData::~StripKeyframeData()
   for (Channelbag *channelbag_for_slot : this->channelbags()) {
     MEM_delete(channelbag_for_slot);
   }
-  MEM_SAFE_FREE(this->channelbag_array);
+  MEM_SAFE_DELETE(this->channelbag_array);
   this->channelbag_array_num = 0;
 }
 
@@ -1678,6 +1710,16 @@ const Channelbag *StripKeyframeData::channelbag_for_slot(const slot_handle_t slo
     }
   }
   return nullptr;
+}
+int64_t StripKeyframeData::channelbag_index_for_slot(const slot_handle_t slot_handle) const
+{
+  for (const int64_t channelbag_index : this->channelbags().index_range()) {
+    const Channelbag *channels = this->channelbag(channelbag_index);
+    if (channels->slot_handle == slot_handle) {
+      return channelbag_index;
+    }
+  }
+  return -1;
 }
 int64_t StripKeyframeData::find_channelbag_index(const Channelbag &channelbag) const
 {
@@ -1866,7 +1908,7 @@ Vector<FCurve *> Channelbag::fcurve_create_many(Main *bmain,
   unique_curves.reserve(prev_fcurve_num);
   for (FCurve *fcurve : this->fcurves()) {
     CurvePathIndex path_index;
-    path_index.rna_path = StringRefNull(fcurve->rna_path ? fcurve->rna_path : "");
+    path_index.rna_path = fcurve->rna_path();
     path_index.array_index = fcurve->array_index;
     unique_curves.add(path_index);
   }
@@ -1935,6 +1977,30 @@ Vector<FCurve *> Channelbag::fcurve_create_many(Main *bmain,
     DEG_relations_tag_update(bmain);
   }
   return new_fcurves;
+}
+
+FCurve &Channelbag::fcurve_clone(const FCurve &old_fcurve,
+                                 const StringRefNull new_path,
+                                 const int new_array_index,
+                                 const StringRef new_group_name)
+{
+  FCurve *new_fcurve = this->fcurve_find({new_path, new_array_index});
+  if (new_fcurve) {
+    MEM_delete(new_fcurve->bezt);
+    new_fcurve->bezt = MEM_dupalloc(old_fcurve.bezt);
+    MEM_delete(new_fcurve->fpt);
+    new_fcurve->fpt = MEM_dupalloc(old_fcurve.fpt);
+    new_fcurve->totvert = old_fcurve.totvert;
+  }
+  else {
+    new_fcurve = BKE_fcurve_copy(&old_fcurve);
+    new_fcurve->rna_path_set(new_path);
+    new_fcurve->array_index = new_array_index;
+    this->fcurve_append(*new_fcurve);
+  }
+  bActionGroup &agrp = this->channel_group_ensure(new_group_name.data());
+  this->fcurve_assign_to_channel_group(*new_fcurve, agrp);
+  return *new_fcurve;
 }
 
 void Channelbag::fcurve_append(FCurve &fcurve)
@@ -2043,7 +2109,7 @@ static void cyclic_keying_ensure_modifier(FCurve &fcurve)
    * BUT: #add_fmodifier() only allows adding a Cycle modifier when there are none yet, so that's
    * all that we need to check for here.
    */
-  if (!BLI_listbase_is_empty(&fcurve.modifiers)) {
+  if (!fcurve.modifiers.is_empty()) {
     return;
   }
 
@@ -2085,9 +2151,11 @@ static void cyclic_keying_ensure_cycle_range_exists(FCurve &fcurve, const float2
   fcurve.bezt[0].vec[2][0] -= fix;
 
   /* Reallocate the array to make space for the 2nd point. */
+  BezTriple *new_bezt = MEM_new_array_uninitialized<BezTriple>(fcurve.totvert + 1, __func__);
+  std::copy_n(fcurve.bezt, fcurve.totvert, new_bezt);
+  MEM_delete(fcurve.bezt);
+  fcurve.bezt = new_bezt;
   fcurve.totvert++;
-  fcurve.bezt = static_cast<BezTriple *>(
-      MEM_reallocN(fcurve.bezt, sizeof(BezTriple) * fcurve.totvert));
 
   /* Duplicate and offset the keyframe. */
   fcurve.bezt[1] = fcurve.bezt[0];
@@ -2127,7 +2195,7 @@ SingleKeyingResult StripKeyframeData::keyframe_insert(Main *bmain,
     return SingleKeyingResult::CANNOT_CREATE_FCURVE;
   }
 
-  if (!BKE_fcurve_is_keyframable(fcurve)) {
+  if (!BKE_fcurve_is_keyframable(*fcurve)) {
     /* TODO: handle this properly, in a way that can be communicated to the user. */
     CLOG_WARN(&LOG,
               "FCurve %s[%d] for slot %s doesn't allow inserting keys.\n",
@@ -2178,17 +2246,17 @@ Channelbag::Channelbag(const Channelbag &other)
   this->slot_handle = other.slot_handle;
 
   this->fcurve_array_num = other.fcurve_array_num;
-  this->fcurve_array = MEM_calloc_arrayN<FCurve *>(other.fcurve_array_num, __func__);
+  this->fcurve_array = MEM_new_array_zeroed<FCurve *>(other.fcurve_array_num, __func__);
   for (int i = 0; i < other.fcurve_array_num; i++) {
     const FCurve *fcu_src = other.fcurve_array[i];
     this->fcurve_array[i] = BKE_fcurve_copy(fcu_src);
   }
 
   this->group_array_num = other.group_array_num;
-  this->group_array = MEM_calloc_arrayN<bActionGroup *>(other.group_array_num, __func__);
+  this->group_array = MEM_new_array_zeroed<bActionGroup *>(other.group_array_num, __func__);
   for (int i = 0; i < other.group_array_num; i++) {
     const bActionGroup *group_src = other.group_array[i];
-    this->group_array[i] = static_cast<bActionGroup *>(MEM_dupallocN(group_src));
+    this->group_array[i] = MEM_dupalloc(group_src);
     this->group_array[i]->channelbag = this;
   }
 
@@ -2202,13 +2270,13 @@ Channelbag::~Channelbag()
   for (FCurve *fcu : this->fcurves()) {
     BKE_fcurve_free(fcu);
   }
-  MEM_SAFE_FREE(this->fcurve_array);
+  MEM_SAFE_DELETE(this->fcurve_array);
   this->fcurve_array_num = 0;
 
   for (bActionGroup *group : this->channel_groups()) {
-    MEM_SAFE_FREE(group);
+    MEM_SAFE_DELETE(group);
   }
-  MEM_SAFE_FREE(this->group_array);
+  MEM_SAFE_DELETE(this->group_array);
   this->group_array_num = 0;
 }
 
@@ -2299,7 +2367,7 @@ int Channelbag::channel_group_containing_index(const int fcurve_array_index)
 
 bActionGroup &Channelbag::channel_group_create(StringRefNull name)
 {
-  bActionGroup *new_group = MEM_callocN<bActionGroup>(__func__);
+  bActionGroup *new_group = MEM_new<bActionGroup>(__func__);
 
   /* Find the end fcurve index of the current channel groups, to be used as the
    * start of the new channel group. */
@@ -2394,9 +2462,8 @@ void Channelbag::channel_group_move_to_index(bActionGroup &group, const int to_g
       this->group_array, this->group_array_num, group_index, group_index + 1, to_group_index);
   this->restore_channel_group_invariants();
 
-  /* Move the fcurves that were part of `group` (as recorded in
-   *`pre_move_group`) to their new positions (now in `group`) so that they're
-   * part of `group` again. */
+  /* Move the fcurves that were part of `group` (as recorded in `pre_move_group`)
+   * to their new positions (now in `group`) so that they're part of `group` again. */
   array_shift_range(this->fcurve_array,
                     this->fcurve_array_num,
                     pre_move_group.fcurve_range_start,
@@ -2409,7 +2476,7 @@ void Channelbag::channel_group_remove_raw(const int group_index)
 {
   BLI_assert(group_index >= 0 && group_index < this->channel_groups().size());
 
-  MEM_SAFE_FREE(this->group_array[group_index]);
+  MEM_SAFE_DELETE(this->group_array[group_index]);
   shrink_array_and_remove(&this->group_array, &this->group_array_num, group_index);
 }
 
@@ -2441,15 +2508,8 @@ void Channelbag::restore_channel_group_invariants()
   }
 }
 
-bool ChannelGroup::is_legacy() const
-{
-  return this->channelbag == nullptr;
-}
-
 Span<FCurve *> ChannelGroup::fcurves()
 {
-  BLI_assert(!this->is_legacy());
-
   if (this->fcurve_range_length == 0) {
     return {};
   }
@@ -2460,8 +2520,6 @@ Span<FCurve *> ChannelGroup::fcurves()
 
 Span<const FCurve *> ChannelGroup::fcurves() const
 {
-  BLI_assert(!this->is_legacy());
-
   if (this->fcurve_range_length == 0) {
     return {};
   }
@@ -2497,6 +2555,36 @@ const animrig::Channelbag *channelbag_for_action_slot(const Action &action,
   }
 
   return nullptr;
+}
+
+Vector<Channelbag *> channelbags_for_action_slot(Action &action, const slot_handle_t slot_handle)
+{
+  if (slot_handle == Slot::unassigned) {
+    return {};
+  }
+
+  /* To avoid adding the same channelbag multiple times which can happen with strip instances. */
+  Set<Channelbag *> visited_channelbags;
+  Vector<Channelbag *> channelbags;
+  for (animrig::Layer *layer : action.layers()) {
+    for (animrig::Strip *strip : layer->strips()) {
+      switch (strip->type()) {
+        case animrig::Strip::Type::Keyframe: {
+          animrig::StripKeyframeData &strip_data = strip->data<animrig::StripKeyframeData>(action);
+          animrig::Channelbag *bag = strip_data.channelbag_for_slot(slot_handle);
+          if (!bag) {
+            continue;
+          }
+          if (!visited_channelbags.add(bag)) {
+            continue;
+          }
+          channelbags.append(bag);
+        }
+      }
+    }
+  }
+
+  return channelbags;
 }
 
 animrig::Channelbag *channelbag_for_action_slot(Action &action, const slot_handle_t slot_handle)
@@ -2585,12 +2673,14 @@ bool fcurve_matches_collection_path(const FCurve &fcurve,
   const size_t quoted_name_size = data_name.size() + 1;
   char *quoted_name = static_cast<char *>(alloca(quoted_name_size));
 
-  if (!fcurve.rna_path) {
+  const StringRefNull rna_path = fcurve.rna_path();
+  if (rna_path.is_empty()) {
     return false;
   }
   /* Skipping names longer than `quoted_name_size` is OK since we're after an exact match. */
-  if (!BLI_str_quoted_substr(
-          fcurve.rna_path, collection_rna_path.c_str(), quoted_name, quoted_name_size))
+  if (!BLI_str_quoted_substr(rna_path.c_str(),
+                             collection_rna_path.c_str(),
+                             MutableCStr(quoted_name, quoted_name_size)))
   {
     return false;
   }
@@ -2632,14 +2722,14 @@ Vector<FCurve *> fcurves_in_span_filtered(Span<FCurve *> fcurves,
   return found;
 }
 
-Vector<FCurve *> fcurves_in_listbase_filtered(ListBase /* FCurve * */ fcurves,
+Vector<FCurve *> fcurves_in_listbase_filtered(ListBaseT<FCurve> fcurves,
                                               FunctionRef<bool(const FCurve &fcurve)> predicate)
 {
   Vector<FCurve *> found;
 
-  LISTBASE_FOREACH (FCurve *, fcurve, &fcurves) {
-    if (predicate(*fcurve)) {
-      found.append(fcurve);
+  for (FCurve &fcurve : fcurves) {
+    if (predicate(fcurve)) {
+      found.append(&fcurve);
     }
   }
 
@@ -2747,7 +2837,7 @@ void action_fcurve_attach(Action &action,
     printf("Cannot find slot handle %d on Action %s, unable to attach F-Curve %s[%d] to it!\n",
            action_slot,
            action.id.name + 2,
-           fcurve_to_attach.rna_path,
+           fcurve_to_attach.rna_path().c_str(),
            fcurve_to_attach.array_index);
     return;
   }
@@ -2913,7 +3003,7 @@ ID *action_slot_get_id_best_guess(Main &bmain, Slot &slot, ID *primary_id)
   return users[0];
 }
 
-slot_handle_t first_slot_handle(const ::bAction &dna_action)
+slot_handle_t first_slot_handle(const blender::bAction &dna_action)
 {
   const Action &action = dna_action.wrap();
   if (action.slot_array_num == 0) {
@@ -2950,58 +3040,6 @@ void assert_baklava_phase_1_invariants(const Strip &strip)
   BLI_assert(strip.frame_offset == 0.0);
 }
 
-Action *convert_to_layered_action(Main &bmain, const Action &legacy_action)
-{
-  if (!legacy_action.is_action_legacy()) {
-    return nullptr;
-  }
-
-  std::string suffix = "_layered";
-  /* In case the legacy action has a long name it is shortened to make space for the suffix. */
-  char legacy_name[MAX_ID_NAME - 10];
-  /* Offsetting the id.name to remove the ID prefix (AC) which gets added back later. */
-  STRNCPY_UTF8(legacy_name, legacy_action.id.name + 2);
-
-  const std::string layered_action_name = std::string(legacy_name) + suffix;
-  bAction *dna_action = BKE_action_add(&bmain, layered_action_name.c_str());
-
-  Action &converted_action = dna_action->wrap();
-  Slot &slot = converted_action.slot_add();
-  Layer &layer = converted_action.layer_add(legacy_action.id.name);
-  Strip &strip = layer.strip_add(converted_action, Strip::Type::Keyframe);
-  BLI_assert(strip.data<StripKeyframeData>(converted_action).channelbag_array_num == 0);
-  Channelbag *bag = &strip.data<StripKeyframeData>(converted_action).channelbag_for_slot_add(slot);
-
-  const int fcu_count = BLI_listbase_count(&legacy_action.curves);
-  bag->fcurve_array = MEM_calloc_arrayN<FCurve *>(fcu_count, "Convert to layered action");
-  bag->fcurve_array_num = fcu_count;
-
-  int i = 0;
-  Map<FCurve *, FCurve *> old_new_fcurve_map;
-  LISTBASE_FOREACH_INDEX (FCurve *, fcu, &legacy_action.curves, i) {
-    bag->fcurve_array[i] = BKE_fcurve_copy(fcu);
-    bag->fcurve_array[i]->grp = nullptr;
-    old_new_fcurve_map.add(fcu, bag->fcurve_array[i]);
-  }
-
-  LISTBASE_FOREACH (bActionGroup *, group, &legacy_action.groups) {
-    /* The resulting group might not have the same name, because the legacy system allowed
-     * duplicate names while the new system ensures uniqueness. */
-    bActionGroup &converted_group = bag->channel_group_create(group->name);
-    LISTBASE_FOREACH (FCurve *, fcu, &group->channels) {
-      if (fcu->grp != group) {
-        /* Since the group listbase points to the action listbase, it won't stop iterating when
-         * reaching the end of the group but iterate to the end of the action FCurves. */
-        break;
-      }
-      FCurve *new_fcurve = old_new_fcurve_map.lookup(fcu);
-      bag->fcurve_assign_to_channel_group(*new_fcurve, converted_group);
-    }
-  }
-
-  return &converted_action;
-}
-
 /**
  * Clone information from the given slot into this slot while retaining important info like the
  * slot handle and runtime data. This copies the identifier which might clash with other
@@ -3009,7 +3047,7 @@ Action *convert_to_layered_action(Main &bmain, const Action &legacy_action)
  */
 static void clone_slot(const Slot &from, Slot &to)
 {
-  ActionSlotRuntimeHandle *runtime = to.runtime;
+  SlotRuntime *runtime = to.runtime;
   slot_handle_t handle = to.handle;
   *reinterpret_cast<ActionSlot *>(&to) = *reinterpret_cast<const ActionSlot *>(&from);
   to.runtime = runtime;
@@ -3112,4 +3150,5 @@ Slot &duplicate_slot(Action &action, const Slot &slot)
   return cloned_slot;
 }
 
-}  // namespace blender::animrig
+}  // namespace animrig
+}  // namespace blender

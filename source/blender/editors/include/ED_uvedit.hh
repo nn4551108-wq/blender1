@@ -8,22 +8,28 @@
 
 #pragma once
 
+#include "DNA_listBase.h"
+
 #include "BLI_function_ref.hh"
+#include "BLI_vector.hh"
 #include "BLI_vector_list.hh"
 
 #include "BKE_customdata.hh"
+#include "BKE_mesh_uvselect.hh"
+
+namespace blender {
 
 struct ARegion;
 struct ARegionType;
 struct BMEdge;
-struct BMEditMesh;
+struct EditMesh;
 struct BMFace;
 struct BMLoop;
 struct BMVert;
 struct BMesh;
+struct Mesh;
 struct Image;
 struct ImageUser;
-struct ListBase;
 struct Main;
 struct Object;
 struct Scene;
@@ -52,22 +58,23 @@ void ED_uvedit_foreach_uv(const Scene *scene,
                           BMesh *bm,
                           const bool skip_invisible,
                           const bool selected,
-                          blender::FunctionRef<void(float[2])> user_fn);
+                          FunctionRef<void(float[2])> user_fn);
 void ED_uvedit_foreach_uv_multi(const Scene *scene,
-                                blender::Span<Object *> objects_edit,
+                                Span<Object *> objects_edit,
                                 const bool skip_invisible,
                                 const bool skip_nonselected,
-                                blender::FunctionRef<void(float[2])> user_fn);
+                                FunctionRef<void(float[2])> user_fn);
 bool ED_uvedit_minmax_multi(const Scene *scene,
-                            blender::Span<Object *> objects_edit,
+                            Span<Object *> objects_edit,
                             float r_min[2],
                             float r_max[2]);
 bool ED_uvedit_center_multi(const Scene *scene,
-                            blender::Span<Object *> objects_edit,
+                            Span<Object *> objects_edit,
                             float r_cent[2],
                             char mode);
 
-bool ED_uvedit_center_from_pivot_ex(const SpaceImage *sima,
+bool ED_uvedit_center_from_pivot_ex(const Main &bmain,
+                                    const SpaceImage *sima,
                                     Scene *scene,
                                     ViewLayer *view_layer,
                                     float r_center[2],
@@ -86,7 +93,7 @@ bool ED_uvedit_test(Object *obedit);
 
 /* `uvedit_select.cc` */
 
-namespace blender::ed::uv {
+namespace ed::uv {
 
 /**
  * Abstract away the details of syncing selection from the mesh (viewport)
@@ -140,7 +147,7 @@ class UVSyncSelectFromMesh : NonCopyable {
   void face_select_set(BMFace *f, bool value);
 };
 
-}  // namespace blender::ed::uv
+}  // namespace ed::uv
 
 bool ED_uvedit_sync_uvselect_ignore(const ToolSettings *ts);
 bool ED_uvedit_sync_uvselect_is_valid_or_ignore(const ToolSettings *ts, const BMesh *bm);
@@ -170,6 +177,38 @@ bool uvedit_uv_select_test(const Scene *scene,
                            const BMesh *bm,
                            const BMLoop *l,
                            const BMUVOffsets &offsets);
+
+namespace ed::uv {
+
+/**
+ * The #Mesh state the UV selection tests below read, which a #BMesh keeps in its element flags
+ * instead. Gathered once so that the tests can be called per element. Missing selection
+ * attributes are read as unselected.
+ */
+struct MeshUVSelectState {
+  bke::mesh::UVSelectTopology topology;
+  /** #ME_FLAG_UV_SELECT_SYNC_VALID, the counterpart of #BMesh::uv_select_sync_valid. */
+  bool uv_select_sync_valid = false;
+  VArraySpan<bool> select_vert;
+  VArraySpan<bool> select_edge;
+  VArraySpan<bool> select_poly;
+  VArraySpan<bool> uv_select_vert;
+  VArraySpan<bool> uv_select_edge;
+  VArraySpan<bool> uv_select_face;
+
+  static MeshUVSelectState from_mesh(const Mesh &mesh);
+};
+
+/** Mirror of #uvedit_face_visible_test_ex. */
+bool face_visible_test(const ToolSettings &ts, const MeshUVSelectState &state, int face);
+/** Mirror of #uvedit_face_select_test_ex. */
+bool face_select_test(const ToolSettings &ts, const MeshUVSelectState &state, int face);
+/** Mirror of #uvedit_edge_select_test_ex, for the edge starting at \a corner. */
+bool edge_select_test(const ToolSettings &ts, const MeshUVSelectState &state, int corner);
+/** Mirror of #uvedit_uv_select_test_ex. */
+bool uv_select_test(const ToolSettings &ts, const MeshUVSelectState &state, int corner);
+
+}  // namespace ed::uv
 
 /* Low level loop selection, this ignores the selection modes. */
 
@@ -297,15 +336,15 @@ void uvedit_select_flush_from_verts(const Scene *scene, BMesh *bm, bool select);
 
 bool ED_uvedit_nearest_uv_multi(const View2D *v2d,
                                 const Scene *scene,
-                                blender::Span<Object *> objects,
+                                Span<Object *> objects,
                                 const float mval_fl[2],
                                 const bool ignore_selected,
                                 float *dist_sq,
                                 float r_uv[2]);
 
-BMFace **ED_uvedit_selected_faces(const Scene *scene, BMesh *bm, int len_max, int *r_faces_len);
-BMLoop **ED_uvedit_selected_edges(const Scene *scene, BMesh *bm, int len_max, int *r_edges_len);
-BMLoop **ED_uvedit_selected_verts(const Scene *scene, BMesh *bm, int len_max, int *r_verts_len);
+Vector<BMFace *> ED_uvedit_selected_faces(const Scene *scene, BMesh *bm, int len_max);
+Vector<BMLoop *> ED_uvedit_selected_edges(const Scene *scene, BMesh *bm, int len_max);
+Vector<BMLoop *> ED_uvedit_selected_verts(const Scene *scene, BMesh *bm, int len_max);
 
 void ED_uvedit_active_vert_loop_set(BMesh *bm, BMLoop *l);
 BMLoop *ED_uvedit_active_vert_loop_get(const ToolSettings *ts, BMesh *bm);
@@ -348,7 +387,7 @@ void ED_uvedit_live_unwrap_begin(Scene *scene, Object *obedit, struct wmWindow *
 void ED_uvedit_live_unwrap_re_solve();
 void ED_uvedit_live_unwrap_end(bool cancel);
 
-void ED_uvedit_live_unwrap(const Scene *scene, blender::Span<Object *> objects);
+void ED_uvedit_live_unwrap(const Scene *scene, Span<Object *> objects);
 void ED_uvedit_add_simple_uvs(Main *bmain, const Scene *scene, Object *ob);
 
 /* `uvedit_draw.cc` */
@@ -379,7 +418,7 @@ struct FaceIsland {
  */
 int bm_mesh_calc_uv_islands(const Scene *scene,
                             BMesh *bm,
-                            ListBase *island_list,
+                            ListBaseT<FaceIsland> *island_list,
                             const bool only_selected_faces,
                             const bool only_selected_uvs,
                             const bool use_seams,
@@ -390,3 +429,5 @@ int bm_mesh_calc_uv_islands(const Scene *scene,
  * Returns true if UV coordinates lie on a valid tile in UDIM grid or tiled image.
  */
 bool uv_coords_isect_udim(const Image *image, const int udim_grid[2], const float coords[2]);
+
+}  // namespace blender

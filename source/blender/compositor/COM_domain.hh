@@ -6,9 +6,9 @@
 
 #include <cstdint>
 
-#include "BLI_math_interp.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
+#include "BLI_string_ref.hh"
 
 #include "GPU_texture.hh"
 
@@ -23,14 +23,14 @@ enum class Interpolation : uint8_t {
   Anisotropic,
 };
 
-/* Possible extension modes when computing samples in the domain's exterior. */
-enum class ExtensionMode : uint8_t {
-  /* Areas outside of the image are filled with zero. */
-  Clip,
+/* Possible extensions when computing samples in the domain's exterior. */
+enum class Extension : uint8_t {
   /* Areas outside of the image are filled with the closest boundary pixel in the image. */
   Extend,
   /* Areas outside of the image are filled with repetitions of the image. */
   Repeat,
+  /* Areas outside of the image are filled with zero. */
+  Clip,
 };
 
 /* ------------------------------------------------------------------------------------------------
@@ -46,9 +46,9 @@ struct RealizationOptions {
    * value at those arbitrary locations. */
   Interpolation interpolation = Interpolation::Bilinear;
   /* The extend mode for the x-axis. Defaults to Zero padding. */
-  ExtensionMode extension_x = ExtensionMode::Clip;
+  Extension extension_x = Extension::Clip;
   /* The extend mode for the y-axis. Defaults to Zero padding. */
-  ExtensionMode extension_y = ExtensionMode::Clip;
+  Extension extension_y = Extension::Clip;
 };
 
 /* ------------------------------------------------------------------------------------------------
@@ -93,6 +93,12 @@ struct RealizationOptions {
  * See the EXR Data/Display Window specification for more information on this formulation. The only
  * deviation from EXR is that we store the offset of the display window as the translation of the
  * transformation, which works better in practice.
+ *
+ * Images additionally have a pixel_size property, which represents size of the pixel relative to
+ * its original size in case the image is a proxy or an anamorphic image. For instance, a 50% proxy
+ * image would have a pixel size of 0.5, while an anamorphic image could have a pixel size of
+ * (0.5,1). Operations will typically multiply inputs whose unit is in pixels by the pixel size to
+ * retain the effect of the operation regardless of its proxy size or anamorphic squeeze factor.
  *
  * By default, results have domains of identity transformations, that is, they are centered in
  * space, but a transformation operation like the rotate, translate, or transform operations will
@@ -165,6 +171,10 @@ class Domain {
    * only covers a portion of the display, while a negative data offset means that the data extends
    * past the boundary of the display, that is, over-scan exists. */
   int2 data_offset;
+  /* The size of the pixel relative to its original size in case the image is a proxy or an
+   * anamorphic image. For instance, a 50% proxy image would have a pixel size of 0.5, while an
+   * anamorphic image could have a pixel size of (0.5,1). */
+  float2 pixel_size = float2(1.0f);
   /* The 2D transformation of the domain defining its translation in pixels, rotation, and scale in
    * the virtual compositing space. */
   float3x3 transformation;
@@ -184,20 +194,29 @@ class Domain {
   /* Returns a transposed version of itself, that is, with the x and y sizes swapped. */
   Domain transposed() const;
 
+  /* Compute a domain from this potential transformed domain such that its rotation and scale
+   * become identity and the size of the domain is increased/reduced to adapt to the new
+   * transformation. For instance, if the domain is rotated, the returned domain will have zero
+   * rotation but expanded size to account for the bounding box of the domain after rotation.
+   * Similarly, if the realize_translation argument is true, translation will be set to zero,
+   * though this will not affect the size of the domain in any way. */
+  Domain realize_transformation(const bool realize_translation = false) const;
+
   /* Returns a domain of size 1x1 and an identity transformation. */
   static Domain identity();
 
   /* Compare the size and transformation of the domain. Transformations are compared within the
    * given epsilon. The realization_options are not compared because they only describe the method
    * of realization on another domain, which is not technically a property of the domain itself. */
-  static bool is_equal(const Domain &a, const Domain &b, const float epsilon = 0.0f);
+  static bool is_equal(const Domain &a, const Domain &b, const float epsilon = 10e-6f);
 };
 
 /* Identical to the is_equal static method with zero epsilon. */
 bool operator==(const Domain &a, const Domain &b);
 bool operator!=(const Domain &a, const Domain &b);
 
-math::InterpWrapMode map_extension_mode_to_wrap_mode(const ExtensionMode &mode);
-GPUSamplerExtendMode map_extension_mode_to_extend_mode(const ExtensionMode &mode);
+StringRefNull to_string(const Interpolation &interpolation);
+StringRefNull to_string(const Extension &extension);
+GPUSamplerExtendMode map_extension_mode_to_extend_mode(const Extension &mode);
 
 }  // namespace blender::compositor

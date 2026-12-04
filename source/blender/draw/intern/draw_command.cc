@@ -21,17 +21,24 @@
 
 namespace blender::draw::command {
 
-static gpu::Batch *procedural_batch_get(GPUPrimType primitive)
+Batch *procedural_batch_get(GPUPrimType primitive)
 {
+  /* Safe as function local statics: the procedural batches are not owned, their destructors are
+   * no-ops. */
+  static Batch batch_pts(GPU_PRIM_POINTS);
+  static Batch batch_lines(GPU_PRIM_LINES);
+  static Batch batch_tris(GPU_PRIM_TRIS);
+  static Batch batch_tri_strips(GPU_PRIM_TRI_STRIP);
+
   switch (primitive) {
     case GPU_PRIM_POINTS:
-      return GPU_batch_procedural_points_get();
+      return &batch_pts;
     case GPU_PRIM_LINES:
-      return GPU_batch_procedural_lines_get();
+      return &batch_lines;
     case GPU_PRIM_TRIS:
-      return GPU_batch_procedural_triangles_get();
+      return &batch_tris;
     case GPU_PRIM_TRI_STRIP:
-      return GPU_batch_procedural_triangle_strips_get();
+      return &batch_tri_strips;
     default:
       /* Add new one as needed. */
       BLI_assert_unreachable();
@@ -109,6 +116,9 @@ void ResourceBind::execute() const
     case ResourceBind::Type::IndexAsStorageBuf:
       GPU_indexbuf_bind_as_ssbo(is_reference ? *index_buf_ref : index_buf, slot);
       break;
+    case ResourceBind::Type::TopLevelAS:
+      tlas->bind(slot);
+      break;
   }
 }
 
@@ -173,21 +183,23 @@ void SpecializeConstant::execute(command::RecordingState &state) const
 
 void Draw::execute(RecordingState &state) const
 {
-  state.front_facing_set(res_index.has_inverted_handedness());
+  state.front_facing_set(res_id.has_inverted_handedness());
 
   /* Use same logic as in `finalize_commands`. */
   uint instance_first = 0;
-  if (res_index.raw > 0) {
+  if (res_id.raw > 0) {
     instance_first = state.instance_offset;
     state.instance_offset += instance_len;
   }
 
   GPU_shader_get_default_constant_state(state.shader).is_empty();
 
+  gpu::Batch *gpu_batch = batch->gpu_batch();
+
   if (is_primitive_expansion()) {
     /* Expanded draw-call. */
     IndexRange expanded_range = GPU_batch_draw_expanded_parameter_get(
-        batch->prim_type,
+        gpu_batch->prim_type,
         GPUPrimType(expand_prim_type),
         vertex_len,
         vertex_first,
@@ -198,17 +210,21 @@ void Draw::execute(RecordingState &state) const
       return;
     }
 
-    GPU_batch_bind_as_resources(batch, state.shader, state.specialization_constants_get());
+    GPU_batch_bind_as_resources(gpu_batch, state.shader, state.specialization_constants_get());
 
-    gpu::Batch *gpu_batch = procedural_batch_get(GPUPrimType(expand_prim_type));
-    GPU_batch_set_shader(gpu_batch, state.shader, state.specialization_constants_get());
-    GPU_batch_draw_advanced(
-        gpu_batch, expanded_range.start(), expanded_range.size(), instance_first, instance_len);
+    gpu::Batch *expand_gpu_batch =
+        procedural_batch_get(GPUPrimType(expand_prim_type))->gpu_batch();
+    GPU_batch_set_shader(expand_gpu_batch, state.shader, state.specialization_constants_get());
+    GPU_batch_draw_advanced(expand_gpu_batch,
+                            expanded_range.start(),
+                            expanded_range.size(),
+                            instance_first,
+                            instance_len);
   }
   else {
     /* Regular draw-call. */
-    GPU_batch_set_shader(batch, state.shader, state.specialization_constants_get());
-    GPU_batch_draw_advanced(batch, vertex_first, vertex_len, instance_first, instance_len);
+    GPU_batch_set_shader(gpu_batch, state.shader, state.specialization_constants_get());
+    GPU_batch_draw_advanced(gpu_batch, vertex_first, vertex_len, instance_first, instance_len);
   }
 }
 
@@ -222,13 +238,12 @@ void DrawMulti::execute(RecordingState &state) const
     const DrawGroup &group = groups[group_index];
 
     if (group.vertex_len > 0) {
-      gpu::Batch *batch = group.desc.gpu_batch;
+      gpu::Batch *batch = group.desc.batch->gpu_batch();
 
       if (GPUPrimType(group.desc.expand_prim_type) != GPU_PRIM_NONE) {
         /* Bind original batch as resource and use a procedural batch to issue the draw-call. */
-        GPU_batch_bind_as_resources(
-            group.desc.gpu_batch, state.shader, state.specialization_constants_get());
-        batch = procedural_batch_get(GPUPrimType(group.desc.expand_prim_type));
+        GPU_batch_bind_as_resources(batch, state.shader, state.specialization_constants_get());
+        batch = procedural_batch_get(GPUPrimType(group.desc.expand_prim_type))->gpu_batch();
       }
 
       GPU_batch_set_shader(batch, state.shader, state.specialization_constants_get());
@@ -255,9 +270,10 @@ void DrawMulti::execute(RecordingState &state) const
 
 void DrawIndirect::execute(RecordingState &state) const
 {
-  state.front_facing_set(res_index.has_inverted_handedness());
+  state.front_facing_set(res_id.has_inverted_handedness());
 
-  GPU_batch_draw_indirect(batch, *indirect_buf, 0);
+  gpu::Batch *gpu_batch = batch->gpu_batch();
+  GPU_batch_draw_indirect(gpu_batch, *indirect_buf, 0);
 }
 
 void Dispatch::execute(RecordingState &state) const
@@ -285,13 +301,13 @@ void Barrier::execute() const
 void Clear::execute() const
 {
   gpu::FrameBuffer *fb = GPU_framebuffer_active_get();
-  GPU_framebuffer_clear(fb, (GPUFrameBufferBits)clear_channels, color, depth, stencil);
+  GPU_framebuffer_clear(fb, GPUFrameBufferBits(clear_channels), double4(color), depth, stencil);
 }
 
 void ClearMulti::execute() const
 {
   gpu::FrameBuffer *fb = GPU_framebuffer_active_get();
-  GPU_framebuffer_multi_clear(fb, (const float (*)[4])colors);
+  GPU_framebuffer_multi_clear(fb, Span<double4>(colors, colors_len));
 }
 
 void StateSet::execute(RecordingState &recording_state) const
@@ -352,6 +368,29 @@ void StencilSet::execute() const
   GPU_stencil_write_mask_set(write_mask);
   GPU_stencil_compare_mask_set(compare_mask);
   GPU_stencil_reference_set(reference);
+}
+
+void TextureCopy::execute() const
+{
+  gpu::Texture *exec_src = src_is_ref ? *src_ref : src;
+  gpu::Texture *exec_dst = dst_is_ref ? *dst_ref : dst;
+
+  if (!GPU_texture_is_view(exec_src) && !GPU_texture_is_view(exec_dst)) {
+    GPU_texture_copy(exec_dst, exec_src);
+    return;
+  }
+
+  /* WORKAROUND: There are some issues with copies involving texture views.
+   * Needed for the EEVEE Prepass depth copy. */
+  /* TODO(@pragma37): This path should be removed in 5.3 once #158607 lands. */
+  BLI_assert(GPU_texture_has_depth_format(exec_src));
+  gpu::FrameBuffer *src_fb = GPU_framebuffer_create("TextureCopy-tmp-src");
+  gpu::FrameBuffer *dst_fb = GPU_framebuffer_create("TextureCopy-tmp-dst");
+  GPU_framebuffer_ensure_config(&src_fb, {GPU_ATTACHMENT_TEXTURE(exec_src)});
+  GPU_framebuffer_ensure_config(&dst_fb, {GPU_ATTACHMENT_TEXTURE(exec_dst)});
+  GPU_framebuffer_blit(src_fb, 0, dst_fb, 0, GPUFrameBufferBits::GPU_DEPTH_BIT);
+  GPU_framebuffer_free(src_fb);
+  GPU_framebuffer_free(dst_fb);
 }
 
 /** \} */
@@ -557,8 +596,7 @@ std::string Draw::serialize() const
   std::string vert_first = (vertex_first == uint(-1)) ? "from_batch" :
                                                         std::to_string(vertex_first);
   return std::string(".draw(inst_len=") + inst_len + ", vert_len=" + vert_len +
-         ", vert_first=" + vert_first + ", res_id=" + std::to_string(res_index.resource_index()) +
-         ")";
+         ", vert_first=" + vert_first + ", res_id=" + std::to_string(res_id.index()) + ")";
 }
 
 std::string DrawMulti::serialize(const std::string &line_prefix) const
@@ -569,11 +607,9 @@ std::string DrawMulti::serialize(const std::string &line_prefix) const
                                         multi_draw_buf->prototype_count_);
 
   /* This emulates the GPU sorting but without the unstable draw order. */
-  std::sort(
-      prototypes.begin(), prototypes.end(), [](const DrawPrototype &a, const DrawPrototype &b) {
-        return (a.group_id < b.group_id) ||
-               (a.group_id == b.group_id && a.res_index > b.res_index);
-      });
+  std::ranges::sort(prototypes, [](const DrawPrototype &a, const DrawPrototype &b) {
+    return (a.group_id < b.group_id) || (a.group_id == b.group_id && a.res_id > b.res_id);
+  });
 
   /* Compute prefix sum to have correct offsets. */
   uint prefix_sum = 0u;
@@ -596,11 +632,11 @@ std::string DrawMulti::serialize(const std::string &line_prefix) const
     if (grp.back_facing_counter > 0) {
       for (DrawPrototype &proto : prototypes.slice_safe({offset, grp.back_facing_counter})) {
         BLI_assert(proto.group_id == group_index);
-        ResourceIndex res_index(proto.res_index);
-        BLI_assert(res_index.has_inverted_handedness());
+        ResourceID res_id(proto.res_id);
+        BLI_assert(res_id.has_inverted_handedness());
         ss << std::endl
            << line_prefix << "    .proto(instance_len=" << std::to_string(proto.instance_len)
-           << ", resource_id=" << std::to_string(res_index.resource_index()) << ", back_face)";
+           << ", resource_id=" << std::to_string(res_id.index()) << ", back_face)";
       }
       offset += grp.back_facing_counter;
     }
@@ -608,11 +644,11 @@ std::string DrawMulti::serialize(const std::string &line_prefix) const
     if (grp.front_facing_counter > 0) {
       for (DrawPrototype &proto : prototypes.slice_safe({offset, grp.front_facing_counter})) {
         BLI_assert(proto.group_id == group_index);
-        ResourceIndex res_index(proto.res_index);
-        BLI_assert(!res_index.has_inverted_handedness());
+        ResourceID res_id(proto.res_id);
+        BLI_assert(!res_id.has_inverted_handedness());
         ss << std::endl
            << line_prefix << "    .proto(instance_len=" << std::to_string(proto.instance_len)
-           << ", resource_id=" << std::to_string(res_index.resource_index()) << ", front_face)";
+           << ", resource_id=" << std::to_string(res_id.index()) << ", front_face)";
       }
     }
 
@@ -672,7 +708,7 @@ std::string Clear::serialize() const
 std::string ClearMulti::serialize() const
 {
   std::stringstream ss;
-  for (float4 color : Span<float4>(colors, colors_len)) {
+  for (double4 color : Span<double4>(colors, colors_len)) {
     ss << color << ", ";
   }
   return std::string(".clear_multi(colors={") + ss.str() + "})";
@@ -690,6 +726,11 @@ std::string StencilSet::serialize() const
   ss << ".stencil_set(write_mask=0b" << std::bitset<8>(write_mask) << ", reference=0b"
      << std::bitset<8>(reference) << ", compare_mask=0b" << std::bitset<8>(compare_mask) << ")";
   return ss.str();
+}
+
+std::string TextureCopy::serialize() const
+{
+  return ".texture_copy()";
 }
 
 /** \} */
@@ -720,10 +761,13 @@ void DrawCommandBuf::finalize_commands(Vector<Header, 0> &headers,
 
     int batch_vert_len, batch_vert_first, batch_base_index, batch_inst_len;
     /* Now that GPUBatches are guaranteed to be finished, extract their parameters. */
-    GPU_batch_draw_parameter_get(
-        cmd.batch, &batch_vert_len, &batch_vert_first, &batch_base_index, &batch_inst_len);
+    GPU_batch_draw_parameter_get(cmd.batch->gpu_batch(),
+                                 &batch_vert_len,
+                                 &batch_vert_first,
+                                 &batch_base_index,
+                                 &batch_inst_len);
     /* Instancing attributes are not supported using the new pipeline since we use the base
-     * instance to set the correct resource_id. Workaround is a storage_buf + gl_InstanceID. */
+     * instance to set the correct resource_id. Workaround is a storage_buf + gpu_InstanceIndex. */
     BLI_assert(batch_inst_len == 1);
 
     if (cmd.vertex_len == uint(-1)) {
@@ -735,7 +779,7 @@ void DrawCommandBuf::finalize_commands(Vector<Header, 0> &headers,
      * instanced draw-calls with lots of instances with no overhead. */
     /* TODO(fclem): Think about either fixing this feature or removing support for instancing all
      * together. */
-    if (cmd.res_index.raw > 0) {
+    if (cmd.res_id.raw > 0) {
       /* Save correct offset to start of resource_id buffer region for this draw. */
       uint instance_first = resource_id_count;
       resource_id_count += cmd.instance_len;
@@ -743,7 +787,7 @@ void DrawCommandBuf::finalize_commands(Vector<Header, 0> &headers,
       resource_id_buf.get_or_resize(resource_id_count - 1);
 
       /* Copy the resource id for all instances. */
-      uint index = cmd.res_index.resource_index();
+      uint index = cmd.res_id.index();
       for (int i = instance_first; i < (instance_first + cmd.instance_len); i++) {
         resource_id_buf[i] = index;
       }
@@ -785,25 +829,23 @@ void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
 
     int batch_vert_len, batch_vert_first, batch_base_index, batch_inst_len;
     /* Now that GPUBatches are guaranteed to be finished, extract their parameters. */
-    GPU_batch_draw_parameter_get(group.desc.gpu_batch,
-                                 &batch_vert_len,
-                                 &batch_vert_first,
-                                 &batch_base_index,
-                                 &batch_inst_len);
+    gpu::Batch *batch = group.desc.batch->gpu_batch();
+    GPU_batch_draw_parameter_get(
+        batch, &batch_vert_len, &batch_vert_first, &batch_base_index, &batch_inst_len);
 
     group.vertex_len = group.desc.vertex_len == 0 ? batch_vert_len : group.desc.vertex_len;
     group.vertex_first = group.desc.vertex_first == -1 ? batch_vert_first :
                                                          group.desc.vertex_first;
     group.base_index = batch_base_index;
     /* Instancing attributes are not supported using the new pipeline since we use the base
-     * instance to set the correct resource_id. Workaround is a storage_buf + gl_InstanceID. */
+     * instance to set the correct resource_id. Workaround is a storage_buf + gpu_InstanceIndex. */
     BLI_assert(batch_inst_len == 1);
     UNUSED_VARS_NDEBUG(batch_inst_len);
 
     if (group.desc.expand_prim_type != GPU_PRIM_NONE) {
       /* Expanded draw-call. */
       IndexRange vert_range = GPU_batch_draw_expanded_parameter_get(
-          group.desc.gpu_batch->prim_type,
+          batch->prim_type,
           GPUPrimType(group.desc.expand_prim_type),
           group.vertex_len,
           group.vertex_first,

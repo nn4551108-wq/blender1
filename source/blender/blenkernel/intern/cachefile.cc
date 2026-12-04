@@ -13,13 +13,13 @@
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
-#include "BLI_fileops.h"
-#include "BLI_ghash.h"
-#include "BLI_listbase.h"
+#include "BLI_fileops.hh"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
 #include "BLI_mutex.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -44,16 +44,16 @@
 #endif
 
 #ifdef WITH_USD
-#  include "usd.hh"
+#  include "usd_api_modifier.hh"
 #endif
+
+namespace blender {
 
 static void cachefile_handle_free(CacheFile *cache_file);
 
 static void cache_file_init_data(ID *id)
 {
-  CacheFile *cache_file = (CacheFile *)id;
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(cache_file, id));
+  CacheFile *cache_file = id_cast<CacheFile *>(id);
 
   cache_file->scale = 1.0f;
   cache_file->velocity_unit = CACHEFILE_VELOCITY_UNIT_SECOND;
@@ -66,8 +66,8 @@ static void cache_file_copy_data(Main * /*bmain*/,
                                  const ID *id_src,
                                  const int /*flag*/)
 {
-  CacheFile *cache_file_dst = (CacheFile *)id_dst;
-  const CacheFile *cache_file_src = (const CacheFile *)id_src;
+  CacheFile *cache_file_dst = id_cast<CacheFile *>(id_dst);
+  const CacheFile *cache_file_src = id_cast<const CacheFile *>(id_src);
 
   cache_file_dst->handle = nullptr;
   cache_file_dst->handle_readers = nullptr;
@@ -77,42 +77,41 @@ static void cache_file_copy_data(Main * /*bmain*/,
 
 static void cache_file_free_data(ID *id)
 {
-  CacheFile *cache_file = (CacheFile *)id;
+  CacheFile *cache_file = id_cast<CacheFile *>(id);
   cachefile_handle_free(cache_file);
-  BLI_freelistN(&cache_file->object_paths);
-  BLI_freelistN(&cache_file->layers);
+  cache_file->object_paths.free_no_destruct();
+  cache_file->layers.free_no_destruct();
 }
 
 static void cache_file_foreach_path(ID *id, BPathForeachPathData *bpath_data)
 {
-  CacheFile *cache_file = (CacheFile *)id;
-  BKE_bpath_foreach_path_fixed_process(
-      bpath_data, cache_file->filepath, sizeof(cache_file->filepath));
+  CacheFile *cache_file = id_cast<CacheFile *>(id);
+  BKE_bpath_foreach_path_fixed_process(bpath_data, cache_file->filepath);
 }
 
 static void cache_file_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  CacheFile *cache_file = (CacheFile *)id;
+  CacheFile *cache_file = id_cast<CacheFile *>(id);
 
   /* Clean up, important in undo case to reduce false detection of changed datablocks. */
-  BLI_listbase_clear(&cache_file->object_paths);
+  cache_file->object_paths.clear_no_delete();
   cache_file->handle = nullptr;
   memset(cache_file->handle_filepath, 0, sizeof(cache_file->handle_filepath));
   cache_file->handle_readers = nullptr;
 
-  BLO_write_id_struct(writer, CacheFile, id_address, &cache_file->id);
+  writer->write_id_struct(id_address, cache_file);
   BKE_id_blend_write(writer, &cache_file->id);
 
   /* write layers */
-  LISTBASE_FOREACH (CacheFileLayer *, layer, &cache_file->layers) {
-    BLO_write_struct(writer, CacheFileLayer, layer);
+  for (CacheFileLayer &layer : cache_file->layers) {
+    writer->write_struct(&layer);
   }
 }
 
 static void cache_file_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  CacheFile *cache_file = (CacheFile *)id;
-  BLI_listbase_clear(&cache_file->object_paths);
+  CacheFile *cache_file = id_cast<CacheFile *>(id);
+  cache_file->object_paths.clear_no_delete();
   cache_file->handle = nullptr;
   cache_file->handle_filepath[0] = '\0';
   cache_file->handle_readers = nullptr;
@@ -122,39 +121,41 @@ static void cache_file_blend_read_data(BlendDataReader *reader, ID *id)
 }
 
 IDTypeInfo IDType_ID_CF = {
-    /*id_code*/ CacheFile::id_type,
-    /*id_filter*/ FILTER_ID_CF,
-    /*dependencies_id_types*/ 0,
-    /*main_listbase_index*/ INDEX_ID_CF,
-    /*struct_size*/ sizeof(CacheFile),
-    /*name*/ "CacheFile",
-    /*name_plural*/ N_("cache_files"),
-    /*translation_context*/ BLT_I18NCONTEXT_ID_CACHEFILE,
-    /*flags*/ IDTYPE_FLAGS_APPEND_IS_REUSABLE,
-    /*asset_type_info*/ nullptr,
+    .id_code = CacheFile::id_type,
+    .id_filter = FILTER_ID_CF,
+    .dependencies_id_types = 0,
+    .main_listbase_index = INDEX_ID_CF,
+    .struct_size = sizeof(CacheFile),
+    .name = "CacheFile",
+    .name_plural = N_("cache_files"),
+    .translation_context = BLT_I18NCONTEXT_ID_CACHEFILE,
+    .flags = IDTYPE_FLAGS_APPEND_IS_REUSABLE,
+    .asset_type_info = nullptr,
 
-    /*init_data*/ cache_file_init_data,
-    /*copy_data*/ cache_file_copy_data,
-    /*free_data*/ cache_file_free_data,
-    /*make_local*/ nullptr,
-    /*foreach_id*/ nullptr,
-    /*foreach_cache*/ nullptr,
-    /*foreach_path*/ cache_file_foreach_path,
-    /*foreach_working_space_color*/ nullptr,
-    /*owner_pointer_get*/ nullptr,
+    .init_data = cache_file_init_data,
+    .copy_data = cache_file_copy_data,
+    .free_data = cache_file_free_data,
+    .make_local = nullptr,
+    .foreach_id = nullptr,
+    .foreach_cache = nullptr,
+    .foreach_path = cache_file_foreach_path,
+    .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
+    .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
-    /*blend_write*/ cache_file_blend_write,
-    /*blend_read_data*/ cache_file_blend_read_data,
-    /*blend_read_after_liblink*/ nullptr,
+    .blend_write = cache_file_blend_write,
+    .blend_read_data = cache_file_blend_read_data,
+    .blend_read_after_liblink = nullptr,
 
-    /*blend_read_undo_preserve*/ nullptr,
+    .blend_read_undo_preserve = nullptr,
 
-    /*lib_override_apply_post*/ nullptr,
+    .lib_override_apply_post = nullptr,
 };
 
 #if defined(WITH_ALEMBIC) || defined(WITH_USD)
 /* TODO: make this per cache file to avoid global locks. */
-static blender::Mutex cache_mutex;
+static Mutex cache_mutex;
 #endif
 
 void BKE_cachefile_reader_open(CacheFile *cache_file,
@@ -181,7 +182,7 @@ void BKE_cachefile_reader_open(CacheFile *cache_file,
     case CACHEFILE_TYPE_USD:
 #  ifdef WITH_USD
       /* Open USD cache reader. */
-      *reader = blender::io::usd::CacheReader_open_usd_object(
+      *reader = io::usd::CacheReader_open_usd_object(
           cache_file->handle, *reader, object, object_path);
 #  endif
       break;
@@ -225,7 +226,7 @@ void BKE_cachefile_reader_free(CacheFile *cache_file, CacheReader **reader)
           break;
         case CACHEFILE_TYPE_USD:
 #  ifdef WITH_USD
-          blender::io::usd::USD_CacheReader_free(*reader);
+          io::usd::USD_CacheReader_free(*reader);
 #  endif
           break;
         case CACHE_FILE_TYPE_INVALID:
@@ -263,7 +264,7 @@ static void cachefile_handle_free(CacheFile *cache_file)
               break;
             case CACHEFILE_TYPE_USD:
 #  ifdef WITH_USD
-              blender::io::usd::USD_CacheReader_free(*reader);
+              io::usd::USD_CacheReader_free(*reader);
 #  endif
               break;
             case CACHE_FILE_TYPE_INVALID:
@@ -290,7 +291,7 @@ static void cachefile_handle_free(CacheFile *cache_file)
         break;
       case CACHEFILE_TYPE_USD:
 #  ifdef WITH_USD
-        blender::io::usd::USD_free_handle(cache_file->handle);
+        io::usd::USD_free_handle(cache_file->handle);
 #  endif
         break;
       case CACHE_FILE_TYPE_INVALID:
@@ -340,24 +341,20 @@ void BKE_cachefile_eval(Main *bmain, Depsgraph *depsgraph, CacheFile *cache_file
   }
 
   cachefile_handle_free(cache_file);
-  BLI_freelistN(&cache_file->object_paths);
+  cache_file->object_paths.free_no_destruct();
 
 #ifdef WITH_ALEMBIC
   if (BLI_path_extension_check_glob(filepath, "*.abc")) {
     cache_file->type = CACHEFILE_TYPE_ALEMBIC;
     cache_file->handle = ABC_create_handle(
-        bmain,
-        filepath,
-        static_cast<const CacheFileLayer *>(cache_file->layers.first),
-        &cache_file->object_paths);
+        bmain, filepath, cache_file->layers.first(), &cache_file->object_paths);
     STRNCPY(cache_file->handle_filepath, filepath);
   }
 #endif
 #ifdef WITH_USD
   if (BLI_path_extension_check_glob(filepath, "*.usd;*.usda;*.usdc;*.usdz")) {
     cache_file->type = CACHEFILE_TYPE_USD;
-    cache_file->handle = blender::io::usd::USD_create_handle(
-        bmain, filepath, &cache_file->object_paths);
+    cache_file->handle = io::usd::USD_create_handle(bmain, filepath, &cache_file->object_paths);
     STRNCPY(cache_file->handle_filepath, filepath);
   }
 #endif
@@ -365,7 +362,7 @@ void BKE_cachefile_eval(Main *bmain, Depsgraph *depsgraph, CacheFile *cache_file
   if (DEG_is_active(depsgraph)) {
     /* Flush object paths back to original data-block for UI. */
     CacheFile *cache_file_orig = DEG_get_original(cache_file);
-    BLI_freelistN(&cache_file_orig->object_paths);
+    cache_file_orig->object_paths.free_no_destruct();
     BLI_duplicatelist(&cache_file_orig->object_paths, &cache_file->object_paths);
   }
 }
@@ -388,9 +385,9 @@ bool BKE_cachefile_filepath_get(const Main *bmain,
     const int frame = int(BKE_cachefile_time_offset(cache_file, double(ctime), fps));
 
     char ext[32];
-    BLI_path_frame_strip(r_filepath, ext, sizeof(ext));
-    BLI_path_frame(r_filepath, FILE_MAX, frame, frame_len);
-    BLI_path_extension_ensure(r_filepath, FILE_MAX, ext);
+    BLI_path_frame_strip(r_filepath, ext);
+    BLI_path_frame(MutableCStr(r_filepath, FILE_MAX), frame, frame_len);
+    BLI_path_extension_ensure(MutableCStr(r_filepath, FILE_MAX), ext);
 
     /* TODO(kevin): store sequence range? */
     return BLI_exists(r_filepath);
@@ -413,17 +410,17 @@ double BKE_cachefile_frame_offset(const CacheFile *cache_file, const double time
   return cache_file->is_sequence ? frame : frame - time_offset;
 }
 
-CacheFileLayer *BKE_cachefile_add_layer(CacheFile *cache_file, const char filepath[1024])
+CacheFileLayer *BKE_cachefile_add_layer(CacheFile *cache_file, const char filepath[FILE_MAX])
 {
-  LISTBASE_FOREACH (CacheFileLayer *, layer, &cache_file->layers) {
-    if (STREQ(layer->filepath, filepath)) {
+  for (CacheFileLayer &layer : cache_file->layers) {
+    if (STREQ(layer.filepath, filepath)) {
       return nullptr;
     }
   }
 
-  const int num_layers = BLI_listbase_count(&cache_file->layers);
+  const int num_layers = cache_file->layers.count();
 
-  CacheFileLayer *layer = MEM_callocN<CacheFileLayer>("CacheFileLayer");
+  CacheFileLayer *layer = MEM_new<CacheFileLayer>("CacheFileLayer");
   STRNCPY(layer->filepath, filepath);
 
   BLI_addtail(&cache_file->layers, layer);
@@ -443,5 +440,7 @@ void BKE_cachefile_remove_layer(CacheFile *cache_file, CacheFileLayer *layer)
 {
   cache_file->active_layer = 0;
   BLI_remlink(&cache_file->layers, layer);
-  MEM_freeN(layer);
+  MEM_delete(layer);
 }
+
+}  // namespace blender

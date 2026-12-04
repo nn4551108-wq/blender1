@@ -47,7 +47,7 @@ bool MetalDevice::is_device_cancelled(const int ID)
   return get_device_by_ID(ID, lock) == nullptr;
 }
 
-BVHLayoutMask MetalDevice::get_bvh_layout_mask(uint /*kernel_features*/) const
+BVHLayoutMask MetalDevice::get_bvh_layout_mask(const uint64_t /*kernel_features*/) const
 {
   return use_metalrt ? BVH_LAYOUT_METAL : BVH_LAYOUT_BVH2;
 }
@@ -67,7 +67,7 @@ void MetalDevice::set_error(const string &error)
 }
 
 MetalDevice::MetalDevice(const DeviceInfo &info, Stats &stats, Profiler &profiler, bool headless)
-    : Device(info, stats, profiler, headless), texture_info(this, "texture_info", MEM_GLOBAL)
+    : Device(info, stats, profiler, headless), image_info(this, "image_info", MEM_GLOBAL)
 {
   @autoreleasepool {
     {
@@ -86,9 +86,6 @@ MetalDevice::MetalDevice(const DeviceInfo &info, Stats &stats, Profiler &profile
     assert(mtlDevId < usable_devices.size());
     mtlDevice = usable_devices[mtlDevId];
     metal_printf("Creating new Cycles Metal device: %s", info.description.c_str());
-
-    /* Ensure that back-compatibility helpers for getting gpuAddress & gpuResourceID are set up. */
-    metal_gpu_address_helper_init(mtlDevice);
 
     /* Enable increased concurrent shader compiler limit.
      * This is also done by MTLContext::MTLContext, but only in GUI mode. */
@@ -125,7 +122,7 @@ MetalDevice::MetalDevice(const DeviceInfo &info, Stats &stats, Profiler &profile
     /* Create a global counter sampling buffer when kernel profiling is enabled.
      * There's a limit to the number of concurrent counter sampling buffers per device, so we
      * create one that can be reused by successive device queues. */
-    if (auto str = getenv("CYCLES_METAL_PROFILING")) {
+    if (auto *str = getenv("CYCLES_METAL_PROFILING")) {
       if (atoi(str) && [mtlDevice supportsCounterSampling:MTLCounterSamplingPointAtStageBoundary])
       {
         NSArray<id<MTLCounterSet>> *counterSets = [mtlDevice counterSets];
@@ -163,16 +160,6 @@ MetalDevice::MetalDevice(const DeviceInfo &info, Stats &stats, Profiler &profile
                  kernel_type_as_string(
                      (MetalPipelineType)min((int)kernel_specialization_level, (int)PSO_NUM - 1)));
 
-    texture_bindings = [mtlDevice newBufferWithLength:8192 options:MTLResourceStorageModeShared];
-    stats.mem_alloc(texture_bindings.allocatedSize);
-
-    launch_params_buffer = [mtlDevice newBufferWithLength:sizeof(KernelParamsMetal)
-                                                  options:MTLResourceStorageModeShared];
-    stats.mem_alloc(sizeof(KernelParamsMetal));
-
-    /* Cache unified pointer so we can write kernel params directly in place. */
-    launch_params = (KernelParamsMetal *)launch_params_buffer.contents;
-
     /* Command queue for path-tracing work on the GPU. In a situation where multiple
      * MetalDeviceQueues are spawned from one MetalDevice, they share the same MTLCommandQueue.
      * This is thread safe and just as performant as each having their own instance. It also
@@ -181,6 +168,44 @@ MetalDevice::MetalDevice(const DeviceInfo &info, Stats &stats, Profiler &profile
 
     /* Command queue for non-tracing work on the GPU. */
     mtlGeneralCommandQueue = [mtlDevice newCommandQueue];
+
+#  if defined(MAC_OS_VERSION_15_0)
+    if (@available(macos 15.0, *)) {
+      if (DebugFlags().metal.use_residency_sets_if_available) {
+        /* Use a residency set to declare all rendering resources up front, avoiding
+         * the overhead of per-encoder useResource calls on every dispatch. */
+        MTLResidencySetDescriptor *residency_set_desc = [[MTLResidencySetDescriptor alloc] init];
+        residency_set_desc.label = @"CyclesResidencySet";
+        residency_set_desc.initialCapacity = 512;
+        NSError *error = nil;
+        mtlResidencySet = [mtlDevice newResidencySetWithDescriptor:residency_set_desc
+                                                             error:&error];
+        [residency_set_desc release];
+
+        /* Only enable residency sets if creation succeeded. Otherwise we fall back to the
+         * per-encoder useResource path. */
+        if (mtlResidencySet) {
+          mtlResidencySet_enabled = true;
+          [mtlComputeCommandQueue addResidencySet:mtlResidencySet];
+        }
+        else {
+          metal_printf("Failed to create residency set: %s",
+                       [[error localizedDescription] UTF8String]);
+        }
+      }
+    }
+#  endif
+
+    image_bindings = [mtlDevice newBufferWithLength:8192 options:MTLResourceStorageModeShared];
+    metal_mem_alloc(image_bindings);
+    create_sampler_table();
+
+    launch_params_buffer = [mtlDevice newBufferWithLength:sizeof(KernelParamsMetal)
+                                                  options:MTLResourceStorageModeShared];
+    metal_mem_alloc(launch_params_buffer);
+
+    /* Cache unified pointer so we can write kernel params directly in place. */
+    launch_params = (KernelParamsMetal *)launch_params_buffer.contents;
   }
 }
 
@@ -194,19 +219,27 @@ MetalDevice::~MetalDevice()
   thread_scoped_lock lock(existing_devices_mutex);
 
   /* Release textures that weren't already freed by tex_free. */
-  for (int res = 0; res < texture_info.size(); res++) {
-    [texture_slot_map[res] release];
-    texture_slot_map[res] = nil;
+  for (int res = 0; res < image_info.size(); res++) {
+    metal_mem_free(image_info_id_map[res]);
+    image_info_id_map[res] = nil;
   }
 
+  /* Queue resources for release, then run flush_delayed_free_list(). */
   free_bvh();
+  metal_mem_free(launch_params_buffer);
+  metal_mem_free(image_bindings);
+  free_sampler_table();
+  image_info.free();
   flush_delayed_free_list();
 
-  stats.mem_free(sizeof(KernelParamsMetal));
-  [launch_params_buffer release];
-
-  stats.mem_free(texture_bindings.allocatedSize);
-  [texture_bindings release];
+#  if defined(MAC_OS_VERSION_15_0)
+  if (@available(macos 15.0, *)) {
+    if (mtlResidencySet) {
+      [mtlResidencySet endResidency];
+      [mtlResidencySet release];
+    }
+  }
+#  endif
 
   [mtlComputeCommandQueue release];
   [mtlGeneralCommandQueue release];
@@ -214,11 +247,75 @@ MetalDevice::~MetalDevice()
     [mtlCounterSampleBuffer release];
   }
   [mtlDevice release];
-
-  texture_info.free();
 }
 
-bool MetalDevice::support_device(const uint /*kernel_features*/)
+void MetalDevice::add_to_residency_set(id<MTLResource> allocation)
+{
+#  if defined(MAC_OS_VERSION_15_0)
+  if (@available(macos 15.0, *)) {
+    if (allocation && mtlResidencySet) {
+      std::lock_guard<std::mutex> residency_lock(mtlResidencySet_mutex);
+      [mtlResidencySet addAllocation:allocation];
+      mtlResidencySet_dirty = true;
+    }
+  }
+#  endif
+}
+
+void MetalDevice::remove_from_residency_set(id<MTLResource> allocation)
+{
+#  if defined(MAC_OS_VERSION_15_0)
+  if (@available(macos 15.0, *)) {
+    if (allocation && mtlResidencySet) {
+      std::lock_guard<std::mutex> residency_lock(mtlResidencySet_mutex);
+      [mtlResidencySet removeAllocation:allocation];
+      mtlResidencySet_dirty = true;
+    }
+  }
+#  endif
+}
+
+void MetalDevice::metal_mem_alloc(id<MTLResource> allocation)
+{
+  if (allocation) {
+    stats.mem_alloc(allocation.allocatedSize);
+    add_to_residency_set(allocation);
+  }
+}
+
+void MetalDevice::metal_mem_free(id<MTLResource> allocation)
+{
+  if (allocation) {
+    stats.mem_free(allocation.allocatedSize);
+
+    std::lock_guard<std::recursive_mutex> lock(metal_mem_map_mutex);
+    /* Remove from the residency set immediately, but don't commit until next enqueue. A resource
+     * can be repurposed (e.g. a BVH refit) so a deferred removal can spuriously swap the
+     * remove-then-add to be an add-then-remove. */
+    remove_from_residency_set(allocation);
+
+    /* Defer the actual [release] until flush_delayed_free_list(), so the object stays alive for
+     * any command buffer still referencing it. */
+    delayed_free_list.push_back(allocation);
+  }
+}
+
+void MetalDevice::prepare_residency()
+{
+#  if defined(MAC_OS_VERSION_15_0)
+  if (@available(macos 15.0, *)) {
+    if (mtlResidencySet) {
+      std::lock_guard<std::mutex> residency_lock(mtlResidencySet_mutex);
+      if (mtlResidencySet_dirty) {
+        mtlResidencySet_dirty = false;
+        [mtlResidencySet commit];
+      }
+    }
+  }
+#  endif
+}
+
+bool MetalDevice::support_device(const uint64_t /*kernel_features*/)
 {
   return true;
 }
@@ -241,7 +338,7 @@ bool MetalDevice::use_local_atomic_sort() const
 }
 
 string MetalDevice::preprocess_source(MetalPipelineType pso_type,
-                                      const uint kernel_features,
+                                      const uint64_t kernel_features,
                                       string *source)
 {
   string global_defines;
@@ -249,12 +346,8 @@ string MetalDevice::preprocess_source(MetalPipelineType pso_type,
     global_defines += "#define __KERNEL_FEATURES__ " + to_string(kernel_features) + "\n";
   }
 
-  if (use_local_atomic_sort()) {
-    global_defines += "#define __KERNEL_LOCAL_ATOMIC_SORT__\n";
-  }
-
   if (use_metalrt) {
-    global_defines += "#define __METALRT__\n";
+    global_defines += "#define __KERNEL_METALRT__\n";
     if (motion_blur) {
       global_defines += "#define __METALRT_MOTION__\n";
     }
@@ -274,15 +367,11 @@ string MetalDevice::preprocess_source(MetalPipelineType pso_type,
   }
 #  ifdef WITH_NANOVDB
   /* Compiling in NanoVDB results in a marginal drop in render performance,
-   * so disable it for specialized PSOs when no textures are using it. */
+   * so disable it for specialized PSOs when no images are using it. */
   if ((pso_type == PSO_GENERIC || using_nanovdb) && DebugFlags().metal.use_nanovdb) {
     global_defines += "#define WITH_NANOVDB\n";
   }
 #  endif
-
-  NSProcessInfo *processInfo = [NSProcessInfo processInfo];
-  NSOperatingSystemVersion macos_ver = [processInfo operatingSystemVersion];
-  global_defines += "#define __KERNEL_METAL_MACOS__ " + to_string(macos_ver.majorVersion) + "\n";
 
 #  if TARGET_CPU_ARM64
   global_defines += "#define __KERNEL_METAL_TARGET_CPU_ARM64__\n";
@@ -340,7 +429,7 @@ string MetalDevice::preprocess_source(MetalPipelineType pso_type,
   return md5.get_hex();
 }
 
-void MetalDevice::make_source(MetalPipelineType pso_type, const uint kernel_features)
+void MetalDevice::make_source(MetalPipelineType pso_type, const uint64_t kernel_features)
 {
   string &source = this->source[pso_type];
   source = "\n#include \"kernel/device/metal/kernel.metal\"\n";
@@ -353,7 +442,7 @@ void MetalDevice::make_source(MetalPipelineType pso_type, const uint kernel_feat
   global_defines_md5[pso_type] = preprocess_source(pso_type, kernel_features, &source);
 }
 
-bool MetalDevice::load_kernels(const uint _kernel_features)
+bool MetalDevice::load_kernels(const uint64_t _kernel_features)
 {
   @autoreleasepool {
     kernel_features |= _kernel_features;
@@ -422,7 +511,11 @@ void MetalDevice::refresh_source_and_kernels_md5(MetalPipelineType pso_type)
   md5.append(constant_values);
   md5.append(source[pso_type]);
   if (use_metalrt) {
-    md5.append(string_printf("metalrt_features=%d", kernel_features & METALRT_FEATURE_MASK));
+    md5.append(string_printf("metalrt_features=%llu", kernel_features & METALRT_FEATURE_MASK));
+  }
+  if (pso_type != PSO_GENERIC) {
+    /* Include kernel_features since it's specialized but missed by the constant_values loop. */
+    md5.append(string_printf("kernel_features=%llu", launch_params->data.kernel_features));
   }
   kernels_md5[pso_type] = md5.get_hex();
 }
@@ -466,14 +559,7 @@ void MetalDevice::compile_and_load(const int device_id, MetalPipelineType pso_ty
     MTLCompileOptions *options = [[MTLCompileOptions alloc] init];
 
     options.fastMathEnabled = YES;
-    if (@available(macos 12.0, *)) {
-      options.languageVersion = MTLLanguageVersion2_4;
-    }
-#  if defined(MAC_OS_VERSION_13_0)
-    if (@available(macos 13.0, *)) {
-      options.languageVersion = MTLLanguageVersion3_0;
-    }
-#  endif
+    options.languageVersion = MTLLanguageVersion3_0;
 #  if defined(MAC_OS_VERSION_14_0)
     if (@available(macos 14.0, *)) {
       options.languageVersion = MTLLanguageVersion3_1;
@@ -548,16 +634,13 @@ void MetalDevice::compile_and_load(const int device_id, MetalPipelineType pso_ty
   }
 }
 
-bool MetalDevice::is_texture(const TextureInfo &tex)
+bool MetalDevice::is_texture(const KernelImageInfo &info)
 {
-  return tex.height > 0;
+  return info.height > 0;
 }
-
-void MetalDevice::load_texture_info() {}
 
 void MetalDevice::erase_allocation(device_memory &mem)
 {
-  stats.mem_free(mem.device_size);
   mem.device_pointer = 0;
   mem.device_size = 0;
 
@@ -579,7 +662,7 @@ bool MetalDevice::max_working_set_exceeded(const size_t safety_margin) const
   /* We're allowed to allocate beyond the safe working set size, but then if all resources are made
    * resident we will get command buffer failures at render time. */
   size_t available = [mtlDevice recommendedMaxWorkingSetSize] - safety_margin;
-  return (stats.mem_used > available);
+  return (stats.mem_used.load() > available);
 }
 
 MetalDevice::MetalMem *MetalDevice::generic_alloc(device_memory &mem)
@@ -605,16 +688,14 @@ MetalDevice::MetalMem *MetalDevice::generic_alloc(device_memory &mem)
       }
     }
 
-    if (mem.name) {
-      LOG_DEBUG << "Buffer allocate: " << mem.name << ", "
-                << string_human_readable_number(mem.memory_size()) << " bytes. ("
-                << string_human_readable_size(mem.memory_size()) << ")";
-    }
+    LOG_DEBUG << "Buffer allocate: " << mem.log_name() << ", "
+              << string_human_readable_number(mem.memory_size()) << " bytes. ("
+              << string_human_readable_size(mem.memory_size()) << ")";
 
     mem.device_size = metal_buffer.allocatedSize;
-    stats.mem_alloc(mem.device_size);
+    metal_mem_alloc(metal_buffer);
 
-    metal_buffer.label = [NSString stringWithFormat:@"%s", mem.name];
+    metal_buffer.label = [NSString stringWithFormat:@"%s", mem.log_name().c_str()];
 
     std::lock_guard<std::recursive_mutex> lock(metal_mem_map_mutex);
 
@@ -660,7 +741,7 @@ MetalDevice::MetalMem *MetalDevice::generic_alloc(device_memory &mem)
   }
 }
 
-void MetalDevice::generic_copy_to(device_memory &)
+void MetalDevice::generic_copy_to(device_memory & /*mem*/)
 {
   /* No need to copy - Apple Silicon has Unified Memory Architecture. */
 }
@@ -672,8 +753,9 @@ void MetalDevice::generic_free(device_memory &mem)
   }
 
   /* Host pointer should already have been freed at this point. If not we might
-   * end up freeing shared memory and can't recover original host memory. */
-  assert(mem.host_pointer == nullptr);
+   * end up freeing shared memory and can't recover original host memory.
+   * A separate host pointer remains after host_only_resize(). */
+  assert(mem.host_pointer == nullptr || mem.host_pointer != mem.shared_pointer);
 
   std::lock_guard<std::recursive_mutex> lock(metal_mem_map_mutex);
   MetalMem &mmem = *metal_mem_map.at(&mem);
@@ -702,7 +784,7 @@ void MetalDevice::generic_free(device_memory &mem)
     mem.shared_pointer = nullptr;
 
     /* Free device memory. */
-    delayed_free_list.push_back(mmem.mtlBuffer);
+    metal_mem_free(mmem.mtlBuffer);
     mmem.mtlBuffer = nil;
   }
 
@@ -711,8 +793,8 @@ void MetalDevice::generic_free(device_memory &mem)
 
 void MetalDevice::mem_alloc(device_memory &mem)
 {
-  if (mem.type == MEM_TEXTURE) {
-    assert(!"mem_alloc not supported for textures.");
+  if (mem.type == MEM_IMAGE_TEXTURE) {
+    assert(!"mem_alloc not supported for images.");
   }
   else if (mem.type == MEM_GLOBAL) {
     generic_alloc(mem);
@@ -728,8 +810,8 @@ void MetalDevice::mem_copy_to(device_memory &mem)
     if (mem.type == MEM_GLOBAL) {
       global_alloc(mem);
     }
-    else if (mem.type == MEM_TEXTURE) {
-      tex_alloc((device_texture &)mem);
+    else if (mem.type == MEM_IMAGE_TEXTURE) {
+      image_alloc((device_image &)mem);
     }
     else {
       generic_alloc(mem);
@@ -740,8 +822,8 @@ void MetalDevice::mem_copy_to(device_memory &mem)
     if (mem.type == MEM_GLOBAL) {
       generic_copy_to(mem);
     }
-    else if (mem.type == MEM_TEXTURE) {
-      tex_copy_to((device_texture &)mem);
+    else if (mem.type == MEM_IMAGE_TEXTURE) {
+      image_copy_to((device_image &)mem);
     }
     else {
       generic_copy_to(mem);
@@ -755,7 +837,13 @@ void MetalDevice::mem_move_to_host(device_memory & /*mem*/)
   assert(!"Metal does not support mem_move_to_host");
 }
 
-void MetalDevice::mem_copy_from(device_memory &, const size_t, size_t, const size_t, size_t)
+void MetalDevice::mem_copy_from(
+    device_memory & /*mem*/, const size_t /*y*/, size_t /*w*/, const size_t /*h*/, size_t /*elem*/)
+{
+  /* No need to copy - Apple Silicon has Unified Memory Architecture. */
+}
+
+void MetalDevice::mem_or_from_device(device_memory & /*mem*/)
 {
   /* No need to copy - Apple Silicon has Unified Memory Architecture. */
 }
@@ -774,8 +862,8 @@ void MetalDevice::mem_free(device_memory &mem)
   if (mem.type == MEM_GLOBAL) {
     global_free(mem);
   }
-  else if (mem.type == MEM_TEXTURE) {
-    tex_free((device_texture &)mem);
+  else if (mem.type == MEM_IMAGE_TEXTURE) {
+    image_free((device_image &)mem);
   }
   else {
     generic_free(mem);
@@ -928,9 +1016,7 @@ void MetalDevice::const_copy_to(const char *name, void *host, const size_t size)
       if (mmem[i]) {
         mmem[i]->pointer_index = pointer_index + i;
         if (mmem[i]->mtlBuffer) {
-          if (@available(macOS 13.0, *)) {
-            addresses[i] = metal_gpuAddress(mmem[i]->mtlBuffer);
-          }
+          addresses[i] = mmem[i]->mtlBuffer.gpuAddress;
         }
       }
     }
@@ -950,7 +1036,8 @@ void MetalDevice::const_copy_to(const char *name, void *host, const size_t size)
            sizeof(IntegratorStateGPU) - pointer_block_size);
   }
 #  define KERNEL_DATA_ARRAY(data_type, tex_name) \
-    else if (strcmp(name, #tex_name) == 0) { \
+    else if (strcmp(name, #tex_name) == 0) \
+    { \
       update_launch_pointers(offsetof(KernelParamsMetal, tex_name), host, size); \
     }
 #  include "kernel/data_arrays.h"
@@ -964,7 +1051,7 @@ void MetalDevice::global_alloc(device_memory &mem)
     generic_copy_to(mem);
   }
 
-  const_copy_to(mem.name, &mem.device_pointer, sizeof(mem.device_pointer));
+  const_copy_to(mem.global_name(), &mem.device_pointer, sizeof(mem.device_pointer));
 }
 
 void MetalDevice::global_free(device_memory &mem)
@@ -974,29 +1061,84 @@ void MetalDevice::global_free(device_memory &mem)
   }
 }
 
-void MetalDevice::tex_alloc_as_buffer(device_texture &mem)
+void MetalDevice::create_sampler_table()
+{
+  if (sampler_bindings) {
+    return;
+  }
+
+  /* Must match ExtensionType order -> repeat, extend, clip, mirror. */
+  static const MTLSamplerAddressMode modes[4] = {MTLSamplerAddressModeRepeat,
+                                                 MTLSamplerAddressModeClampToEdge,
+                                                 MTLSamplerAddressModeClampToZero,
+                                                 MTLSamplerAddressModeMirrorRepeat};
+
+  for (int filter = 0; filter < 2; filter++) {
+    for (int ext = 0; ext < 4; ext++) {
+      MTLSamplerDescriptor *desc = [[MTLSamplerDescriptor alloc] init];
+      desc.supportArgumentBuffers = true;
+      desc.minFilter = desc.magFilter = filter ? MTLSamplerMinMagFilterLinear :
+                                                 MTLSamplerMinMagFilterNearest;
+      desc.sAddressMode = modes[ext];
+      desc.tAddressMode = modes[ext];
+      desc.rAddressMode = modes[ext];
+      /* Index = filter * 4 + extension */
+      sampler_states[filter * 4 + ext] = [mtlDevice newSamplerStateWithDescriptor:desc];
+      [desc release];
+    }
+  }
+
+  sampler_bindings = [mtlDevice newBufferWithLength:sizeof(uint64_t) * 8
+                                            options:MTLResourceStorageModeShared];
+  metal_mem_alloc(sampler_bindings);
+
+  uint64_t *table = (uint64_t *)sampler_bindings.contents;
+  /* 8 indices = 2 filters (nearest, linear) * 4 address modes */
+  for (int i = 0; i < 8; i++) {
+    MTLResourceID resource_id = sampler_states[i].gpuResourceID;
+    table[i] = (uint64_t &)resource_id;
+  }
+}
+
+void MetalDevice::free_sampler_table()
+{
+  if (sampler_bindings) {
+    metal_mem_free(sampler_bindings);
+
+    sampler_bindings = nil;
+  }
+  for (int i = 0; i < 8; i++) {
+    [sampler_states[i] release];
+    sampler_states[i] = nil;
+  }
+}
+
+void MetalDevice::image_alloc_as_buffer(device_image &mem)
 {
   MetalDevice::MetalMem *mmem = generic_alloc(mem);
   generic_copy_to(mem);
 
-  /* Resize once */
-  const uint slot = mem.slot;
-  if (slot >= texture_info.size()) {
-    /* Allocate some slots in advance, to reduce amount
-     * of re-allocations. */
-    texture_info.resize(round_up(slot + 1, 128));
-    texture_slot_map.resize(round_up(slot + 1, 128));
+  std::lock_guard<std::recursive_mutex> lock(metal_mem_map_mutex);
+
+  /* Resize once. Only on the host, kernels may be executing. The device buffer is reallocated
+   * in MetalDeviceQueue::load_image_info(). */
+  const uint image_info_id = mem.image_info_id;
+  if (image_info_id >= image_info.size()) {
+    /* Geometric growth to amortize reallocation cost. */
+    const size_t new_size = max(size_t(image_info_id) + 128, image_info.size() * 2);
+    image_info.host_only_resize(new_size);
+    image_info_id_map.resize(new_size);
   }
 
-  texture_info[slot] = mem.info;
-  texture_slot_map[slot] = mmem->mtlBuffer;
+  image_info[image_info_id] = mem.info;
+  image_info_id_map[image_info_id] = mmem->mtlBuffer;
 
   if (is_nanovdb_type(mem.info.data_type)) {
     using_nanovdb = true;
   }
 }
 
-void MetalDevice::tex_alloc(device_texture &mem)
+void MetalDevice::image_alloc(device_image &mem)
 {
   @autoreleasepool {
     /* Check that dimensions fit within maximum allowable size.
@@ -1015,7 +1157,7 @@ void MetalDevice::tex_alloc(device_texture &mem)
     /* General variables for both architectures */
     size_t size = mem.memory_size();
 
-    /* sampler_index maps into the GPU's constant 'metal_samplers' array */
+    /* sampler_index maps into the GPU's 'sampler_states' array */
     uint64_t sampler_index = mem.info.extension;
     if (mem.info.interpolation != INTERPOLATION_CLOSEST) {
       sampler_index += 4;
@@ -1093,7 +1235,7 @@ void MetalDevice::tex_alloc(device_texture &mem)
        */
       desc.allowGPUOptimizedContents = false;
 
-      LOG_DEBUG << "Texture 2D allocate: " << mem.name << ", "
+      LOG_DEBUG << "Texture 2D allocate: " << mem.log_name() << ", "
                 << string_human_readable_number(mem.memory_size()) << " bytes. ("
                 << string_human_readable_size(mem.memory_size()) << ")";
 
@@ -1109,14 +1251,14 @@ void MetalDevice::tex_alloc(device_texture &mem)
                     bytesPerRow:src_pitch];
     }
     else {
-      /* 1D texture, using linear memory. */
-      tex_alloc_as_buffer(mem);
+      /* 1D image, using linear memory. */
+      image_alloc_as_buffer(mem);
       return;
     }
 
     mem.device_pointer = (device_ptr)mtlTexture;
     mem.device_size = size;
-    stats.mem_alloc(size);
+    metal_mem_alloc(mtlTexture);
 
     std::lock_guard<std::recursive_mutex> lock(metal_mem_map_mutex);
     unique_ptr<MetalMem> mmem = make_unique<MetalMem>();
@@ -1124,31 +1266,20 @@ void MetalDevice::tex_alloc(device_texture &mem)
     mmem->mtlTexture = mtlTexture;
     metal_mem_map[&mem] = std::move(mmem);
 
-    /* Resize once */
-    const uint slot = mem.slot;
-    if (slot >= texture_info.size()) {
-      /* Allocate some slots in advance, to reduce amount
-       * of re-allocations. */
-      texture_info.resize(slot + 128);
-      texture_slot_map.resize(slot + 128);
-
-      ssize_t min_buffer_length = sizeof(void *) * texture_info.size();
-      if (!texture_bindings || (texture_bindings.length < min_buffer_length)) {
-        if (texture_bindings) {
-          delayed_free_list.push_back(texture_bindings);
-          stats.mem_free(texture_bindings.allocatedSize);
-        }
-        texture_bindings = [mtlDevice newBufferWithLength:min_buffer_length
-                                                  options:MTLResourceStorageModeShared];
-
-        stats.mem_alloc(texture_bindings.allocatedSize);
-      }
+    /* Resize once. Only on the host, kernels may be executing. The device buffers are
+     * reallocated in MetalDeviceQueue::load_image_info(). */
+    const uint image_info_id = mem.image_info_id;
+    if (image_info_id >= image_info.size()) {
+      /* Geometric growth to amortize reallocation cost. */
+      const size_t new_size = max(size_t(image_info_id) + 128, image_info.size() * 2);
+      image_info.host_only_resize(new_size);
+      image_info_id_map.resize(new_size);
     }
 
     /* Set Mapping. */
-    texture_slot_map[slot] = mtlTexture;
-    texture_info[slot] = mem.info;
-    texture_info[slot].data = uint64_t(slot) | (sampler_index << 32);
+    image_info_id_map[image_info_id] = mtlTexture;
+    image_info[image_info_id] = mem.info;
+    image_info[image_info_id].data = uint64_t(image_info_id) | (sampler_index << 32);
 
     if (max_working_set_exceeded()) {
       set_error("System is out of GPU memory");
@@ -1156,7 +1287,7 @@ void MetalDevice::tex_alloc(device_texture &mem)
   }
 }
 
-void MetalDevice::tex_copy_to(device_texture &mem)
+void MetalDevice::image_copy_to(device_image &mem)
 {
   if (mem.is_resident(this)) {
     const size_t src_pitch = mem.data_width * datatype_size(mem.data_type) * mem.data_elements;
@@ -1178,22 +1309,22 @@ void MetalDevice::tex_copy_to(device_texture &mem)
   }
 }
 
-void MetalDevice::tex_free(device_texture &mem)
+void MetalDevice::image_free(device_image &mem)
 {
-  int slot = mem.slot;
+  int image_info_id = mem.image_info_id;
   if (mem.data_height == 0) {
     generic_free(mem);
   }
-  else if (metal_mem_map.count(&mem)) {
+  else if (metal_mem_map.contains(&mem)) {
     std::lock_guard<std::recursive_mutex> lock(metal_mem_map_mutex);
     MetalMem &mmem = *metal_mem_map.at(&mem);
 
     /* Free bindless texture. */
-    delayed_free_list.push_back(mmem.mtlTexture);
+    metal_mem_free(mmem.mtlTexture);
     mmem.mtlTexture = nil;
     erase_allocation(mem);
   }
-  texture_slot_map[slot] = nil;
+  image_info_id_map[image_info_id] = nil;
 }
 
 unique_ptr<DeviceQueue> MetalDevice::gpu_queue_create()
@@ -1252,19 +1383,21 @@ void MetalDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
 
 void MetalDevice::free_bvh()
 {
+  /* metal_mem_free defers the actual release via delayed_free_list,
+   * since the old BVH may still be referenced by an in-flight command buffer. */
   for (id<MTLAccelerationStructure> &blas : unique_blas_array) {
-    [blas release];
+    metal_mem_free(blas);
   }
   unique_blas_array.clear();
   blas_array.clear();
 
   if (blas_buffer) {
-    [blas_buffer release];
+    metal_mem_free(blas_buffer);
     blas_buffer = nil;
   }
 
   if (accel_struct) {
-    [accel_struct release];
+    metal_mem_free(accel_struct);
     accel_struct = nil;
   }
 }
@@ -1281,15 +1414,20 @@ void MetalDevice::update_bvh(BVHMetal *bvh_metal)
   unique_blas_array = bvh_metal->unique_blas_array;
   blas_array = bvh_metal->blas_array;
 
+  /* Memory tracking and residency are managed here (not in BVHMetal::set_accel_struct)
+   * to pair with free_bvh and reflect actual device ownership. */
+  metal_mem_alloc(accel_struct);
+
   [accel_struct retain];
   for (id<MTLAccelerationStructure> &blas : unique_blas_array) {
     [blas retain];
+    metal_mem_alloc(blas);
   }
 
   // Allocate required buffers for BLAS array.
   uint64_t buffer_size = blas_array.size() * sizeof(uint64_t);
   blas_buffer = [mtlDevice newBufferWithLength:buffer_size options:MTLResourceStorageModeShared];
-  stats.mem_alloc(blas_buffer.allocatedSize);
+  metal_mem_alloc(blas_buffer);
 }
 
 CCL_NAMESPACE_END

@@ -2,7 +2,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "BLI_assert.h"
+#include "BLI_assert.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_types.hh"
 
@@ -21,7 +21,7 @@ namespace blender::nodes::node_composite_relative_to_pixel_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Vector>("Value", "Vector Value")
+  b.add_input<decl::Vector>("Value"_ustr, "Vector Value"_ustr)
       .subtype(PROP_FACTOR)
       .dimensions(2)
       .default_value({0.0f, 0.0f})
@@ -30,7 +30,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .structure_type(StructureType::Dynamic)
       .description(
           "A value that is relative to the image size and needs to be converted to be in pixels");
-  b.add_input<decl::Float>("Value", "Float Value")
+  b.add_input<decl::Float>("Value"_ustr, "Float Value"_ustr)
       .default_value(0.0f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
@@ -38,12 +38,15 @@ static void node_declare(NodeDeclarationBuilder &b)
       .structure_type(StructureType::Dynamic)
       .description(
           "A value that is relative to the image size and needs to be converted to be in pixels");
-  b.add_input<decl::Color>("Image")
+  b.add_input<decl::Color>("Image"_ustr)
       .compositor_realization_mode(CompositorInputRealizationMode::None)
       .structure_type(StructureType::Dynamic);
 
-  b.add_output<decl::Float>("Value", "Float Value").structure_type(StructureType::Dynamic);
-  b.add_output<decl::Vector>("Value", "Vector Value")
+  b.add_output<decl::Float>("Value"_ustr, "Float Value"_ustr)
+      .subtype(PROP_PIXEL)
+      .structure_type(StructureType::Dynamic);
+  b.add_output<decl::Vector>("Value"_ustr, "Vector Value"_ustr)
+      .subtype(PROP_PIXEL)
       .dimensions(2)
       .structure_type(StructureType::Dynamic);
 }
@@ -59,31 +62,31 @@ static void node_update(bNodeTree *ntree, bNode *node)
   const auto data_type = CMPNodeRelativeToPixelDataType(node->custom1);
   const auto reference_dimension = CMPNodeRelativeToPixelReferenceDimension(node->custom2);
 
-  bNodeSocket *float_input = bke::node_find_socket(*node, SOCK_IN, "Float Value");
-  blender::bke::node_set_socket_availability(
+  bNodeSocket *float_input = bke::node_find_socket(*node, SOCK_IN, "Float Value"_ustr);
+  bke::node_set_socket_availability(
       *ntree, *float_input, data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT);
 
-  bNodeSocket *vector_input = bke::node_find_socket(*node, SOCK_IN, "Vector Value");
-  blender::bke::node_set_socket_availability(
+  bNodeSocket *vector_input = bke::node_find_socket(*node, SOCK_IN, "Vector Value"_ustr);
+  bke::node_set_socket_availability(
       *ntree, *vector_input, data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_VECTOR);
 
   /* The float output doesn't exist if the reference is per dimension, since each dimension can be
    * different. */
   const bool is_per_dimension = reference_dimension ==
                                 CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_PER_DIMENSION;
-  bNodeSocket *float_output = bke::node_find_socket(*node, SOCK_OUT, "Float Value");
-  blender::bke::node_set_socket_availability(
-      *ntree,
-      *float_output,
-      data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT && !is_per_dimension);
+  bNodeSocket *float_output = bke::node_find_socket(*node, SOCK_OUT, "Float Value"_ustr);
+  bke::node_set_socket_availability(*ntree,
+                                    *float_output,
+                                    data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT &&
+                                        !is_per_dimension);
 
   /* The vector output exist if the reference is per dimension even if the data type is float,
    * since each dimension can be different. */
-  bNodeSocket *vector_output = bke::node_find_socket(*node, SOCK_OUT, "Vector Value");
-  blender::bke::node_set_socket_availability(
-      *ntree,
-      *vector_output,
-      data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_VECTOR || is_per_dimension);
+  bNodeSocket *vector_output = bke::node_find_socket(*node, SOCK_OUT, "Vector Value"_ustr);
+  bke::node_set_socket_availability(*ntree,
+                                    *vector_output,
+                                    data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_VECTOR ||
+                                        is_per_dimension);
 }
 
 static void node_rna(StructRNA *srna)
@@ -150,7 +153,7 @@ static void node_rna(StructRNA *srna)
       true);
 }
 
-static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_draw_buttons(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
   layout.prop(ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
   layout.prop(ptr, "reference_dimension", UI_ITEM_NONE, "", ICON_NONE);
@@ -160,7 +163,7 @@ using namespace blender::compositor;
 
 class RelativeToPixelOperation : public NodeOperation {
  public:
-  RelativeToPixelOperation(Context &context, DNode node) : NodeOperation(context, node)
+  RelativeToPixelOperation(Context &context, const bNode &node) : NodeOperation(context, node)
   {
     InputDescriptor &image_descriptor = this->get_input_descriptor("Image");
     image_descriptor.skip_type_conversion = true;
@@ -202,7 +205,7 @@ class RelativeToPixelOperation : public NodeOperation {
 
   void execute_float_single()
   {
-    const float input_value = this->get_input("Float Value").get_single_value_default(0.0f);
+    const float input_value = this->get_input("Float Value").get_single_value_default<float>();
     const float2 reference_size = this->compute_reference_size();
 
     const float value_in_pixels = input_value * reference_size.x;
@@ -258,7 +261,7 @@ class RelativeToPixelOperation : public NodeOperation {
 
   void execute_float_per_dimension_single()
   {
-    const float input_value = this->get_input("Float Value").get_single_value_default(0.0f);
+    const float input_value = this->get_input("Float Value").get_single_value_default<float>();
     const float2 reference_size = this->compute_reference_size();
 
     const float2 value_in_pixels = input_value * reference_size;
@@ -314,8 +317,7 @@ class RelativeToPixelOperation : public NodeOperation {
 
   void execute_vector_single()
   {
-    const float2 input_value =
-        this->get_input("Vector Value").get_single_value_default(float2(0.0f));
+    const float2 input_value = this->get_input("Vector Value").get_single_value_default<float2>();
     const float2 reference_size = this->compute_reference_size();
 
     const float2 value_in_pixels = input_value * reference_size;
@@ -376,9 +378,8 @@ class RelativeToPixelOperation : public NodeOperation {
       return float2(1.0f);
     }
 
-    const Domain domain = RealizeOnDomainOperation::compute_realized_transformation_domain(
-        this->context(), input_image.domain());
-    const float2 image_size = float2(domain.display_size);
+    const Domain domain = input_image.domain().realize_transformation();
+    const float2 image_size = float2(domain.display_size) / domain.pixel_size;
     switch (this->get_reference_dimension()) {
       case CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_PER_DIMENSION:
         return image_size;
@@ -398,27 +399,38 @@ class RelativeToPixelOperation : public NodeOperation {
     return float2(1.0f);
   }
 
-  CMPNodeRelativeToPixelDataType get_data_type()
+  CMPNodeRelativeToPixelDataType get_data_type() const
   {
-    return CMPNodeRelativeToPixelDataType(this->bnode().custom1);
+    return CMPNodeRelativeToPixelDataType(this->node().custom1);
   }
 
   CMPNodeRelativeToPixelReferenceDimension get_reference_dimension()
   {
-    return CMPNodeRelativeToPixelReferenceDimension(this->bnode().custom2);
+    return CMPNodeRelativeToPixelReferenceDimension(this->node().custom2);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    if (this->get_data_type() == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT) {
+      const Result &input = this->get_input("Float Value");
+      return !input.is_single_value();
+    }
+
+    const Result &input = this->get_input("Vector Value");
+    return !input.is_single_value();
   }
 };
 
-static NodeOperation *get_compositor_operation(Context &context, DNode node)
+static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
 {
   return new RelativeToPixelOperation(context, node);
 }
 
-static void register_node()
+static void node_register()
 {
-  static blender::bke::bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeRelativeToPixel");
+  cmp_node_type_base(&ntype, "CompositorNodeRelativeToPixel"_ustr);
   ntype.ui_name = "Relative To Pixel";
   ntype.ui_description =
       "Converts values that are relative to the image size to be in terms of pixels";
@@ -426,13 +438,13 @@ static void register_node()
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
   ntype.updatefunc = node_update;
-  ntype.draw_buttons = node_layout;
+  ntype.draw_buttons = node_draw_buttons;
   ntype.get_compositor_operation = get_compositor_operation;
 
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);
 }
-NOD_REGISTER_NODE(register_node)
+NOD_REGISTER_NODE(node_register)
 
 }  // namespace blender::nodes::node_composite_relative_to_pixel_cc

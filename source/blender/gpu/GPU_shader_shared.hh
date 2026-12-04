@@ -8,10 +8,9 @@
 
 #pragma once
 
-#ifndef USE_GPU_SHADER_CREATE_INFO
+#include "GPU_shader_shared_utils.hh"
 
-#  include "GPU_shader_shared_utils.hh"
-
+#ifndef GPU_SHADER
 struct TestOutputRawData;
 #endif
 
@@ -20,7 +19,7 @@ struct TestOutputRawData;
  * required in the common use-case where a float3 and an int/float are paired together for optimal
  * data transfer. */
 
-enum GPUKeyframeShapes : uint32_t {
+enum [[host_shared]] GPUKeyframeShapes : uint32_t {
   GPU_KEYFRAME_SHAPE_DIAMOND = (1u << 0u),
   GPU_KEYFRAME_SHAPE_CIRCLE = (1u << 1u),
   GPU_KEYFRAME_SHAPE_CLIPPED_VERTICAL = (1u << 2u),
@@ -33,8 +32,8 @@ enum GPUKeyframeShapes : uint32_t {
                                GPU_KEYFRAME_SHAPE_CLIPPED_HORIZONTAL),
 };
 
-#define MAX_SOCKET_PARAMETERS 4
-#define MAX_SOCKET_INSTANCE 32
+static constexpr int MAX_SOCKET_PARAMETERS = 4;
+static constexpr int MAX_SOCKET_INSTANCE = 32;
 
 /* Node Socket shader parameters. Must match the shader layout of "gpu_shader_2D_node_socket". */
 struct [[host_shared]] NodeSocketShaderParameters {
@@ -69,6 +68,17 @@ struct [[host_shared]] NodeLinkData {
   float _pad1;
 };
 
+/* Destination tile size handled by one workgroup of the mipmap compute shader. */
+static constexpr int MIPMAP_UPDATE_TILE_SIZE = 8;
+
+/* Chunk size for partial mipmap updates. */
+static constexpr int MIPMAP_UPDATE_CHUNK_SIZE = 256;
+
+/* Coordinate of a mipmap chunk for partial mipmap updates. */
+struct [[host_shared]] MipmapChunkCoord {
+  int2 coord;
+};
+
 /* Data common to all links. */
 struct [[host_shared]] NodeLinkUniformData {
   float4 colors[6];
@@ -81,13 +91,10 @@ struct [[host_shared]] GPencilStrokeData {
   float2 viewport;
   float pixsize;
   float objscale;
-  float pixfactor;
-  int xraymode;
   int caps_start;
   int caps_end;
-  bool32_t keep_size;
   bool32_t fill_stroke;
-  float2 _pad;
+  float _pad;
 };
 
 struct [[host_shared]] GPUClipPlanes {
@@ -101,15 +108,15 @@ struct [[host_shared]] SimpleLightingData {
   float _pad;
 };
 
-#define MAX_CALLS 16
+static constexpr int MAX_CALLS = 16;
 
 struct [[host_shared]] MultiIconCallData {
   float4 calls_data[MAX_CALLS * 3];
 };
 
-#define GPU_SEQ_STRIP_DRAW_DATA_LEN 256
+static constexpr int GPU_SEQ_STRIP_DRAW_DATA_LEN = 256;
 
-enum GPUSeqFlags : uint32_t {
+enum [[host_shared]] GPUSeqFlags : uint32_t {
   GPU_SEQ_FLAG_BACKGROUND = (1u << 0u),
   GPU_SEQ_FLAG_SINGLE_IMAGE = (1u << 1u),
   GPU_SEQ_FLAG_COLOR_BAND = (1u << 2u),
@@ -125,6 +132,7 @@ enum GPUSeqFlags : uint32_t {
   GPU_SEQ_FLAG_SELECTED_RH = (1u << 12u),
   GPU_SEQ_FLAG_OVERLAP = (1u << 15u),
   GPU_SEQ_FLAG_CLAMPED = (1u << 16u),
+  GPU_SEQ_FLAG_THUMBNAILS_BACKGROUND = (1u << 17u),
 
   GPU_SEQ_FLAG_ANY_HANDLE = GPU_SEQ_FLAG_SELECTED_LH | GPU_SEQ_FLAG_SELECTED_RH
 };
@@ -162,8 +170,10 @@ struct [[host_shared]] SeqStripDrawData {
   float _pad0;
   float _pad1;
 };
+#ifndef GPU_SHADER
 BLI_STATIC_ASSERT(sizeof(SeqStripDrawData) * GPU_SEQ_STRIP_DRAW_DATA_LEN <= 16384,
                   "SeqStripDrawData UBO must not exceed minspec UBO size (16384)")
+#endif
 
 /* VSE per-thumbnail data for timeline rendering. */
 struct [[host_shared]] SeqStripThumbData {
@@ -184,8 +194,10 @@ struct [[host_shared]] SeqStripThumbData {
   float v2;
   float4 tint_color;
 };
+#ifndef GPU_SHADER
 BLI_STATIC_ASSERT(sizeof(SeqStripThumbData) * GPU_SEQ_STRIP_DRAW_DATA_LEN <= 16384,
                   "SeqStripThumbData UBO must not exceed minspec UBO size (16384)")
+#endif
 
 /* VSE global data for timeline rendering. */
 struct [[host_shared]] SeqContextDrawData {
@@ -209,12 +221,12 @@ struct [[host_shared]] GreasePencilStrokeData {
   float4 stroke_color;
 };
 
-enum TestStatus : uint32_t {
+enum [[host_shared]] TestStatus : uint32_t {
   TEST_STATUS_NONE = 0u,
   TEST_STATUS_PASSED = 1u,
   TEST_STATUS_FAILED = 2u,
 };
-enum TestType : uint32_t {
+enum [[host_shared]] TestType : uint32_t {
   TEST_TYPE_BOOL = 0u,
   TEST_TYPE_UINT = 1u,
   TEST_TYPE_INT = 2u,
@@ -240,7 +252,7 @@ enum TestType : uint32_t {
 };
 
 /** \note Contains arrays of scalar. To be use only with SSBOs to avoid padding issues. */
-struct [[host_shared, unchecked]] TestOutputRawData {
+struct [[host_shared]] TestOutputRawData {
   uint data[16];
 };
 
@@ -257,14 +269,12 @@ struct [[host_shared]] TestOutput {
 };
 
 #ifdef GPU_SHADER
-TestOutput test_output(
-    TestOutputRawData expect, TestOutputRawData result, bool status, int line, uint type)
+TestOutput test_output(TestOutputRawData expect, TestOutputRawData result, bool status, uint type)
 {
   TestOutput test;
   test.expect = expect;
   test.result = result;
   test.status = status ? TEST_STATUS_PASSED : TEST_STATUS_FAILED;
-  test.line = line;
   test.type = type;
   return test;
 }

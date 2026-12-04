@@ -16,9 +16,10 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_rect.h"
-#include "BLI_string.h"
+#include "BLI_listbase.hh"
+#include "BLI_rect.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_context.hh"
@@ -44,7 +45,7 @@
 #  include "BPY_extern.hh"
 #endif
 
-using blender::StringRef;
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name wmGizmoGroup
@@ -52,7 +53,7 @@ using blender::StringRef;
 
 wmGizmoGroup *wm_gizmogroup_new_from_type(wmGizmoMap *gzmap, wmGizmoGroupType *gzgt)
 {
-  wmGizmoGroup *gzgroup = MEM_callocN<wmGizmoGroup>("gizmo-group");
+  wmGizmoGroup *gzgroup = MEM_new_zeroed<wmGizmoGroup>("gizmo-group");
 
   gzgroup->type = gzgt;
   gzgroup->type->users += 1;
@@ -85,14 +86,14 @@ void wm_gizmogroup_free(bContext *C, wmGizmoGroup *gzgroup)
     wm_gizmomap_modal_set(gzmap, C, gzmap->gzmap_context.modal, nullptr, false);
   }
 
-  for (wmGizmo *gz = static_cast<wmGizmo *>(gzgroup->gizmos.first), *gz_next; gz; gz = gz_next) {
+  for (wmGizmo *gz = gzgroup->gizmos.first(), *gz_next; gz; gz = gz_next) {
     gz_next = gz->next;
-    if (gzmap->gzmap_context.select.len) {
+    if (!gzmap->gzmap_context.select.items.is_empty()) {
       WM_gizmo_select_unlink(gzmap, gz);
     }
     WM_gizmo_free(gz);
   }
-  BLI_listbase_clear(&gzgroup->gizmos);
+  gzgroup->gizmos.clear_no_delete();
 
 #ifdef WITH_PYTHON
   if (gzgroup->py_instance) {
@@ -106,7 +107,7 @@ void wm_gizmogroup_free(bContext *C, wmGizmoGroup *gzgroup)
     gzgroup->customdata_free(gzgroup->customdata);
   }
   else {
-    MEM_SAFE_FREE(gzgroup->customdata);
+    MEM_SAFE_DELETE_VOID(gzgroup->customdata);
   }
 
   BLI_remlink(&gzmap->groups, gzgroup);
@@ -115,7 +116,7 @@ void wm_gizmogroup_free(bContext *C, wmGizmoGroup *gzgroup)
     gzgroup->type->users -= 1;
   }
 
-  MEM_freeN(gzgroup);
+  MEM_delete(gzgroup);
 }
 
 void WM_gizmo_group_tag_remove(wmGizmoGroup *gzgroup)
@@ -163,7 +164,7 @@ int WM_gizmo_cmp_temp_fl_reverse(const void *gz_a_ptr, const void *gz_b_ptr)
 
 static bool wm_gizmo_keymap_uses_event_modifier(wmWindowManager *wm,
                                                 const wmGizmoGroup *gzgroup,
-                                                wmGizmo *gz,
+                                                const wmGizmo *gz,
                                                 const int event_modifier,
                                                 int *r_gzgroup_keymap_uses_modifier)
 {
@@ -194,17 +195,17 @@ wmGizmo *wm_gizmogroup_find_intersected_gizmo(wmWindowManager *wm,
 {
   int gzgroup_keymap_uses_modifier = -1;
 
-  LISTBASE_FOREACH (wmGizmo *, gz, &gzgroup->gizmos) {
-    if (gz->type->test_select && (gz->flag & (WM_GIZMO_HIDDEN | WM_GIZMO_HIDDEN_SELECT)) == 0) {
+  for (wmGizmo &gz : gzgroup->gizmos) {
+    if (gz.type->test_select && (gz.flag & (WM_GIZMO_HIDDEN | WM_GIZMO_HIDDEN_SELECT)) == 0) {
 
       if (!wm_gizmo_keymap_uses_event_modifier(
-              wm, gzgroup, gz, event_modifier, &gzgroup_keymap_uses_modifier))
+              wm, gzgroup, &gz, event_modifier, &gzgroup_keymap_uses_modifier))
       {
         continue;
       }
 
-      if ((*r_part = gz->type->test_select(C, gz, mval)) != -1) {
-        return gz;
+      if ((*r_part = gz.type->test_select(C, &gz, mval)) != -1) {
+        return &gz;
       }
     }
   }
@@ -213,25 +214,25 @@ wmGizmo *wm_gizmogroup_find_intersected_gizmo(wmWindowManager *wm,
 }
 
 void wm_gizmogroup_intersectable_gizmos_to_list(wmWindowManager *wm,
-                                                const wmGizmoGroup *gzgroup,
+                                                wmGizmoGroup *gzgroup,
                                                 const int event_modifier,
-                                                blender::Vector<wmGizmo *, 128> *r_visible_gizmos)
+                                                Vector<wmGizmo *, 128> *r_visible_gizmos)
 {
   int gzgroup_keymap_uses_modifier = -1;
-  LISTBASE_FOREACH_BACKWARD (wmGizmo *, gz, &gzgroup->gizmos) {
-    if ((gz->flag & (WM_GIZMO_HIDDEN | WM_GIZMO_HIDDEN_SELECT)) == 0) {
+  for (wmGizmo &gz : gzgroup->gizmos.items_reversed()) {
+    if ((gz.flag & (WM_GIZMO_HIDDEN | WM_GIZMO_HIDDEN_SELECT)) == 0) {
       if (((gzgroup->type->flag & WM_GIZMOGROUPTYPE_3D) &&
-           (gz->type->draw_select || gz->type->test_select)) ||
-          ((gzgroup->type->flag & WM_GIZMOGROUPTYPE_3D) == 0 && gz->type->test_select))
+           (gz.type->draw_select || gz.type->test_select)) ||
+          ((gzgroup->type->flag & WM_GIZMOGROUPTYPE_3D) == 0 && gz.type->test_select))
       {
 
         if (!wm_gizmo_keymap_uses_event_modifier(
-                wm, gzgroup, gz, event_modifier, &gzgroup_keymap_uses_modifier))
+                wm, gzgroup, &gz, event_modifier, &gzgroup_keymap_uses_modifier))
         {
           continue;
         }
 
-        r_visible_gizmos->append(gz);
+        r_visible_gizmos->append(&gz);
       }
     }
   }
@@ -240,7 +241,7 @@ void wm_gizmogroup_intersectable_gizmos_to_list(wmWindowManager *wm,
 void WM_gizmogroup_ensure_init(const bContext *C, wmGizmoGroup *gzgroup)
 {
   /* Prepare for first draw. */
-  if (UNLIKELY((gzgroup->init_flag & WM_GIZMOGROUP_INIT_SETUP) == 0)) {
+  if ((gzgroup->init_flag & WM_GIZMOGROUP_INIT_SETUP) == 0) [[unlikely]] {
 
     gzgroup->type->setup(C, gzgroup);
 
@@ -256,7 +257,7 @@ void WM_gizmogroup_ensure_init(const bContext *C, wmGizmoGroup *gzgroup)
 
   /* Refresh may be called multiple times,
    * this just ensures its called at least once before we draw. */
-  if (UNLIKELY((gzgroup->init_flag & WM_GIZMOGROUP_INIT_REFRESH) == 0)) {
+  if ((gzgroup->init_flag & WM_GIZMOGROUP_INIT_REFRESH) == 0) [[unlikely]] {
     /* Clear the flag before calling refresh so the callback
      * can postpone the refresh by clearing this flag. */
     gzgroup->init_flag |= WM_GIZMOGROUP_INIT_REFRESH;
@@ -270,23 +271,21 @@ void WM_gizmo_group_remove_by_tool(bContext *C,
                                    const bToolRef *tref)
 {
   wmGizmoMapType *gzmap_type = WM_gizmomaptype_find(&gzgt->gzmap_params);
-  for (bScreen *screen = static_cast<bScreen *>(bmain->screens.first); screen;
+  for (bScreen *screen = bmain->screens.first(); screen;
        screen = static_cast<bScreen *>(screen->id.next))
   {
-    LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-      if (area->runtime.tool == tref) {
-        LISTBASE_FOREACH (ARegion *, region, &area->regionbase) {
-          wmGizmoMap *gzmap = region->runtime->gizmo_map;
+    for (ScrArea &area : screen->areabase) {
+      if (area.runtime.tool == tref) {
+        for (ARegion &region : area.regionbase) {
+          wmGizmoMap *gzmap = region.runtime->gizmo_map;
           if (gzmap && gzmap->type == gzmap_type) {
             wmGizmoGroup *gzgroup, *gzgroup_next;
-            for (gzgroup = static_cast<wmGizmoGroup *>(gzmap->groups.first); gzgroup;
-                 gzgroup = gzgroup_next)
-            {
+            for (gzgroup = gzmap->groups.first(); gzgroup; gzgroup = gzgroup_next) {
               gzgroup_next = gzgroup->next;
               if (gzgroup->type == gzgt) {
                 BLI_assert(gzgroup->parent_gzmap == gzmap);
                 wm_gizmogroup_free(C, gzgroup);
-                ED_region_tag_redraw_editor_overlays(region);
+                ED_region_tag_redraw_editor_overlays(&region);
               }
             }
           }
@@ -313,8 +312,8 @@ bool wm_gizmogroup_is_visible_in_drawstep(const wmGizmoGroup *gzgroup,
 bool wm_gizmogroup_is_any_selected(const wmGizmoGroup *gzgroup)
 {
   if (gzgroup->type->flag & WM_GIZMOGROUPTYPE_SELECT) {
-    LISTBASE_FOREACH (const wmGizmo *, gz, &gzgroup->gizmos) {
-      if (gz->state & WM_GIZMO_STATE_SELECT) {
+    for (const wmGizmo &gz : gzgroup->gizmos) {
+      if (gz.state & WM_GIZMO_STATE_SELECT) {
         return true;
       }
     }
@@ -344,7 +343,7 @@ static wmOperatorStatus gizmo_select_invoke(bContext *C, wmOperator *op, const w
   /* Deselect all first. */
   if (extend == false && deselect == false && toggle == false) {
     wm_gizmomap_deselect_all(gzmap);
-    BLI_assert(msel->items == nullptr && msel->len == 0);
+    BLI_assert(msel->items.is_empty());
     UNUSED_VARS_NDEBUG(msel);
   }
 
@@ -473,14 +472,14 @@ static void gizmo_tweak_finish(bContext *C, wmOperator *op, const bool cancel, b
       ED_undo_push(C, mtweak->gz_modal->parent_gzgroup->type->name);
     }
   }
-  MEM_freeN(mtweak);
+  MEM_delete(mtweak);
 }
 
 static wmOperatorStatus gizmo_tweak_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
   GizmoTweakData *mtweak = static_cast<GizmoTweakData *>(op->customdata);
   wmGizmo *gz = mtweak->gz_modal;
-  wmOperatorStatus retval = OPERATOR_PASS_THROUGH;
+  wmOperatorStatus retval = OPERATOR_RUNNING_MODAL;
   bool clear_modal = true;
 
   if (gz == nullptr) {
@@ -518,7 +517,7 @@ static wmOperatorStatus gizmo_tweak_modal(bContext *C, wmOperator *op, const wmE
     }
   }
 
-  if (retval != OPERATOR_PASS_THROUGH) {
+  if (retval != OPERATOR_RUNNING_MODAL) {
     gizmo_tweak_finish(C, op, retval != OPERATOR_FINISHED, clear_modal);
     return retval;
   }
@@ -526,39 +525,28 @@ static wmOperatorStatus gizmo_tweak_modal(bContext *C, wmOperator *op, const wmE
   /* Handle gizmo. */
   wmGizmoFnModal modal_fn = gz->custom_modal ? gz->custom_modal : gz->type->modal;
   if (modal_fn) {
-    /* Ugly hack to ensure Python won't get 'EVT_MODAL_MAP' which isn't supported, see #73727.
+    /* Pass the un-mapped event as Python doesn't support `EVT_MODAL_MAP`, see #73727.
      * note that we could move away from wrapping modal gizmos in a modal operator,
      * since it's causing the need for code like this. */
-    wmEvent *evil_event = (wmEvent *)event;
-    short event_modal_val = 0;
-
+    wmEvent event_tmp;
     if (event->type == EVT_MODAL_MAP) {
-      event_modal_val = evil_event->val;
-      evil_event->type = evil_event->prev_type;
-      evil_event->val = evil_event->prev_val;
+      event_tmp = *event;
+      event_tmp.type = event->prev_type;
+      event_tmp.val = event->prev_val;
+      event = &event_tmp;
     }
 
     const wmOperatorStatus modal_retval = modal_fn(C, gz, event, eWM_GizmoFlagTweak(mtweak->flag));
     OPERATOR_RETVAL_CHECK(modal_retval);
 
-    if (event_modal_val != 0) {
-      evil_event->type = EVT_MODAL_MAP;
-      evil_event->val = event_modal_val;
-    }
-
     if ((modal_retval & OPERATOR_RUNNING_MODAL) == 0) {
       gizmo_tweak_finish(C, op, (modal_retval & OPERATOR_CANCELLED) != 0, true);
       return OPERATOR_FINISHED;
     }
-
-    /* Ugly hack to send gizmo events. */
-    evil_event->type = EVT_GIZMO_UPDATE;
   }
 
-  /* Always return PASS_THROUGH so modal handlers
-   * with gizmos attached can update. */
-  BLI_assert(retval == OPERATOR_PASS_THROUGH);
-  return OPERATOR_PASS_THROUGH;
+  BLI_assert(retval == OPERATOR_RUNNING_MODAL);
+  return OPERATOR_RUNNING_MODAL;
 }
 
 static wmOperatorStatus gizmo_tweak_invoke(bContext *C, wmOperator *op, const wmEvent *event)
@@ -602,7 +590,7 @@ static wmOperatorStatus gizmo_tweak_invoke(bContext *C, wmOperator *op, const wm
     return OPERATOR_PASS_THROUGH;
   }
 
-  GizmoTweakData *mtweak = MEM_mallocN<GizmoTweakData>(__func__);
+  GizmoTweakData *mtweak = MEM_new_uninitialized<GizmoTweakData>(__func__);
 
   mtweak->init_event = WM_userdef_event_type_from_keymap_type(event->type);
   mtweak->gz_modal = gzmap->gzmap_context.highlight;
@@ -611,6 +599,23 @@ static wmOperatorStatus gizmo_tweak_invoke(bContext *C, wmOperator *op, const wm
   mtweak->flag = 0;
 
   op->customdata = mtweak;
+  wmKeyMap *keymap = WM_keymap_active(CTX_wm_manager(C), op->type->modalkeymap);
+  for (const wmKeyMapItem &kmi : keymap->items) {
+    if (kmi.flag & KMI_INACTIVE) {
+      continue;
+    }
+
+    if (kmi.propvalue == TWEAK_MODAL_SNAP_ON &&
+        WM_event_modifier_flag_match_kmi_press(event->modifier, &kmi))
+    {
+      mtweak->flag |= WM_GIZMO_TWEAK_SNAP;
+    }
+    else if (kmi.propvalue == TWEAK_MODAL_PRECISION_ON &&
+             WM_event_modifier_flag_match_kmi_press(event->modifier, &kmi))
+    {
+      mtweak->flag |= WM_GIZMO_TWEAK_PRECISE;
+    }
+  }
 
   WM_event_add_modal_handler(C, op);
 
@@ -652,7 +657,7 @@ wmKeyMap *wm_gizmogroup_tweak_modal_keymap(wmKeyConfig *keyconf)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  STRNCPY(name, "Generic Gizmo Tweak Modal Map");
+  STRNCPY_UTF8(name, "Generic Gizmo Tweak Modal Map");
   keymap = WM_modalkeymap_find(keyconf, name);
 
   /* This function is called for each space-type, only needs to add map once. */
@@ -803,7 +808,7 @@ static wmKeyMap *WM_gizmogroup_keymap_template_select_ex(wmKeyConfig *kc,
   /* Use area and region id since we might have multiple gizmos
    * with the same name in different areas/regions. */
   wmKeyMap *km = WM_keymap_ensure(kc, name, params->spaceid, params->regionid);
-  const bool do_init = BLI_listbase_is_empty(&km->items);
+  const bool do_init = km->items.is_empty();
 
 /* FIXME(@ideasman42): Currently hard coded. */
 #if 0
@@ -940,9 +945,9 @@ wmGizmoGroupTypeRef *WM_gizmomaptype_group_find_ptr(wmGizmoMapType *gzmap_type,
                                                     const wmGizmoGroupType *gzgt)
 {
   /* Could use hash lookups as operator types do, for now simple search. */
-  LISTBASE_FOREACH (wmGizmoGroupTypeRef *, gzgt_ref, &gzmap_type->grouptype_refs) {
-    if (gzgt_ref->type == gzgt) {
-      return gzgt_ref;
+  for (wmGizmoGroupTypeRef &gzgt_ref : gzmap_type->grouptype_refs) {
+    if (gzgt_ref.type == gzgt) {
+      return &gzgt_ref;
     }
   }
   return nullptr;
@@ -951,9 +956,9 @@ wmGizmoGroupTypeRef *WM_gizmomaptype_group_find_ptr(wmGizmoMapType *gzmap_type,
 wmGizmoGroupTypeRef *WM_gizmomaptype_group_find(wmGizmoMapType *gzmap_type, const StringRef idname)
 {
   /* Could use hash lookups as operator types do, for now simple search. */
-  LISTBASE_FOREACH (wmGizmoGroupTypeRef *, gzgt_ref, &gzmap_type->grouptype_refs) {
-    if (idname == gzgt_ref->type->idname) {
-      return gzgt_ref;
+  for (wmGizmoGroupTypeRef &gzgt_ref : gzmap_type->grouptype_refs) {
+    if (idname == gzgt_ref.type->idname) {
+      return &gzgt_ref;
     }
   }
   return nullptr;
@@ -969,7 +974,7 @@ wmGizmoGroupTypeRef *WM_gizmomaptype_group_link(wmGizmoMapType *gzmap_type, cons
 wmGizmoGroupTypeRef *WM_gizmomaptype_group_link_ptr(wmGizmoMapType *gzmap_type,
                                                     wmGizmoGroupType *gzgt)
 {
-  wmGizmoGroupTypeRef *gzgt_ref = MEM_callocN<wmGizmoGroupTypeRef>("gizmo-group-ref");
+  wmGizmoGroupTypeRef *gzgt_ref = MEM_new_zeroed<wmGizmoGroupTypeRef>("gizmo-group-ref");
   gzgt_ref->type = gzgt;
   BLI_addtail(&gzmap_type->grouptype_refs, gzgt_ref);
   return gzgt_ref;
@@ -979,7 +984,7 @@ void WM_gizmomaptype_group_init_runtime_keymap(const Main *bmain, wmGizmoGroupTy
 {
   /* Initialize key-map.
    * On startup there's an extra call to initialize keymaps for 'permanent' gizmo-groups. */
-  wm_gizmogrouptype_setup_keymap(gzgt, ((wmWindowManager *)bmain->wm.first)->runtime->defaultconf);
+  wm_gizmogrouptype_setup_keymap(gzgt, (bmain->wm.first())->runtime->defaultconf);
 }
 
 void WM_gizmomaptype_group_init_runtime(const Main *bmain,
@@ -992,16 +997,17 @@ void WM_gizmomaptype_group_init_runtime(const Main *bmain,
   }
 
   /* Now create a gizmo for all existing areas. */
-  for (bScreen *screen = static_cast<bScreen *>(bmain->screens.first); screen;
+  for (bScreen *screen = bmain->screens.first(); screen;
        screen = static_cast<bScreen *>(screen->id.next))
   {
-    LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-      LISTBASE_FOREACH (SpaceLink *, sl, &area->spacedata) {
-        ListBase *lb = (sl == area->spacedata.first) ? &area->regionbase : &sl->regionbase;
-        LISTBASE_FOREACH (ARegion *, region, lb) {
-          wmGizmoMap *gzmap = region->runtime->gizmo_map;
+    for (ScrArea &area : screen->areabase) {
+      for (SpaceLink &sl : area.spacedata) {
+        ListBaseT<ARegion> *lb = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                  &sl.regionbase;
+        for (ARegion &region : *lb) {
+          wmGizmoMap *gzmap = region.runtime->gizmo_map;
           if (gzmap && gzmap->type == gzmap_type) {
-            WM_gizmomaptype_group_init_runtime_with_region(gzmap_type, gzgt, region);
+            WM_gizmomaptype_group_init_runtime_with_region(gzmap_type, gzgt, &region);
           }
         }
       }
@@ -1020,10 +1026,10 @@ wmGizmoGroup *WM_gizmomaptype_group_init_runtime_with_region(wmGizmoMapType *gzm
   wmGizmoGroup *gzgroup = wm_gizmogroup_new_from_type(gzmap, gzgt);
 
   /* Don't allow duplicates when switching modes for example. See: #66229. */
-  LISTBASE_FOREACH (wmGizmoGroup *, gzgroup_iter, &gzmap->groups) {
-    if (gzgroup_iter->type == gzgt) {
-      if (gzgroup_iter != gzgroup) {
-        WM_gizmo_group_tag_remove(gzgroup_iter);
+  for (wmGizmoGroup &gzgroup_iter : gzmap->groups) {
+    if (gzgroup_iter.type == gzgt) {
+      if (&gzgroup_iter != gzgroup) {
+        WM_gizmo_group_tag_remove(&gzgroup_iter);
       }
     }
   }
@@ -1037,7 +1043,7 @@ wmGizmoGroup *WM_gizmomaptype_group_init_runtime_with_region(wmGizmoMapType *gzm
 
 void WM_gizmomaptype_group_free(wmGizmoGroupTypeRef *gzgt_ref)
 {
-  MEM_freeN(gzgt_ref);
+  MEM_delete(gzgt_ref);
 }
 
 void WM_gizmomaptype_group_unlink(bContext *C,
@@ -1046,24 +1052,23 @@ void WM_gizmomaptype_group_unlink(bContext *C,
                                   const wmGizmoGroupType *gzgt)
 {
   /* Free instances. */
-  for (bScreen *screen = static_cast<bScreen *>(bmain->screens.first); screen;
+  for (bScreen *screen = bmain->screens.first(); screen;
        screen = static_cast<bScreen *>(screen->id.next))
   {
-    LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-      LISTBASE_FOREACH (SpaceLink *, sl, &area->spacedata) {
-        ListBase *lb = (sl == area->spacedata.first) ? &area->regionbase : &sl->regionbase;
-        LISTBASE_FOREACH (ARegion *, region, lb) {
-          wmGizmoMap *gzmap = region->runtime->gizmo_map;
+    for (ScrArea &area : screen->areabase) {
+      for (SpaceLink &sl : area.spacedata) {
+        ListBaseT<ARegion> *lb = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                  &sl.regionbase;
+        for (ARegion &region : *lb) {
+          wmGizmoMap *gzmap = region.runtime->gizmo_map;
           if (gzmap && gzmap->type == gzmap_type) {
             wmGizmoGroup *gzgroup, *gzgroup_next;
-            for (gzgroup = static_cast<wmGizmoGroup *>(gzmap->groups.first); gzgroup;
-                 gzgroup = gzgroup_next)
-            {
+            for (gzgroup = gzmap->groups.first(); gzgroup; gzgroup = gzgroup_next) {
               gzgroup_next = gzgroup->next;
               if (gzgroup->type == gzgt) {
                 BLI_assert(gzgroup->parent_gzmap == gzmap);
                 wm_gizmogroup_free(C, gzgroup);
-                ED_region_tag_redraw_editor_overlays(region);
+                ED_region_tag_redraw_editor_overlays(&region);
               }
             }
           }
@@ -1219,12 +1224,12 @@ void WM_gizmo_group_unlink_delayed_ptr_from_space(wmGizmoGroupType *gzgt,
                                                   wmGizmoMapType *gzmap_type,
                                                   ScrArea *area)
 {
-  LISTBASE_FOREACH (ARegion *, region, &area->regionbase) {
-    wmGizmoMap *gzmap = region->runtime->gizmo_map;
+  for (ARegion &region : area->regionbase) {
+    wmGizmoMap *gzmap = region.runtime->gizmo_map;
     if (gzmap && gzmap->type == gzmap_type) {
-      LISTBASE_FOREACH (wmGizmoGroup *, gzgroup, &gzmap->groups) {
-        if (gzgroup->type == gzgt) {
-          WM_gizmo_group_tag_remove(gzgroup);
+      for (wmGizmoGroup &gzgroup : gzmap->groups) {
+        if (gzgroup.type == gzgt) {
+          WM_gizmo_group_tag_remove(&gzgroup);
         }
       }
     }
@@ -1248,7 +1253,7 @@ bool WM_gizmo_group_type_poll(const bContext *C, const wmGizmoGroupType *gzgt)
   }
   /* Check for poll function, if gizmo-group belongs to an operator,
    * also check if the operator is running. */
-  return (!gzgt->poll || gzgt->poll(C, (wmGizmoGroupType *)gzgt));
+  return (!gzgt->poll || gzgt->poll(C, const_cast<wmGizmoGroupType *>(gzgt)));
 }
 
 void WM_gizmo_group_refresh(const bContext *C, wmGizmoGroup *gzgroup)
@@ -1290,3 +1295,5 @@ void WM_gizmo_group_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 }
 
 /** \} */
+
+}  // namespace blender

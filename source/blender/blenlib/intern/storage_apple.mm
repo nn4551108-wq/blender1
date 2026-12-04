@@ -12,9 +12,11 @@
 #include <string>
 #include <sys/xattr.h>
 
-#include "BLI_fileops.h"
+#include "BLI_fileops.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
+
+namespace blender {
 
 /* Extended file attribute used by OneDrive to mark placeholder files. */
 static const char *ONEDRIVE_RECALLONOPEN_ATTRIBUTE = "com.microsoft.OneDrive.RecallOnOpen";
@@ -151,14 +153,11 @@ eFileAttributes BLI_file_attributes(const char *path)
 
     NSDictionary *resourceKeyValues = [fileURL resourceValuesForKeys:resourceKeys error:nil];
 
-    const bool is_symlink = [resourceKeyValues[(void)(@"@%"), NSURLIsSymbolicLinkKey] boolValue];
-    const bool is_alias = [resourceKeyValues[(void)(@"@%"), NSURLIsAliasFileKey] boolValue] &&
-                          !is_symlink;
-    const bool is_hidden = [resourceKeyValues[(void)(@"@%"), NSURLIsHiddenKey] boolValue];
-    const bool is_readable = is_offline ||
-                             [resourceKeyValues[(void)(@"@%"), NSURLIsReadableKey] boolValue];
-    const bool is_writable = is_offline ||
-                             [resourceKeyValues[(void)(@"@%"), NSURLIsWritableKey] boolValue];
+    const bool is_symlink = [resourceKeyValues[NSURLIsSymbolicLinkKey] boolValue];
+    const bool is_alias = [resourceKeyValues[NSURLIsAliasFileKey] boolValue] && !is_symlink;
+    const bool is_hidden = [resourceKeyValues[NSURLIsHiddenKey] boolValue];
+    const bool is_readable = is_offline || [resourceKeyValues[NSURLIsReadableKey] boolValue];
+    const bool is_writable = is_offline || [resourceKeyValues[NSURLIsWritableKey] boolValue];
 
     if (is_symlink) {
       ret |= FILE_ATTR_SYMLINK;
@@ -183,16 +182,16 @@ eFileAttributes BLI_file_attributes(const char *path)
   return (eFileAttributes)ret;
 }
 
-char *BLI_current_working_dir(char *dir, const size_t maxncpy)
+char *BLI_current_working_dir(MutableCStr dir)
 {
   /* Can't just copy to the *dir pointer, as [path getCString gets grumpy. */
   char path_expanded[PATH_MAX];
   @autoreleasepool {
     NSString *path = [[NSFileManager defaultManager] currentDirectoryPath];
-    const size_t length = maxncpy > PATH_MAX ? PATH_MAX : maxncpy;
+    const size_t length = std::min<size_t>(dir.size(), PATH_MAX);
     [path getCString:path_expanded maxLength:length encoding:NSUTF8StringEncoding];
-    BLI_strncpy(dir, path_expanded, maxncpy);
-    return dir;
+    STRNCPY(dir, path_expanded);
+    return dir.data();
   }
 }
 
@@ -206,3 +205,5 @@ bool BLI_change_working_dir(const char *dir)
     return false;
   }
 }
+
+}  // namespace blender

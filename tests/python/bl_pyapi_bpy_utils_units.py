@@ -52,6 +52,20 @@ class UnitsTesting(unittest.TestCase):
 
         ('METRIC', 'LENGTH', "", "~ + - 32m", ~+-32),
         ('METRIC', 'LENGTH', "", "- + ~ 32m", -+~32),
+
+        # AUDIO_LEVEL
+        ('NONE', 'AUDIO_LEVEL', "", "-6dB", -6.0),
+        ('NONE', 'AUDIO_LEVEL', "", "0dB", 0.0),
+        ('NONE', 'AUDIO_LEVEL', "", "3.5dB", 3.5),
+        ('METRIC', 'AUDIO_LEVEL', "", "-12.5dB", -12.5),
+        ('IMPERIAL', 'AUDIO_LEVEL', "", "6dB", 6.0),
+
+        # Units that don't depend on the scene are supported without a unit system.
+        ('NONE', 'CAMERA', "", "3.5cm", 35.0),
+        ('NONE', 'WAVELENGTH', "", "0.5um", 500.0),
+        ('NONE', 'COLOR_TEMPERATURE', "", "6500K", 6500.0),
+        ('NONE', 'FREQUENCY', "", "1kHz", 1000.0),
+        ('NONE', 'WAVELENGTH_UM', "", "2um", 2.0),
     )
 
     # From 'internal' Blender value to user-friendly printing
@@ -66,12 +80,12 @@ class UnitsTesting(unittest.TestCase):
         ('IMPERIAL', 'LENGTH', -6, False, True, 0.3048, "1.000000ft"),
         ('IMPERIAL', 'LENGTH', -7, False, True, 0.3048, "1.000000ft"),
         ('IMPERIAL', 'LENGTH', 4, True, False, 0.3048 * 2 + 0.0254 * 5.5, "2' 5.5\""),
-        ('IMPERIAL', 'LENGTH', -4, True, False, 0.3048 * 2 + 0.0254 * 5.5, "2' 5.50\""),
+        ('IMPERIAL', 'LENGTH', -4, True, False, 0.3048 * 2 + 0.0254 * 5.5, "2' 5.5000\""),
         ('IMPERIAL', 'LENGTH', 3, False, False, 1609.344 * 1e6, "1000000 mi"),
         ('IMPERIAL', 'LENGTH', 6, False, False, 1609.344 * 1e6, "1000000 mi"),
         ('METRIC', 'LENGTH', 3, True, False, 1000 * 2 + 0.001 * 15, "2 km 2 cm"),
         ('METRIC', 'LENGTH', 3, True, False, 0.000005, "5 µm"),
-        ('METRIC', 'LENGTH', -3, True, False, 0.000005, "5.00 µm"),
+        ('METRIC', 'LENGTH', -3, True, False, 0.000005, "5.000 µm"),
         ('METRIC', 'LENGTH', 5, True, False, 1234.56789, "1 km 234.6 m"),
         ('METRIC', 'LENGTH', 6, True, False, 1234.56789, "1 km 234.57 m"),
         ('METRIC', 'LENGTH', 9, False, False, 1234.56789, "1.234568 km"),
@@ -79,6 +93,22 @@ class UnitsTesting(unittest.TestCase):
         ('METRIC', 'LENGTH', 7, True, False, 0, "0 m"),
         ('METRIC', 'LENGTH', -5, True, False, 0, "0.00000 m"),
         ('METRIC', 'LENGTH', -7, True, False, 0, "0.000000 m"),
+        ('METRIC', 'LENGTH', -3, False, False, 0.001004, "1.004 mm"),
+        ('METRIC', 'LENGTH', -3, False, False, 0.0005, "0.500 mm"),
+
+        # AUDIO_LEVEL
+        ('NONE', 'AUDIO_LEVEL', 3, False, False, -6.0, "-6 dB"),
+        ('NONE', 'AUDIO_LEVEL', 3, False, False, 0.0, "0 dB"),
+        ('NONE', 'AUDIO_LEVEL', 3, False, False, 3.5, "3.5 dB"),
+        ('METRIC', 'AUDIO_LEVEL', 3, False, False, -12.5, "-12.5 dB"),
+        ('IMPERIAL', 'AUDIO_LEVEL', 3, False, False, 6.0, "6 dB"),
+
+        # Units that don't depend on the scene are supported without a unit system.
+        ('NONE', 'CAMERA', 3, False, False, 50.0, "50 mm"),
+        ('NONE', 'WAVELENGTH', 3, False, False, 500.0, "500 nm"),
+        ('NONE', 'COLOR_TEMPERATURE', 3, False, False, 6500.0, "6500 K"),
+        ('NONE', 'FREQUENCY', 3, False, False, 440.0, "440 Hz"),
+        ('NONE', 'WAVELENGTH_UM', 3, False, False, 1.5, "1.5 µm"),
     )
 
     def test_units_inputs(self):

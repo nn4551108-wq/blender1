@@ -8,9 +8,16 @@
 
 #pragma once
 
+#include "DNA_listBase.h"
 #include "DNA_mask_types.h"
 
+#include "ED_keyframes_edit.hh"
+
+namespace blender {
+
 struct ARegion;
+struct Main;
+struct CfraElem;
 struct Depsgraph;
 struct KeyframeEditData;
 struct MaskLayer;
@@ -77,21 +84,38 @@ void ED_mask_pixelspace_factor(ScrArea *area, ARegion *region, float *r_scalex, 
 void ED_mask_mouse_pos(ScrArea *area, ARegion *region, const int mval[2], float r_co[2]);
 
 /**
- * \param x/y: input, mval space.
- * \param xr/yr: output, mask point space.
+ * \param x, y: input, mval space.
+ * \param r_x, r_y: output, mask point space.
  */
 void ED_mask_point_pos(ScrArea *area, ARegion *region, float x, float y, float *r_x, float *r_y);
 void ED_mask_point_pos__reverse(
     ScrArea *area, ARegion *region, float x, float y, float *r_x, float *r_y);
 
 void ED_mask_cursor_location_get(ScrArea *area, float cursor[2]);
+
+/**
+ * Calculate the bounding box of selected mask points.
+ *
+ * \param handles_as_knot: Selected handles contribute the knot position rather
+ * than their actual position. Individual handle selection is still evaluated.
+ * Useful for "view selected" where handles shouldn't extend bounds beyond the knot.
+ *
+ * \param handles_as_knot_selected_only: Any selection on the point contributes only the
+ * knot position. Individual handle selection is not evaluated.
+ * Useful for rotate/scale gizmo origins where the pivot should always be the knot.
+ */
 bool ED_mask_selected_minmax(const bContext *C,
                              float min[2],
                              float max[2],
-                             bool handles_as_control_point);
+                             bool handles_as_knot,
+                             bool handles_as_knot_selected_only);
 
-void ED_mask_center_from_pivot_ex(
-    const bContext *C, ScrArea *area, float r_center[2], char mode, bool *r_has_select);
+void ED_mask_center_from_pivot_ex(const bContext *C,
+                                  ScrArea *area,
+                                  char mode,
+                                  bool handles_as_knot_selected_only,
+                                  float r_center[2],
+                                  bool *r_has_select);
 
 /* `mask_draw.cc` */
 
@@ -120,9 +144,9 @@ void ED_mask_draw_frames(Mask *mask, ARegion *region, int cfra, int sfra, int ef
 
 /* `mask_shapekey.cc` */
 
-void ED_mask_layer_shape_auto_key(MaskLayer *mask_layer, int frame);
-bool ED_mask_layer_shape_auto_key_all(Mask *mask, int frame);
-bool ED_mask_layer_shape_auto_key_select(Mask *mask, int frame);
+void ED_mask_layer_shape_auto_key(const bContext *C, MaskLayer *mask_layer, int frame);
+bool ED_mask_layer_shape_auto_key_all(const bContext *C, Mask *mask, int frame);
+bool ED_mask_layer_shape_auto_key_select(const bContext *C, Mask *mask, int frame);
 
 /* ----------- Mask AnimEdit API ------------------ */
 
@@ -135,7 +159,7 @@ bool ED_masklayer_frames_looper(MaskLayer *mask_layer,
 /**
  * Make a listing all the mask-frames in a layer as cfraelems.
  */
-void ED_masklayer_make_cfra_list(MaskLayer *mask_layer, ListBase *elems, bool onlysel);
+void ED_masklayer_make_cfra_list(MaskLayer *mask_layer, ListBaseT<CfraElem> *elems, bool onlysel);
 
 /**
  * Check if one of the frames in this layer is selected.
@@ -144,38 +168,38 @@ bool ED_masklayer_frame_select_check(const MaskLayer *mask_layer);
 /**
  * Set all/none/invert select.
  */
-void ED_masklayer_frame_select_set(MaskLayer *mask_layer, short mode);
+void ED_masklayer_frame_select_set(MaskLayer *mask_layer, eEditKeyframes_Select select_mode);
 /**
  * Select the frames in this layer that occur within the bounds specified.
  */
 void ED_masklayer_frames_select_box(MaskLayer *mask_layer,
                                     float min,
                                     float max,
-                                    short select_mode);
+                                    eEditKeyframes_Select select_mode);
 /**
  * Select the frames in this layer that occur within the lasso/circle region specified.
  */
 void ED_masklayer_frames_select_region(KeyframeEditData *ked,
                                        MaskLayer *mask_layer,
-                                       short tool,
-                                       short select_mode);
+                                       eEditKeyframes_Validate tool,
+                                       eEditKeyframes_Select select_mode);
 /**
  * Set all/none/invert select (like above, but with SELECT_* modes).
  */
-void ED_mask_select_frames(MaskLayer *mask_layer, short select_mode);
+void ED_mask_select_frames(MaskLayer *mask_layer, eEditKeyframes_Select select_mode);
 /**
  * Select the frame in this layer that occurs on this frame (there should only be one at most).
  */
-void ED_mask_select_frame(MaskLayer *mask_layer, int selx, short select_mode);
+void ED_mask_select_frame(MaskLayer *mask_layer, int selx, eEditKeyframes_Select select_mode);
 
 /**
  * Delete selected frames.
  */
-bool ED_masklayer_frames_delete(MaskLayer *mask_layer);
+bool ED_masklayer_frames_delete(Main *main, MaskLayer *mask_layer);
 /**
  * Duplicate selected frames from given mask-layer.
  */
-bool ED_masklayer_frames_duplicate(MaskLayer *mask_layer);
+bool ED_masklayer_frames_duplicate(Main *main, MaskLayer *mask_layer);
 
 /**
  * Snap selected frames to ...
@@ -189,3 +213,5 @@ void paste_gpdata();
 
 void mirror_masklayer_frames(MaskLayer *mask_layer, short mode);
 #endif
+
+}  // namespace blender

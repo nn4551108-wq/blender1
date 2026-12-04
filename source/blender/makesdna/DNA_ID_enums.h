@@ -9,9 +9,9 @@
 
 #pragma once
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include "BLI_enum_flags.hh"
+
+namespace blender {
 
 enum eIconSizes {
   ICON_SIZE_ICON = 0,
@@ -20,8 +20,11 @@ enum eIconSizes {
   NUM_ICON_SIZES,
 };
 
+/** Offset struct types so that they are more obviously separate from the primitive types. */
+#define IDP_STRUCT_BASE 64
+
 /** #IDProperty.type */
-typedef enum eIDPropertyType {
+enum eIDPropertyType : char {
   IDP_STRING = 0,
   IDP_INT = 1,
   IDP_FLOAT = 2,
@@ -36,11 +39,24 @@ typedef enum eIDPropertyType {
    * be 0 or 1.
    */
   IDP_BOOLEAN = 10,
-} eIDPropertyType;
-#define IDP_NUMTYPES 11
+  /** #IDPropertyData.pointer owns a #CurveMapping. */
+  IDP_CURVE_MAPPING = IDP_STRUCT_BASE + 0,
+  /** #IDPropertyData.pointer owns a #ColorBand. */
+  IDP_COLOR_BAND = IDP_STRUCT_BASE + 1,
+  /** #IDPropertyData.pointer owns a #CurveProfile. */
+  IDP_CURVE_PROFILE = IDP_STRUCT_BASE + 2,
+};
+#define IDP_NUM_BASIC_TYPES 11
+#define IDP_NUM_STRUCT_TYPES 3
+
+/** Utility to use in switch statements. */
+#define IDP_ANY_STRUCT_TYPE_CASE \
+  case IDP_CURVE_MAPPING: \
+  case IDP_COLOR_BAND: \
+  case IDP_CURVE_PROFILE
 
 /** Used by some IDP utils, keep values in sync with type enum above. */
-enum {
+enum eIDPropertyTypeFilter : int {
   IDP_TYPE_FILTER_STRING = 1 << IDP_STRING,
   IDP_TYPE_FILTER_INT = 1 << IDP_INT,
   IDP_TYPE_FILTER_FLOAT = 1 << IDP_FLOAT,
@@ -51,15 +67,16 @@ enum {
   IDP_TYPE_FILTER_IDPARRAY = 1 << IDP_IDPARRAY,
   IDP_TYPE_FILTER_BOOLEAN = 1 << IDP_BOOLEAN,
 };
+ENUM_OPERATORS(eIDPropertyTypeFilter)
 
 /** #IDProperty.subtype for #IDP_STRING properties. */
-typedef enum eIDPropertySubType {
+enum eIDPropertySubType {
   IDP_STRING_SUB_UTF8 = 0, /* default */
   IDP_STRING_SUB_BYTE = 1, /* arbitrary byte array, _not_ null terminated */
-} eIDPropertySubType;
+};
 
 /** #IDProperty.flag. */
-typedef enum eIDPropertyFlag {
+enum eIDPropertyFlag : short {
   /**
    * This #IDProperty may be library-overridden.
    * Should only be used/be relevant for custom properties.
@@ -89,7 +106,26 @@ typedef enum eIDPropertyFlag {
    * #RNA_property_is_set, currently this is a runtime flag.
    */
   IDP_FLAG_GHOST = 1 << 7,
-} eIDPropertyFlag;
+};
+ENUM_OPERATORS(eIDPropertyFlag)
+
+/**
+ * #Library.flag
+ *
+ * Some of these flags define a 'virtual' library, which may not be an actual blendfile, store
+ * 'archived' embedded data, etc. IDs contained in these virtual libraries are _not_ managed by
+ * regular linking code.
+ *
+ * Warning: 16 bits only (uint16_t) currently!
+ */
+enum LibraryFlag {
+  /** The library is an 'archive' that only contains embedded linked data. */
+  LIBRARY_FLAG_IS_ARCHIVE = 1 << 0,
+  /**
+   * The library is an 'external' (non-blend file) archive that only contains embedded linked data.
+   */
+  LIBRARY_FLAG_IS_EXTERNAL = 1 << 1,
+};
 
 /**
  * Defines for working with IDs.
@@ -113,7 +149,7 @@ typedef enum eIDPropertyFlag {
  *
  * Update #ID_TYPE_IS_DEPRECATED() when deprecating types.
  */
-typedef enum ID_Type {
+enum ID_Type : uint16_t {
   ID_SCE = MAKE_ID2('S', 'C'),       /* Scene */
   ID_LI = MAKE_ID2('L', 'I'),        /* Library */
   ID_OB = MAKE_ID2('O', 'B'),        /* Object */
@@ -153,7 +189,7 @@ typedef enum ID_Type {
   ID_PT = MAKE_ID2('P', 'T'),        /* PointCloud */
   ID_VO = MAKE_ID2('V', 'O'),        /* Volume */
   ID_GP = MAKE_ID2('G', 'P'),        /* Grease Pencil */
-} ID_Type;
+};
 
 /* Only used as 'placeholder' in .blend files for directly linked data-blocks. */
 #define ID_LINK_PLACEHOLDER MAKE_ID2('I', 'D') /* (internal use only) */
@@ -172,6 +208,4 @@ typedef enum ID_Type {
 /* fluidsim Ipo */
 #define ID_FLUIDSIM MAKE_ID2('F', 'S')
 
-#ifdef __cplusplus
-}
-#endif
+}  // namespace blender

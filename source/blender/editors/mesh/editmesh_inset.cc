@@ -8,11 +8,13 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_mesh_types.h"
 #include "DNA_object_types.h"
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_string_utils.hh"
 
 #include "BLT_translation.hh"
 
@@ -41,7 +43,7 @@
 
 #include "mesh_intern.hh" /* own include */
 
-using blender::Vector;
+namespace blender {
 
 struct InsetObjectStore {
   /** Must have a valid edit-mesh. */
@@ -83,22 +85,26 @@ static void edbm_inset_update_header(wmOperator *op, bContext *C)
       outputNumInput(&opdata->num_input, flts_str, sce->unit);
     }
     else {
-      BKE_unit_value_as_string(flts_str,
-                               NUM_STR_REP_LEN,
+      const int precision = opdata->shift ? 6 : 4;
+      BKE_unit_value_as_string(MutableCStr(flts_str, NUM_STR_REP_LEN),
                                RNA_float_get(op->ptr, "thickness"),
-                               -4,
+                               precision * -1,
                                B_UNIT_LENGTH,
                                sce->unit,
+                               true,
                                true);
-      BKE_unit_value_as_string(flts_str + NUM_STR_REP_LEN,
-                               NUM_STR_REP_LEN,
+      BKE_unit_value_as_string(MutableCStr(flts_str + NUM_STR_REP_LEN, NUM_STR_REP_LEN),
                                RNA_float_get(op->ptr, "depth"),
-                               -4,
+                               precision * -1,
                                B_UNIT_LENGTH,
                                sce->unit,
+                               true,
                                true);
     }
-    SNPRINTF_UTF8(msg, IFACE_("Thickness: %s, Depth: %s"), flts_str, flts_str + NUM_STR_REP_LEN);
+    SNPRINTF_UTF8(msg,
+                  IFACE_("Thickness: %s, Depth: %s"),
+                  flts_str,
+                  BLI_string_pad_number_sign(flts_str + NUM_STR_REP_LEN).c_str());
     ED_area_status_text(area, msg);
   }
 
@@ -114,6 +120,7 @@ static void edbm_inset_update_header(wmOperator *op, bContext *C)
 static bool edbm_inset_init(bContext *C, wmOperator *op, const bool is_modal)
 {
   InsetData *opdata;
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
@@ -122,7 +129,7 @@ static bool edbm_inset_init(bContext *C, wmOperator *op, const bool is_modal)
     RNA_float_set(op->ptr, "depth", 0.0f);
   }
 
-  op->customdata = opdata = MEM_mallocN<InsetData>("inset_operator_data");
+  op->customdata = opdata = MEM_new_uninitialized<InsetData>("inset_operator_data");
 
   uint objects_used_len = 0;
 
@@ -130,15 +137,14 @@ static bool edbm_inset_init(bContext *C, wmOperator *op, const bool is_modal)
 
   {
     Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-        scene, view_layer, CTX_wm_view3d(C));
-    opdata->ob_store = static_cast<InsetObjectStore *>(
-        MEM_malloc_arrayN(objects.size(), sizeof(*opdata->ob_store), __func__));
+        *bmain, scene, view_layer, CTX_wm_view3d(C));
+    opdata->ob_store = MEM_new_array_uninitialized<InsetObjectStore>(objects.size(), __func__);
     for (uint ob_index = 0; ob_index < objects.size(); ob_index++) {
       Object *obedit = objects[ob_index];
       float scale = mat4_to_scale(obedit->object_to_world().ptr());
       opdata->max_obj_scale = max_ff(opdata->max_obj_scale, scale);
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-      if (em->bm->totvertsel > 0) {
+      const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      if (bm->totvertsel > 0) {
         opdata->ob_store[objects_used_len].ob = obedit;
         objects_used_len++;
       }
@@ -164,8 +170,8 @@ static bool edbm_inset_init(bContext *C, wmOperator *op, const bool is_modal)
 
     for (uint ob_index = 0; ob_index < opdata->ob_store_len; ob_index++) {
       Object *obedit = opdata->ob_store[ob_index].ob;
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-      opdata->ob_store[ob_index].mesh_backup = EDBM_redo_state_store(em);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      opdata->ob_store[ob_index].mesh_backup = EDBM_redo_state_store(bm);
     }
 
     opdata->draw_handle_pixel = ED_region_draw_cb_activate(region->runtime->type,
@@ -199,8 +205,8 @@ static void edbm_inset_exit(bContext *C, wmOperator *op)
   }
   ED_workspace_status_text(C, nullptr);
 
-  MEM_SAFE_FREE(opdata->ob_store);
-  MEM_freeN(opdata);
+  MEM_SAFE_DELETE(opdata->ob_store);
+  MEM_delete(opdata);
   op->customdata = nullptr;
 }
 
@@ -210,13 +216,14 @@ static void edbm_inset_cancel(bContext *C, wmOperator *op)
   if (opdata->is_modal) {
     for (uint ob_index = 0; ob_index < opdata->ob_store_len; ob_index++) {
       Object *obedit = opdata->ob_store[ob_index].ob;
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-      EDBM_redo_state_restore_and_free(&opdata->ob_store[ob_index].mesh_backup, em, true);
+      EditMesh *em = BKE_editmesh_from_object(obedit);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      EDBM_redo_state_restore_and_free(&opdata->ob_store[ob_index].mesh_backup, em, bm, true);
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
       params.calc_normals = false;
       params.is_destructive = true;
-      EDBM_update(static_cast<Mesh *>(obedit->data), &params);
+      EDBM_update(id_cast<Mesh *>(obedit->data), &params);
     }
   }
 
@@ -248,14 +255,15 @@ static bool edbm_inset_calc(wmOperator *op)
 
   for (uint ob_index = 0; ob_index < opdata->ob_store_len; ob_index++) {
     Object *obedit = opdata->ob_store[ob_index].ob;
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if (opdata->is_modal) {
-      EDBM_redo_state_restore(&opdata->ob_store[ob_index].mesh_backup, em, false);
+      EDBM_redo_state_restore(&opdata->ob_store[ob_index].mesh_backup, em, bm, false);
     }
 
     if (use_individual) {
-      EDBM_op_init(em,
+      EDBM_op_init(bm,
                    &bmop,
                    op,
                    "inset_individual faces=%hf use_even_offset=%b use_relative_offset=%b "
@@ -269,7 +277,7 @@ static bool edbm_inset_calc(wmOperator *op)
     }
     else {
       EDBM_op_init(
-          em,
+          bm,
           &bmop,
           op,
           "inset_region faces=%hf use_boundary=%b use_even_offset=%b use_relative_offset=%b "
@@ -286,23 +294,22 @@ static bool edbm_inset_calc(wmOperator *op)
 
       if (use_outset) {
         BMO_slot_buffer_from_enabled_hflag(
-            em->bm, &bmop, bmop.slots_in, "faces_exclude", BM_FACE, BM_ELEM_HIDDEN);
+            bm, &bmop, bmop.slots_in, "faces_exclude", BM_FACE, BM_ELEM_HIDDEN);
       }
     }
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
     if (use_select_inset) {
       /* deselect original faces/verts */
-      EDBM_flag_disable_all(em, BM_ELEM_SELECT);
-      BMO_slot_buffer_hflag_enable(
-          em->bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
+      BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
     }
     else {
-      EDBM_flag_disable_all(em, BM_ELEM_SELECT);
-      BMO_slot_buffer_hflag_enable(em->bm, bmop.slots_in, "faces", BM_FACE, BM_ELEM_SELECT, true);
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
+      BMO_slot_buffer_hflag_enable(bm, bmop.slots_in, "faces", BM_FACE, BM_ELEM_SELECT, true);
     }
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -310,7 +317,7 @@ static bool edbm_inset_calc(wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = false;
     params.is_destructive = true;
-    EDBM_update(static_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
     changed = true;
   }
   return changed;
@@ -347,7 +354,7 @@ static wmOperatorStatus edbm_inset_invoke(bContext *C, wmOperator *op, const wmE
   opdata->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
 
   /* initialize mouse values */
-  if (!blender::ed::transform::calculateTransformCenter(
+  if (!ed::transform::calculateTransformCenter(
           C, V3D_AROUND_CENTER_MEDIAN, center_3d, opdata->mcenter))
   {
     /* in this case the tool will likely do nothing,
@@ -622,3 +629,5 @@ void MESH_OT_inset(wmOperatorType *ot)
   prop = RNA_def_boolean(ot->srna, "release_confirm", false, "Confirm on Release", "");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
+
+}  // namespace blender

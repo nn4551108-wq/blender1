@@ -2,6 +2,24 @@
 - Mesh 'ATextObject' vtx:566 face:546 loop:1638 edge:1102
     - 1 57 0 1 56 ... 565 561 562 563 564 
     - 1/57 0/57 0/1 1/56 56/57 ... 561/564 561/562 564/565 562/563 563/564 
+  - attr 'UVMap' FLOAT2 CORNER
+    - (0.018, 0.000)
+    - (1.000, 0.000)
+    - (0.000, 0.000)
+      ...
+    - (0.571, 0.000)
+    - (0.714, 0.000)
+    - (0.857, 0.000)
+  - attr 'custom_normal' INT16_2D CORNER
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+      ...
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+  - attr 'material_index' INT FACE
+    - 0 0 0 0 0 ... 0 0 0 0 0 
   - attr 'position' FLOAT_VECTOR POINT
     - (4.093, 0.542, 0.000)
     - (3.926, 0.379, 0.000)
@@ -12,8 +30,20 @@
     - (0.587, 0.594, 0.000)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 0 0 0 0 0 ... 0 0 0 0 0 
-  - attr 'material_index' INT FACE
-    - 0 0 0 0 0 ... 0 0 0 0 0 
+  - 1 materials
+    - 'TextMaterial' 
+
+- Mesh 'ConeMesh' vtx:6 face:6 loop:20 edge:10
+    - 0 5 1 1 5 ... 5 4 4 5 0 
+    - 0/5 1/5 0/1 2/5 1/2 3/5 2/3 3/4 0/4 4/5 
+  - attr 'UVMap' FLOAT2 CORNER
+    - (0.250, 0.490)
+    - (0.250, 0.250)
+    - (0.478, 0.324)
+      ...
+    - (0.022, 0.324)
+    - (0.250, 0.250)
+    - (0.250, 0.490)
   - attr 'custom_normal' INT16_2D CORNER
     - (0, 0)
     - (0, 0)
@@ -22,20 +52,8 @@
     - (0, 0)
     - (0, 0)
     - (0, 0)
-  - attr 'UVMap' FLOAT2 CORNER
-    - (0.018, 0.000)
-    - (1.000, 0.000)
-    - (0.000, 0.000)
-      ...
-    - (0.571, 0.000)
-    - (0.714, 0.000)
-    - (0.857, 0.000)
-  - 1 materials
-    - 'TextMaterial' 
-
-- Mesh 'ConeMesh' vtx:6 face:6 loop:20 edge:10
-    - 0 5 1 1 5 ... 5 4 4 5 0 
-    - 0/5 1/5 0/1 2/5 1/2 3/5 2/3 3/4 0/4 4/5 
+  - attr 'material_index' INT FACE
+    - 0 0 0 0 0 0 
   - attr 'position' FLOAT_VECTOR POINT
     - (0.000, 1.000, -1.000)
     - (0.951, 0.309, -1.000)
@@ -45,8 +63,44 @@
     - (0.000, 0.000, 1.000)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 1 1 1 1 1 1 1 1 1 1 
-  - attr 'material_index' INT FACE
-    - 0 0 0 0 0 0 
+  - 1 materials
+    - 'ConeMatCheckerAnimatedColor' 
+
+- Mesh 'Cube' vtx:8 face:6 loop:24 edge:12
+    - 0 4 6 2 3 ... 3 5 4 0 1 
+    - 0/4 4/6 2/6 0/2 2/3 ... 4/5 5/7 1/5 1/3 0/1 
+  - attr 'ColorCornerByte' BYTE_COLOR CORNER
+    - (0.159, 1.000, 0.246, 1.000)
+    - (0.723, 1.000, 0.130, 1.000)
+    - (0.153, 0.012, 0.120, 1.000)
+      ...
+    - (0.723, 1.000, 0.130, 1.000)
+    - (0.159, 1.000, 0.246, 1.000)
+    - (0.082, 0.147, 1.000, 1.000)
+  - attr 'ColorVertexFloat' BYTE_COLOR CORNER
+    - (0.610, 1.000, 1.000, 1.000)
+    - (1.000, 0.896, 1.000, 1.000)
+    - (0.000, 0.000, 0.000, 1.000)
+      ...
+    - (1.000, 0.896, 1.000, 1.000)
+    - (0.610, 1.000, 1.000, 1.000)
+    - (0.292, 0.296, 0.130, 1.000)
+  - attr 'SecondUVMap' FLOAT2 CORNER
+    - (0.999, 0.001)
+    - (0.668, 0.001)
+    - (0.668, 0.332)
+      ...
+    - (0.001, 0.668)
+    - (0.001, 0.999)
+    - (0.332, 0.999)
+  - attr 'UVMap' FLOAT2 CORNER
+    - (0.625, 0.500)
+    - (0.875, 0.500)
+    - (0.875, 0.750)
+      ...
+    - (0.625, 0.250)
+    - (0.625, 0.500)
+    - (0.375, 0.500)
   - attr 'custom_normal' INT16_2D CORNER
     - (0, 0)
     - (0, 0)
@@ -55,20 +109,8 @@
     - (0, 0)
     - (0, 0)
     - (0, 0)
-  - attr 'UVMap' FLOAT2 CORNER
-    - (0.250, 0.490)
-    - (0.250, 0.250)
-    - (0.478, 0.324)
-      ...
-    - (0.022, 0.324)
-    - (0.250, 0.250)
-    - (0.250, 0.490)
-  - 1 materials
-    - 'ConeMatCheckerAnimatedColor' 
-
-- Mesh 'Cube' vtx:8 face:6 loop:24 edge:12
-    - 0 4 6 2 3 ... 3 5 4 0 1 
-    - 0/4 4/6 2/6 0/2 2/3 ... 4/5 5/7 1/5 1/3 0/1 
+  - attr 'material_index' INT FACE
+    - 0 0 1 1 0 1 
   - attr 'position' FLOAT_VECTOR POINT
     - (1.000, 1.000, 1.000)
     - (1.000, 1.000, -1.000)
@@ -79,24 +121,12 @@
     - (-1.000, -1.000, -1.000)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 1 1 1 1 1 ... 1 1 1 1 1 
-  - attr 'material_index' INT FACE
-    - 0 0 1 1 0 1 
-  - attr 'ColorVertexFloat' BYTE_COLOR CORNER
-    - (0.610, 1.000, 1.000, 1.000)
-    - (1.000, 0.896, 1.000, 1.000)
-    - (0.000, 0.000, 0.000, 1.000)
-      ...
-    - (1.000, 0.896, 1.000, 1.000)
-    - (0.610, 1.000, 1.000, 1.000)
-    - (0.292, 0.296, 0.130, 1.000)
-  - attr 'ColorCornerByte' BYTE_COLOR CORNER
-    - (0.159, 1.000, 0.246, 1.000)
-    - (0.723, 1.000, 0.130, 1.000)
-    - (0.153, 0.012, 0.120, 1.000)
-      ...
-    - (0.723, 1.000, 0.130, 1.000)
-    - (0.159, 1.000, 0.246, 1.000)
-    - (0.082, 0.147, 1.000, 1.000)
+  - 2 materials
+    - 'MatCubeVColorFloat' 'MacCubeVColorByteEmission' 
+
+- Mesh 'Cube.001' vtx:8 face:6 loop:24 edge:12
+    - 0 1 3 2 2 ... 0 7 3 1 5 
+    - 0/1 1/3 2/3 0/2 3/7 ... 5/7 4/5 4/6 1/5 0/4 
   - attr 'custom_normal' INT16_2D CORNER
     - (0, 0)
     - (0, 0)
@@ -105,28 +135,6 @@
     - (0, 0)
     - (0, 0)
     - (0, 0)
-  - attr 'UVMap' FLOAT2 CORNER
-    - (0.625, 0.500)
-    - (0.875, 0.500)
-    - (0.875, 0.750)
-      ...
-    - (0.625, 0.250)
-    - (0.625, 0.500)
-    - (0.375, 0.500)
-  - attr 'SecondUVMap' FLOAT2 CORNER
-    - (0.999, 0.001)
-    - (0.668, 0.001)
-    - (0.668, 0.332)
-      ...
-    - (0.001, 0.668)
-    - (0.001, 0.999)
-    - (0.332, 0.999)
-  - 2 materials
-    - 'MatCubeVColorFloat' 'MacCubeVColorByteEmission' 
-
-- Mesh 'Cube.001' vtx:8 face:6 loop:24 edge:12
-    - 0 1 3 2 2 ... 0 7 3 1 5 
-    - 0/1 1/3 2/3 0/2 3/7 ... 5/7 4/5 4/6 1/5 0/4 
   - attr 'position' FLOAT_VECTOR POINT
     - (-1.000, -1.000, -1.000)
     - (-1.000, -1.000, 1.000)
@@ -137,40 +145,10 @@
     - (1.000, 1.000, 1.000)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 0 0 0 0 0 ... 0 0 0 0 0 
-  - attr 'custom_normal' INT16_2D CORNER
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-      ...
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
 
 - Mesh 'Cube.002' vtx:8 face:6 loop:24 edge:12
     - 0 1 3 2 2 ... 0 7 3 1 5 
     - 0/1 1/3 2/3 0/2 3/7 ... 5/7 4/5 4/6 1/5 0/4 
-  - attr 'position' FLOAT_VECTOR POINT
-    - (-1.000, -1.000, -1.000)
-    - (-1.000, -1.000, 1.000)
-    - (-1.000, 1.000, -1.000)
-      ...
-    - (1.000, -1.000, 1.000)
-    - (1.000, 1.000, -1.000)
-    - (1.000, 1.000, 1.000)
-  - attr 'crease_edge' FLOAT EDGE
-    - 0.000 0.000 0.000 0.000 0.000 ... 0.000 0.000 0.000 0.000 0.000 
-  - attr 'sharp_edge' BOOLEAN EDGE
-    - 1 1 1 1 1 ... 1 1 1 1 1 
-  - attr 'material_index' INT FACE
-    - 0 0 0 0 0 0 
-  - attr 'custom_normal' INT16_2D CORNER
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-      ...
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
   - attr 'UVMap' FLOAT2 CORNER
     - (0.375, 0.000)
     - (0.625, 0.000)
@@ -179,6 +157,28 @@
     - (0.875, 0.500)
     - (0.875, 0.750)
     - (0.625, 0.750)
+  - attr 'crease_edge' FLOAT EDGE
+    - 0.000 0.000 0.000 0.000 0.000 ... 0.000 0.000 0.000 0.000 0.000 
+  - attr 'custom_normal' INT16_2D CORNER
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+      ...
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+  - attr 'material_index' INT FACE
+    - 0 0 0 0 0 0 
+  - attr 'position' FLOAT_VECTOR POINT
+    - (-1.000, -1.000, -1.000)
+    - (-1.000, -1.000, 1.000)
+    - (-1.000, 1.000, -1.000)
+      ...
+    - (1.000, -1.000, 1.000)
+    - (1.000, 1.000, -1.000)
+    - (1.000, 1.000, 1.000)
+  - attr 'sharp_edge' BOOLEAN EDGE
+    - 1 1 1 1 1 ... 1 1 1 1 1 
   - 1 materials
     - 'MatDiffuseBsdf' 
   - props: fl:MeshCustomFloatProp=0.250
@@ -186,6 +186,22 @@
 - Mesh 'Icosphere' vtx:12 face:20 loop:60 edge:30
     - 0 1 2 1 0 ... 8 11 10 9 11 
     - 0/1 1/2 0/2 0/5 1/5 ... 10/11 6/11 7/11 8/11 9/11 
+  - attr 'UVMap' FLOAT2 CORNER
+    - (0.182, 0.000)
+    - (0.273, 0.157)
+    - (0.091, 0.157)
+      ...
+    - (0.364, 0.315)
+    - (0.545, 0.315)
+    - (0.455, 0.472)
+  - attr 'custom_normal' INT16_2D CORNER
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+      ...
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
   - attr 'position' FLOAT_VECTOR POINT
     - (0.000, 0.000, -1.000)
     - (0.724, -0.526, -0.447)
@@ -196,22 +212,6 @@
     - (0.000, 0.000, 1.000)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 1 1 1 1 1 ... 1 1 1 1 1 
-  - attr 'custom_normal' INT16_2D CORNER
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-      ...
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-  - attr 'UVMap' FLOAT2 CORNER
-    - (0.182, 0.000)
-    - (0.273, 0.157)
-    - (0.091, 0.157)
-      ...
-    - (0.364, 0.315)
-    - (0.545, 0.315)
-    - (0.455, 0.472)
   - shape key 'Basis' w:0.000 vgrp:'' 0:(0.000, 0.000, -1.000) 1:(0.724, -0.526, -0.447) 2:(-0.276, -0.851, -0.447)
   - shape key 'ShapeKeyA' w:1.000 vgrp:'' 0:(0.000, 0.000, -1.000) 1:(0.724, -0.526, -0.447) 2:(-0.276, -0.851, -0.447)
   - shape key 'ShapeKeyB' w:1.000 vgrp:'' 0:(0.000, 0.000, -1.000) 1:(0.432, -0.401, -0.200) 2:(-0.223, -0.675, -0.445)
@@ -239,6 +239,14 @@
 - Mesh 'Mesh.002' vtx:40 face:42 loop:160 edge:80
     - 2 1 0 1 2 ... 27 11 15 23 36 
     - 1/2 0/1 0/2 2/4 3/4 ... 0/39 20/39 20/37 32/38 30/39 
+  - attr 'custom_normal' INT16_2D CORNER
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+      ...
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
   - attr 'position' FLOAT_VECTOR POINT
     - (1.350, 0.450, 1.002)
     - (1.350, 1.002, 0.450)
@@ -249,6 +257,18 @@
     - (0.450, 0.450, 1.061)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 0 0 0 0 0 ... 0 0 0 0 0 
+
+- Mesh 'SurfTorus' vtx:256 face:256 loop:1024 edge:512
+    - 0 16 31 15 1 ... 253 255 15 14 254 
+    - 0/16 16/31 15/31 0/15 1/17 ... 10/250 11/251 12/252 13/253 14/254 
+  - attr 'UVMap' FLOAT2 CORNER
+    - (0.000, 1.000)
+    - (0.062, 1.000)
+    - (0.062, 0.938)
+      ...
+    - (1.000, 0.938)
+    - (1.000, 0.875)
+    - (0.938, 0.875)
   - attr 'custom_normal' INT16_2D CORNER
     - (0, 0)
     - (0, 0)
@@ -257,10 +277,6 @@
     - (0, 0)
     - (0, 0)
     - (0, 0)
-
-- Mesh 'SurfTorus' vtx:256 face:256 loop:1024 edge:512
-    - 0 16 31 15 1 ... 253 255 15 14 254 
-    - 0/16 16/31 15/31 0/15 1/17 ... 10/250 11/251 12/252 13/253 14/254 
   - attr 'position' FLOAT_VECTOR POINT
     - (-0.750, 0.000, -0.250)
     - (-0.697, -0.276, -0.250)
@@ -271,6 +287,18 @@
     - (-0.612, 0.242, -0.232)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 0 0 0 0 0 ... 0 0 0 0 0 
+
+- Mesh 'Suzanne' vtx:507 face:500 loop:1968 edge:1005
+    - 46 0 2 44 3 ... 389 504 322 320 390 
+    - 0/46 0/2 2/44 44/46 1/3 ... 496/500 313/505 314/506 321/503 322/504 
+  - attr 'UVMap' FLOAT2 CORNER
+    - (0.843, 0.589)
+    - (0.834, 0.612)
+    - (0.794, 0.612)
+      ...
+    - (0.223, 0.539)
+    - (0.342, 0.588)
+    - (0.242, 0.641)
   - attr 'custom_normal' INT16_2D CORNER
     - (0, 0)
     - (0, 0)
@@ -279,18 +307,6 @@
     - (0, 0)
     - (0, 0)
     - (0, 0)
-  - attr 'UVMap' FLOAT2 CORNER
-    - (0.000, 1.000)
-    - (0.062, 1.000)
-    - (0.062, 0.938)
-      ...
-    - (1.000, 0.938)
-    - (1.000, 0.875)
-    - (0.938, 0.875)
-
-- Mesh 'Suzanne' vtx:507 face:500 loop:1968 edge:1005
-    - 46 0 2 44 3 ... 389 504 322 320 390 
-    - 0/46 0/2 2/44 44/46 1/3 ... 496/500 313/505 314/506 321/503 322/504 
   - attr 'position' FLOAT_VECTOR POINT
     - (0.438, -0.766, 0.164)
     - (-0.438, -0.766, 0.164)
@@ -301,22 +317,6 @@
     - (-0.859, 0.383, 0.383)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 1 1 1 1 1 ... 1 1 1 1 1 
-  - attr 'custom_normal' INT16_2D CORNER
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-      ...
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-  - attr 'UVMap' FLOAT2 CORNER
-    - (0.843, 0.589)
-    - (0.834, 0.612)
-    - (0.794, 0.612)
-      ...
-    - (0.223, 0.539)
-    - (0.342, 0.588)
-    - (0.242, 0.641)
   - vertex groups:
     - 7=1.000
     - 6=1.000
@@ -327,6 +327,22 @@
 - Mesh 'Suzanne.001' vtx:507 face:500 loop:1968 edge:1005
     - 46 0 2 44 3 ... 389 504 322 320 390 
     - 0/46 0/2 2/44 44/46 1/3 ... 496/500 313/505 314/506 321/503 322/504 
+  - attr 'UVMap' FLOAT2 CORNER
+    - (0.843, 0.589)
+    - (0.834, 0.612)
+    - (0.794, 0.612)
+      ...
+    - (0.223, 0.539)
+    - (0.342, 0.588)
+    - (0.242, 0.641)
+  - attr 'custom_normal' INT16_2D CORNER
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
+      ...
+    - (0, 0)
+    - (0, 0)
+    - (0, 0)
   - attr 'position' FLOAT_VECTOR POINT
     - (0.438, -0.766, 0.164)
     - (-0.438, -0.766, 0.164)
@@ -337,22 +353,6 @@
     - (-0.859, 0.383, 0.383)
   - attr 'sharp_edge' BOOLEAN EDGE
     - 1 1 1 1 1 ... 1 1 1 1 1 
-  - attr 'custom_normal' INT16_2D CORNER
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-      ...
-    - (0, 0)
-    - (0, 0)
-    - (0, 0)
-  - attr 'UVMap' FLOAT2 CORNER
-    - (0.843, 0.589)
-    - (0.834, 0.612)
-    - (0.794, 0.612)
-      ...
-    - (0.223, 0.539)
-    - (0.342, 0.588)
-    - (0.242, 0.641)
   - vertex groups:
     - 4=0.964 0=0.023
     - 5=1.000
@@ -431,7 +431,7 @@
 - Obj 'LightSpotScaled' LIGHT data:'Spot'
   - pos 8.753, 0.000, 8.420
   - rot 0.383, 0.073, 0.504 (XYZ)
-  - scl 0.442, 1.000, 1.109
+  - scl 0.442, 1.109, 1.000
 - Obj 'LightSun' LIGHT data:'Sun'
   - pos -2.110, -6.385, 0.000
   - rot -1.669, -1.341, 1.437 (XYZ)
@@ -503,12 +503,10 @@
   - fov 0.810 (h 0.810 v 0.557)
   - sensor 36.0x24.0 shift 0.000,0.000
   - dof dist:13.000 fstop:2.8 blades:0
-  - anim act:LightPoint|CameraOrthoAction slot:CACamera blend:REPLACE drivers:0
   - props: str:cycles=<cyclesval>
 - Cam 'Camera.001' ORTHO lens:50.0 MILLIMETERS near:0.300 far:250.0 orthosize:8.0
   - fov 0.691 (h 0.691 v 0.471)
   - sensor 36.0x24.0 shift 0.000,0.000
-  - anim act:LightPoint|CameraOrthoAction slot:CACamera.001 blend:REPLACE drivers:0
   - props: str:cycles=<cyclesval>
 
 ==== Lights: 3
@@ -587,21 +585,7 @@
 ==== Actions: 19
 - Action 'ArmSuzanne|ArmSuzanneAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -713,21 +697,7 @@
 
 - Action 'ArmSuzanne|CameraOrthoAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -804,21 +774,7 @@
 
 - Action 'ArmSuzanne|Cube_Smooth_NoUVs_NoMatsAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -895,21 +851,7 @@
 
 - Action 'ArmSuzanne|LightPointAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -986,21 +928,7 @@
 
 - Action 'ArmSuzanne|SuzanneArmAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1062,21 +990,7 @@
 
 - Action 'CameraOrtho|CameraOrthoAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1165,21 +1079,7 @@
 
 - Action 'CameraOrtho|Cube_Smooth_NoUVs_NoMatsAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1268,21 +1168,7 @@
 
 - Action 'CameraOrtho|LightPointAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1371,21 +1257,7 @@
 
 - Action 'Cube_Smooth_NoUVs_NoMats|CameraOrthoAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1474,21 +1346,7 @@
 
 - Action 'Cube_Smooth_NoUVs_NoMats|Cube_Smooth_NoUVs_NoMatsAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1577,21 +1435,7 @@
 
 - Action 'Cube_Smooth_NoUVs_NoMats|LightPointAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1680,21 +1524,7 @@
 
 - Action 'LightPoint|CameraOrthoAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1783,21 +1613,7 @@
 
 - Action 'LightPoint|Cube_Smooth_NoUVs_NoMatsAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1886,21 +1702,7 @@
 
 - Action 'LightPoint|LightPointAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -1989,21 +1791,7 @@
 
 - Action 'SuzanneArmWParent|ArmSuzanneAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -2115,21 +1903,7 @@
 
 - Action 'SuzanneArmWParent|CameraOrthoAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -2206,21 +1980,7 @@
 
 - Action 'SuzanneArmWParent|Cube_Smooth_NoUVs_NoMatsAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -2297,21 +2057,7 @@
 
 - Action 'SuzanneArmWParent|LightPointAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -2388,21 +2134,7 @@
 
 - Action 'SuzanneArmWParent|SuzanneArmAction' curverange:(1.0 .. 50.0) layers:1
 - ActionLayer Layer strips:1
- - Keyframe strip channelbags:4
- - Channelbag slot 'CACamera' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 13.000) lh:(-15.333, 13.000 AUTO_CLAMPED) rh:(17.333, 13.000 AUTO_CLAMPED)
-    - (50.000, 13.000) lh:(33.667, 13.000 AUTO_CLAMPED) rh:(66.333, 13.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 42.000) lh:(-15.333, 42.000 AUTO_CLAMPED) rh:(17.333, 42.000 AUTO_CLAMPED)
-    - (50.000, 42.000) lh:(33.667, 42.000 AUTO_CLAMPED) rh:(66.333, 42.000 AUTO_CLAMPED)
- - Channelbag slot 'CACamera.001' curves:2
-  - fcu 'dof.focus_distance[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 10.000) lh:(-15.333, 10.000 AUTO_CLAMPED) rh:(17.333, 10.000 AUTO_CLAMPED)
-    - (50.000, 10.000) lh:(33.667, 10.000 AUTO_CLAMPED) rh:(66.333, 10.000 AUTO_CLAMPED)
-  - fcu 'lens[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
-    - (1.000, 50.000) lh:(-15.333, 50.000 AUTO_CLAMPED) rh:(17.333, 50.000 AUTO_CLAMPED)
-    - (50.000, 50.000) lh:(33.667, 50.000 AUTO_CLAMPED) rh:(66.333, 50.000 AUTO_CLAMPED)
+ - Keyframe strip channelbags:2
  - Channelbag slot 'KEKey' curves:2
   - fcu 'key_blocks["ShapeKeyA"].value[0]' smooth:CONT_ACCEL extra:CONSTANT keyframes:2
     - (1.000, 1.000) lh:(-15.333, 1.000 AUTO_CLAMPED) rh:(17.333, 1.000 AUTO_CLAMPED)
@@ -2476,7 +2208,7 @@
       0.286 0.953 -0.097 -0.021
       -0.955 0.292 0.055 0.680
       0.081 0.077 0.994 0.614
-  - bone 'Bone.002_end' parent:'Bone.002' h:(0.000, 0.000, 0.000) t:(0.000, 1.135, 0.000) connect radius h:0.100 t:0.050
+  - bone 'Bone.002_end' parent:'Bone.002' h:(0.000, 0.000, 0.000) t:(0.000, 0.687, 0.000) connect radius h:0.100 t:0.050
       0.286 0.953 -0.097 1.061
       -0.955 0.292 0.055 1.011
       0.081 0.077 0.994 0.702
@@ -2484,7 +2216,7 @@
       0.245 -0.968 0.044 -0.021
       0.969 0.247 0.031 0.680
       -0.041 0.035 0.999 0.614
-  - bone 'Bone.003_end' parent:'Bone.003' h:(0.000, 0.000, 0.000) t:(0.000, 1.171, 0.000) connect radius h:0.100 t:0.050
+  - bone 'Bone.003_end' parent:'Bone.003' h:(0.000, 0.000, 0.000) t:(0.000, 0.687, 0.000) connect radius h:0.100 t:0.050
       0.245 -0.968 0.044 -1.155
       0.969 0.247 0.031 0.969
       -0.041 0.035 0.999 0.656
@@ -2530,7 +2262,7 @@
       0.615 0.470 0.634 -0.341
       -0.681 0.722 0.126 0.743
       -0.398 -0.509 0.763 -0.285
-  - bone 'Bone.003_end' parent:'Bone.003' h:(0.000, 0.000, 0.000) t:(0.000, 0.844, 0.000) connect radius h:0.100 t:0.050
+  - bone 'Bone.003_end' parent:'Bone.003' h:(0.000, 0.000, 0.000) t:(0.000, 0.733, 0.000) connect radius h:0.100 t:0.050
       0.615 0.470 0.634 0.055
       -0.681 0.722 0.126 1.352
       -0.398 -0.509 0.763 -0.714
@@ -2538,7 +2270,7 @@
       0.348 -0.903 -0.253 -1.627
       0.937 0.332 0.106 0.289
       -0.012 -0.274 0.962 -0.478
-  - bone 'Bone.004_end' parent:'Bone.004' h:(0.000, 0.000, 0.000) t:(0.000, 0.765, 0.000) connect radius h:0.100 t:0.050
+  - bone 'Bone.004_end' parent:'Bone.004' h:(0.000, 0.000, 0.000) t:(0.000, 0.733, 0.000) connect radius h:0.100 t:0.050
       0.348 -0.903 -0.253 -2.317
       0.937 0.332 0.106 0.543
       -0.012 -0.274 0.962 -0.688
@@ -2546,7 +2278,7 @@
       -0.957 0.224 0.184 -0.830
       -0.290 -0.720 -0.630 -0.042
       -0.009 -0.657 0.754 -0.111
-  - bone 'Bone.005_end' parent:'Bone.005' h:(0.000, 0.000, 0.000) t:(0.000, 0.957, 0.000) connect radius h:0.100 t:0.050
+  - bone 'Bone.005_end' parent:'Bone.005' h:(0.000, 0.000, 0.000) t:(0.000, 0.733, 0.000) connect radius h:0.100 t:0.050
       -0.957 0.224 0.184 -0.616
       -0.290 -0.720 -0.630 -0.731
       -0.009 -0.657 0.754 -0.739

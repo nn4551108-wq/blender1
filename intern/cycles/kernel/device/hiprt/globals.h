@@ -11,8 +11,8 @@
 #include "kernel/integrator/state.h"
 #include "kernel/util/profiler.h"  // IWYU pragma: export
 
-#include "util/color.h"    // IWYU pragma: export
-#include "util/texture.h"  // IWYU pragma: export
+#include "util/color.h"        // IWYU pragma: export
+#include "util/types_image.h"  // IWYU pragma: export
 
 /* The size of global stack  available to each thread (memory reserved for each thread in
  * global_stack_buffer). */
@@ -52,12 +52,9 @@ using KernelGlobals = ccl_global KernelGlobalsGPU *ccl_restrict;
 struct KernelParamsHIPRT {
   KernelData data;
 #define KERNEL_DATA_ARRAY(type, name) const type *name;
+#define KERNEL_DATA_ARRAY_WRITABLE(type, name) type *name;
   KERNEL_DATA_ARRAY(int, user_instance_id)
   KERNEL_DATA_ARRAY(uint64_t, blas_ptr)
-  KERNEL_DATA_ARRAY(int2, custom_prim_info)
-  KERNEL_DATA_ARRAY(int2, custom_prim_info_offset)
-  KERNEL_DATA_ARRAY(float2, prims_time)
-  KERNEL_DATA_ARRAY(int, prim_time_offset)
 #include "kernel/data_arrays.h"
 
   /* Integrator state */

@@ -137,19 +137,32 @@ NODE_DEFINE(Camera)
   SOCKET_FLOAT(farclip, "Far Clip", 1e5f);
 
   SOCKET_FLOAT(viewplane.left, "Viewplane Left", 0);
-  SOCKET_FLOAT(viewplane.right, "Viewplane Right", 0);
+  SOCKET_FLOAT(viewplane.right, "Viewplane Right", 1);
   SOCKET_FLOAT(viewplane.bottom, "Viewplane Bottom", 0);
-  SOCKET_FLOAT(viewplane.top, "Viewplane Top", 0);
+  SOCKET_FLOAT(viewplane.top, "Viewplane Top", 1);
+
+  SOCKET_FLOAT(viewplane_pre.left, "Viewplane Pre Left", 0);
+  SOCKET_FLOAT(viewplane_pre.right, "Viewplane Pre Right", 0);
+  SOCKET_FLOAT(viewplane_pre.bottom, "Viewplane Pre Bottom", 0);
+  SOCKET_FLOAT(viewplane_pre.top, "Viewplane Pre Top", 0);
+
+  SOCKET_FLOAT(viewplane_post.left, "Viewplane Post Left", 0);
+  SOCKET_FLOAT(viewplane_post.right, "Viewplane Post Right", 0);
+  SOCKET_FLOAT(viewplane_post.bottom, "Viewplane Post Bottom", 0);
+  SOCKET_FLOAT(viewplane_post.top, "Viewplane Post Top", 0);
 
   SOCKET_FLOAT(border.left, "Border Left", 0);
-  SOCKET_FLOAT(border.right, "Border Right", 0);
+  SOCKET_FLOAT(border.right, "Border Right", 1);
   SOCKET_FLOAT(border.bottom, "Border Bottom", 0);
-  SOCKET_FLOAT(border.top, "Border Top", 0);
+  SOCKET_FLOAT(border.top, "Border Top", 1);
+
+  SOCKET_FLOAT(border_pre_left, "Border Pre Left", -1);
+  SOCKET_FLOAT(border_pre_bottom, "Border Pre Bottom", -1);
 
   SOCKET_FLOAT(viewport_camera_border.left, "Viewport Border Left", 0);
-  SOCKET_FLOAT(viewport_camera_border.right, "Viewport Border Right", 0);
+  SOCKET_FLOAT(viewport_camera_border.right, "Viewport Border Right", 1);
   SOCKET_FLOAT(viewport_camera_border.bottom, "Viewport Border Bottom", 0);
-  SOCKET_FLOAT(viewport_camera_border.top, "Viewport Border Top", 0);
+  SOCKET_FLOAT(viewport_camera_border.top, "Viewport Border Top", 1);
 
   SOCKET_FLOAT(offscreen_dicing_scale, "Offscreen Dicing Scale", 1.0f);
 
@@ -164,9 +177,6 @@ NODE_DEFINE(Camera)
 Camera::Camera() : Node(get_node_type())
 {
   shutter_table_offset = TABLE_OFFSET_INVALID;
-
-  width = 1024;
-  height = 512;
 
   use_perspective_motion = false;
 
@@ -201,7 +211,7 @@ Camera::~Camera() = default;
 void Camera::compute_auto_viewplane()
 {
   if (camera_type == CAMERA_PANORAMA || camera_type == CAMERA_CUSTOM) {
-    viewplane = BoundBox2D();
+    viewplane = BoundBox2D::full;
   }
   else {
     const float aspect = (float)full_width / (float)full_height;
@@ -364,31 +374,55 @@ void Camera::update(Scene *scene)
     have_motion = have_motion || motion[i] != matrix;
   }
 
-  if (need_motion == Scene::MOTION_PASS) {
-    if (camera_type == CAMERA_PANORAMA || camera_type == CAMERA_CUSTOM) {
-      if (have_motion) {
-        kcam->motion_pass_pre = transform_inverse(motion[0]);
-        kcam->motion_pass_post = transform_inverse(motion[motion.size() - 1]);
-      }
-      else {
-        kcam->motion_pass_pre = kcam->worldtocamera;
-        kcam->motion_pass_post = kcam->worldtocamera;
-      }
+  if (need_motion == Scene::MOTION_PASS || need_motion == Scene::MOTION_PASS_INTERACTIVE) {
+    if (have_motion) {
+      kcam->motion_pass_pre = transform_inverse(motion[0]);
+      kcam->motion_pass_post = transform_inverse(motion[motion.size() - 1]);
     }
     else {
-      if (have_motion || fov != fov_pre || fov != fov_post) {
+      kcam->motion_pass_pre = kcam->worldtocamera;
+      kcam->motion_pass_post = kcam->worldtocamera;
+    }
+    if (camera_type != CAMERA_PANORAMA && camera_type != CAMERA_CUSTOM) {
+      BoundBox2D motion_viewplane_pre = viewplane_pre.is_empty() ? viewplane : viewplane_pre;
+      BoundBox2D motion_viewplane_post = viewplane_post.is_empty() ? viewplane : viewplane_post;
+      if (border_pre_left >= 0 && border_pre_bottom >= 0) {
+        /* Filter out panning movements of the border, since they do not result in pixels moving in
+         * the render buffer. */
+        motion_viewplane_pre = motion_viewplane_pre.offset(
+            make_float2(-(border.left - border_pre_left) * motion_viewplane_pre.width(),
+                        -(border.bottom - border_pre_bottom) * motion_viewplane_pre.height()));
+      }
+
+      if (have_motion || fov != fov_pre || fov != fov_post || viewplane != motion_viewplane_pre ||
+          viewplane != motion_viewplane_post)
+      {
         /* Note the values for perspective_pre/perspective_post calculated for MOTION_PASS are
          * different to those calculated for MOTION_BLUR below, so the code has not been combined.
          */
-        const ProjectionTransform cameratoscreen_pre = projection_perspective(
-            fov_pre, nearclip, farclip);
-        const ProjectionTransform cameratoscreen_post = projection_perspective(
-            fov_post, nearclip, farclip);
-        const ProjectionTransform cameratoraster_pre = screentoraster * cameratoscreen_pre;
-        const ProjectionTransform cameratoraster_post = screentoraster * cameratoscreen_post;
-        kcam->perspective_pre = cameratoraster_pre * transform_inverse(motion[0]);
-        kcam->perspective_post = cameratoraster_post *
-                                 transform_inverse(motion[motion.size() - 1]);
+        ProjectionTransform cameratoscreen_pre = cameratoscreen;
+        ProjectionTransform cameratoscreen_post = cameratoscreen;
+        if (camera_type == CAMERA_PERSPECTIVE) {
+          cameratoscreen_pre = projection_perspective(fov_pre, nearclip, farclip);
+          cameratoscreen_post = projection_perspective(fov_post, nearclip, farclip);
+        }
+
+        const Transform screentoraster_pre = ndctoraster * fulltoborder *
+                                             transform_from_viewplane(motion_viewplane_pre);
+        const Transform screentoraster_post = ndctoraster * fulltoborder *
+                                              transform_from_viewplane(motion_viewplane_post);
+
+        const ProjectionTransform cameratoraster_pre = screentoraster_pre * cameratoscreen_pre;
+        const ProjectionTransform cameratoraster_post = screentoraster_post * cameratoscreen_post;
+        if (have_motion) {
+          kcam->perspective_pre = cameratoraster_pre * transform_inverse(motion[0]);
+          kcam->perspective_post = cameratoraster_post *
+                                   transform_inverse(motion[motion.size() - 1]);
+        }
+        else {
+          kcam->perspective_pre = cameratoraster_pre * worldtocamera;
+          kcam->perspective_post = cameratoraster_post * worldtocamera;
+        }
       }
       else {
         kcam->perspective_pre = worldtoraster;
@@ -483,6 +517,10 @@ void Camera::update(Scene *scene)
   kcam->dx = make_float4(dx);
   kcam->dy = make_float4(dy);
 
+  /* Compensation for progressive rendering, so we use the same texture cache tiles
+   * as for the full render resolution rather. */
+  kcam->differential_scale = 0.5f * (width / float(full_width) + height / float(full_height));
+
   /* clipping */
   kcam->nearclip = nearclip;
   kcam->cliplength = (farclip == FLT_MAX) ? FLT_MAX : farclip - nearclip;
@@ -496,6 +534,26 @@ void Camera::update(Scene *scene)
   need_device_update = true;
   need_flags_update = true;
   previous_need_motion = need_motion;
+}
+
+void Camera::update_interactive_motion()
+{
+  array<Transform> motion = get_motion();
+  if (!motion.empty()) {
+    motion[0] = matrix;
+
+    /* Trigger another update if there was motion compared to previous frame, so that last viewport
+     * camera movement does not stick around. */
+    set_motion(motion);
+  }
+
+  set_fov_pre(fov);
+  set_border_pre_left(border.left);
+  set_border_pre_bottom(border.bottom);
+  set_viewplane_pre_left(viewplane.left);
+  set_viewplane_pre_right(viewplane.right);
+  set_viewplane_pre_bottom(viewplane.bottom);
+  set_viewplane_pre_top(viewplane.top);
 }
 
 void Camera::device_update(Device * /*device*/, DeviceScene *dscene, Scene *scene)
@@ -564,7 +622,8 @@ void Camera::device_update_volume(Device * /*device*/, DeviceScene *dscene, Scen
                      for (size_t i = r.begin(); i != r.end(); i++) {
                        Object *object = scene->objects[i];
                        if (object->get_geometry()->has_volume &&
-                           viewplane_boundbox.intersects(object->bounds)) {
+                           viewplane_boundbox.intersects(object->bounds))
+                       {
                          /* TODO(sergey): Consider adding more grained check. */
                          LOG_INFO << "Detected camera inside volume.";
                          kernel_camera.is_inside_volume = 1;
@@ -818,12 +877,14 @@ float Camera::world_to_raster_size(const float3 P)
      * may be a better way to do this, but calculating differentials from the
      * point directly ahead seems to produce good enough results. */
     if (camera_type == CAMERA_CUSTOM) {
+      int cache_miss = 0;
       camera_sample_custom(nullptr,
                            &kernel_camera,
                            kernel_camera_motion.data(),
                            0.5f * make_float2(full_width, full_height),
                            zero_float2(),
-                           &ray);
+                           &ray,
+                           cache_miss);
     }
     else {
 #if 0
@@ -862,7 +923,7 @@ bool Camera::use_motion() const
   return motion.size() > 1;
 }
 
-bool Camera::set_screen_size(const int width_, int height_)
+bool Camera::set_screen_size(const int width_, const int height_)
 {
   if (width_ != width || height_ != height) {
     width = width_;
@@ -900,7 +961,7 @@ void Camera::set_osl_camera(Scene *scene,
 {
 #ifdef WITH_OSL
   /* Ensure shading system exists before we try to load a shader. */
-  scene->osl_manager->shading_system_init(scene->shader_manager->get_scene_linear_space());
+  scene->osl_manager->shading_system_init(scene->shader_manager->get_scene_linear_interop_id());
 
   /* Load the shader. */
   const char *hash;
@@ -936,7 +997,9 @@ void Camera::set_osl_camera(Scene *scene,
       /* Skip unsupported types. */
       if (param->varlenarray || param->isstruct || param->type.arraylen > 1 || param->isoutput ||
           param->isclosure)
+      {
         continue;
+      }
 
       vector<uint8_t> raw_data;
       int vec_size = (int)param->type.aggregate;
@@ -964,8 +1027,9 @@ void Camera::set_osl_camera(Scene *scene,
         raw_data.resize(data.length() + 1);
         memcpy(raw_data.data(), data.c_str(), data.length() + 1);
       }
-      else
+      else {
         continue;
+      }
 
       auto entry = std::make_pair(raw_data, param->type);
       auto it = script_params.find(param->name);
@@ -983,7 +1047,7 @@ void Camera::set_osl_camera(Scene *scene,
 
     /* Remove unused parameters. */
     for (auto it = script_params.begin(); it != script_params.end();) {
-      if (used_params.count(it->first)) {
+      if (used_params.contains(it->first)) {
         it++;
       }
       else {
@@ -1022,9 +1086,9 @@ void Camera::clear_osl_camera(Scene *scene)
 #endif
 }
 
-uint Camera::get_kernel_features() const
+uint64_t Camera::get_kernel_features() const
 {
-  uint kernel_features = 0;
+  uint64_t kernel_features = 0;
 
   if (!script_name.empty()) {
     kernel_features |= KERNEL_FEATURE_OSL_CAMERA;

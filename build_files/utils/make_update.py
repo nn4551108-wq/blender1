@@ -23,6 +23,7 @@ These can be unquoted eventually.
 
 __all__ = (
     "main",
+    "floating_checkout_update",
 )
 
 
@@ -263,7 +264,7 @@ def git_update_skip(args: argparse.Namespace, check_remote_exists: bool = True) 
     # Abort if uncommitted changes.
     changes = check_output([args.git_command, 'status', '--porcelain', '--untracked-files=no', '--ignore-submodules'])
     if len(changes) != 0:
-        return "you have unstaged changes"
+        return "you have uncommitted changes"
 
     # Test if there is an upstream branch configured
     if check_remote_exists:
@@ -298,7 +299,7 @@ def work_tree_update_upstream_workflow(args: argparse.Namespace, use_fetch: bool
 
     retcode = call((args.git_command, "merge", "--ff-only", upstream_branch), exit_on_error=False)
     if retcode != 0:
-        return "Unable to fast forward\n"
+        return "unable to fast forward"
 
     return ""
 
@@ -318,6 +319,13 @@ def work_tree_update(args: argparse.Namespace, use_fetch: bool = True) -> str:
 
         # If there is upstream configured but the local branch is not in the upstream, try to
         # update the branch from the fork.
+
+    merges = check_output(
+        [args.git_command, "rev-list", "--merges", "@{upstream}..HEAD"],
+        exit_on_error=False,
+    )
+    if merges:
+        return "unpushed merge commits would be flattened by rebase"
 
     update_command = [args.git_command, "pull", "--rebase"]
 
@@ -545,7 +553,9 @@ def floating_checkout_update(
 
                 # Don't use extra fetch since all remotes of interest have been already fetched
                 # some lines above.
-                skip_msg += work_tree_update(args, use_fetch=False)
+                msg = work_tree_update(args, use_fetch=False)
+                if msg:
+                    skip_msg += str(directory) + " skipped: " + msg + "\n"
     finally:
         os.chdir(cwd)
 
@@ -668,7 +678,6 @@ def main() -> int:
 
     blender_skip_msg = ""
     libraries_skip_msg = ""
-    submodules_skip_msg = ""
 
     blender_version = make_utils. parse_blender_version()
     if blender_version.cycle != 'alpha':
@@ -702,7 +711,7 @@ def main() -> int:
         libraries_skip_msg += submodules_lib_update(args, branch)
 
     # Report any skipped repositories at the end, so it's not as easy to miss.
-    skip_msg = blender_skip_msg + libraries_skip_msg + submodules_skip_msg
+    skip_msg = blender_skip_msg + libraries_skip_msg
     if skip_msg:
         print_stage("Update finished with the following messages")
         print(skip_msg.strip())
@@ -719,11 +728,11 @@ def main() -> int:
         print()
         print('NOTE: --use-linux-libraries is a deprecated command line argument, kept for compatibility purposes.')
 
-    # For failed submodule update we throw an error, since not having correct
-    # submodules can make Blender throw errors.
+    # For failed library update we throw an error, since not having correct
+    # libraries can make Blender throw errors.
     # For Blender itself we don't and consider "make update" to be a command
     # you can use while working on uncommitted code.
-    if submodules_skip_msg:
+    if libraries_skip_msg:
         return 1
 
     return 0

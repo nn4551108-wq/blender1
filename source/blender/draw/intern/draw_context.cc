@@ -7,26 +7,30 @@
  */
 
 #include <cstdio>
+#include <optional>
 
 #include "CLG_log.h"
 
 #include "BLI_enum_flags.hh"
 #include "BLI_function_ref.hh"
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_map.hh"
-#include "BLI_math_matrix.h"
+#include "BLI_math_matrix_c.hh"
 #include "BLI_math_matrix_types.hh"
-#include "BLI_math_vector.h"
-#include "BLI_rect.h"
-#include "BLI_string.h"
-#include "BLI_sys_types.h"
-#include "BLI_task.h"
-#include "BLI_threads.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_set.hh"
+#include "BLI_string.hh"
+#include "BLI_sys_types.hh"
+#include "BLI_task_c.hh"
+#include "BLI_threads.hh"
 
 #include "BLF_api.hh"
 
 #include "BLT_translation.hh"
 
+#include "BKE_camera.h"
+#include "BKE_compositor.hh"
 #include "BKE_context.hh"
 #include "BKE_curve.hh"
 #include "BKE_curves.h"
@@ -51,6 +55,7 @@
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
 #include "BKE_subdiv_modifier.hh"
+#include "BKE_view3d_runtime.hh"
 #include "BKE_volume.hh"
 
 #include "DNA_camera_types.h"
@@ -66,6 +71,7 @@
 
 #include "GPU_capabilities.hh"
 #include "GPU_framebuffer.hh"
+#include "GPU_immediate.hh"
 #include "GPU_matrix.hh"
 #include "GPU_platform.hh"
 #include "GPU_shader_shared.hh"
@@ -77,6 +83,7 @@
 #include "UI_view2d.hh"
 
 #include "WM_api.hh"
+#include "WM_toolsystem.hh"
 
 #include "DRW_render.hh"
 #include "draw_cache.hh"
@@ -107,9 +114,11 @@
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
 
-#include "BLI_time.h"
+#include "BLI_time.hh"
 
 #include "DRW_select_buffer.hh"
+
+namespace blender {
 
 thread_local DRWContext *DRWContext::g_context = nullptr;
 
@@ -141,7 +150,7 @@ DRWContext::DRWContext(Mode mode_,
   /* Active object. Set to nullptr for render (when region is nullptr). */
   this->obact = (this->region) ? BKE_view_layer_active_object_get(this->view_layer) : nullptr;
   /* Object mode. */
-  this->object_mode = (this->obact) ? eObjectMode(this->obact->mode) : OB_MODE_OBJECT;
+  this->object_mode = (this->obact) ? this->obact->mode : OB_MODE_OBJECT;
   /* Edit object. */
   this->object_edit = (this->object_mode & OB_MODE_EDIT) ? this->obact : nullptr;
   /* Pose object. */
@@ -155,8 +164,12 @@ DRWContext::DRWContext(Mode mode_,
     this->object_pose = nullptr;
   }
 
+  if (C != nullptr) {
+    this->active_tool = WM_toolsystem_ref_from_context(C);
+  }
+
   /* View layer can be lazily synced. */
-  BKE_view_layer_synced_ensure(this->scene, this->view_layer);
+  BKE_view_layer_synced_ensure(*DEG_get_bmain(depsgraph), this->scene, this->view_layer);
 
   /* fclem: Is this still needed ? */
   if (this->object_edit && rv3d) {
@@ -183,7 +196,7 @@ DRWContext::DRWContext(Mode mode_,
 {
   this->viewport = viewport;
 
-  blender::draw::color_management::viewport_color_management_set(*viewport, *this);
+  draw::color_management::viewport_color_management_set(*viewport, *this);
 }
 
 DRWContext::~DRWContext()
@@ -192,7 +205,7 @@ DRWContext::~DRWContext()
   g_context = nullptr;
 }
 
-blender::gpu::FrameBuffer *DRWContext::default_framebuffer()
+gpu::FrameBuffer *DRWContext::default_framebuffer()
 {
   return view_data_active->dfbl.default_fb;
 }
@@ -216,7 +229,7 @@ static bool draw_show_annotation()
   if (space_data != nullptr) {
     switch (space_data->spacetype) {
       case SPACE_IMAGE: {
-        SpaceImage *sima = (SpaceImage *)space_data;
+        SpaceImage *sima = reinterpret_cast<SpaceImage *>(space_data);
         return (sima->flag & SI_SHOW_GPENCIL) != 0;
       }
       case SPACE_NODE:
@@ -311,6 +324,8 @@ bool DRW_object_use_hide_faces(const Object *ob)
       case OB_MODE_VERTEX_PAINT:
       case OB_MODE_WEIGHT_PAINT:
         return true;
+      default:
+        break;
     }
   }
 
@@ -323,7 +338,9 @@ bool DRW_object_is_visible_psys_in_active_context(const Object *object, const Pa
   /* NOTE: psys_check_enabled is using object and particle system for only
    * reading, but is using some other functions which are more generic and
    * which are hard to make const-pointer. */
-  if (!psys_check_enabled((Object *)object, (ParticleSystem *)psys, for_render)) {
+  if (!psys_check_enabled(
+          const_cast<Object *>(object), const_cast<ParticleSystem *>(psys), for_render))
+  {
     return false;
   }
   const DRWContext *draw_ctx = DRW_context_get();
@@ -371,9 +388,9 @@ const Mesh *DRW_object_get_editmesh_cage_for_drawing(const Object &object)
 
 DRWData *DRW_viewport_data_create()
 {
-  DRWData *drw_data = MEM_callocN<DRWData>("DRWData");
+  DRWData *drw_data = MEM_new_zeroed<DRWData>("DRWData");
 
-  drw_data->default_view = new blender::draw::View("DrawDefaultView");
+  drw_data->default_view = new draw::View("DrawDefaultView");
 
   for (int i = 0; i < 2; i++) {
     drw_data->view_data[i] = new DRWViewData();
@@ -385,6 +402,7 @@ void DRWData::modules_init()
 {
   using namespace blender::draw;
   DRW_pointcloud_init(this);
+  DRW_gsplat_init(this);
   DRW_curves_init(this);
   DRW_volume_init(this);
 }
@@ -394,6 +412,7 @@ void DRWData::modules_begin_sync()
   using namespace blender::draw;
   DRW_curves_begin_sync(this);
   DRW_smoke_begin_sync(this);
+  DRW_gsplat_begin_sync();
 }
 
 void DRWData::modules_exit()
@@ -408,9 +427,10 @@ void DRW_viewport_data_free(DRWData *drw_data)
   }
   DRW_volume_module_free(drw_data->volume_module);
   DRW_pointcloud_module_free(drw_data->pointcloud_module);
+  DRW_gsplat_module_free(drw_data->gsplat_module);
   DRW_curves_module_free(drw_data->curves_module);
   delete drw_data->default_view;
-  MEM_freeN(drw_data);
+  MEM_delete(drw_data);
 }
 
 static DRWData *drw_viewport_data_ensure(GPUViewport *viewport)
@@ -428,7 +448,7 @@ void DRWContext::acquire_data()
 {
   BLI_assert(GPU_context_active_get() != nullptr);
 
-  blender::gpu::TexturePool::get().reset();
+  gpu::TexturePool::get().reset();
 
   {
     /* Acquire DRWData. */
@@ -456,8 +476,7 @@ void DRWContext::acquire_data()
   {
     /* Create the default view. */
     if (this->rv3d != nullptr) {
-      blender::draw::View::default_set(float4x4(this->rv3d->viewmat),
-                                       float4x4(this->rv3d->winmat));
+      draw::View::default_set(float4x4(this->rv3d->viewmat), float4x4(this->rv3d->winmat));
     }
     else if (this->region) {
       /* Assume that if rv3d is nullptr, we are drawing for a 2D area. */
@@ -471,7 +490,7 @@ void DRWContext::acquire_data()
       winmat[0][0] = winmat[1][1] = 2.0f;
       winmat[3][0] = winmat[3][1] = -1.0f;
 
-      blender::draw::View::default_set(viewmat, winmat);
+      draw::View::default_set(viewmat, winmat);
     }
     else {
       /* Assume that this is the render mode or custom mode and
@@ -491,7 +510,7 @@ void DRWContext::release_data()
   this->data->modules_exit();
 
   /* Reset drawing state to avoid to side-effects. */
-  blender::draw::command::StateSet::set();
+  draw::command::StateSet::set();
 
   DRW_view_data_reset(this->view_data_active);
 
@@ -502,10 +521,15 @@ void DRWContext::release_data()
   this->viewport = nullptr;
 }
 
-blender::draw::TextureFromPool &DRW_viewport_pass_texture_get(const char *pass_name)
+draw::TextureFromPool &DRW_viewport_pass_texture_get(const char *pass_name)
 {
   return *drw_get().view_data_active->viewport_compositor_passes.lookup_or_add_cb(
-      pass_name, [&]() { return std::make_unique<blender::draw::TextureFromPool>(pass_name); });
+      pass_name, [&]() { return std::make_unique<draw::TextureFromPool>(pass_name); });
+}
+
+bool DRW_viewport_pass_texture_exists(const char *pass_name)
+{
+  return drw_get().view_data_active->viewport_compositor_passes.contains(pass_name);
 }
 
 void DRW_viewport_request_redraw()
@@ -538,7 +562,7 @@ struct DupliCacheManager {
 
     uint64_t hash() const
     {
-      return blender::get_default_hash(this->ob, this->ob_data);
+      return get_default_hash(this->ob, this->ob_data);
     }
 
     friend bool operator==(const DupliKey &a, const DupliKey &b)
@@ -552,14 +576,14 @@ struct DupliCacheManager {
   DupliKey last_key_ = {};
 
   /* Set containing all visited Dupli source object. */
-  blender::Set<DupliKey> *dupli_set_ = nullptr;
+  Set<DupliKey> *dupli_set_ = nullptr;
 
  public:
-  void try_add(blender::draw::ObjectRef &ob_ref);
+  void try_add(draw::ObjectRef &ob_ref);
   void extract_all(ExtractionGraph &extraction);
 };
 
-void DupliCacheManager::try_add(blender::draw::ObjectRef &ob_ref)
+void DupliCacheManager::try_add(draw::ObjectRef &ob_ref)
 {
   if (ob_ref.is_dupli() == false) {
     return;
@@ -572,7 +596,7 @@ void DupliCacheManager::try_add(blender::draw::ObjectRef &ob_ref)
   last_key_ = ob_ref.dupli_object_;
 
   if (dupli_set_ == nullptr) {
-    dupli_set_ = MEM_new<blender::Set<DupliKey>>("DupliCacheManager::dupli_set_");
+    dupli_set_ = MEM_new<Set<DupliKey>>("DupliCacheManager::dupli_set_");
   }
 
   if (dupli_set_->add(last_key_)) {
@@ -583,7 +607,7 @@ void DupliCacheManager::try_add(blender::draw::ObjectRef &ob_ref)
      * object (e.g. Text evaluated as Mesh, Geometry node instance etc...).
      * In this case, key.ob is not going to have the same data type as ob_ref.object nor the same
      * data at all. */
-    blender::draw::drw_batch_cache_validate(ob_ref.object);
+    draw::drw_batch_cache_validate(ob_ref.object);
   }
 }
 
@@ -598,10 +622,10 @@ void DupliCacheManager::extract_all(ExtractionGraph &extraction)
 
   /* Note these can referenced by the temporary object pointer `Object *ob` and needs to have at
    * least the same lifetime. */
-  blender::bke::ObjectRuntime tmp_runtime;
+  bke::ObjectRuntime tmp_runtime;
   Object tmp_object;
 
-  using Iter = blender::Set<DupliKey>::Iterator;
+  using Iter = Set<DupliKey>::Iterator;
   Iter begin = dupli_set_->begin();
   Iter end = dupli_set_->end();
   for (Iter iter = begin; iter != end; ++iter) {
@@ -611,7 +635,7 @@ void DupliCacheManager::extract_all(ExtractionGraph &extraction)
     if (key.ob_data != ob->data) {
       /* Copy both object data and runtime. */
       tmp_runtime = *ob->runtime;
-      tmp_object = blender::dna::shallow_copy(*ob);
+      tmp_object = dna::shallow_copy(*ob);
       tmp_object.runtime = &tmp_runtime;
       /* Geometry instances shouldn't be rendered with edit mode overlays. */
       tmp_object.mode = OB_MODE_OBJECT;
@@ -621,7 +645,7 @@ void DupliCacheManager::extract_all(ExtractionGraph &extraction)
       ob = &tmp_object;
     }
 
-    blender::draw::drw_batch_cache_generate_requested(ob, *extraction.graph);
+    draw::drw_batch_cache_generate_requested(ob, *extraction.graph);
   }
 
   /* TODO(fclem): Could eventually keep the set allocated. */
@@ -634,7 +658,7 @@ void DupliCacheManager::extract_all(ExtractionGraph &extraction)
 /** \name ObjectRef
  * \{ */
 
-namespace blender::draw {
+namespace draw {
 
 ObjectRef::ObjectRef(Object *ob, Object *dupli_parent, DupliObject *dupli_object)
     : dupli_object_(dupli_object), dupli_parent_(dupli_parent), object(ob)
@@ -646,45 +670,91 @@ ObjectRef::ObjectRef(Object &ob, Object *dupli_parent, const VectorList<DupliObj
 {
 }
 
-}  // namespace blender::draw
+}  // namespace draw
 
 /** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Scene Iteration
+ *
+ * Iterate the objects and duplis of the scene for drawing and selection,
+ * see #foreach_obref_in_scene and #draw_filter_from_viewport_object_impl.
+ *
+ * Viewport Selectability & Visibility Settings
+ * ============================================
+ *
+ * The per object type toggles in the 3D viewport header, see: #159219.
+ *
+ * Visibility applies to what users see, as if the instances were made real:
+ * a cube instanced by an empty is still a mesh.
+ * So instances are filtered by the type of the object they come from, not their instancer's.
+ *
+ * When an object evaluates to geometry of a different type than its own
+ * (a text object's mesh, geometry-nodes output), the geometry is drawn as an instance
+ * of the object (see #object_has_geometry_set_instances) and takes the object's type:
+ * a text object is "Text" to the user whatever it evaluates to,
+ * so hiding "Text" hides text objects and hiding "Mesh" doesn't.
+ *
+ * Selectability applies to the object that gets selected,
+ * since picking an instance selects its instancer, the instance's own type isn't checked.
+ *
+ * Viewport Drawing
+ * ----------------
+ *
+ * - Hiding a type hides the objects and instances of that type.
+ * - An instancer of a hidden type still shows its instances of other types.
+ *
+ * Viewport Selection
+ * ------------------
+ *
+ * - Anything hidden in the viewport can't be selected.
+ * - An instance of an unselectable type can still be picked, selecting its instancer,
+ *   so an empty can be selected through its mesh instances with mesh selection disabled.
+ * - An unselectable object (by type or the outliner toggle) isn't drawn for selection,
+ *   nor are its instances since picking them would select it.
+ *   So they never block clicks on objects behind them.
+ * - When an instancer's type is hidden its instances are still drawn for selection
+ *   but can't be picked (that would select it), so they block clicks on objects behind them.
+ *   They could be skipped like an unselectable instancer's, however to my knowledge
+ *   users haven't reported this as a problem, so leave as-is.
+ * - Objects in pose or edit mode ignore their type's selectability toggle and the outliner's,
+ *   see the element select note in #draw_filter_from_viewport_object_impl.
  * \{ */
 
-namespace blender::draw {
+namespace draw {
 
-static bool supports_handle_ranges(DupliObject *dupli, Object *parent)
+static bool supports_handle_ranges(DupliObject *dupli, Object *parent, const DRWContext &draw_ctx)
 {
   int ob_type = dupli->ob_data ? BKE_object_obdata_to_type(dupli->ob_data) : OB_EMPTY;
-  if (!ELEM(ob_type, OB_MESH, OB_CURVES_LEGACY, OB_SURF, OB_FONT, OB_POINTCLOUD, OB_GREASE_PENCIL))
-  {
+  if (!ELEM(ob_type, OB_MESH, OB_CURVES_LEGACY, OB_SURF, OB_FONT, OB_POINTCLOUD)) {
+    /* TODO: Add Grease Pencil support. */
     return false;
   }
 
   Object *ob = dupli->ob;
-  if (min(ob->dt, parent->dt) == OB_BOUNDBOX) {
+  if (eDrawType(min(int(ob->dt), int(parent->dt))) == OB_BOUNDBOX) {
+    return false;
+  }
+
+  if (BKE_sculptsession_use_pbvh_draw(ob, draw_ctx.rv3d)) {
     return false;
   }
 
   if (ob_type == OB_MESH) {
-    /* Hair drawing doesn't support handle ranges. */
-    LISTBASE_FOREACH (ParticleSystem *, psys, &ob->particlesystem) {
-      const int draw_as = (psys->part->draw_as == PART_DRAW_REND) ? psys->part->ren_as :
-                                                                    psys->part->draw_as;
-      if (draw_as == PART_DRAW_PATH && DRW_object_is_visible_psys_in_active_context(ob, psys)) {
+    for (ParticleSystem &psys : ob->particlesystem) {
+      const int draw_as = (psys.part->draw_as == PART_DRAW_REND) ? psys.part->ren_as :
+                                                                   psys.part->draw_as;
+      if (!ELEM(draw_as, PART_DRAW_NOT, PART_DRAW_OB, PART_DRAW_GR) &&
+          DRW_object_is_visible_psys_in_active_context(ob, &psys))
+      {
+        /* Particles don't support handle ranges.
+         * Objects and Group particles are the only exceptions,
+         * since they're generated as regular instances by the Depsgraph. */
         return false;
       }
     }
     /* Smoke drawing doesn't support handle ranges. */
     return !BKE_modifiers_findby_type(ob, eModifierType_Fluid);
-  }
-
-  if (ob_type == OB_GREASE_PENCIL) {
-    GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(dupli->ob_data);
-    return grease_pencil->flag & GREASE_PENCIL_STROKE_ORDER_3D;
   }
 
   return true;
@@ -700,14 +770,14 @@ struct InstancesKey {
 
   Object *object;
   ID *ob_data;
-  const blender::bke::GeometrySet *preview_base_geometry;
+  const bke::GeometrySet *preview_base_geometry;
   int preview_instance_index;
   InstancesFlags flags;
 
   InstancesKey(Object *object,
                ID *ob_data,
                InstancesFlags flags,
-               const blender::bke::GeometrySet *preview_base_geometry,
+               const bke::GeometrySet *preview_base_geometry,
                int preview_instance_index)
       : object(object),
         ob_data(ob_data),
@@ -751,23 +821,190 @@ struct InstancesKey {
   }
 };
 
-static void foreach_obref_in_scene(DRWContext &draw_ctx,
-                                   FunctionRef<bool(Object &)> should_draw_object_cb,
-                                   FunctionRef<void(ObjectRef &)> draw_object_cb)
+namespace {
+/**
+ * Result of the per-object predicate passed to #foreach_obref_in_scene.
+ * Controls two independent decisions: whether the object itself is drawn, and whether
+ * its duplis (if any) are generated and iterated.
+ */
+enum class DrawFilter {
+  /**
+   * Draw this object. If it is an instancer, its duplis are walked and passed to the
+   * predicate and draw callback in turn.
+   */
+  Draw,
+  /**
+   * Draw this object, but skip its duplis, #object_duplilist is never called for them.
+   *
+   * Equivalent to #Draw when there are no duplis to cull (a dupli or an object without instances).
+   */
+  DrawNonRecursive,
+  /**
+   * Skip drawing this object, but still generate and iterate its duplis (if any).
+   * A dupli may be visible when its instancer is not.
+   */
+  Skip,
+  /**
+   * Skip this object and its duplis. Used for instancers that the caller's filter rejects
+   * or that can't be selected, so #object_duplilist is never called for them.
+   *
+   * Equivalent to #Skip when there are no duplis to cull (a dupli or an object without instances).
+   */
+  SkipRecursive,
+};
+
+/**
+ * Whether `ob` would spawn duplis on the #foreach_obref_in_scene dupli path.
+ *
+ * Answers "does this object generate instances?"
+ * without checking viewport-visibility of those instances.
+ */
+bool is_object_instancer(const Object &ob)
+{
+  return (ob.transflag & OB_DUPLI) || (ob.runtime->geometry_set_eval != nullptr);
+}
+
+/**
+ * This shared function decides which objects are displayed/selectable.
+ * As the logic involved here is fairly involved, avoid the checks between
+ * drawing and selection diverging.
+ *
+ * The `check_select` argument applies some additional checks,
+ * since there are times when an object may be drawn but not selectable,
+ * however the reverse should never occur (hidden but selectable).
+ *
+ * This function should only be accessed via wrapper functions:
+ *
+ * - #draw_filter_from_viewport_object_for_draw
+ * - #draw_filter_from_viewport_object_for_select
+ *
+ * \param dupli: The dupli `ob` was created from, null unless `ob` is a dupli.
+ * \param object_filter_fn: Optional caller filter (may be null).
+ * \param check_select: Also apply the selection checks (type exclusion & select-ability).
+ */
+DrawFilter draw_filter_from_viewport_object_impl(const DRWContext &draw_ctx,
+                                                 Object &ob,
+                                                 const DupliObject *dupli,
+                                                 const DRW_ObjectFilterFn object_filter_fn,
+                                                 void *object_filter_user_data,
+                                                 const bool check_select)
+{
+  const View3D &v3d = *draw_ctx.v3d;
+
+  /* The temporary object for a dupli takes its type from its data (a text's evaluated mesh is
+   * `OB_MESH`), use the type of the object it instances so generated geometry follows its
+   * object's toggles. For what else it copies from that object and the instancer,
+   * see #DEG_iterator_temp_object_from_dupli. */
+  const ObjectType ob_type = (dupli != nullptr) ? dupli->ob->type : ob.type;
+
+  /* NOTE: checks returning `SkipRecursive` must run before those returning `Skip`,
+   * an object rejected by both would otherwise walk its duplis.
+   * The element select branch can `Skip` first, an object hits either it or the select-ability
+   * check, never both. */
+
+  /* Duplis skip the caller's filter, it already ran on their instancer. */
+  if ((dupli == nullptr) && (object_filter_fn != nullptr)) {
+    if (object_filter_fn(&ob, object_filter_user_data) == false) {
+      return DrawFilter::SkipRecursive;
+    }
+  }
+
+  if (check_select) {
+    /* When selecting elements (pose-bones, edit-mode bones & meta-ball elements),
+     * check for visibility not select-ability as the elements have their own selection
+     * restriction flags.
+     *
+     * NOTE: this also ignores the object type & outliner select-ability for the object
+     * (also when weight painting an object an armature in pose mode deforms).
+     * What should happen here isn't well defined, keep as-is. */
+    const bool use_element_select = ((draw_ctx.object_pose != nullptr) &&
+                                     (ob.mode & OB_MODE_POSE)) ||
+                                    (ob.mode & OB_MODE_EDIT);
+    if (use_element_select) {
+      if ((ob.base_flag & BASE_ENABLED_AND_VISIBLE_IN_DEFAULT_VIEWPORT) == 0) {
+        return DrawFilter::Skip;
+      }
+    }
+    else if (((ob.base_flag & BASE_SELECTABLE) == 0) ||
+             ((dupli == nullptr) && ((v3d.object_type_exclude_select & (1 << ob_type)) != 0)))
+    {
+      /* Picking a dupli selects its instancer (they share a `select_id`),
+       * so the duplis of an unselectable instancer are skipped too,
+       * otherwise they block clicks on objects behind them.
+       * A dupli's own type isn't checked as it's the instancer that's selected. */
+      return DrawFilter::SkipRecursive;
+    }
+  }
+
+  /* Only skips the object itself, a dupli may be visible when its instancer is not. */
+  if (!BKE_object_is_visible_in_viewport_ex(&v3d, &ob, ob_type)) {
+    return DrawFilter::Skip;
+  }
+
+  return DrawFilter::Draw;
+}
+
+/** Predicate for the viewport draw loop, see #draw_filter_from_viewport_object_impl. */
+DrawFilter draw_filter_from_viewport_object_for_draw(const DRWContext &draw_ctx,
+                                                     Object &ob,
+                                                     const DupliObject *dupli)
+{
+  return draw_filter_from_viewport_object_impl(draw_ctx, ob, dupli, nullptr, nullptr, false);
+}
+
+/** Predicate for the selection loop, see #draw_filter_from_viewport_object_impl. */
+DrawFilter draw_filter_from_viewport_object_for_select(const DRWContext &draw_ctx,
+                                                       Object &ob,
+                                                       const DupliObject *dupli,
+                                                       const DRW_ObjectFilterFn object_filter_fn,
+                                                       void *object_filter_user_data)
+{
+  return draw_filter_from_viewport_object_impl(
+      draw_ctx, ob, dupli, object_filter_fn, object_filter_user_data, true);
+}
+}  // namespace
+
+/**
+ * Iterate the scene, invoking `draw_object_cb` for objects and duplis that
+ * `should_draw_object_cb` accepts.
+ *
+ * \param draw_ctx: The active draw context; supplies depsgraph, evaluation mode, and
+ * viewport state.
+ *
+ * \param should_draw_object_cb: Per-object predicate.
+ * See #DrawFilter for return-value semantics.
+ *
+ * Invoked:
+ * - Once per top-level scene object,
+ *   but only when the object is either self-visible or has duplis to process;
+ *   fully hidden non-instancers are short-circuited without a call.
+ *   The `dupli` argument is null except for preview duplis.
+ * - Once per dupli (or for a group of duplis with the same `InstancesKey`) on a temporary #Object,
+ *   the `dupli` argument is the #DupliObject it was created from.
+ *   On this path the return value controls only whether the dupli is drawn;
+ *   #SkipRecursive has no extra effect.
+ *
+ * \param draw_object_cb: Callback to sync an `ObjectRef` (populate the engines to prepare for
+ * drawing). A single `ObjectRef` can point to multiple compatible (same `InstancesKey`) `Object`
+ * instances.
+ */
+static void foreach_obref_in_scene(
+    DRWContext &draw_ctx,
+    FunctionRef<DrawFilter(Object &, const DupliObject *dupli)> should_draw_object_cb,
+    FunctionRef<void(ObjectRef &)> draw_object_cb)
 {
   DupliList duplilist;
   Map<InstancesKey, VectorList<DupliObject *>> dupli_map;
+  Set<InstancesKey> dupli_set_2d;
 
   Object tmp_object;
-  ObjectRuntimeHandle tmp_runtime;
+  bke::ObjectRuntime tmp_runtime;
 
   Depsgraph *depsgraph = draw_ctx.depsgraph;
   eEvaluationMode eval_mode = DEG_get_mode(depsgraph);
   View3D *v3d = draw_ctx.v3d;
 
-  /* EEVEE is not supported for now. */
-  const bool engines_support_handle_ranges = (v3d && v3d->shading.type <= OB_SOLID) ||
-                                             BKE_scene_uses_blender_workbench(draw_ctx.scene);
+  const bool is_2d_view = draw_ctx.space_data && draw_ctx.space_data->spacetype == SPACE_IMAGE;
 
   DEGObjectIterSettings deg_iter_settings = {nullptr};
   deg_iter_settings.depsgraph = depsgraph;
@@ -783,40 +1020,49 @@ static void foreach_obref_in_scene(DRWContext &draw_ctx,
       continue;
     }
 
-    int visibility = BKE_object_visibility(ob, eval_mode);
-    bool ob_visible = visibility & (OB_VISIBLE_SELF | OB_VISIBLE_PARTICLES);
+    const int visibility = BKE_object_visibility(ob, eval_mode);
+    const bool ob_visible = visibility & (OB_VISIBLE_SELF | OB_VISIBLE_PARTICLES);
+    const bool instances_visible = (visibility & OB_VISIBLE_INSTANCES) && is_object_instancer(*ob);
+    /* Don't create duplis from temporary preview objects, object_duplilist_preview already takes
+     * care of everything. (See #146194, #146211) */
+    const bool is_preview_dupli = data_.dupli_parent && data_.dupli_object_current;
+    const bool process_duplis = instances_visible && !is_preview_dupli;
 
-    if (ob_visible && should_draw_object_cb(*ob)) {
+    /* Fully hidden non-instancers don't need a predicate call: the iterator has nothing
+     * to do with them. Skip them before invoking the predicate. */
+    if (!ob_visible && !process_duplis) {
+      continue;
+    }
+
+    /* Decide drawability for the top-level object, then fall through to the dupli path. */
+    const DrawFilter parent_filter = should_draw_object_cb(*ob, data_.dupli_object_current);
+
+    if (ELEM(parent_filter, DrawFilter::Draw, DrawFilter::DrawNonRecursive) && ob_visible) {
       /* NOTE: object_duplilist_preview is still handled by DEG_OBJECT_ITER,
        * dupli_parent and dupli_object_current won't be null for these. */
       ObjectRef ob_ref(ob, data_.dupli_parent, data_.dupli_object_current);
       draw_object_cb(ob_ref);
     }
 
-    bool is_preview_dupli = data_.dupli_parent && data_.dupli_object_current;
-    if (is_preview_dupli) {
-      /* Don't create duplis from temporary preview objects, object_duplilist_preview already takes
-       * care of everything. (See #146194, #146211) */
+    if (!process_duplis) {
       continue;
     }
 
-    bool instances_visible = (visibility & OB_VISIBLE_INSTANCES) &&
-                             ((ob->transflag & OB_DUPLI) ||
-                              ob->runtime->geometry_set_eval != nullptr);
-
-    if (!instances_visible) {
+    if (ELEM(parent_filter, DrawFilter::SkipRecursive, DrawFilter::DrawNonRecursive)) {
+      /* Filter rejected this instancer's duplis; skip them entirely. */
       continue;
     }
 
+    /* Generate and walk this instancer's duplis. */
     duplilist.clear();
-    object_duplilist(
-        draw_ctx.depsgraph, draw_ctx.scene, ob, deg_iter_settings.included_objects, duplilist);
+    object_duplilist(draw_ctx.depsgraph, ob, deg_iter_settings.included_objects, duplilist);
 
     if (duplilist.is_empty()) {
       continue;
     }
 
     dupli_map.clear();
+    dupli_set_2d.clear();
     for (DupliObject &dupli : duplilist) {
 
       if (!DEG_iterator_dupli_is_visible(&dupli, eval_mode)) {
@@ -827,65 +1073,80 @@ static void foreach_obref_in_scene(DRWContext &draw_ctx,
        * We can't check the dupli.ob since visibility may be different than the dupli itself.
        * But we should be able to check the dupli visibility without creating a temp object. */
 #if 0
-      if (!should_draw_object_cb(*dupli.ob)) {
+      if (should_draw_object_cb(*dupli.ob, &dupli) != DrawFilter::Draw) {
         continue;
       }
 #endif
 
-      if (!engines_support_handle_ranges || !supports_handle_ranges(&dupli, ob)) {
-        /* Sync the dupli as a single object. */
-        if (!evil::DEG_iterator_temp_object_from_dupli(
-                ob, &dupli, eval_mode, false, &tmp_object, &tmp_runtime) ||
-            !should_draw_object_cb(tmp_object))
-        {
-          evil::DEG_iterator_temp_object_free_properties(&dupli, &tmp_object);
-          continue;
+      const bool is_negative_scale = is_negative_m4(dupli.mat);
+      std::optional<InstancesKey> key;
+      auto get_key = [&]() -> const InstancesKey & {
+        if (!key) {
+          key.emplace(dupli.ob,
+                      dupli.ob_data,
+                      is_negative_scale ? InstancesFlags::IsNegativeScale : InstancesFlags(0),
+                      dupli.preview_base_geometry,
+                      dupli.preview_instance_index);
         }
+        return *key;
+      };
 
-        tmp_object.light_linking = ob->light_linking;
-        SET_FLAG_FROM_TEST(tmp_object.transflag, is_negative_m4(dupli.mat), OB_NEG_SCALE);
-        tmp_object.runtime->object_to_world = float4x4(dupli.mat);
-        tmp_object.runtime->world_to_object = invert(tmp_object.runtime->object_to_world);
+      if (is_2d_view && !dupli_set_2d.add(get_key())) {
+        /* For 2d views (UVs), draw each instanced object only once. */
+        continue;
+      }
 
-        blender::draw::ObjectRef ob_ref(&tmp_object, ob, &dupli);
-        draw_object_cb(ob_ref);
+      if (supports_handle_ranges(&dupli, ob, draw_ctx)) {
+        dupli_map.lookup_or_add_default(get_key()).append(&dupli);
+        continue;
+      }
 
+      /* Otherwise, sync the dupli as a single object. */
+      if (!evil::DEG_iterator_temp_object_from_dupli(
+              ob, &dupli, eval_mode, false, &tmp_object, &tmp_runtime) ||
+          !ELEM(should_draw_object_cb(tmp_object, &dupli),
+                DrawFilter::Draw,
+                DrawFilter::DrawNonRecursive))
+      {
         evil::DEG_iterator_temp_object_free_properties(&dupli, &tmp_object);
         continue;
       }
 
-      InstancesFlags flags = InstancesFlags(0);
-      {
-        SET_FLAG_FROM_TEST(flags, is_negative_m4(dupli.mat), InstancesFlags::IsNegativeScale);
-      }
-      InstancesKey key(dupli.ob,
-                       dupli.ob_data,
-                       flags,
-                       dupli.preview_base_geometry,
-                       dupli.preview_instance_index);
+      tmp_object.light_linking = dupli.ob->light_linking;
+      SET_FLAG_FROM_TEST(tmp_object.transflag, is_negative_scale, OB_NEG_SCALE);
+      tmp_object.runtime->object_to_world = float4x4(dupli.mat);
+      tmp_object.runtime->world_to_object = invert(tmp_object.runtime->object_to_world);
 
-      dupli_map.lookup_or_add_default(key).append(&dupli);
+      draw::ObjectRef ob_ref(&tmp_object, ob, &dupli);
+      draw_object_cb(ob_ref);
+
+      evil::DEG_iterator_temp_object_free_properties(&dupli, &tmp_object);
     }
 
     for (const auto &[key, instances] : dupli_map.items()) {
       DupliObject *first_dupli = instances.first();
       if (!evil::DEG_iterator_temp_object_from_dupli(
               ob, first_dupli, eval_mode, false, &tmp_object, &tmp_runtime) ||
-          !should_draw_object_cb(tmp_object))
+          !ELEM(should_draw_object_cb(tmp_object, first_dupli),
+                DrawFilter::Draw,
+                DrawFilter::DrawNonRecursive))
       {
         evil::DEG_iterator_temp_object_free_properties(first_dupli, &tmp_object);
         continue;
       }
 
-      tmp_object.light_linking = ob->light_linking;
+      tmp_object.light_linking = first_dupli->ob->light_linking;
       SET_FLAG_FROM_TEST(tmp_object.transflag,
                          flag_is_set(key.flags, InstancesFlags::IsNegativeScale),
                          OB_NEG_SCALE);
       /* Should use DrawInstances data instead. */
       tmp_object.runtime->object_to_world = float4x4();
       tmp_object.runtime->world_to_object = float4x4();
+#ifndef NDEBUG
+      tmp_object.runtime->is_draw_dupli_reference_tmp_object = true;
+#endif
 
-      blender::draw::ObjectRef ob_ref(tmp_object, ob, instances);
+      draw::ObjectRef ob_ref(tmp_object, ob, instances);
       draw_object_cb(ob_ref);
 
       evil::DEG_iterator_temp_object_free_properties(first_dupli, &tmp_object);
@@ -894,7 +1155,7 @@ static void foreach_obref_in_scene(DRWContext &draw_ctx,
   DEG_OBJECT_ITER_END;
 }
 
-}  // namespace blender::draw
+}  // namespace draw
 
 /** \} */
 
@@ -915,12 +1176,16 @@ void DRW_cache_free_old_batches(Main *bmain)
 
   lasttime = ctime;
 
-  for (scene = static_cast<Scene *>(bmain->scenes.first); scene;
-       scene = static_cast<Scene *>(scene->id.next))
-  {
-    LISTBASE_FOREACH (ViewLayer *, view_layer, &scene->view_layers) {
-      Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
+  for (scene = bmain->scenes.first(); scene; scene = static_cast<Scene *>(scene->id.next)) {
+    for (ViewLayer &view_layer : scene->view_layers) {
+      Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, &view_layer);
       if (depsgraph == nullptr) {
+        continue;
+      }
+      /* Skip depsgraphs that may still hold dangling IDs from before their last rebuild
+       * (e.g. an inactive view layer), to avoid dereferencing freed data below. Pending ID
+       * updates are fine, the evaluated copies stay valid until the next evaluation. */
+      if (DEG_relations_need_update(depsgraph)) {
         continue;
       }
 
@@ -943,12 +1208,12 @@ void DRW_cache_free_old_batches(Main *bmain)
 /** \name Rendering (DRW_engines)
  * \{ */
 
-static void drw_engines_cache_populate(blender::draw::ObjectRef &ref,
+static void drw_engines_cache_populate(draw::ObjectRef &ref,
                                        DupliCacheManager &dupli_cache,
                                        ExtractionGraph &extraction)
 {
   if (ref.is_dupli() == false) {
-    blender::draw::drw_batch_cache_validate(ref.object);
+    draw::drw_batch_cache_validate(ref.object);
   }
   else {
     dupli_cache.try_add(ref);
@@ -961,7 +1226,7 @@ static void drw_engines_cache_populate(blender::draw::ObjectRef &ref,
   /* TODO: in the future it would be nice to generate once for all viewports.
    * But we need threaded DRW manager first. */
   if (ref.is_dupli() == false) {
-    blender::draw::drw_batch_cache_generate_requested(ref.object, *extraction.graph);
+    draw::drw_batch_cache_generate_requested(ref.object, *extraction.graph);
   }
   /* Batch generation for duplis happens after iter_callback. */
 }
@@ -979,8 +1244,7 @@ void DRWContext::sync(iter_callback_t iter_callback)
 
   dupli_handler.extract_all(extraction);
   for (Object *object : this->delayed_extraction) {
-    blender::draw::drw_batch_cache_generate_requested_evaluated_mesh_or_curve(object,
-                                                                              *extraction.graph);
+    draw::drw_batch_cache_generate_requested_evaluated_mesh_or_curve(object, *extraction.graph);
   }
   this->delayed_extraction.clear();
 
@@ -1008,11 +1272,134 @@ void DRWContext::engines_init_and_sync(iter_callback_t iter_callback)
   last_sync_time_ = float(BLI_time_now_seconds() - start_time);
 }
 
+/**
+ * The render border is relative to the camera frame, which is rotated on screen when the camera
+ * view is rolled. Engines can only render an axis aligned region, so they render the expanded
+ * bounds of the rotated border. This masks out the pixels outside the border.
+ */
+static void drw_render_border_mask(const DRWContext &ctx)
+{
+  const View3D *v3d = ctx.v3d;
+  const RegionView3D *rv3d = ctx.rv3d;
+
+  /* Check if we need to do any render border masking. */
+  if (v3d == nullptr || rv3d == nullptr || rv3d->persp != RV3D_CAMOB || v3d->camera == nullptr ||
+      rv3d->camroll == 0.0f)
+  {
+    return;
+  }
+
+  bool uses_render_border = false;
+  ctx.view_data_active->foreach_enabled_engine(
+      [&](DrawEngine &instance) { uses_render_border |= instance.uses_render_border(); });
+  if (!uses_render_border) {
+    return;
+  }
+
+  rctf border, unrolled_border;
+  if (!BKE_camera_view_render_border(ctx.scene,
+                                     ctx.depsgraph,
+                                     v3d,
+                                     rv3d,
+                                     int(ctx.size.x),
+                                     int(ctx.size.y),
+                                     &border,
+                                     &unrolled_border))
+  {
+    return;
+  }
+
+  float roll_angle = rv3d->camroll;
+  if ((rv3d->rflag & RV3D_FLIP_X) != 0) {
+    roll_angle = -roll_angle;
+  }
+
+  /* Compute corners of the render border. */
+  const float2 pivot = ctx.size * 0.5f;
+  const float2x2 roll = math::from_rotation<float2x2>(math::AngleRadian(roll_angle));
+  const float2 corner[4] = {
+      pivot + roll * (float2(unrolled_border.xmin, unrolled_border.ymin) - pivot),
+      pivot + roll * (float2(unrolled_border.xmax, unrolled_border.ymin) - pivot),
+      pivot + roll * (float2(unrolled_border.xmax, unrolled_border.ymax) - pivot),
+      pivot + roll * (float2(unrolled_border.xmin, unrolled_border.ymax) - pivot),
+  };
+
+  GPU_debug_group_begin("RenderBorderMask");
+
+  gpu::FrameBuffer *previous_fb = GPU_framebuffer_active_get();
+
+  DefaultFramebufferList *dfbl = ctx.viewport_framebuffer_list_get();
+  GPU_framebuffer_viewport_reset(dfbl->default_fb);
+  GPU_framebuffer_bind(dfbl->default_fb);
+
+  GPU_matrix_push_projection();
+  GPU_matrix_push();
+  GPU_matrix_identity_set();
+  GPU_matrix_ortho_set(0.0f, ctx.size.x, 0.0f, ctx.size.y, -1.0f, 1.0f);
+
+  /* Replace the RGBA and depth pixels without blending. */
+  GPU_blend(GPU_BLEND_NONE);
+  GPU_depth_test(GPU_DEPTH_ALWAYS);
+  GPU_depth_mask(true);
+  GPU_color_mask(true, true, true, true);
+
+  /* Scissor set to the expanded render border bounds. */
+  rcti scissor;
+  const rcti viewport_rect = {0, int(ctx.size.x), 0, int(ctx.size.y)};
+  BLI_rcti_rctf_copy_floor(&scissor, &border);
+  BLI_rcti_isect(&scissor, &viewport_rect, &scissor);
+  GPU_scissor_test(true);
+  GPU_scissor(scissor.xmin, scissor.ymin, BLI_rcti_size_x(&scissor), BLI_rcti_size_y(&scissor));
+
+  GPU_apply_state();
+
+  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+  immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
+  immUniformColor4f(0.0f, 0.0f, 0.0f, 0.0f);
+
+  /* Draw 4 quads to mask out the area outside the rotated border. */
+  const float extend = 2.0f * (ctx.size.x + ctx.size.y);
+  /* View space forward is -Z, and we have set the far plane at unit length. */
+  const float far_z = -1.0f;
+
+  immBegin(GPU_PRIM_TRIS, 6 * 4);
+  for (const int i : IndexRange(4)) {
+    const float2 v0 = corner[i];
+    const float2 v1 = corner[(i + 1) % 4];
+    const float2 tangent = math::normalize(v1 - v0);
+    const float2 normal = float2(tangent.y, -tangent.x);
+    const float2 quad[4] = {
+        v0 - tangent * extend,
+        v1 + tangent * extend,
+        v1 + tangent * extend + normal * extend,
+        v0 - tangent * extend + normal * extend,
+    };
+    for (const int j : {0, 1, 2, 0, 2, 3}) {
+      immVertex3f(pos, quad[j].x, quad[j].y, far_z);
+    }
+  }
+  immEnd();
+
+  immUnbindProgram();
+
+  GPU_scissor_test(false);
+
+  GPU_matrix_pop();
+  GPU_matrix_pop_projection();
+
+  draw::command::StateSet::set();
+  GPU_framebuffer_bind(previous_fb);
+
+  GPU_debug_group_end();
+}
+
 void DRWContext::engines_draw_scene()
 {
   double start_time = BLI_time_now_seconds();
   /* Start Drawing */
-  blender::draw::command::StateSet::set();
+  draw::command::StateSet::set();
+
+  bool render_border_masked = false;
 
   view_data_active->foreach_enabled_engine([&](DrawEngine &instance) {
 #ifdef __APPLE__
@@ -1021,13 +1408,24 @@ void DRWContext::engines_draw_scene()
       GPU_flush();
     }
 #endif
+
+    if (&instance == view_data_active->overlay.instance && this->mode == DRWContext::VIEWPORT) {
+      /* Mask the render result before the overlay engine. */
+      drw_render_border_mask(*this);
+      render_border_masked = true;
+    }
+
     GPU_debug_group_begin(instance.name_get().c_str());
     instance.draw(*DRW_manager_get());
     GPU_debug_group_end();
   });
 
+  if (!render_border_masked && this->mode == DRWContext::VIEWPORT) {
+    drw_render_border_mask(*this);
+  }
+
   /* Reset state after drawing */
-  blender::draw::command::StateSet::set();
+  draw::command::StateSet::set();
 
   /* Fix 3D view "lagging" on APPLE and WIN32+NVIDIA. (See #56996, #61474) */
   if (GPU_type_matches_ex(GPU_DEVICE_ANY, GPU_OS_ANY, GPU_DRIVER_ANY, GPU_BACKEND_OPENGL)) {
@@ -1072,7 +1470,7 @@ void DRWContext::enable_engines(bool gpencil_engine_needed, RenderEngineType *re
 
   if (space_data && space_data->spacetype == SPACE_NODE) {
     /* Only enable when drawing the space image backdrop. */
-    SpaceNode *snode = (SpaceNode *)space_data;
+    SpaceNode *snode = reinterpret_cast<SpaceNode *>(space_data);
     if ((snode->flag & SNODE_BACKDRAW) != 0) {
       view_data.image.set_used(true);
       view_data.overlay.set_used(true);
@@ -1130,7 +1528,7 @@ void DRWContext::enable_engines(bool gpencil_engine_needed, RenderEngineType *re
       view_data.grease_pencil.set_used(gpencil_engine_needed);
     }
 
-    view_data.compositor.set_used(is_viewport_compositor_enabled());
+    view_data.compositor.set_used(is_viewport_compositor_used());
 
     view_data.overlay.set_used(true);
 
@@ -1161,86 +1559,115 @@ static bool gpencil_any_exists(Depsgraph *depsgraph)
           DEG_id_type_any_exists(depsgraph, ID_GP));
 }
 
+/** \} */
+
 /* -------------------------------------------------------------------- */
 /** \name Callbacks
  * \{ */
 
+#ifdef WITH_XR_OPENXR
+static void drw_callbacks_xr(DRWContext &draw_ctx, const int cb_type)
+{
+  /* XR-specific callbacks (controllers and custom draw functions). */
+  const View3D *v3d = draw_ctx.v3d;
+
+  if ((v3d->flag2 & V3D_XR_SHOW_CONTROLLERS) != 0) {
+    ARegionType *art = WM_xr_surface_controller_region_type_get();
+    if (art) {
+      ED_region_surface_draw_cb_draw(draw_ctx.evil_C, art, cb_type);
+    }
+  }
+  if ((v3d->flag2 & V3D_XR_SHOW_CUSTOM_OVERLAYS) != 0) {
+    SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
+    if (st) {
+      ARegionType *art = BKE_regiontype_from_id(st, RGN_TYPE_XR);
+      if (art) {
+        ED_region_surface_draw_cb_draw(draw_ctx.evil_C, art, cb_type);
+      }
+    }
+  }
+}
+#endif
+
 static void drw_callbacks_pre_scene(DRWContext &draw_ctx)
 {
-  RegionView3D *rv3d = draw_ctx.rv3d;
+  if (draw_ctx.evil_C == nullptr) {
+    return;
+  }
+
+  const RegionView3D *rv3d = draw_ctx.rv3d;
 
   GPU_matrix_projection_set(rv3d->winmat);
   GPU_matrix_set(rv3d->viewmat);
 
-  if (draw_ctx.evil_C) {
-    blender::draw::command::StateSet::set();
-    DRW_submission_start();
+  draw::command::StateSet::set();
+  DRW_submission_start();
+
+  if (draw_ctx.mode != DRWContext::VIEWPORT_XR) {
+    /* Regular View3D region pre-view callbacks. */
     ED_region_draw_cb_draw(draw_ctx.evil_C, draw_ctx.region, REGION_DRAW_PRE_VIEW);
-    DRW_submission_end();
+
+    /* View3D XR session mirror pre-view callbacks. */
+#ifdef WITH_XR_OPENXR
+    if ((draw_ctx.v3d->flag & V3D_XR_SESSION_MIRROR) != 0) {
+      drw_callbacks_xr(draw_ctx, REGION_DRAW_PRE_VIEW);
+    }
+#endif
   }
+#ifdef WITH_XR_OPENXR
+  else {
+    /* XR surface pre-view callbacks. */
+    drw_callbacks_xr(draw_ctx, REGION_DRAW_PRE_VIEW);
+  }
+#endif
+
+  DRW_submission_end();
 
   /* State is reset later at the beginning of `draw_ctx.engines_draw_scene()`. */
 }
 
-static void drw_callbacks_post_scene(DRWContext &draw_ctx)
+static void drw_callbacks_post_scene_view3d(DRWContext &draw_ctx)
 {
-  RegionView3D *rv3d = draw_ctx.rv3d;
-  ARegion *region = draw_ctx.region;
-  View3D *v3d = draw_ctx.v3d;
   Depsgraph *depsgraph = draw_ctx.depsgraph;
+  ARegion *region = draw_ctx.region;
+  RegionView3D *rv3d = draw_ctx.rv3d;
+  View3D *v3d = draw_ctx.v3d;
 
   const bool do_annotations = draw_show_annotation();
 
-  /* State has been reset at the end `draw_ctx.engines_draw_scene()`. */
+  DefaultFramebufferList *dfbl = DRW_context_get()->viewport_framebuffer_list_get();
 
-  DRW_submission_start();
+  GPU_framebuffer_bind(dfbl->overlay_fb);
+
+  GPU_matrix_projection_set(rv3d->winmat);
+  GPU_matrix_set(rv3d->viewmat);
+
+  /* annotations - temporary drawing buffer (3d space) */
+  /* XXX: Or should we use a proper draw/overlay engine for this case? */
+  if (do_annotations) {
+    GPU_depth_test(GPU_DEPTH_NONE);
+    /* XXX: as `scene->gpd` is not copied for copy-on-eval yet. */
+    ED_annotation_draw_view3d(DEG_get_input_scene(depsgraph), depsgraph, v3d, region, true);
+    GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
+  }
+
   if (draw_ctx.evil_C) {
-    DefaultFramebufferList *dfbl = DRW_context_get()->viewport_framebuffer_list_get();
-
-    GPU_framebuffer_bind(dfbl->overlay_fb);
-
-    GPU_matrix_projection_set(rv3d->winmat);
-    GPU_matrix_set(rv3d->viewmat);
-
-    /* annotations - temporary drawing buffer (3d space) */
-    /* XXX: Or should we use a proper draw/overlay engine for this case? */
-    if (do_annotations) {
-      GPU_depth_test(GPU_DEPTH_NONE);
-      /* XXX: as `scene->gpd` is not copied for copy-on-eval yet. */
-      ED_annotation_draw_view3d(DEG_get_input_scene(depsgraph), depsgraph, v3d, region, true);
-      GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
-    }
-
     GPU_depth_test(GPU_DEPTH_NONE);
     /* Apply state for callbacks. */
     GPU_apply_state();
 
     ED_region_draw_cb_draw(draw_ctx.evil_C, draw_ctx.region, REGION_DRAW_POST_VIEW);
 
+    /* View3D XR mirror view. */
 #ifdef WITH_XR_OPENXR
-    /* XR callbacks (controllers, custom draw functions) for session mirror. */
     if ((v3d->flag & V3D_XR_SESSION_MIRROR) != 0) {
-      if ((v3d->flag2 & V3D_XR_SHOW_CONTROLLERS) != 0) {
-        ARegionType *art = WM_xr_surface_controller_region_type_get();
-        if (art) {
-          ED_region_surface_draw_cb_draw(art, REGION_DRAW_POST_VIEW);
-        }
-      }
-      if ((v3d->flag2 & V3D_XR_SHOW_CUSTOM_OVERLAYS) != 0) {
-        SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
-        if (st) {
-          ARegionType *art = BKE_regiontype_from_id(st, RGN_TYPE_XR);
-          if (art) {
-            ED_region_surface_draw_cb_draw(art, REGION_DRAW_POST_VIEW);
-          }
-        }
-      }
+      drw_callbacks_xr(draw_ctx, REGION_DRAW_POST_VIEW);
     }
 #endif
 
     /* Callback can be nasty and do whatever they want with the state.
      * Don't trust them! */
-    blender::draw::command::StateSet::set();
+    draw::command::StateSet::set();
 
     /* Needed so gizmo isn't occluded. */
     if ((v3d->gizmo_flag & V3D_GIZMO_HIDE) == 0) {
@@ -1268,64 +1695,73 @@ static void drw_callbacks_post_scene(DRWContext &draw_ctx)
 
     GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
   }
-  else {
-    if (v3d && ((v3d->flag2 & V3D_SHOW_ANNOTATION) != 0)) {
-      GPU_depth_test(GPU_DEPTH_NONE);
-      /* XXX: as `scene->gpd` is not copied for copy-on-eval yet */
-      ED_annotation_draw_view3d(DEG_get_input_scene(depsgraph), depsgraph, v3d, region, true);
-      GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
-    }
+}
 
 #ifdef WITH_XR_OPENXR
-    if ((v3d->flag & V3D_XR_SESSION_SURFACE) != 0) {
-      DefaultFramebufferList *dfbl = DRW_context_get()->viewport_framebuffer_list_get();
+static void drw_callbacks_post_scene_xr_surface(DRWContext &draw_ctx)
+{
+  Depsgraph *depsgraph = draw_ctx.depsgraph;
+  ARegion *region = draw_ctx.region;
+  RegionView3D *rv3d = draw_ctx.rv3d;
+  View3D *v3d = draw_ctx.v3d;
 
-      blender::draw::command::StateSet::set();
-
-      GPU_framebuffer_bind(dfbl->overlay_fb);
-
-      GPU_matrix_projection_set(rv3d->winmat);
-      GPU_matrix_set(rv3d->viewmat);
-
-      /* XR callbacks (controllers, custom draw functions) for session surface. */
-      if (((v3d->flag2 & V3D_XR_SHOW_CONTROLLERS) != 0) ||
-          ((v3d->flag2 & V3D_XR_SHOW_CUSTOM_OVERLAYS) != 0))
-      {
-        GPU_depth_test(GPU_DEPTH_NONE);
-        GPU_apply_state();
-
-        if ((v3d->flag2 & V3D_XR_SHOW_CONTROLLERS) != 0) {
-          ARegionType *art = WM_xr_surface_controller_region_type_get();
-          if (art) {
-            ED_region_surface_draw_cb_draw(art, REGION_DRAW_POST_VIEW);
-          }
-        }
-        if ((v3d->flag2 & V3D_XR_SHOW_CUSTOM_OVERLAYS) != 0) {
-          SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
-          if (st) {
-            ARegionType *art = BKE_regiontype_from_id(st, RGN_TYPE_XR);
-            if (art) {
-              ED_region_surface_draw_cb_draw(art, REGION_DRAW_POST_VIEW);
-            }
-          }
-        }
-
-        blender::draw::command::StateSet::set();
-      }
-
-      GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
-    }
-#endif
+  if (v3d && ((v3d->flag2 & V3D_SHOW_ANNOTATION) != 0)) {
+    GPU_depth_test(GPU_DEPTH_NONE);
+    /* XXX: as `scene->gpd` is not copied for copy-on-eval yet */
+    ED_annotation_draw_view3d(DEG_get_input_scene(depsgraph), depsgraph, v3d, region, true);
+    GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
   }
+
+  DefaultFramebufferList *dfbl = DRW_context_get()->viewport_framebuffer_list_get();
+
+  draw::command::StateSet::set();
+
+  GPU_framebuffer_bind(dfbl->overlay_fb);
+
+  GPU_matrix_projection_set(rv3d->winmat);
+  GPU_matrix_set(rv3d->viewmat);
+
+  if (((v3d->flag2 & V3D_XR_SHOW_CONTROLLERS) != 0) ||
+      ((v3d->flag2 & V3D_XR_SHOW_CUSTOM_OVERLAYS) != 0))
+  {
+    GPU_depth_test(GPU_DEPTH_NONE);
+    GPU_apply_state();
+
+    drw_callbacks_xr(draw_ctx, REGION_DRAW_POST_VIEW);
+
+    draw::command::StateSet::set();
+  }
+
+  GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
+}
+#endif
+
+static void drw_callbacks_post_scene(DRWContext &draw_ctx)
+{
+
+  /* State has been reset at the end `draw_ctx.engines_draw_scene()`. */
+  DRW_submission_start();
+
+  if (draw_ctx.mode != DRWContext::VIEWPORT_XR) {
+    /* Regular View3D post-view callbacks. */
+    drw_callbacks_post_scene_view3d(draw_ctx);
+  }
+#ifdef WITH_XR_OPENXR
+  else {
+    /* XR surface post-view callbacks. */
+    drw_callbacks_post_scene_xr_surface(draw_ctx);
+  }
+#endif
+
   DRW_submission_end();
 
-  blender::draw::command::StateSet::set();
+  draw::command::StateSet::set();
 }
 
 static void drw_callbacks_pre_scene_2D(DRWContext &draw_ctx)
 {
   if (draw_ctx.evil_C) {
-    blender::draw::command::StateSet::set();
+    draw::command::StateSet::set();
     DRW_submission_start();
     ED_region_draw_cb_draw(draw_ctx.evil_C, draw_ctx.region, REGION_DRAW_PRE_VIEW);
     DRW_submission_end();
@@ -1363,7 +1799,7 @@ static void drw_callbacks_post_scene_2D(DRWContext &draw_ctx, View2D &v2d)
     GPU_matrix_pop_projection();
     /* Callback can be nasty and do whatever they want with the state.
      * Don't trust them! */
-    blender::draw::command::StateSet::set();
+    draw::command::StateSet::set();
 
     GPU_depth_test(GPU_DEPTH_NONE);
 
@@ -1381,7 +1817,7 @@ static void drw_callbacks_post_scene_2D(DRWContext &draw_ctx, View2D &v2d)
 
   DRW_submission_end();
 
-  blender::draw::command::StateSet::set();
+  draw::command::StateSet::set();
 }
 
 DRWTextStore *DRW_text_cache_ensure()
@@ -1418,8 +1854,8 @@ static void drw_draw_render_loop_3d(DRWContext &draw_ctx, RenderEngineType *engi
   const bool do_populate_loop = internal_engine || overlays_on || !draw_type_render ||
                                 gpencil_engine_needed;
 
-  auto should_draw_object = [&](Object &ob) -> bool {
-    return BKE_object_is_visible_in_viewport(v3d, &ob);
+  auto should_draw_object = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
+    return draw_filter_from_viewport_object_for_draw(draw_ctx, ob, dupli);
   };
 
   draw_ctx.enable_engines(gpencil_engine_needed, engine_type);
@@ -1454,27 +1890,43 @@ static void drw_draw_render_loop_3d(DRWContext &draw_ctx, RenderEngineType *engi
 
 static void drw_draw_render_loop_2d(DRWContext &draw_ctx)
 {
-  Depsgraph *depsgraph = draw_ctx.depsgraph;
+  using namespace blender::draw;
+
   ARegion *region = draw_ctx.region;
 
-  /* TODO(jbakker): Only populate when editor needs to draw object.
-   * for the image editor this is when showing UVs. */
-  const bool do_populate_loop = (draw_ctx.space_data->spacetype == SPACE_IMAGE);
+  bool do_populate_loop = false;
+  if (draw_ctx.space_data->spacetype == SPACE_IMAGE) {
+    const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(draw_ctx.space_data);
+    const bool show_overlays = space_image->overlay.flag & SI_OVERLAY_SHOW_OVERLAYS;
+    const bool space_mode_is_uv = space_image->mode == SI_MODE_UV;
+    const bool space_mode_is_paint = space_image->mode == SI_MODE_PAINT;
+    const bool show_paint_uv_guide = space_mode_is_paint &&
+                                     !(space_image->flag & SI_NO_DRAW_UV_GUIDE);
+    do_populate_loop = show_overlays && (space_mode_is_uv || show_paint_uv_guide);
+  }
 
   draw_ctx.enable_engines();
   draw_ctx.engines_data_validate();
   draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
     /* Only iterate over objects when overlay uses object data. */
-    if (do_populate_loop) {
-      DEGObjectIterSettings deg_iter_settings = {nullptr};
-      deg_iter_settings.depsgraph = depsgraph;
-      deg_iter_settings.flags = DEG_OBJECT_ITER_FOR_RENDER_ENGINE_FLAGS;
-      DEG_OBJECT_ITER_BEGIN (&deg_iter_settings, ob) {
-        blender::draw::ObjectRef ob_ref(ob);
-        drw_engines_cache_populate(ob_ref, duplis, extraction);
-      }
-      DEG_OBJECT_ITER_END;
+    if (!do_populate_loop) {
+      return;
     }
+
+    /* Only selected and/or active objects can ever be drawn to 2D editors. */
+    auto should_draw_object = [&](Object &ob, const DupliObject * /*dupli*/) -> DrawFilter {
+      if (ob.base_flag & BASE_SELECTED) {
+        return DrawFilter::Draw;
+      }
+      if (&ob == draw_ctx.obact) {
+        return DrawFilter::DrawNonRecursive;
+      }
+      return DrawFilter::SkipRecursive;
+    };
+
+    foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
+      drw_engines_cache_populate(ob_ref, duplis, extraction);
+    });
   });
 
   /* No frame-buffer allowed before drawing. */
@@ -1529,6 +1981,7 @@ void DRW_draw_render_loop_offscreen(Depsgraph *depsgraph,
                                     RenderEngineType *engine_type,
                                     ARegion *region,
                                     View3D *v3d,
+                                    bContext *context,
                                     const bool is_image_render,
                                     const bool draw_background,
                                     const bool do_color_management,
@@ -1554,7 +2007,7 @@ void DRW_draw_render_loop_offscreen(Depsgraph *depsgraph,
   UNUSED_VARS_NDEBUG(is_image_render);
   DRWContext::Mode mode = is_xr_surface ? DRWContext::VIEWPORT_XR : DRWContext::VIEWPORT_RENDER;
 
-  DRWContext draw_ctx(mode, depsgraph, render_viewport, nullptr, region, v3d);
+  DRWContext draw_ctx(mode, depsgraph, render_viewport, context, region, v3d);
   draw_ctx.acquire_data();
   draw_ctx.options.draw_background = draw_background;
 
@@ -1593,29 +2046,46 @@ void DRW_draw_render_loop_offscreen(Depsgraph *depsgraph,
   }
 }
 
+static bool depsgraph_contains_visible_grease_pencil_geometry(
+    Depsgraph *depsgraph, const bool skip_grease_pencil_objects)
+{
+  using namespace blender::bke;
+  bool found = false;
+  DEG_foreach_ID(depsgraph, [&](const ID *id) {
+    const ID *id_eval = DEG_get_evaluated_id(depsgraph, id);
+    if (found) {
+      return;
+    }
+    if (id_eval->id_type() == ID_OB) {
+      const Object *ob = reinterpret_cast<const Object *>(id_eval);
+      if (skip_grease_pencil_objects && ob->type == OB_GREASE_PENCIL) {
+        return;
+      }
+      const bool is_self_visible = BKE_object_visibility(ob, DAG_EVAL_RENDER) & OB_VISIBLE_SELF;
+      const bool contains_grease_pencil_geometry =
+          ob->runtime->contained_geometry_types &
+          uint16_t(1 << size_t(GeometryComponent::Type::GreasePencil));
+      if (is_self_visible && contains_grease_pencil_geometry) {
+        found = true;
+      }
+    }
+  });
+  return found;
+}
+
 bool DRW_render_check_grease_pencil(Depsgraph *depsgraph, View3D *v3d)
 {
   if (v3d && gpencil_object_is_excluded(v3d)) {
-    return false;
+    /* Grease pencil generated by other object types follows the visibility of their type,
+     * the grease pencil objects themselves are hidden by the per object filter. */
+    return depsgraph_contains_visible_grease_pencil_geometry(depsgraph, true);
   }
 
   if (gpencil_any_exists(depsgraph)) {
     return true;
   }
 
-  DEGObjectIterSettings deg_iter_settings = {nullptr};
-  deg_iter_settings.depsgraph = depsgraph;
-  deg_iter_settings.flags = DEG_OBJECT_ITER_FOR_RENDER_ENGINE_FLAGS;
-  DEG_OBJECT_ITER_BEGIN (&deg_iter_settings, ob) {
-    if (ob->type == OB_GREASE_PENCIL) {
-      if (BKE_object_visibility(ob, DAG_EVAL_RENDER) & OB_VISIBLE_SELF) {
-        return true;
-      }
-    }
-  }
-  DEG_OBJECT_ITER_END;
-
-  return false;
+  return depsgraph_contains_visible_grease_pencil_geometry(depsgraph, false);
 }
 
 void DRW_render_gpencil(RenderEngine *engine, Depsgraph *depsgraph)
@@ -1649,8 +2119,7 @@ void DRW_render_gpencil(RenderEngine *engine, Depsgraph *depsgraph)
     BLI_rcti_init(&render_rect, 0, draw_ctx.size[0], 0, draw_ctx.size[1]);
   }
 
-  for (RenderView *render_view = static_cast<RenderView *>(render_result->views.first);
-       render_view != nullptr;
+  for (RenderView *render_view = render_result->views.first(); render_view != nullptr;
        render_view = render_view->next)
   {
     RE_SetActiveRenderView(render, render_view->name);
@@ -1661,7 +2130,7 @@ void DRW_render_gpencil(RenderEngine *engine, Depsgraph *depsgraph)
 
   GPU_depth_test(GPU_DEPTH_NONE);
 
-  blender::gpu::TexturePool::get().reset(true);
+  gpu::TexturePool::get().reset(true);
 
   draw_ctx.release_data();
 
@@ -1715,9 +2184,8 @@ void DRW_render_to_image(
                                                        draw_ctx.size[1],
                                                        view_layer->name,
                                                        /*RR_ALL_VIEWS*/ nullptr);
-  RenderLayer *render_layer = static_cast<RenderLayer *>(render_result->layers.first);
-  for (RenderView *render_view = static_cast<RenderView *>(render_result->views.first);
-       render_view != nullptr;
+  RenderLayer *render_layer = render_result->layers.first();
+  for (RenderView *render_view = render_result->views.first(); render_view != nullptr;
        render_view = render_view->next)
   {
     RE_SetActiveRenderView(render, render_view->name);
@@ -1730,7 +2198,7 @@ void DRW_render_to_image(
 
   GPU_framebuffer_restore();
 
-  blender::gpu::TexturePool::get().reset(true);
+  gpu::TexturePool::get().reset(true);
 
   draw_ctx.release_data();
   DRW_cache_free_old_subdiv();
@@ -1742,31 +2210,36 @@ void DRW_render_to_image(
 void DRW_render_object_iter(
     RenderEngine *engine,
     Depsgraph *depsgraph,
-    std::function<void(blender::draw::ObjectRef &, RenderEngine *, Depsgraph *)> callback)
+    std::function<void(draw::ObjectRef &, RenderEngine *, Depsgraph *)> callback)
 {
   using namespace blender::draw;
 
   DRWContext &draw_ctx = drw_get();
-  View3D *v3d = draw_ctx.v3d;
 
-  auto should_draw_object = [&](Object &ob) -> bool {
-    if (v3d) {
-      return BKE_object_is_visible_in_viewport(v3d, &ob);
-    }
-    return true;
+  /* Without a viewport there are no viewport settings to hide objects, draw everything. */
+  auto should_draw_object_all = [](Object & /*ob*/, const DupliObject * /*dupli*/) -> DrawFilter {
+    return DrawFilter::Draw;
   };
+  auto should_draw_object_viewport = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
+    return draw_filter_from_viewport_object_for_draw(draw_ctx, ob, dupli);
+  };
+  FunctionRef<DrawFilter(Object &, const DupliObject *)> should_draw_object =
+      should_draw_object_viewport;
+  if (draw_ctx.v3d == nullptr) {
+    should_draw_object = should_draw_object_all;
+  }
 
   draw_ctx.sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
     foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
       if (ob_ref.is_dupli() == false) {
-        blender::draw::drw_batch_cache_validate(ob_ref.object);
+        draw::drw_batch_cache_validate(ob_ref.object);
       }
       else {
         duplis.try_add(ob_ref);
       }
       callback(ob_ref, engine, depsgraph);
       if (ob_ref.is_dupli() == false) {
-        blender::draw::drw_batch_cache_generate_requested(ob_ref.object, *extraction.graph);
+        draw::drw_batch_cache_generate_requested(ob_ref.object, *extraction.graph);
       }
       /* Batch generation for duplis happens after iter_callback. */
     });
@@ -1792,7 +2265,7 @@ void DRW_custom_pipeline_end(DRWContext &draw_ctx)
     GPU_finish();
   }
 
-  blender::gpu::TexturePool::get().reset(true);
+  gpu::TexturePool::get().reset(true);
   draw_ctx.release_data();
 }
 
@@ -1814,8 +2287,8 @@ void DRW_render_set_time(RenderEngine *engine, Depsgraph *depsgraph, int frame, 
 }
 
 static struct DRWSelectBuffer {
-  blender::gpu::FrameBuffer *framebuffer_depth_only;
-  blender::gpu::Texture *texture_depth;
+  gpu::FrameBuffer *framebuffer_depth_only;
+  gpu::Texture *texture_depth;
 } g_select_buffer = {nullptr};
 
 static void draw_select_framebuffer_depth_only_setup(const int size[2])
@@ -1835,13 +2308,7 @@ static void draw_select_framebuffer_depth_only_setup(const int size[2])
   if (g_select_buffer.texture_depth == nullptr) {
     eGPUTextureUsage usage = GPU_TEXTURE_USAGE_SHADER_READ | GPU_TEXTURE_USAGE_ATTACHMENT;
     g_select_buffer.texture_depth = GPU_texture_create_2d(
-        "select_depth",
-        size[0],
-        size[1],
-        1,
-        blender::gpu::TextureFormat::SFLOAT_32_DEPTH,
-        usage,
-        nullptr);
+        "select_depth", size[0], size[1], 1, gpu::TextureFormat::SFLOAT_32_DEPTH, usage, nullptr);
 
     GPU_framebuffer_texture_attach(
         g_select_buffer.framebuffer_depth_only, g_select_buffer.texture_depth, 0, 0);
@@ -1853,7 +2320,6 @@ static void draw_select_framebuffer_depth_only_setup(const int size[2])
 void DRW_draw_select_loop(Depsgraph *depsgraph,
                           ARegion *region,
                           View3D *v3d,
-                          bool use_obedit_skip,
                           bool draw_surface,
                           bool /*use_nearest*/,
                           const bool do_material_sub_selection,
@@ -1864,65 +2330,9 @@ void DRW_draw_select_loop(Depsgraph *depsgraph,
                           void *object_filter_user_data)
 {
   using namespace blender::draw;
-  Scene *scene = DEG_get_evaluated_scene(depsgraph);
-  ViewLayer *view_layer = DEG_get_evaluated_view_layer(depsgraph);
   const int viewport_size[2] = {BLI_rcti_size_x(rect), BLI_rcti_size_y(rect)};
 
-  Object *obact = BKE_view_layer_active_object_get(view_layer);
-  Object *obedit = use_obedit_skip ? nullptr : OBEDIT_FROM_OBACT(obact);
-
-  bool use_obedit = false;
-  const ToolSettings *ts = scene->toolsettings;
-
-  /* obedit_ctx_mode is used for selecting the right draw engines */
-  // eContextObjectMode obedit_ctx_mode;
-  /* object_mode is used for filtering objects in the depsgraph */
-  eObjectMode object_mode = eObjectMode::OB_MODE_EDIT;
-  int object_type = 0;
-  if (obedit != nullptr) {
-    object_type = obedit->type;
-    object_mode = eObjectMode(obedit->mode);
-    if (obedit->type == OB_MBALL) {
-      use_obedit = true;
-      // obedit_ctx_mode = CTX_MODE_EDIT_METABALL;
-    }
-    else if (obedit->type == OB_ARMATURE) {
-      use_obedit = true;
-      // obedit_ctx_mode = CTX_MODE_EDIT_ARMATURE;
-    }
-  }
-
-  if ((v3d->overlay.flag & V3D_OVERLAY_BONE_SELECT) &&
-      /* Only restrict selection to bones when the user turns on "Lock Object Modes".
-       * If the lock is off, skip this so other objects can still be selected.
-       * See #66950 & #125822. */
-      (ts->object_flag & SCE_OBJECT_MODE_LOCK))
-  {
-    if (!(v3d->flag2 & V3D_HIDE_OVERLAYS)) {
-      /* NOTE: don't use "BKE_object_pose_armature_get" here, it breaks selection. */
-      Object *obpose = OBPOSE_FROM_OBACT(obact);
-      if (obpose == nullptr) {
-        Object *obweight = OBWEIGHTPAINT_FROM_OBACT(obact);
-        if (obweight) {
-          /* Only use Armature pose selection, when connected armature is in pose mode. */
-          Object *ob_armature = BKE_modifiers_is_deformed_by_armature(obweight);
-          if (ob_armature && ob_armature->mode == OB_MODE_POSE) {
-            obpose = ob_armature;
-          }
-        }
-      }
-
-      if (obpose) {
-        use_obedit = true;
-        object_type = obpose->type;
-        object_mode = eObjectMode(obpose->mode);
-        // obedit_ctx_mode = CTX_MODE_POSE;
-      }
-    }
-  }
-
-  bool use_gpencil = !use_obedit && !draw_surface &&
-                     DRW_render_check_grease_pencil(depsgraph, v3d);
+  const bool use_gpencil = !draw_surface && DRW_render_check_grease_pencil(depsgraph, v3d);
 
   DRWContext::Mode mode = do_material_sub_selection ? DRWContext::SELECT_OBJECT_MATERIAL :
                                                       DRWContext::SELECT_OBJECT;
@@ -1932,60 +2342,14 @@ void DRW_draw_select_loop(Depsgraph *depsgraph,
   draw_ctx.enable_engines(use_gpencil);
   draw_ctx.engines_data_validate();
   draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
-    if (use_obedit) {
-      FOREACH_OBJECT_IN_MODE_BEGIN (scene, view_layer, v3d, object_type, object_mode, ob_iter) {
-        /* Depsgraph usually does this, but we use a different iterator.
-         * So we have to do it manually. */
-        ob_iter->runtime->select_id = DEG_get_original(ob_iter)->runtime->select_id;
+    auto should_draw_object = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
+      return draw_filter_from_viewport_object_for_select(
+          draw_ctx, ob, dupli, object_filter_fn, object_filter_user_data);
+    };
 
-        blender::draw::ObjectRef ob_ref(ob_iter);
-        drw_engines_cache_populate(ob_ref, duplis, extraction);
-      }
-      FOREACH_OBJECT_IN_MODE_END;
-    }
-    else {
-      /* When selecting pose-bones in pose mode, check for visibility not select-ability
-       * as pose-bones have their own selection restriction flag. */
-      const bool use_pose_exception = (draw_ctx.object_pose != nullptr);
-
-      const int object_type_exclude_select = v3d->object_type_exclude_select;
-      bool filter_exclude = false;
-
-      auto should_draw_object = [&](Object &ob) {
-        if (!BKE_object_is_visible_in_viewport(v3d, &ob)) {
-          return false;
-        }
-        if (use_pose_exception && (ob.mode & OB_MODE_POSE)) {
-          if ((ob.base_flag & BASE_ENABLED_AND_VISIBLE_IN_DEFAULT_VIEWPORT) == 0) {
-            return false;
-          }
-        }
-        else {
-          if ((ob.base_flag & BASE_SELECTABLE) == 0) {
-            return false;
-          }
-        }
-
-        if ((object_type_exclude_select & (1 << ob.type)) == 0) {
-          if (object_filter_fn != nullptr) {
-            if (ob.base_flag & BASE_FROM_DUPLI) {
-              /* pass (use previous filter_exclude value) */
-            }
-            else {
-              filter_exclude = (object_filter_fn(&ob, object_filter_user_data) == false);
-            }
-            if (filter_exclude) {
-              return false;
-            }
-          }
-        }
-        return true;
-      };
-
-      foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
-        drw_engines_cache_populate(ob_ref, duplis, extraction);
-      });
-    }
+    foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
+      drw_engines_cache_populate(ob_ref, duplis, extraction);
+    });
   });
 
   /* Setup frame-buffer. */
@@ -2038,18 +2402,20 @@ void DRW_draw_depth_loop(Depsgraph *depsgraph,
   draw_ctx.acquire_data();
   draw_ctx.enable_engines(use_gpencil);
   draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
-    auto should_draw_object = [&](Object &ob) {
-      if (!BKE_object_is_visible_in_viewport(v3d, &ob)) {
-        return false;
+    auto should_draw_object = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
+      if (const DrawFilter filter = draw_filter_from_viewport_object_for_draw(draw_ctx, ob, dupli);
+          filter != DrawFilter::Draw)
+      {
+        return filter;
       }
       if (use_only_selected && !(ob.base_flag & BASE_SELECTED)) {
-        return false;
+        return DrawFilter::Skip;
       }
-      return true;
+      return DrawFilter::Draw;
     };
 
     if (use_only_active_object) {
-      blender::draw::ObjectRef ob_ref(draw_ctx.obact);
+      draw::ObjectRef ob_ref(draw_ctx.obact);
       drw_engines_cache_populate(ob_ref, duplis, extraction);
     }
     else {
@@ -2060,8 +2426,8 @@ void DRW_draw_depth_loop(Depsgraph *depsgraph,
   });
 
   /* Setup frame-buffer. */
-  blender::gpu::Texture *depth_tx = GPU_viewport_depth_texture(viewport);
-  blender::gpu::FrameBuffer *depth_fb = nullptr;
+  gpu::Texture *depth_tx = GPU_viewport_depth_texture(viewport);
+  gpu::FrameBuffer *depth_fb = nullptr;
   GPU_framebuffer_ensure_config(&depth_fb,
                                 {
                                     GPU_ATTACHMENT_TEXTURE(depth_tx),
@@ -2094,32 +2460,35 @@ void DRW_draw_select_id(Depsgraph *depsgraph, ARegion *region, View3D *v3d)
   using namespace blender::draw;
 
   /* Make sure select engine gets the correct vertex size. */
-  blender::ui::theme::theme_set(SPACE_VIEW3D, RGN_TYPE_WINDOW);
+  ui::theme::theme_set(SPACE_VIEW3D, RGN_TYPE_WINDOW);
 
   DRWContext draw_ctx(DRWContext::SELECT_EDIT_MESH, depsgraph, viewport, nullptr, region, v3d);
   draw_ctx.acquire_data();
   draw_ctx.enable_engines();
   draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
     for (Object *obj_eval : sel_ctx->objects) {
-      blender::draw::ObjectRef ob_ref(obj_eval);
+      draw::ObjectRef ob_ref(obj_eval);
       drw_engines_cache_populate(ob_ref, duplis, extraction);
     }
 
     if (RETOPOLOGY_ENABLED(v3d) && !XRAY_ENABLED(v3d)) {
-      auto should_draw_object = [&](Object &ob) {
+      auto should_draw_object = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
+        if (const DrawFilter filter = draw_filter_from_viewport_object_for_draw(
+                draw_ctx, ob, dupli);
+            filter != DrawFilter::Draw)
+        {
+          return filter;
+        }
         if (ob.type != OB_MESH) {
           /* The iterator has evaluated meshes for all solid objects.
            * It also has non-mesh objects however, which are not supported here. */
-          return false;
+          return DrawFilter::Skip;
         }
         if (DRW_object_is_in_edit_mode(&ob)) {
           /* Only background (non-edit) objects are used for occlusion. */
-          return false;
+          return DrawFilter::Skip;
         }
-        if (!BKE_object_is_visible_in_viewport(v3d, &ob)) {
-          return false;
-        }
-        return true;
+        return DrawFilter::Draw;
       };
 
       foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
@@ -2160,12 +2529,12 @@ bool DRWContext::is_playback() const
 
 bool DRWContext::is_navigating() const
 {
-  return (rv3d) && (rv3d->rflag & (RV3D_NAVIGATING | RV3D_PAINTING));
+  return (rv3d) && (rv3d->runtime->tags & (bke::RV3D_TAG_NAVIGATING | bke::RV3D_TAG_PAINTING));
 }
 
 bool DRWContext::is_painting() const
 {
-  return (rv3d) && (rv3d->rflag & (RV3D_PAINTING));
+  return (rv3d) && (rv3d->runtime->tags & (bke::RV3D_TAG_PAINTING));
 }
 
 bool DRWContext::is_transforming() const
@@ -2173,35 +2542,14 @@ bool DRWContext::is_transforming() const
   return (G.moving & (G_TRANSFORM_OBJ | G_TRANSFORM_EDIT)) != 0;
 }
 
-bool DRWContext::is_viewport_compositor_enabled() const
+bool DRWContext::is_viewport_compositor_used() const
 {
-  if (!this->v3d) {
+  if (!this->v3d || !this->rv3d) {
     return false;
   }
 
-  if (this->v3d->shading.use_compositor == V3D_SHADING_USE_COMPOSITOR_DISABLED) {
-    return false;
-  }
-
-  if (!(this->v3d->shading.type >= OB_MATERIAL)) {
-    return false;
-  }
-
-  if (!this->scene->compositing_node_group) {
-    return false;
-  }
-
-  if (!this->rv3d) {
-    return false;
-  }
-
-  if (this->v3d->shading.use_compositor == V3D_SHADING_USE_COMPOSITOR_CAMERA &&
-      this->rv3d->persp != RV3D_CAMOB)
-  {
-    return false;
-  }
-
-  return true;
+  return bke::compositor::is_viewport_compositor_enabled(*this->v3d, *this->rv3d) &&
+         bke::compositor::is_enabled(*this->scene, bke::compositor::ExecutionMode::Preview);
 }
 
 /** \} */
@@ -2218,14 +2566,14 @@ void DRW_engines_register()
 
 void DRW_engines_free()
 {
-  blender::eevee::Engine::free_static();
-  blender::workbench::Engine::free_static();
-  blender::draw::gpencil::Engine::free_static();
-  blender::image_engine::Engine::free_static();
-  blender::draw::overlay::Engine::free_static();
-  blender::draw::edit_select::Engine::free_static();
+  eevee::Engine::free_static();
+  workbench::Engine::free_static();
+  draw::gpencil::Engine::free_static();
+  image_engine::Engine::free_static();
+  draw::overlay::Engine::free_static();
+  draw::edit_select::Engine::free_static();
 #ifdef WITH_DRAW_DEBUG
-  blender::draw::edit_select_debug::Engine::free_static();
+  draw::edit_select_debug::Engine::free_static();
 #endif
 }
 
@@ -2257,6 +2605,9 @@ void DRW_module_init()
   BKE_pointcloud_batch_cache_dirty_tag_cb = DRW_pointcloud_batch_cache_dirty_tag;
   BKE_pointcloud_batch_cache_free_cb = DRW_pointcloud_batch_cache_free;
 
+  BKE_gsplat_batch_cache_dirty_tag_cb = DRW_gsplat_batch_cache_dirty_tag;
+  BKE_gsplat_batch_cache_free_cb = DRW_gsplat_batch_cache_free;
+
   BKE_volume_batch_cache_dirty_tag_cb = DRW_volume_batch_cache_dirty_tag;
   BKE_volume_batch_cache_free_cb = DRW_volume_batch_cache_free;
 
@@ -2275,3 +2626,5 @@ void DRW_module_exit()
 }
 
 /** \} */
+
+}  // namespace blender

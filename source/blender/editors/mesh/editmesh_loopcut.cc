@@ -6,12 +6,13 @@
  * \ingroup edmesh
  */
 
+#include "DNA_mesh_types.h"
 #include "DNA_object_types.h"
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BLT_translation.hh"
 
@@ -43,10 +44,7 @@
 
 #include "mesh_intern.hh" /* own include */
 
-using blender::Array;
-using blender::float3;
-using blender::Span;
-using blender::Vector;
+namespace blender {
 
 #define SUBD_SMOOTH_MAX 4.0f
 #define SUBD_CUTS_MAX 500
@@ -77,7 +75,7 @@ struct RingSelOpData {
   /* These values switch objects based on the object under the cursor. */
   uint base_index;
   Object *ob;
-  BMEditMesh *em;
+  EditMesh *em;
   BMEdge *eed;
 
   NumInput num;
@@ -107,30 +105,31 @@ static void edgering_select(RingSelOpData *lcd)
   if (!lcd->extend) {
     for (Base *base : lcd->bases) {
       Object *ob_iter = base->object;
-      BMEditMesh *em = BKE_editmesh_from_object(ob_iter);
-      EDBM_flag_disable_all(em, BM_ELEM_SELECT);
-      DEG_id_tag_update(static_cast<ID *>(ob_iter->data), ID_RECALC_SELECT);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
+      DEG_id_tag_update(ob_iter->data, ID_RECALC_SELECT);
       WM_main_add_notifier(NC_GEOM | ND_SELECT, ob_iter->data);
     }
   }
 
-  BMEditMesh *em = lcd->em;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
   BMEdge *eed_start = lcd->eed;
   BMWalker walker;
   BMEdge *eed;
   BMW_init(&walker,
-           em->bm,
+           bm,
            BMW_EDGERING,
            BMW_MASK_NOP,
            BMW_MASK_NOP,
            BMW_MASK_NOP,
            BMW_FLAG_TEST_HIDDEN,
-           BMW_NIL_LAY);
+           BMW_NIL_LAY,
+           BMW_DELIMIT_EDGE_RING_NGONS);
 
   for (eed = static_cast<BMEdge *>(BMW_begin(&walker, eed_start)); eed;
        eed = static_cast<BMEdge *>(BMW_step(&walker)))
   {
-    BM_edge_select_set(em->bm, eed, true);
+    BM_edge_select_set(bm, eed, true);
   }
   BMW_end(&walker);
 }
@@ -142,14 +141,13 @@ static void ringsel_find_edge(RingSelOpData *lcd, const int previewlines)
     if (gcache->is_init == false) {
       Scene *scene_eval = DEG_get_evaluated(lcd->vc.depsgraph, lcd->vc.scene);
       Object *ob_eval = DEG_get_evaluated(lcd->vc.depsgraph, lcd->ob);
-      BMEditMesh *em_eval = BKE_editmesh_from_object(ob_eval);
       gcache->vert_positions = BKE_editmesh_vert_coords_when_deformed(
-          lcd->vc.depsgraph, em_eval, scene_eval, ob_eval, gcache->allocated_vert_positions);
+          lcd->vc.depsgraph, scene_eval, ob_eval, gcache->allocated_vert_positions);
       gcache->is_init = true;
     }
-
+    BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
     EDBM_preselect_edgering_update_from_edge(
-        lcd->presel_edgering, lcd->em->bm, lcd->eed, previewlines, gcache->vert_positions);
+        lcd->presel_edgering, bm, lcd->eed, previewlines, gcache->vert_positions);
   }
   else {
     EDBM_preselect_edgering_clear(lcd->presel_edgering);
@@ -169,7 +167,8 @@ static void ringsel_finish(bContext *C, wmOperator *op)
 #endif
 
   if (lcd->eed) {
-    BMEditMesh *em = lcd->em;
+    EditMesh *em = lcd->em;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
     BMVert *v_eed_orig[2] = {lcd->eed->v1, lcd->eed->v2};
 
     edgering_select(lcd);
@@ -186,7 +185,7 @@ static void ringsel_finish(bContext *C, wmOperator *op)
       /* Enable grid-fill, so that intersecting loop-cut works as one would expect.
        * Note though that it will break edge-slide in this specific case.
        * See #31939. */
-      BM_mesh_esubdivide(em->bm,
+      BM_mesh_esubdivide(bm,
                          BM_ELEM_SELECT,
                          smoothness,
                          smooth_falloff,
@@ -207,14 +206,14 @@ static void ringsel_finish(bContext *C, wmOperator *op)
       params.calc_looptris = true;
       params.calc_normals = false;
       params.is_destructive = true;
-      EDBM_update(static_cast<Mesh *>(lcd->ob->data), &params);
+      EDBM_update(id_cast<Mesh *>(lcd->ob->data), &params);
 
       if (is_single) {
         /* de-select endpoints */
-        BM_vert_select_set(em->bm, v_eed_orig[0], false);
-        BM_vert_select_set(em->bm, v_eed_orig[1], false);
+        BM_vert_select_set(bm, v_eed_orig[0], false);
+        BM_vert_select_set(bm, v_eed_orig[1], false);
 
-        EDBM_selectmode_flush_ex(lcd->em, SCE_SELECT_VERTEX);
+        EDBM_selectmode_flush_ex(bm, SCE_SELECT_VERTEX);
       }
       /* We can't slide multiple edges in vertex select mode, force edge select mode. Do this for
        * all meshes in multi-object editmode so their selectmode is in sync for following
@@ -229,7 +228,7 @@ static void ringsel_finish(bContext *C, wmOperator *op)
       }
       else {
         /* else flush explicitly */
-        EDBM_selectmode_flush(lcd->em);
+        EDBM_selectmode_flush(bm, em->selectmode);
       }
     }
     else {
@@ -238,19 +237,19 @@ static void ringsel_finish(bContext *C, wmOperator *op)
       /* sets as active, useful for other tools */
       if (em->selectmode & SCE_SELECT_VERTEX) {
         /* low priority TODO: get vertex close to mouse. */
-        BM_select_history_store(em->bm, lcd->eed->v1);
+        BM_select_history_store(bm, lcd->eed->v1);
       }
       if (em->selectmode & SCE_SELECT_EDGE) {
-        BM_select_history_store(em->bm, lcd->eed);
+        BM_select_history_store(bm, lcd->eed);
       }
 
-      EDBM_selectmode_flush(lcd->em);
+      EDBM_selectmode_flush(bm, em->selectmode);
 
-      DEG_id_tag_update(static_cast<ID *>(lcd->ob->data), ID_RECALC_SELECT);
+      DEG_id_tag_update(lcd->ob->data, ID_RECALC_SELECT);
       WM_event_add_notifier(C, NC_GEOM | ND_SELECT, lcd->ob->data);
     }
 
-    EDBM_uvselect_clear(em);
+    EDBM_uvselect_clear(bm);
   }
 }
 
@@ -383,11 +382,12 @@ static wmOperatorStatus loopcut_init(bContext *C, wmOperator *op, const wmEvent 
   exec_data.base_index = uint(RNA_int_get(op->ptr, "object_index"));
   exec_data.e_index = uint(RNA_int_get(op->ptr, "edge_index"));
 
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode(
-      scene, view_layer, CTX_wm_view3d(C));
+      *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   if (is_interactive) {
     for (Base *base : bases) {
@@ -414,8 +414,8 @@ static wmOperatorStatus loopcut_init(bContext *C, wmOperator *op, const wmEvent 
     }
     else {
       Object *ob_iter = bases[exec_data.base_index]->object;
-      BMEditMesh *em = BKE_editmesh_from_object(ob_iter);
-      if (exec_data.e_index >= em->bm->totedge) {
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
+      if (exec_data.e_index >= bm->totedge) {
         ok = false;
       }
     }
@@ -445,9 +445,11 @@ static wmOperatorStatus loopcut_init(bContext *C, wmOperator *op, const wmEvent 
     Object *ob_iter = lcd->bases[exec_data.base_index]->object;
     ED_view3d_viewcontext_init_object(&lcd->vc, ob_iter);
 
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
+
     BMEdge *e;
-    BM_mesh_elem_table_ensure(lcd->vc.em->bm, BM_EDGE);
-    e = BM_edge_at_index(lcd->vc.em->bm, exec_data.e_index);
+    BM_mesh_elem_table_ensure(bm, BM_EDGE);
+    e = BM_edge_at_index(bm, exec_data.e_index);
     loopcut_update_edge(lcd, exec_data.base_index, e, 0);
   }
 
@@ -502,8 +504,8 @@ static wmOperatorStatus ringcut_invoke(bContext *C, wmOperator *op, const wmEven
     wmGizmoGroup *gzgroup = gzmap ? WM_gizmomap_group_find(gzmap,
                                                            "VIEW3D_GGT_mesh_preselect_edgering") :
                                     nullptr;
-    if ((gzgroup != nullptr) && gzgroup->gizmos.first) {
-      wmGizmo *gz = static_cast<wmGizmo *>(gzgroup->gizmos.first);
+    if ((gzgroup != nullptr) && gzgroup->gizmos.first_) {
+      wmGizmo *gz = gzgroup->gizmos.first();
       const int object_index = RNA_int_get(gz->ptr, "object_index");
       const int edge_index = RNA_int_get(gz->ptr, "edge_index");
 
@@ -533,7 +535,8 @@ static wmOperatorStatus loopcut_finish(RingSelOpData *lcd, bContext *C, wmOperat
 
   if (lcd->eed) {
     /* set for redo */
-    BM_mesh_elem_index_ensure(lcd->em->bm, BM_EDGE);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
+    BM_mesh_elem_index_ensure(bm, BM_EDGE);
     RNA_int_set(op->ptr, "object_index", lcd->base_index);
     RNA_int_set(op->ptr, "edge_index", BM_elem_index_get(lcd->eed));
 
@@ -718,28 +721,6 @@ static wmOperatorStatus loopcut_modal(bContext *C, wmOperator *op, const wmEvent
   return OPERATOR_RUNNING_MODAL;
 }
 
-/* for bmesh this tool is in bmesh_select.c */
-#if 0
-
-void MESH_OT_edgering_select(wmOperatorType *ot)
-{
-  /* description */
-  ot->name = "Edge Ring Select";
-  ot->idname = "MESH_OT_edgering_select";
-  ot->description = "Select an edge ring";
-
-  /* callbacks */
-  ot->invoke = ringsel_invoke;
-  ot->poll = ED_operator_editmesh_region_view3d;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-
-  RNA_def_boolean(ot->srna, "extend", 0, "Extend", "Extend the selection");
-}
-
-#endif
-
 void MESH_OT_loopcut(wmOperatorType *ot)
 {
   PropertyRNA *prop;
@@ -798,3 +779,5 @@ void MESH_OT_loopcut(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_HIDDEN);
 #endif
 }
+
+}  // namespace blender

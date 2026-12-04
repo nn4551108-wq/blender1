@@ -20,7 +20,7 @@ def _animated_properties_get(strip):
     animated_properties = []
     if hasattr(strip, "volume"):
         animated_properties.append("volume")
-    if hasattr(strip, "blend_alpha"):
+    if hasattr(strip, "blend_alpha") and strip.type != 'SOUND':
         animated_properties.append("blend_alpha")
     return animated_properties
 
@@ -44,7 +44,7 @@ class SequencerCrossfadeSounds(Operator):
         scene = context.sequencer_scene
         strip1 = None
         strip2 = None
-        for strip in scene.sequence_editor.strips_all:
+        for strip in scene.sequence_editor.strips:
             if strip.select and strip.type == 'SOUND':
                 if strip1 is None:
                     strip1 = strip
@@ -56,20 +56,15 @@ class SequencerCrossfadeSounds(Operator):
         if strip2 is None:
             self.report({'ERROR'}, "Select 2 sound strips")
             return {'CANCELLED'}
-        if strip1.frame_final_start > strip2.frame_final_start:
+        if strip1.left_handle > strip2.left_handle:
             strip1, strip2 = strip2, strip1
-        if strip1.frame_final_end > strip2.frame_final_start:
-            tempcfra = scene.frame_current
-            scene.frame_current = strip2.frame_final_start
-            strip1.keyframe_insert("volume")
-            scene.frame_current = strip1.frame_final_end
+        if strip1.right_handle > strip2.left_handle:
+            strip1.keyframe_insert("volume", frame=strip2.left_handle)
             strip1.volume = 0
-            strip1.keyframe_insert("volume")
-            strip2.keyframe_insert("volume")
-            scene.frame_current = strip2.frame_final_start
+            strip1.keyframe_insert("volume", frame=strip1.right_handle)
+            strip2.keyframe_insert("volume", frame=strip1.right_handle)
             strip2.volume = 0
-            strip2.keyframe_insert("volume")
-            scene.frame_current = tempcfra
+            strip2.keyframe_insert("volume", frame=strip2.left_handle)
             return {'FINISHED'}
 
         self.report({'ERROR'}, "The selected strips don't overlap")
@@ -133,7 +128,7 @@ class SequencerDeinterlaceSelectedMovies(Operator):
 
     def execute(self, context):
         scene = context.sequencer_scene
-        for strip in scene.sequence_editor.strips_all:
+        for strip in scene.sequence_editor.strips:
             if strip.select and strip.type == 'MOVIE':
                 strip.use_deinterlace = True
 
@@ -148,11 +143,10 @@ class SequencerFadesClear(Operator):
 
     @classmethod
     def poll(cls, context):
-        sequencer_scene = context.sequencer_scene
-        if not sequencer_scene:
+        scene = context.sequencer_scene
+        if not scene or not scene.sequence_editor:
             return False
-        strip = context.active_strip
-        return strip is not None
+        return True
 
     def execute(self, context):
         from bpy_extras import anim_utils
@@ -168,9 +162,13 @@ class SequencerFadesClear(Operator):
         fcurve_map = {
             curve.data_path: curve
             for curve in fcurves
-            if curve.data_path.startswith("sequence_editor.strips_all")
+            if curve.data_path.startswith("sequence_editor.strips")
         }
-        for strip in context.selected_strips:
+        strips = context.selected_strips
+        if not strips:
+            self.report({'ERROR'}, "No strips selected")
+            return {'CANCELLED'}
+        for strip in strips:
             for animated_property in _animated_properties_get(strip):
                 data_path = strip.path_from_id() + "." + animated_property
                 curve = fcurve_map.get(data_path)
@@ -211,12 +209,10 @@ class SequencerFadesAdd(Operator):
 
     @classmethod
     def poll(cls, context):
-        sequencer_scene = context.sequencer_scene
-        if not sequencer_scene:
+        scene = context.sequencer_scene
+        if not scene or not scene.sequence_editor:
             return False
-        # Can't use context.selected_strips as it can have an impact on performances
-        strip = context.active_strip
-        return strip is not None
+        return True
 
     def execute(self, context):
         from math import floor
@@ -238,13 +234,13 @@ class SequencerFadesAdd(Operator):
         if self.type in {'CURSOR_TO', 'CURSOR_FROM'}:
             strips = [
                 strip for strip in strips
-                if strip.frame_final_start < scene.frame_current < strip.frame_final_end
+                if strip.left_handle < scene.frame_current < strip.right_handle
             ]
             if not strips:
                 self.report({'ERROR'}, "Current frame not within strip framerange")
                 return {'CANCELLED'}
 
-        max_duration = min(strips, key=lambda strip: strip.frame_final_duration).frame_final_duration
+        max_duration = min(strips, key=lambda strip: strip.duration).duration
         max_duration = floor(max_duration / 2.0) if self.type == 'IN_OUT' else max_duration
 
         faded_strips = []
@@ -271,16 +267,16 @@ class SequencerFadesAdd(Operator):
         frame_current = scene.frame_current
         duration = 0.0
         if self.type == 'CURSOR_TO':
-            duration = abs(frame_current - strip.frame_final_start)
+            duration = abs(frame_current - strip.left_handle)
         elif self.type == 'CURSOR_FROM':
-            duration = abs(strip.frame_final_end - frame_current)
+            duration = abs(strip.right_handle - frame_current)
         else:
             duration = calculate_duration_frames(scene, self.duration_seconds)
         return max(1, duration)
 
     def is_long_enough(self, strip, duration=0.0):
         minimum_duration = duration * 2 if self.type == 'IN_OUT' else duration
-        return strip.frame_final_duration >= minimum_duration
+        return strip.duration >= minimum_duration
 
     def calculate_fades(self, strip, fade_fcurve, animated_property, duration):
         """
@@ -356,11 +352,11 @@ class Fade:
         self.max_value = self.calculate_max_value(strip, fade_fcurve)
 
         if ty == 'IN':
-            self.start = Vector((strip.frame_final_start, 0.0))
-            self.end = Vector((strip.frame_final_start + self.duration, self.max_value))
+            self.start = Vector((strip.left_handle, 0.0))
+            self.end = Vector((strip.left_handle + self.duration, self.max_value))
         elif ty == 'OUT':
-            self.start = Vector((strip.frame_final_end - self.duration, self.max_value))
-            self.end = Vector((strip.frame_final_end, 0.0))
+            self.start = Vector((strip.right_handle - self.duration, self.max_value))
+            self.end = Vector((strip.right_handle, 0.0))
 
     def calculate_max_value(self, strip, fade_fcurve):
         """
@@ -373,10 +369,10 @@ class Fade:
             max_value = getattr(strip, self.animated_property, 1.0)
         else:
             if self.type == 'IN':
-                fade_end = strip.frame_final_start + self.duration
+                fade_end = strip.left_handle + self.duration
                 keyframes = (k for k in fade_fcurve.keyframe_points if k.co[0] >= fade_end)
             if self.type == 'OUT':
-                fade_start = strip.frame_final_end - self.duration
+                fade_start = strip.right_handle - self.duration
                 keyframes = (k for k in reversed(fade_fcurve.keyframe_points) if k.co[0] <= fade_start)
             try:
                 max_value = next(keyframes).co[1]
@@ -398,7 +394,7 @@ class SequencerFileHandlerBase:
     def poll_drop(cls, context):
         return (
             (context.region is not None) and
-            (context.region.type == 'WINDOW') and
+            (context.region.type in {'WINDOW', 'PREVIEW'}) and
             (context.area is not None) and
             (context.area.ui_type == 'SEQUENCE_EDITOR')
         )
@@ -425,6 +421,13 @@ class SEQUENCER_FH_sound_strip(FileHandler, SequencerFileHandlerBase):
     bl_file_extensions = ";".join(bpy.path.extensions_audio)
 
 
+class SEQUENCER_FH_text_strip(FileHandler, SequencerFileHandlerBase):
+    bl_idname = "SEQUENCER_FH_text_strip"
+    bl_label = "Text strip"
+    bl_import_operator = "SEQUENCER_OT_text_strip_add"
+    bl_file_extensions = ".txt"
+
+
 classes = (
     SequencerCrossfadeSounds,
     SequencerSplitMulticam,
@@ -435,4 +438,5 @@ classes = (
     SEQUENCER_FH_image_strip,
     SEQUENCER_FH_movie_strip,
     SEQUENCER_FH_sound_strip,
+    SEQUENCER_FH_text_strip,
 )

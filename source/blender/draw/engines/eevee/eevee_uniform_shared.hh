@@ -2,7 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/**
+/** \file
+ * \ingroup eevee
+ *
  * Shared code between host and client code-bases.
  */
 
@@ -33,7 +35,7 @@ enum LightingType : uint32_t {
   LIGHT_TRANSLUCENT_WITH_THICKNESS = 4u,
 };
 
-struct [[host_shared]] ShadowSceneData {
+struct ShadowSceneData {
   /* Number of shadow rays to shoot for each light. */
   int ray_count;
   /* Number of shadow samples to take for each shadow ray. */
@@ -42,29 +44,41 @@ struct [[host_shared]] ShadowSceneData {
   float film_pixel_radius;
   /* Global switch for jittered shadows. */
   bool32_t use_jitter;
+  /* Output atomic counter instead of depth. */
+  bool32_t use_debug_cost;
+  int _pad0;
+  int _pad1;
+  int _pad2;
+};
+
+struct SceneData {
+  float time;
+  float frame;
+  uint _pad0;
+  uint _pad1;
 };
 
 /* Light Clamping. */
-struct [[host_shared]] ClampData {
+struct ClampData {
   float sun_threshold;
   float surface_direct;
   float surface_indirect;
   float volume_direct;
   float volume_indirect;
-  float _pad0;
-  float _pad1;
-  float _pad2;
+  float direct_scale;
+  float indirect_scale;
+  int _pad0;
 };
 
 /* Emulation of the light path node. */
 enum RayPipelineType : uint32_t {
-  RAY_TYPE_CAMERA = 0u,
-  RAY_TYPE_SHADOW = 1u,
-  RAY_TYPE_DIFFUSE = 2u,
-  RAY_TYPE_GLOSSY = 3u,
+  RAY_TYPE_CAMERA,
+  RAY_TYPE_SHADOW,
+  RAY_TYPE_DIFFUSE,
+  RAY_TYPE_GLOSSY,
 };
 
-struct [[host_shared]] PipelineInfoData {
+struct PipelineInfoData {
   float alpha_hash_scale;
   enum RayPipelineType ray_type;
   /* True if the main camera view has inverted handedness.
@@ -77,30 +91,31 @@ struct [[host_shared]] PipelineInfoData {
   int gbuffer_additional_data_layer_id;
   /* Use monochromatic transmittance for the forward pipeline. */
   bool32_t use_monochromatic_transmittance;
-  bool32_t _pad0;
+  /* True if the pipeline can use the raycast node.
+   * The value is valid only if `MAT_RAYCAST` is defined. */
+  bool32_t can_raycast;
   bool32_t _pad1;
   bool32_t _pad2;
 };
 
 /* Combines data from several modules to avoid wasting binding slots. */
-struct [[host_shared]] UniformData {
+struct UniformData {
   struct AOData ao;
   struct CameraData camera;
   struct ClampData clamp;
   struct FilmData film;
   struct HiZData hiz;
-  struct RayTraceData raytrace;
   struct RenderBuffersInfoData render_pass;
   struct ShadowSceneData shadow;
-  struct SubsurfaceData subsurface;
   struct VolumesInfoData volumes;
-  struct PipelineInfoData pipeline;
+  struct SceneData scene;
 };
 
 /**
  * World space clip plane equation. Used to render planar light-probes.
- * Moved here to avoid dependencies to light-probe just for this. */
-struct [[host_shared]] ClipPlaneData {
+ * Moved here to avoid dependencies to light-probe just for this.
+ */
+struct ClipPlaneData {
   float4 plane;
 };
 

@@ -40,8 +40,6 @@ if(WIN32)
     src/blendthumb_win32_dll.cc
   )
 
-  add_definitions(-DNOMINMAX)
-
   add_library(BlendThumb SHARED ${SRC} ${SRC_WIN32})
 
   setup_platform_linker_flags(BlendThumb)
@@ -81,10 +79,10 @@ elseif(APPLE)
     # Prevent Xcode from overwriting the signature.
     XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY ""
   )
-  # CMake needs the target defined in the same file as add_custom_command.
-  # It needs to be code-signed (ad-hoc in this case)
-  # even on developer machine to generate thumbnails.
-  # Command taken from XCode build process.
+  # The app extension needs to be ad-hoc signed with custom entitlements to be able to generate
+  # thumbnails. Skip the linker's ad-hoc signature so `codesign` can apply the entitlements without
+  # printing a "replacing existing signature" message.
+  target_link_options(blender-thumbnailer PRIVATE "LINKER:-no_adhoc_codesign")
   add_custom_command(
     TARGET blender-thumbnailer POST_BUILD
     COMMAND codesign --deep --force --sign -
@@ -103,7 +101,5 @@ elseif(UNIX)
   setup_platform_linker_flags(blender-thumbnailer)
   setup_platform_linker_libs(blender-thumbnailer)
   target_link_libraries(blender-thumbnailer PRIVATE bf_blenlib bf_blenloader_core)
-  if(DEFINED PTHREADS_LIBRARIES)
-    target_link_libraries(blender-thumbnailer PRIVATE ${PTHREADS_LIBRARIES})
-  endif()
+  target_link_libraries(blender-thumbnailer PRIVATE bf::dependencies::pthreads)
 endif()

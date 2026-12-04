@@ -29,6 +29,20 @@ def object_shader_nodes_poll(context):
             snode.shader_type == 'OBJECT')
 
 
+# only show nodes working in object material node trees
+def object_material_shader_nodes_poll(context):
+    owner = context.space_data.id_from
+    return (object_shader_nodes_poll(context) and
+            (owner is None or owner.type != 'LIGHT'))
+
+
+# only show nodes working in object light node trees
+def object_light_shader_nodes_poll(context):
+    owner = context.space_data.id_from
+    return (object_shader_nodes_poll(context) and
+            (owner is None or owner.type == 'LIGHT'))
+
+
 def cycles_shader_nodes_poll(context):
     return context.engine == 'CYCLES'
 
@@ -53,20 +67,22 @@ class NODE_MT_shader_node_input_base(node_add_menu.NodeMenu):
     def draw(self, context):
         layout = self.layout
 
-        self.node_operator(layout, "ShaderNodeAmbientOcclusion")
+        self.draw_menu(layout, "Input/Constant")
+        layout.separator()
+        self.node_operator(layout, "ShaderNodeAmbientOcclusion", poll=object_material_shader_nodes_poll(context))
         self.node_operator(layout, "ShaderNodeAttribute")
-        self.node_operator(layout, "ShaderNodeBevel")
+        self.node_operator(layout, "ShaderNodeBevel", poll=object_material_shader_nodes_poll(context))
         self.node_operator_with_outputs(
             context, layout, "ShaderNodeCameraData",
             ["View Vector", "View Z Depth", "View Distance"],
         )
-        self.node_operator(layout, "ShaderNodeRGB")
-        self.node_operator(layout, "ShaderNodeVertexColor")
+        self.node_operator(layout, "ShaderNodeVertexColor", poll=object_material_shader_nodes_poll(context))
         self.node_operator_with_outputs(
             context, layout, "ShaderNodeHairInfo",
             ["Is Strand", "Intercept", "Length", "Thickness", "Tangent Normal", "Random"],
+            poll=object_material_shader_nodes_poll(context)
         )
-        self.node_operator(layout, "ShaderNodeFresnel")
+        self.node_operator(layout, "ShaderNodeFresnel", poll=object_material_shader_nodes_poll(context))
         self.node_operator_with_outputs(
             context,
             layout,
@@ -83,7 +99,7 @@ class NODE_MT_shader_node_input_base(node_add_menu.NodeMenu):
                 "Random Per Island",
             ],
         )
-        self.node_operator(layout, "ShaderNodeLayerWeight")
+        self.node_operator(layout, "ShaderNodeLayerWeight", poll=object_material_shader_nodes_poll(context))
         self.node_operator_with_outputs(
             context,
             layout,
@@ -106,33 +122,61 @@ class NODE_MT_shader_node_input_base(node_add_menu.NodeMenu):
                 "Portal Depth"
             ],
         )
+        self.node_operator(layout, "ShaderNodeLightEvaluation", poll=object_eevee_shader_nodes_poll(context))
+        self.node_operator(layout, "ShaderNodeLightInfo", poll=object_eevee_shader_nodes_poll(context))
         self.node_operator_with_outputs(
             context, layout, "ShaderNodeObjectInfo",
             ["Location", "Color", "Alpha", "Object Index", "Material Index", "Random"],
+            poll=object_shader_nodes_poll(context)
         )
         self.node_operator_with_outputs(
             context, layout, "ShaderNodeParticleInfo",
             ["Index", "Random", "Age", "Lifetime", "Location", "Size", "Velocity", "Angular Velocity"],
+            poll=object_material_shader_nodes_poll(context)
         )
         self.node_operator_with_outputs(
             context, layout, "ShaderNodePointInfo",
             ["Position", "Radius", "Random"],
+            poll=object_material_shader_nodes_poll(context)
         )
+        self.node_operator(layout, "ShaderNodeRaycast", poll=object_material_shader_nodes_poll(context))
+        self.node_operator_with_outputs(context, layout, "GeometryNodeInputSceneTime", ["Frame", "Seconds"])
+        self.node_operator(layout, "ShaderNodeShadowRaycast", poll=object_eevee_shader_nodes_poll(context))
         self.node_operator(layout, "ShaderNodeTangent")
         self.node_operator_with_outputs(
             context, layout, "ShaderNodeTexCoord",
-            ["Normal", "UV", "Object", "Camera", "Window", "Reflection"],
+            ["Generated", "Normal", "UV", "Object", "Camera", "Window", "Reflection"],
         )
         self.node_operator(layout, "ShaderNodeUVAlongStroke", poll=line_style_shader_nodes_poll(context))
-        self.node_operator(layout, "ShaderNodeUVMap")
-        self.node_operator(layout, "ShaderNodeValue")
+        self.node_operator(layout, "ShaderNodeUVMap", poll=object_material_shader_nodes_poll(context))
         self.node_operator_with_outputs(
             context, layout, "ShaderNodeVolumeInfo",
             ["Color", "Density", "Flame", "Temperature"],
+            poll=object_material_shader_nodes_poll(context)
         )
-        self.node_operator(layout, "ShaderNodeWireframe")
+        self.node_operator(layout, "ShaderNodeWireframe", poll=object_material_shader_nodes_poll(context))
 
         self.draw_assets_for_catalog(layout, self.bl_label)
+
+
+class NODE_MT_shader_node_input_constant_base(node_add_menu.NodeMenu):
+    bl_label = "Constant"
+    bl_translation_context = i18n_contexts.id_nodetree
+    menu_path = "Input/Constant"
+
+    def draw(self, context):
+        del context
+        layout = self.layout
+
+        self.node_operator(layout, "FunctionNodeInputBool")
+        self.node_operator(layout, "ShaderNodeRGB")
+        self.node_operator(layout, "FunctionNodeInputInt")
+        self.node_operator(layout, "FunctionNodeInputMenu")
+        self.node_operator(layout, "FunctionNodeInputString")
+        self.node_operator(layout, "ShaderNodeValue")
+        self.node_operator(layout, "FunctionNodeInputVector")
+
+        self.draw_assets_for_catalog(layout, self.menu_path)
 
 
 class NODE_MT_shader_node_output_base(node_add_menu.NodeMenu):
@@ -144,6 +188,7 @@ class NODE_MT_shader_node_output_base(node_add_menu.NodeMenu):
         self.node_operator(
             layout,
             "ShaderNodeOutputAOV",
+            poll=object_material_shader_nodes_poll(context) or world_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
@@ -158,19 +203,26 @@ class NODE_MT_shader_node_output_base(node_add_menu.NodeMenu):
         self.node_operator(
             layout,
             "ShaderNodeOutputMaterial",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeOutputWorld",
             poll=world_shader_nodes_poll(context),
         )
+        layout.separator()
+        self.node_operator(layout, "NodeEnableOutput")
+        self.node_operator_with_searchable_enum(context, layout, "GeometryNodeWarning", "warning_type")
 
         self.draw_assets_for_catalog(layout, self.bl_label)
 
 
 class NODE_MT_shader_node_shader_base(node_add_menu.NodeMenu):
     bl_label = "Shader"
+
+    @classmethod
+    def poll(cls, context):
+        return super().poll(context) and not line_style_shader_nodes_poll(context)
 
     def draw(self, context):
         layout = self.layout
@@ -194,7 +246,7 @@ class NODE_MT_shader_node_shader_base(node_add_menu.NodeMenu):
         self.node_operator(
             layout,
             "ShaderNodeBsdfDiffuse",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
@@ -203,52 +255,62 @@ class NODE_MT_shader_node_shader_base(node_add_menu.NodeMenu):
         self.node_operator(
             layout,
             "ShaderNodeBsdfGlass",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfGlossy",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfHair",
-            poll=object_not_eevee_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context) and not eevee_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeHoldout",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
+        )
+        self.node_operator(
+            layout,
+            "ShaderNodeLightAccumulation",
+            poll=object_eevee_shader_nodes_poll(context)
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfMetallic",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
+        )
+        self.node_operator(
+            layout,
+            "ShaderNodeBsdfOpenPBR",
+            poll=object_material_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfPrincipled",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfHairPrincipled",
-            poll=object_not_eevee_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context) and not eevee_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfRayPortal",
-            poll=object_not_eevee_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context) and not eevee_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfRefraction",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfSheen",
-            poll=object_not_eevee_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context) and not eevee_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
@@ -258,42 +320,43 @@ class NODE_MT_shader_node_shader_base(node_add_menu.NodeMenu):
         self.node_operator(
             layout,
             "ShaderNodeSubsurfaceScattering",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfToon",
-            poll=object_not_eevee_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context) and not eevee_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfTranslucent",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
         )
         self.node_operator(
             layout,
             "ShaderNodeBsdfTransparent",
-            poll=object_shader_nodes_poll(context),
+            poll=object_material_shader_nodes_poll(context),
         )
 
-        layout.separator()
+        if not object_light_shader_nodes_poll(context):
+            layout.separator()
 
-        self.node_operator(
-            layout,
-            "ShaderNodeVolumePrincipled"
-        )
-        self.node_operator(
-            layout,
-            "ShaderNodeVolumeAbsorption",
-        )
-        self.node_operator(
-            layout,
-            "ShaderNodeVolumeScatter",
-        )
-        self.node_operator(
-            layout,
-            "ShaderNodeVolumeCoefficients",
-        )
+            self.node_operator(
+                layout,
+                "ShaderNodeVolumePrincipled",
+            )
+            self.node_operator(
+                layout,
+                "ShaderNodeVolumeAbsorption",
+            )
+            self.node_operator(
+                layout,
+                "ShaderNodeVolumeCoefficients",
+            )
+            self.node_operator(
+                layout,
+                "ShaderNodeVolumeScatter",
+            )
 
         self.draw_assets_for_catalog(layout, self.bl_label)
 
@@ -356,6 +419,7 @@ class NODE_MT_shader_node_vector_base(node_add_menu.NodeMenu):
         layout = self.layout
 
         self.node_operator(layout, "ShaderNodeCombineXYZ")
+        self.node_operator(layout, "FunctionNodeGetVectorComponent")
         props = self.node_operator(layout, "ShaderNodeMapRange")
         ops = props.settings.add()
         ops.name = "data_type"
@@ -370,7 +434,12 @@ class NODE_MT_shader_node_vector_base(node_add_menu.NodeMenu):
         self.node_operator(layout, "ShaderNodeNormal")
         self.node_operator(layout, "ShaderNodeRadialTiling")
         self.node_operator(layout, "ShaderNodeVectorCurve")
-        self.node_operator_with_searchable_enum(context, layout, "ShaderNodeVectorMath", "operation")
+        self.node_operator_with_searchable_enum(
+            context,
+            layout,
+            "ShaderNodeVectorMath",
+            "operation",
+            defaults_callback=node_add_menu.set_vector_math_node_defaults)
         self.node_operator(layout, "ShaderNodeVectorRotate")
         self.node_operator(layout, "ShaderNodeVectorTransform")
 
@@ -384,17 +453,59 @@ class NODE_MT_shader_node_math_base(node_add_menu.NodeMenu):
     def draw(self, context):
         layout = self.layout
 
+        self.node_operator_with_searchable_enum(context, layout, "FunctionNodeBooleanMath", "operation")
         self.node_operator(layout, "ShaderNodeClamp")
         self.node_operator(layout, "ShaderNodeFloatCurve")
         self.node_operator(layout, "ShaderNodeMapRange")
-        self.node_operator_with_searchable_enum(context, layout, "ShaderNodeMath", "operation")
+        self.node_operator_with_searchable_enum(
+            context,
+            layout,
+            "FunctionNodeIntegerMath",
+            "operation",
+            defaults_callback=node_add_menu.set_int_math_node_default_props)
+        self.node_operator_with_searchable_enum(
+            context,
+            layout,
+            "ShaderNodeMath",
+            "operation",
+            defaults_callback=node_add_menu.set_math_node_default_props)
         self.node_operator(layout, "ShaderNodeMix")
+
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
+class NODE_MT_shader_node_text_base(node_add_menu.NodeMenu):
+    bl_label = "Text"
+    menu_path = "Utilities/Text"
+
+    def draw(self, context):
+        layout = self.layout
+        self.node_operator(layout, "FunctionNodeFormatString")
+        self.node_operator(layout, "FunctionNodeMatchString")
+        self.node_operator(layout, "FunctionNodeReplaceString")
+        self.node_operator(layout, "FunctionNodeReverseString")
+        self.node_operator_with_searchable_enum_socket(
+            context, layout, "FunctionNodeSetStringCase", "Case", ["Uppercase", "Lowercase"],
+        )
+        self.node_operator(layout, "FunctionNodeSliceString")
+        self.node_operator(layout, "FunctionNodeTrimString")
+        layout.separator()
+        self.node_operator(layout, "FunctionNodeFindInString")
+        self.node_operator(layout, "FunctionNodeStringLength")
+        self.node_operator(layout, "FunctionNodeStringToValue")
+        self.node_operator(layout, "FunctionNodeValueToString")
+        layout.separator()
+        self.node_operator(layout, "FunctionNodeInputSpecialCharacters")
 
         self.draw_assets_for_catalog(layout, self.menu_path)
 
 
 class NODE_MT_shader_node_displacement_base(node_add_menu.NodeMenu):
     bl_label = "Displacement"
+
+    @classmethod
+    def poll(cls, context):
+        return super().poll(context) and not line_style_shader_nodes_poll(context)
 
     def draw(self, _context):
         layout = self.layout
@@ -414,21 +525,50 @@ class NODE_MT_shader_node_utilities_base(node_add_menu.NodeMenu):
         layout = self.layout
 
         self.draw_menu(layout, "Utilities/Math")
+        self.draw_menu(layout, "Utilities/Text")
         self.draw_menu(layout, "Utilities/Vector")
         layout.separator()
+        self.draw_menu(layout, path="Utilities/Bundle")
+        self.draw_menu(layout, path="Utilities/Closure")
+        layout.separator()
+        self.node_operator(layout, "NodeImplicitConversion")
         self.repeat_zone(layout, label="Repeat")
         layout.separator()
-        self.closure_zone(layout, label="Closure")
-        self.node_operator(layout, "NodeEvaluateClosure")
-        self.node_operator(layout, "NodeCombineBundle")
-        self.node_operator(layout, "NodeSeparateBundle")
-        layout.separator()
+        self.node_operator(layout, "GeometryNodeIndexSwitch")
         self.node_operator(layout, "GeometryNodeMenuSwitch")
+        self.node_operator(layout, "GeometryNodeSwitch")
         if cycles_shader_nodes_poll(context):
             layout.separator()
             self.node_operator(layout, "ShaderNodeScript")
 
         self.draw_assets_for_catalog(layout, self.bl_label)
+
+
+class NODE_MT_category_utilities_bundle_base(node_add_menu.NodeMenu):
+    bl_label = "Bundle"
+    menu_path = "Utilities/Bundle"
+
+    def draw(self, _context):
+        layout = self.layout
+
+        self.node_operator(layout, "NodeCombineBundle")
+        self.node_operator(layout, "NodeJoinBundle")
+        self.node_operator(layout, "NodeSeparateBundle")
+
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
+class NODE_MT_category_utilities_closure_base(node_add_menu.NodeMenu):
+    bl_label = "Closure"
+    menu_path = "Utilities/Closure"
+
+    def draw(self, _context):
+        layout = self.layout
+
+        self.closure_zone(layout, label="Closure")
+        self.node_operator(layout, "NodeEvaluateClosure")
+
+        self.draw_assets_for_catalog(layout, self.menu_path)
 
 
 class NODE_MT_shader_node_all_base(node_add_menu.NodeMenu):
@@ -462,6 +602,7 @@ class NODE_MT_shader_node_all_base(node_add_menu.NodeMenu):
 add_menus = {
     # menu `bl_idname`: base-class.
     "NODE_MT_category_shader_input": NODE_MT_shader_node_input_base,
+    "NODE_MT_category_shader_input_constant": NODE_MT_shader_node_input_constant_base,
     "NODE_MT_category_shader_output": NODE_MT_shader_node_output_base,
     "NODE_MT_category_shader_color": NODE_MT_shader_node_color_base,
     "NODE_MT_category_shader_shader": NODE_MT_shader_node_shader_base,
@@ -469,7 +610,10 @@ add_menus = {
     "NODE_MT_category_shader_displacement": NODE_MT_shader_node_displacement_base,
     "NODE_MT_category_shader_vector": NODE_MT_shader_node_vector_base,
     "NODE_MT_category_shader_math": NODE_MT_shader_node_math_base,
+    "NODE_MT_category_shader_text": NODE_MT_shader_node_text_base,
     "NODE_MT_category_shader_utilities": NODE_MT_shader_node_utilities_base,
+    "NODE_MT_category_shader_utilities_bundle": NODE_MT_category_utilities_bundle_base,
+    "NODE_MT_category_shader_utilities_closure": NODE_MT_category_utilities_closure_base,
     "NODE_MT_shader_node_add_all": NODE_MT_shader_node_all_base,
 }
 add_menus = node_add_menu.generate_menus(
@@ -482,6 +626,7 @@ add_menus = node_add_menu.generate_menus(
 swap_menus = {
     # menu `bl_idname`: base-class.
     "NODE_MT_shader_node_input_swap": NODE_MT_shader_node_input_base,
+    "NODE_MT_shader_node_input_constant_swap": NODE_MT_shader_node_input_constant_base,
     "NODE_MT_shader_node_output_swap": NODE_MT_shader_node_output_base,
     "NODE_MT_shader_node_color_swap": NODE_MT_shader_node_color_base,
     "NODE_MT_shader_node_shader_swap": NODE_MT_shader_node_shader_base,
@@ -489,7 +634,10 @@ swap_menus = {
     "NODE_MT_shader_node_displacement_swap": NODE_MT_shader_node_displacement_base,
     "NODE_MT_shader_node_vector_swap": NODE_MT_shader_node_vector_base,
     "NODE_MT_shader_node_math_swap": NODE_MT_shader_node_math_base,
+    "NODE_MT_shader_node_text_swap": NODE_MT_shader_node_text_base,
     "NODE_MT_shader_node_utilities_swap": NODE_MT_shader_node_utilities_base,
+    "NODE_MT_shader_node_utilities_bundle_swap": NODE_MT_category_utilities_bundle_base,
+    "NODE_MT_shader_node_utilities_closure_swap": NODE_MT_category_utilities_closure_base,
     "NODE_MT_shader_node_swap_all": NODE_MT_shader_node_all_base,
 }
 swap_menus = node_add_menu.generate_menus(

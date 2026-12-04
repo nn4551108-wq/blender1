@@ -7,9 +7,8 @@
  */
 
 #ifdef _MSC_VER
-/* This needs to be included first to prevent ffmpegs headers adding defines for various math
+/* This needs to be included first to prevent FFmpeg's headers adding defines for various math
  * constants leading to duplicate definitions. */
-#  define _USE_MATH_DEFINES
 #  include <cmath>
 #endif
 
@@ -18,23 +17,23 @@
 
 #ifdef WITH_FFMPEG
 
+#  include <algorithm>
+#  include <climits>
+#  include <cmath>
 #  include <cstdio>
 #  include <cstring>
 
-#  ifdef WITH_AUDASPACE
-#    include <AUD_Device.h>
-#    include <AUD_Special.h>
-#  endif
-
 #  include "DNA_scene_types.h"
 
-#  include "BLI_string.h"
-#  include "BLI_utildefines.h"
+#  include "BLI_string.hh"
+#  include "BLI_utildefines.hh"
 
 #  include "BKE_report.hh"
 #  include "BKE_sound.hh"
 
 #  include "CLG_log.h"
+
+namespace blender {
 
 static CLG_LogRef LOG = {"video.write"};
 
@@ -46,26 +45,23 @@ static bool request_float_audio_buffer(int codec_id)
 
 #  ifdef WITH_AUDASPACE
 
-static int write_audio_frame(MovieWriter *context)
+static int write_audio_frame(MovieWriter *context, const int state_frame)
 {
   AVFrame *frame = nullptr;
   AVCodecContext *c = context->audio_codec;
 
-  AUD_Device_read(
-      context->audio_mixdown_device, context->audio_input_buffer, context->audio_input_samples);
+  BKE_sound_recording_mixdown_read(*context->audio_recording,
+                                   context->audio_mixdown_sample,
+                                   state_frame,
+                                   context->audio_input_buffer,
+                                   context->audio_input_samples);
 
   frame = av_frame_alloc();
   frame->pts = context->audio_time / av_q2d(c->time_base);
   frame->nb_samples = context->audio_input_samples;
   frame->format = c->sample_fmt;
-#    ifdef FFMPEG_USE_OLD_CHANNEL_VARS
-  frame->channels = c->channels;
-  frame->channel_layout = c->channel_layout;
-  const int num_channels = c->channels;
-#    else
   av_channel_layout_copy(&frame->ch_layout, &c->ch_layout);
   const int num_channels = c->ch_layout.nb_channels;
-#    endif
 
   if (context->audio_deinterleave) {
     int channel, i;
@@ -121,9 +117,6 @@ static int write_audio_frame(MovieWriter *context)
 
     pkt->stream_index = context->audio_stream->index;
     av_packet_rescale_ts(pkt, c->time_base, context->audio_stream->time_base);
-#    ifdef FFMPEG_USE_DURATION_WORKAROUND
-    my_guess_pkt_duration(context->outfile, context->audio_stream, pkt);
-#    endif
 
     pkt->flags |= AV_PKT_FLAG_KEY;
 
@@ -155,28 +148,24 @@ bool movie_audio_open(MovieWriter *context,
   if (context->audio_stream) {
     AVCodecContext *c = context->audio_codec;
 
-    AUD_DeviceSpecs specs;
-#    ifdef FFMPEG_USE_OLD_CHANNEL_VARS
-    specs.channels = AUD_Channels(c->channels);
-#    else
-    specs.channels = AUD_Channels(c->ch_layout.nb_channels);
-#    endif
+    aud::DeviceSpecs specs;
+    specs.channels = aud::Channels(c->ch_layout.nb_channels);
 
     switch (av_get_packed_sample_fmt(c->sample_fmt)) {
       case AV_SAMPLE_FMT_U8:
-        specs.format = AUD_FORMAT_U8;
+        specs.format = aud::FORMAT_U8;
         break;
       case AV_SAMPLE_FMT_S16:
-        specs.format = AUD_FORMAT_S16;
+        specs.format = aud::FORMAT_S16;
         break;
       case AV_SAMPLE_FMT_S32:
-        specs.format = AUD_FORMAT_S32;
+        specs.format = aud::FORMAT_S32;
         break;
       case AV_SAMPLE_FMT_FLT:
-        specs.format = AUD_FORMAT_FLOAT32;
+        specs.format = aud::FORMAT_FLOAT32;
         break;
       case AV_SAMPLE_FMT_DBL:
-        specs.format = AUD_FORMAT_FLOAT64;
+        specs.format = aud::FORMAT_FLOAT64;
         break;
       default:
         BKE_report(reports, RPT_ERROR, "Audio sample format unsupported");
@@ -186,7 +175,19 @@ bool movie_audio_open(MovieWriter *context,
 
     specs.rate = mixrate;
     if (success) {
-      context->audio_mixdown_device = BKE_sound_mixdown(scene, specs, start_frame, volume);
+      context->audio_recording = BKE_sound_recording_ensure(scene);
+      context->audio_start_frame = start_frame;
+      /* The same sample that the mixdown seeks to. */
+      context->audio_mixdown_fps = scene->frames_per_second();
+      context->audio_mixdown_rate = mixrate;
+      context->audio_mixdown_sample = std::max(
+          int64_t(double(start_frame) / context->audio_mixdown_fps * mixrate), int64_t(0));
+      BKE_sound_recording_mixdown_open(*context->audio_recording,
+                                       scene,
+                                       specs,
+                                       start_frame,
+                                       volume,
+                                       context->audio_mixdown_sample);
     }
   }
 #  else
@@ -198,11 +199,9 @@ bool movie_audio_open(MovieWriter *context,
 void movie_audio_close(MovieWriter *context, bool is_autosplit)
 {
 #  ifdef WITH_AUDASPACE
-  if (!is_autosplit) {
-    if (context->audio_mixdown_device) {
-      AUD_Device_free(context->audio_mixdown_device);
-      context->audio_mixdown_device = nullptr;
-    }
+  if (!is_autosplit && context->audio_recording) {
+    BKE_sound_recording_mixdown_close(*context->audio_recording, context->audio_mixdown_sample);
+    context->audio_recording.reset();
   }
 #  else
   UNUSED_VARS(context, is_autosplit);
@@ -214,8 +213,7 @@ AVStream *alloc_audio_stream(MovieWriter *context,
                              int audio_channels,
                              AVCodecID codec_id,
                              AVFormatContext *of,
-                             char *error,
-                             int error_size,
+                             MutableCStr error,
                              ReportList *reports)
 {
   AVStream *st;
@@ -337,12 +335,7 @@ AVStream *alloc_audio_stream(MovieWriter *context,
   c->bit_rate = context->ffmpeg_audio_bitrate * 1000;
   c->sample_fmt = AV_SAMPLE_FMT_S16;
 
-#  ifdef FFMPEG_USE_OLD_CHANNEL_VARS
-  c->channels = audio_channels;
-  c->channel_layout = channel_layout_mask;
-#  else
   av_channel_layout_from_mask(&c->ch_layout, channel_layout_mask);
-#  endif
 
   if (request_float_audio_buffer(codec_id)) {
     /* mainly for AAC codec which is experimental */
@@ -395,7 +388,7 @@ AVStream *alloc_audio_stream(MovieWriter *context,
     char error_str[AV_ERROR_MAX_STRING_SIZE];
     av_make_error_string(error_str, AV_ERROR_MAX_STRING_SIZE, ret);
     CLOG_ERROR(&LOG, "Couldn't initialize audio codec: %s", error_str);
-    BLI_strncpy(error, ffmpeg_last_error(), error_size);
+    STRNCPY(error, ffmpeg_last_error());
     avcodec_free_context(&c);
     context->audio_codec = nullptr;
     return nullptr;
@@ -409,7 +402,7 @@ AVStream *alloc_audio_stream(MovieWriter *context,
   if (c->codec->capabilities & AV_CODEC_CAP_VARIABLE_FRAME_SIZE) {
     /* If the audio format has a variable frame size, default to 1024.
      * This is because we won't try to encode any variable frame size.
-     * 1024 seems to be a good compromize between size and speed.
+     * 1024 seems to be a good compromise between size and speed.
      */
     context->audio_input_samples = 1024;
   }
@@ -435,21 +428,62 @@ AVStream *alloc_audio_stream(MovieWriter *context,
   return st;
 }
 
-void write_audio_frames(MovieWriter *context, double to_pts)
+#  ifdef WITH_AUDASPACE
+/* Whether reading the next audio frame only depends on animation up to the given frame, and on
+ * recorded values of Scenes used by Scene strips. */
+static bool audio_frame_is_final(const MovieWriter *context, const int frame_final)
+{
+  if (frame_final == INT_MAX) {
+    return true;
+  }
+  const int64_t last_sample = context->audio_mixdown_sample + context->audio_input_samples - 1;
+  const double last_frame = double(last_sample) / context->audio_mixdown_rate *
+                            context->audio_mixdown_fps;
+  /* The audio is read in parts that are split at frame boundaries, each part reads animation at
+   * its start, which is not after the last sample. Rounding up covers the single precision frame
+   * computation of the audio reader. */
+  return std::ceil(last_frame) + SOUND_ANIMATION_FRAMES_AHEAD <= frame_final &&
+         BKE_sound_recording_references_recorded(
+             *context->audio_recording, double(last_sample + 1) / context->audio_mixdown_rate);
+}
+
+/* The frame after whose evaluation the next audio frame used to be written, before writing waited
+ * for later frames. Audio state that isn't animated is applied as it was at that frame. */
+static int audio_frame_state_frame(const MovieWriter *context)
+{
+  const double fps = context->audio_mixdown_fps;
+  int64_t frame = std::max(int64_t(context->audio_time_total * fps) - 1, int64_t(0));
+  while (context->audio_time_total >= (frame + 1) / fps) {
+    frame++;
+  }
+  return int(std::min(context->audio_start_frame + frame, int64_t(INT_MAX)));
+}
+#  endif
+
+void write_audio_frames(MovieWriter *context, double to_pts, int frame_final)
 {
 #  ifdef WITH_AUDASPACE
   AVCodecContext *c = context->audio_codec;
 
   while (context->audio_stream) {
-    if ((context->audio_time_total >= to_pts) || !write_audio_frame(context)) {
+    if (context->audio_time_total >= to_pts) {
       break;
     }
+    std::unique_lock lock = BKE_sound_recording_lock(*context->audio_recording);
+    if (!audio_frame_is_final(context, frame_final) ||
+        !write_audio_frame(context, audio_frame_state_frame(context)))
+    {
+      break;
+    }
+    context->audio_mixdown_sample += context->audio_input_samples;
     context->audio_time_total += double(context->audio_input_samples) / double(c->sample_rate);
     context->audio_time += double(context->audio_input_samples) / double(c->sample_rate);
   }
 #  else
-  UNUSED_VARS(context, to_pts);
+  UNUSED_VARS(context, to_pts, frame_final);
 #  endif
 }
+
+}  // namespace blender
 
 #endif /* WITH_FFMPEG */

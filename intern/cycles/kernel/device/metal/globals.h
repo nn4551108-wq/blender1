@@ -10,15 +10,15 @@
 #include "kernel/util/profiler.h"
 
 #include "util/color.h"
-#include "util/texture.h"
+#include "util/types_image.h"
 
 CCL_NAMESPACE_BEGIN
 
 struct KernelParamsMetal {
 
-#define KERNEL_DATA_ARRAY(type, name) ccl_global const type *name;
+#define KERNEL_DATA_ARRAY(type, name) const ccl_global type *name;
+#define KERNEL_DATA_ARRAY_WRITABLE(type, name) ccl_global type *name;
 #include "kernel/data_arrays.h"
-#undef KERNEL_DATA_ARRAY
 
   const IntegratorStateGPU integrator_state;
   const KernelData data;

@@ -8,7 +8,7 @@
 
 #include "BKE_action.hh"
 
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "DNA_action_types.h"
 #include "DNA_anim_types.h"
@@ -19,7 +19,7 @@
 namespace blender::bke {
 
 void BKE_action_find_fcurves_with_bones(bAction *action,
-                                        const blender::animrig::slot_handle_t slot_handle,
+                                        const animrig::slot_handle_t slot_handle,
                                         FoundFCurveCallback callback)
 {
   auto const_callback = [&](const FCurve *fcurve, const char *bone_name) {
@@ -30,12 +30,12 @@ void BKE_action_find_fcurves_with_bones(bAction *action,
 }
 
 void BKE_action_find_fcurves_with_bones(const bAction *action,
-                                        const blender::animrig::slot_handle_t slot_handle,
+                                        const animrig::slot_handle_t slot_handle,
                                         FoundFCurveCallbackConst callback)
 {
-  for (const FCurve *fcu : animrig::legacy::fcurves_for_action_slot(action, slot_handle)) {
+  for (const FCurve *fcu : animrig::fcurves_for_action_slot(action->wrap(), slot_handle)) {
     char bone_name[MAXBONENAME];
-    if (!BLI_str_quoted_substr(fcu->rna_path, "pose.bones[", bone_name, sizeof(bone_name))) {
+    if (!BLI_str_quoted_substr(fcu->rna_path().c_str(), "pose.bones[", bone_name)) {
       continue;
     }
     callback(fcu, bone_name);

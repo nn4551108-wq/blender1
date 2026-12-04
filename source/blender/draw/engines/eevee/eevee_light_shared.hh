@@ -2,7 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/**
+/** \file
+ * \ingroup eevee
+ *
  * Shared code between host and client code-bases.
  */
 
@@ -12,7 +14,7 @@
 #include "eevee_transform.hh"
 
 #ifndef GPU_SHADER
-#  include "BLI_math_bits.h"
+#  include "BLI_math_bits.hh"
 
 namespace blender::eevee {
 #endif
@@ -46,6 +48,13 @@ enum eLightType : uint32_t {
   /* Area light. */
   LIGHT_RECT = 20u,
   LIGHT_ELLIPSE = 21u
+};
+
+enum LightFlag : uint32_t {
+  /* True if the light shape should be invisible to camera rays. */
+  LIGHT_CAMERA_HIDDEN = 1u << 0u,
+  /* True if the light uses jittered soft shadows. */
+  LIGHT_USE_SHADOW_JITTER = 1u << 1u,
 };
 
 static inline bool is_area_light(eLightType type)
@@ -83,12 +92,9 @@ static inline bool is_local_light(eLightType type)
   return type >= LIGHT_OMNI_SPHERE;
 }
 
-/* Untyped local light data. Gets reinterpreted to LightSpotData and LightAreaData.
- * Allow access to local light common data without casting. */
-struct [[host_shared]] LightLocalData {
+struct LightLocalCommon {
   /** Shift to apply to the light origin to get the shadow projection origin. In light space. */
   packed_float3 shadow_position;
-  float _pad0;
   /** Radius of the light for shadow ray casting. Simple scaling factor for rectangle lights. */
   float shadow_radius;
   /** Radius of the light for shading. Bounding radius for rectangle lights. */
@@ -98,9 +104,16 @@ struct [[host_shared]] LightLocalData {
   /** Influence radius (inverted and squared) adjusted for Surface Volume power. */
   float influence_radius_invsqr_surface;
   float influence_radius_invsqr_volume;
-  /** Number of allocated tilemap for this local light. */
-  int tilemaps_count;
+};
 
+/* Untyped local light data. Gets reinterpreted to LightSpotData and LightAreaData.
+ * Allow access to local light common data without casting. */
+struct LightLocalData {
+  struct LightLocalCommon local;
+
+  /** Number of allocated tilemap for this local light. */
+  int tilemaps_count; /* Leaked from LightLocalCommon because of alignment. */
+  float _pad0;
   float _pad1;
   float _pad2;
 
@@ -110,22 +123,12 @@ struct [[host_shared]] LightLocalData {
 };
 
 /* Despite the name, is also used for omni light. */
-struct [[host_shared]] LightSpotData {
-  /** Shift to apply to the light origin to get the shadow projection origin. In light space. */
-  packed_float3 shadow_position;
-  float _pad0;
-  /** Radius of the light for shadow ray casting. Simple scaling factor for rectangle lights. */
-  float shadow_radius;
-  /** Radius of the light for shading. Bounding radius for rectangle lights. */
-  float shape_radius;
-  /** Maximum influence radius. Used for culling. Equal to clip far distance. */
-  float influence_radius_max;
-  /** Influence radius (inverted and squared) adjusted for Surface Volume power. */
-  float influence_radius_invsqr_surface;
-  float influence_radius_invsqr_volume;
-  /** Number of allocated tilemap for this local light. */
-  int tilemaps_count;
+struct LightSpotData {
+  struct LightLocalCommon local;
 
+  /** Number of allocated tilemap for this local light. */
+  int tilemaps_count; /* Leaked from LightLocalCommon because of alignment. */
+  float _pad0;
   float _pad1;
   /** Scale and bias to spot equation parameter. Used for adjusting the falloff. */
   float spot_mul;
@@ -137,24 +140,14 @@ struct [[host_shared]] LightSpotData {
   float spot_bias;
 };
 
-struct [[host_shared]] LightAreaData {
-  /** Shift to apply to the light origin to get the shadow projection origin. In light space. */
-  packed_float3 shadow_position;
-  float _pad0;
-  /** Radius of the light for shadow ray casting. Simple scaling factor for rectangle lights. */
-  float shadow_radius;
-  /** Radius of the light for shading. Bounding radius for rectangle lights. */
-  float shape_radius;
-  /** Maximum influence radius. Used for culling. Equal to clip far distance. */
-  float influence_radius_max;
-  /** Influence radius (inverted and squared) adjusted for Surface Volume power. */
-  float influence_radius_invsqr_surface;
-  float influence_radius_invsqr_volume;
-  /** Number of allocated tilemap for this local light. */
-  int tilemaps_count;
+struct LightAreaData {
+  struct LightLocalCommon local;
 
+  /** Number of allocated tilemap for this local light. */
+  int tilemaps_count; /* Leaked from LightLocalCommon because of alignment. */
+  float _pad0;
+  float _pad1;
   float _pad2;
-  float _pad3;
 
   /** Shape size. */
   float2 size;
@@ -163,7 +156,7 @@ struct [[host_shared]] LightAreaData {
   float _pad6;
 };
 
-struct [[host_shared]] LightSunData {
+struct LightSunData {
   /* Sun direction for shading. Use object_to_world for getting into shadow space. */
   packed_float3 direction;
   /* Radius of the sun disk, one unit away from a shading point. */
@@ -176,7 +169,7 @@ struct [[host_shared]] LightSunData {
 
   /** Angle covered by the light shape for shadow ray casting. */
   float shadow_angle;
-  float _pad5;
+  float shadow_angle_cos;
   float _pad3;
   float _pad4;
 
@@ -187,7 +180,7 @@ struct [[host_shared]] LightSunData {
   int clipmap_lod_max;
 };
 
-struct [[host_shared]] LightData {
+struct LightData {
   /**
    * Normalized object to world matrix. Stored transposed for compactness.
    * Used for shading and shadowing local lights, or shadowing sun lights.
@@ -196,7 +189,14 @@ struct [[host_shared]] LightData {
   struct Transform object_to_world;
 
   /** Power depending on shader type. Referenced by LightingType. */
-  float4 power;
+  float4 power_factor;
+  float shape_power;
+  float point_power;
+
+  uint resource_id;
+
+  enum LightFlag flags;
+
   /** Light Color. */
   packed_float3 color;
   /** Light Type. */
@@ -215,73 +215,66 @@ struct [[host_shared]] LightData {
   float lod_bias;
   /* Shadow Map resolution maximum resolution. */
   float lod_min;
-  /* True if the light uses jittered soft shadows. */
-  bool32_t shadow_jitter;
-  float _pad2;
   uint2 light_set_membership;
-  /** Used by shadow sync. */
-  /* TODO(fclem): this should be part of #eevee::Light struct. But for some reason it gets cleared
-   * to zero after each sync cycle. */
-  uint2 shadow_set_membership;
 
   union {
-    union_t<struct LightLocalData> local;
-    union_t<struct LightSpotData> spot;
-    union_t<struct LightAreaData> area;
-    union_t<struct LightSunData> sun;
+    LightLocalData local;
+    LightSpotData spot;
+    LightAreaData area;
+    LightSunData sun;
   };
+
+  float3 x_axis() const
+  {
+    return object_to_world.x_axis();
+  }
+  float3 y_axis() const
+  {
+    return object_to_world.y_axis();
+  }
+  float3 z_axis() const
+  {
+    return object_to_world.z_axis();
+  }
+  float3 position() const
+  {
+    return object_to_world.location();
+  }
+
+  int tilemap_max_get() const
+  {
+    /* This is not something we need in performance critical code. */
+    if (is_sun_light(this->type)) {
+      return this->tilemap_index + (this->sun.clipmap_lod_max - this->sun.clipmap_lod_min);
+    }
+    return this->tilemap_index + this->local.tilemaps_count - 1;
+  }
+
+  /* Return the number of tilemap needed for a local light. */
+  int local_tilemap_count() const
+  {
+    if (is_spot_light(this->type)) {
+      return (this->spot.spot_tan > tanf(EEVEE_PI / 4.0f)) ? 5 : 1;
+    }
+    if (is_area_light(this->type)) {
+      return 5;
+    }
+    return 6;
+  }
 };
-
-static inline float3 light_x_axis(LightData light)
-{
-  return transform_x_axis(light.object_to_world);
-}
-static inline float3 light_y_axis(LightData light)
-{
-  return transform_y_axis(light.object_to_world);
-}
-static inline float3 light_z_axis(LightData light)
-{
-  return transform_z_axis(light.object_to_world);
-}
-static inline float3 light_position_get(LightData light)
-{
-  return transform_location(light.object_to_world);
-}
-
-static inline int light_tilemap_max_get(LightData light)
-{
-  /* This is not something we need in performance critical code. */
-  if (is_sun_light(light.type)) {
-    return light.tilemap_index + (light.sun().clipmap_lod_max - light.sun().clipmap_lod_min);
-  }
-  return light.tilemap_index + light.local().tilemaps_count - 1;
-}
-
-/* Return the number of tilemap needed for a local light. */
-static inline int light_local_tilemap_count(LightData light)
-{
-  if (is_spot_light(light.type)) {
-    return (light.spot().spot_tan > tanf(EEVEE_PI / 4.0)) ? 5 : 1;
-  }
-  if (is_area_light(light.type)) {
-    return 5;
-  }
-  return 6;
-}
 
 /* -------------------------------------------------------------------- */
 /** \name Light Culling
  * \{ */
 
 /* Number of items we can cull. Limited by how we store CullingZBin. */
-#define CULLING_MAX_ITEM 65536
+static constexpr int CULLING_MAX_ITEM = 65536;
 /* Fine grained subdivision in the Z direction. Limited by the LDS in z-binning compute shader. */
-#define CULLING_ZBIN_COUNT 4096
+static constexpr int CULLING_ZBIN_COUNT = 4096;
 /* Max tile map resolution per axes. */
-#define CULLING_TILE_RES 16
+static constexpr int CULLING_TILE_RES = 16;
 
-struct [[host_shared]] LightCullingData {
+struct LightCullingData {
   /** Scale applied to tile pixel coordinates to get target UV coordinate. */
   float2 tile_to_uv_fac;
   /** Scale and bias applied to linear Z to get zbin. */

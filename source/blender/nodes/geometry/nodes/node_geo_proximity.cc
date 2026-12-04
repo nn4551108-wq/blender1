@@ -2,11 +2,13 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include "BLI_math_vector.hh"
 #include "BLI_task.hh"
 
-#include "BKE_bvhutils.hh"
+#include "BKE_bvh.hh"
 #include "BKE_geometry_set.hh"
 #include "BKE_mesh.hh"
+#include "BKE_pointcloud.hh"
 
 #include "DNA_pointcloud_types.h"
 
@@ -23,26 +25,33 @@ NODE_STORAGE_FUNCS(NodeGeometryProximity)
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Geometry>("Geometry", "Target")
+  b.add_input<decl::Geometry>("Geometry"_ustr, "Target"_ustr)
       .only_realized_data()
       .supported_type({GeometryComponent::Type::Mesh, GeometryComponent::Type::PointCloud})
       .description("Geometry to find the closest point on");
-  b.add_input<decl::Int>("Group ID")
+  b.add_input<decl::Int>("Group ID"_ustr)
       .hide_value()
-      .field_on_all()
+      .evaluated_geometry_field()
       .description(
           "Splits the elements of the input geometry into groups which can be sampled "
           "individually");
-  b.add_input<decl::Vector>("Sample Position", "Source Position")
-      .implicit_field(NODE_DEFAULT_INPUT_POSITION_FIELD);
-  b.add_input<decl::Int>("Sample Group ID")
-      .hide_value()
-      .supports_field()
-      .structure_type(StructureType::Dynamic);
-  b.add_output<decl::Vector>("Position").dependent_field({2, 3}).reference_pass_all();
-  b.add_output<decl::Float>("Distance").dependent_field({2, 3}).reference_pass_all();
-  b.add_output<decl::Bool>("Is Valid")
-      .dependent_field({2, 3})
+  auto &sample_position = b.add_input<decl::Vector>("Sample Position"_ustr, "Source Position"_ustr)
+                              .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
+                              .structure_type(StructureType::Dynamic);
+  auto &sample_group_id = b.add_input<decl::Int>("Sample Group ID"_ustr)
+                              .hide_value()
+                              .structure_type(StructureType::Dynamic);
+
+  const std::array<int, 2> dynamic_inputs = {sample_position.index(), sample_group_id.index()};
+  b.add_output<decl::Vector>("Position"_ustr)
+      .inferred_structure_type(dynamic_inputs)
+      .propagate_references(dynamic_inputs);
+  b.add_output<decl::Float>("Distance"_ustr)
+      .inferred_structure_type(dynamic_inputs)
+      .propagate_references(dynamic_inputs);
+  b.add_output<decl::Bool>("Is Valid"_ustr)
+      .inferred_structure_type(dynamic_inputs)
+      .propagate_references(dynamic_inputs)
       .description(
           "Whether the sampling was successful. It can fail when the sampled group is empty");
 }
@@ -54,28 +63,42 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void geo_proximity_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryProximity *node_storage = MEM_callocN<NodeGeometryProximity>(__func__);
+  NodeGeometryProximity *node_storage = MEM_new<NodeGeometryProximity>(__func__);
   node_storage->target_element = GEO_NODE_PROX_TARGET_FACES;
   node->storage = node_storage;
 }
 
 class ProximityFunction : public mf::MultiFunction {
  private:
-  struct BVHTrees {
-    bke::BVHTreeFromMesh mesh_bvh = {};
-    bke::BVHTreeFromPointCloud pointcloud_bvh = {};
+  /** A tree for every group of elements with the same ID in one geometry. */
+  struct GroupTrees {
+    /** Used as a map from group ID to the index in the trees array. */
+    VectorSet<int> ids;
+    /** Trees for groups that don't contain every element. */
+    Array<std::optional<bke::bvh::Tree>> owned_trees;
+    /** The tree of every group, either owned or the geometry's cached tree. */
+    Array<const bke::bvh::Tree *> trees;
+
+    const bke::bvh::Tree *find(const int id) const
+    {
+      const int64_t group = this->ids.index_of_try(id);
+      return group == -1 ? nullptr : this->trees[group];
+    }
   };
 
   GeometrySet target_;
+  Field<int> group_id_field_;
   GeometryNodeProximityTargetType type_;
-  Vector<BVHTrees> bvh_trees_;
-  VectorSet<int> group_indices_;
+
+  mutable CacheMutex mutex_;
+  mutable GroupTrees mesh_trees_;
+  mutable GroupTrees pointcloud_trees_;
 
  public:
   ProximityFunction(GeometrySet target,
                     GeometryNodeProximityTargetType type,
                     const Field<int> &group_id_field)
-      : target_(std::move(target)), type_(type)
+      : target_(std::move(target)), group_id_field_(std::move(group_id_field)), type_(type)
   {
     static const mf::Signature signature = []() {
       mf::Signature signature;
@@ -88,54 +111,67 @@ class ProximityFunction : public mf::MultiFunction {
       return signature;
     }();
     this->set_signature(&signature);
-
-    if (target_.has_pointcloud() && type_ == GEO_NODE_PROX_TARGET_POINTS) {
-      const PointCloud &pointcloud = *target_.get_pointcloud();
-      this->init_for_pointcloud(pointcloud, group_id_field);
-    }
-    if (target_.has_mesh()) {
-      const Mesh &mesh = *target_.get_mesh();
-      this->init_for_mesh(mesh, group_id_field);
-    }
   }
 
   ~ProximityFunction() override = default;
 
-  void init_for_pointcloud(const PointCloud &pointcloud, const Field<int> &group_id_field)
+  /**
+   * \param cached_tree: The geometry's cached tree, used when a group contains every element.
+   * \param build_tree: Build a tree for the elements in the mask.
+   */
+  static void build_group_trees(const VArray<int> &group_ids,
+                                const FunctionRef<const bke::bvh::Tree &()> cached_tree,
+                                const FunctionRef<bke::bvh::Tree(const IndexMask &)> build_tree,
+                                GroupTrees &r_trees)
   {
-    /* Compute group ids. */
-    bke::PointCloudFieldContext field_context{pointcloud};
-    FieldEvaluator field_evaluator{field_context, pointcloud.totpoint};
-    field_evaluator.add(group_id_field);
-    field_evaluator.evaluate();
-    const VArray<int> group_ids = field_evaluator.get_evaluated<int>(0);
-
     IndexMaskMemory memory;
-    Vector<IndexMask> group_masks = IndexMask::from_group_ids(group_ids, memory, group_indices_);
+    const Vector<IndexMask> group_masks = IndexMask::from_group_ids(group_ids, memory);
     const int groups_num = group_masks.size();
 
-    /* Construct BVH tree for each group. */
-    bvh_trees_.resize(groups_num);
+    r_trees.ids.reserve(groups_num);
+    for (const IndexMask &group_mask : group_masks) {
+      r_trees.ids.add_new(group_ids[group_mask.first()]);
+    }
+    r_trees.owned_trees.reinitialize(groups_num);
+    r_trees.trees.reinitialize(groups_num);
     threading::parallel_for(
         IndexRange(groups_num),
         512,
         [&](const IndexRange range) {
           for (const int group_i : range) {
             const IndexMask &group_mask = group_masks[group_i];
-            if (group_mask.is_empty()) {
-              continue;
+            if (group_mask.size() == group_ids.size()) {
+              r_trees.trees[group_i] = &cached_tree();
             }
-            bvh_trees_[group_i].pointcloud_bvh = bke::bvhtree_from_pointcloud_get(pointcloud,
-                                                                                  group_mask);
+            else {
+              r_trees.owned_trees[group_i] = build_tree(group_mask);
+              r_trees.trees[group_i] = &*r_trees.owned_trees[group_i];
+            }
           }
         },
         threading::individual_task_sizes(
-            [&](const int group_i) { return group_masks[group_i].size(); }, pointcloud.totpoint));
+            [&](const int group_i) { return group_masks[group_i].size(); }, group_ids.size()));
   }
 
-  void init_for_mesh(const Mesh &mesh, const Field<int> &group_id_field)
+  void init_for_pointcloud(const PointCloud &pointcloud, const Field<int> &group_id_field) const
   {
-    /* Compute group ids. */
+    bke::PointCloudFieldContext field_context{pointcloud};
+    FieldEvaluator field_evaluator{field_context, pointcloud.totpoint};
+    field_evaluator.add(group_id_field);
+    field_evaluator.evaluate();
+    const VArray<int> group_ids = field_evaluator.get_evaluated<int>(0);
+
+    build_group_trees(
+        group_ids,
+        [&]() -> const bke::bvh::Tree & { return pointcloud.bvh_tree(); },
+        [&](const IndexMask &mask) {
+          return bke::bvh::Tree::from_points(pointcloud.positions(), mask);
+        },
+        pointcloud_trees_);
+  }
+
+  void init_for_mesh(const Mesh &mesh, const Field<int> &group_id_field) const
+  {
     const bke::AttrDomain domain = this->get_domain_on_mesh();
     const int domain_size = mesh.attributes().domain_size(domain);
     bke::MeshFieldContext field_context{mesh, domain};
@@ -144,36 +180,33 @@ class ProximityFunction : public mf::MultiFunction {
     field_evaluator.evaluate();
     const VArray<int> group_ids = field_evaluator.get_evaluated<int>(0);
 
-    IndexMaskMemory memory;
-    Vector<IndexMask> group_masks = IndexMask::from_group_ids(group_ids, memory, group_indices_);
-    const int groups_num = group_masks.size();
-
-    /* Construct BVH tree for each group. */
-    bvh_trees_.resize(groups_num);
-    threading::parallel_for(
-        IndexRange(groups_num),
-        512,
-        [&](const IndexRange range) {
-          for (const int group_i : range) {
-            const IndexMask &group_mask = group_masks[group_i];
-            if (group_mask.is_empty()) {
-              continue;
-            }
-            switch (type_) {
-              case GEO_NODE_PROX_TARGET_POINTS:
-                bvh_trees_[group_i].mesh_bvh = bke::bvhtree_from_mesh_verts_init(mesh, group_mask);
-                break;
-              case GEO_NODE_PROX_TARGET_EDGES:
-                bvh_trees_[group_i].mesh_bvh = bke::bvhtree_from_mesh_edges_init(mesh, group_mask);
-                break;
-              case GEO_NODE_PROX_TARGET_FACES:
-                bvh_trees_[group_i].mesh_bvh = bke::bvhtree_from_mesh_tris_init(mesh, group_mask);
-                break;
-            }
-          }
-        },
-        threading::individual_task_sizes(
-            [&](const int group_i) { return group_masks[group_i].size(); }, domain_size));
+    switch (type_) {
+      case GEO_NODE_PROX_TARGET_POINTS:
+        build_group_trees(
+            group_ids,
+            [&]() -> const bke::bvh::Tree & { return mesh.bvh_verts(); },
+            [&](const IndexMask &mask) {
+              return bke::bvh::Tree::from_points(mesh.vert_positions(), mask);
+            },
+            mesh_trees_);
+        break;
+      case GEO_NODE_PROX_TARGET_EDGES:
+        build_group_trees(
+            group_ids,
+            [&]() -> const bke::bvh::Tree & { return mesh.bvh_edges(); },
+            [&](const IndexMask &mask) {
+              return bke::bvh::Tree::from_edges(mesh.vert_positions(), mesh.edges(), mask);
+            },
+            mesh_trees_);
+        break;
+      case GEO_NODE_PROX_TARGET_FACES:
+        build_group_trees(
+            group_ids,
+            [&]() -> const bke::bvh::Tree & { return mesh.bvh_tris(); },
+            [&](const IndexMask &mask) { return bke::bvh::Tree::from_tris(mesh, mask, false); },
+            mesh_trees_);
+        break;
+    }
   }
 
   bke::AttrDomain get_domain_on_mesh() const
@@ -205,8 +238,9 @@ class ProximityFunction : public mf::MultiFunction {
     mask.foreach_index([&](const int i) {
       const float3 sample_position = sample_positions[i];
       const int sample_id = sample_ids[i];
-      const int group_index = group_indices_.index_of_try(sample_id);
-      if (group_index == -1) {
+      const bke::bvh::Tree *mesh_bvh = mesh_trees_.find(sample_id);
+      const bke::bvh::Tree *pointcloud_bvh = pointcloud_trees_.find(sample_id);
+      if (!mesh_bvh && !pointcloud_bvh) {
         if (!positions.is_empty()) {
           positions[i] = float3(0, 0, 0);
         }
@@ -218,35 +252,36 @@ class ProximityFunction : public mf::MultiFunction {
         }
         return;
       }
-      const BVHTrees &trees = bvh_trees_[group_index];
-      BVHTreeNearest nearest;
       /* Take mesh and pointcloud bvh tree into account. The final result is the closer of the two.
-       * The first bvhtree query will set `nearest.dist_sq` which is then passed into the second
-       * query as a maximum distance. */
-      nearest.dist_sq = FLT_MAX;
-      if (trees.mesh_bvh.tree != nullptr) {
-        BLI_bvhtree_find_nearest(trees.mesh_bvh.tree,
-                                 sample_position,
-                                 &nearest,
-                                 trees.mesh_bvh.nearest_callback,
-                                 const_cast<bke::BVHTreeFromMesh *>(&trees.mesh_bvh));
+       * The distance from the first query is passed into the second query as a maximum distance,
+       * so that the mesh result is kept when both are the same distance away. */
+      float3 nearest_position(0.0f);
+      float nearest_distance = FLT_MAX;
+      if (mesh_bvh) {
+        if (const std::optional<bke::bvh::ClosestPointResult> result = mesh_bvh->closest_point(
+                sample_position))
+        {
+          nearest_position = result->position;
+          nearest_distance = math::distance(sample_position, result->position);
+        }
       }
-      if (trees.pointcloud_bvh.tree != nullptr) {
-        BLI_bvhtree_find_nearest(trees.pointcloud_bvh.tree,
-                                 sample_position,
-                                 &nearest,
-                                 trees.pointcloud_bvh.nearest_callback,
-                                 const_cast<bke::BVHTreeFromPointCloud *>(&trees.pointcloud_bvh));
+      if (pointcloud_bvh) {
+        if (const std::optional<bke::bvh::ClosestPointResult> result =
+                pointcloud_bvh->closest_point(sample_position, nearest_distance))
+        {
+          nearest_position = result->position;
+          nearest_distance = math::distance(sample_position, result->position);
+        }
       }
 
       if (!positions.is_empty()) {
-        positions[i] = nearest.co;
+        positions[i] = nearest_position;
       }
       if (!is_valid_span.is_empty()) {
         is_valid_span[i] = true;
       }
       if (!distances.is_empty()) {
-        distances[i] = std::sqrt(nearest.dist_sq);
+        distances[i] = nearest_distance;
       }
     });
   }
@@ -257,11 +292,36 @@ class ProximityFunction : public mf::MultiFunction {
     hints.min_grain_size = 512;
     return hints;
   }
+
+  void hash_unique(UniqueHashBytes &hash) const override
+  {
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(target_.get_mesh());
+    hash.add(target_.get_pointcloud());
+    hash.add(type_);
+    fn::FieldHashDeep field_hash;
+    hash.add(field_hash.ensure(group_id_field_));
+  }
+
+  void prepare_for_execution() const override
+  {
+    mutex_.ensure([&]() {
+      if (target_.has_pointcloud() && type_ == GEO_NODE_PROX_TARGET_POINTS) {
+        const PointCloud &pointcloud = *target_.get_pointcloud();
+        this->init_for_pointcloud(pointcloud, group_id_field_);
+      }
+      if (target_.has_mesh()) {
+        const Mesh &mesh = *target_.get_mesh();
+        this->init_for_mesh(mesh, group_id_field_);
+      }
+    });
+  }
 };
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  GeometrySet target = params.extract_input<GeometrySet>("Target");
+  GeometrySet target = params.extract_input<GeometrySet>("Target"_ustr);
   target.ensure_owns_direct_data();
 
   if (!target.has_mesh() && !target.has_pointcloud()) {
@@ -272,9 +332,9 @@ static void node_geo_exec(GeoNodeExecParams params)
   const NodeGeometryProximity &storage = node_storage(params.node());
   const auto target_type = GeometryNodeProximityTargetType(storage.target_element);
 
-  Field<int> group_id_field = params.extract_input<Field<int>>("Group ID");
-  auto sample_position = params.extract_input<bke::SocketValueVariant>("Source Position");
-  auto sample_group_id = params.extract_input<bke::SocketValueVariant>("Sample Group ID");
+  Field<int> group_id_field = params.extract_input<Field<int>>("Group ID"_ustr);
+  auto sample_position = params.extract_input<bke::SocketValueVariant>("Source Position"_ustr);
+  auto sample_group_id = params.extract_input<bke::SocketValueVariant>("Sample Group ID"_ustr);
 
   std::string error_message;
   bke::SocketValueVariant position;
@@ -293,9 +353,9 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
 
-  params.set_output("Position", std::move(position));
-  params.set_output("Distance", std::move(distance));
-  params.set_output("Is Valid", std::move(is_valid));
+  params.set_output("Position"_ustr, std::move(position));
+  params.set_output("Distance"_ustr, std::move(distance));
+  params.set_output("Is Valid"_ustr, std::move(is_valid));
 }
 
 static void node_rna(StructRNA *srna)
@@ -330,20 +390,22 @@ static void node_rna(StructRNA *srna)
 
 static void node_register()
 {
-  static blender::bke::bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeProximity", GEO_NODE_PROXIMITY);
+  geo_node_type_base(&ntype, "GeometryNodeProximity"_ustr, GEO_NODE_PROXIMITY);
   ntype.ui_name = "Geometry Proximity";
   ntype.ui_description = "Compute the closest location on the target geometry";
   ntype.enum_name_legacy = "PROXIMITY";
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.initfunc = geo_proximity_init;
-  blender::bke::node_type_storage(
-      ntype, "NodeGeometryProximity", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryProximity",
+                         node_free_standard_storage<NodeGeometryProximity>,
+                         node_copy_standard_storage<NodeGeometryProximity>);
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);
 }

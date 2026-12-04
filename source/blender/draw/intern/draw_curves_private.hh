@@ -16,7 +16,10 @@
 
 #include "BLI_vector_set.hh"
 
+#include "draw_meshlet.hh"
 #include "draw_pass.hh"
+
+namespace blender {
 
 struct Curves;
 struct Object;
@@ -24,17 +27,17 @@ struct ParticleSystem;
 struct PTCacheEdit;
 struct ModifierData;
 struct ParticleCacheKey;
-namespace blender::bke {
+namespace bke {
 class CurvesGeometry;
-}  // namespace blender::bke
+}  // namespace bke
 
-namespace blender::gpu {
+namespace gpu {
 class Batch;
 class VertBuf;
-}  // namespace blender::gpu
+}  // namespace gpu
 struct GPUMaterial;
 
-namespace blender::draw {
+namespace draw {
 
 struct CurvesModule;
 
@@ -196,7 +199,7 @@ struct CurvesEvalCache {
   std::array<bool, GPU_MAX_ATTR> attributes_point_domain;
 
   /* --- Procedural Drawcalls. --- */
-  std::array<gpu::Batch *, MAX_FACE_PER_SEGMENT> batch;
+  std::array<BatchPtr, MAX_FACE_PER_SEGMENT> batch;
 
   void ensure_attribute(struct CurvesModule &module,
                         const bke::CurvesGeometry &curves,
@@ -217,11 +220,11 @@ struct CurvesEvalCache {
                                        int face_per_segment);
 
   /* Sets r_over_limit to true if reaching hardware limit for the number of segments. */
-  gpu::Batch *batch_get(int evaluated_point_count,
-                        int curve_count,
-                        int face_per_segment,
-                        bool use_cyclic,
-                        bool &r_over_limit);
+  Batch *batch_get(int evaluated_point_count,
+                   int curve_count,
+                   int face_per_segment,
+                   bool use_cyclic,
+                   bool &r_over_limit);
 
   void discard_attributes();
   void clear();
@@ -273,4 +276,5 @@ void curves_bind_resources(draw::PassSimple::Sub &sub_ps,
                            gpu::VertBufPtr &indirection_buf,
                            std::optional<StringRef> active_uv_name);
 
-}  // namespace blender::draw
+}  // namespace draw
+}  // namespace blender

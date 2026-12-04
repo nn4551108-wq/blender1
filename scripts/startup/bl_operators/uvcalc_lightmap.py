@@ -565,12 +565,13 @@ def unwrap(operator, context, **kwargs):
     else:
         objects = context.selected_objects
 
-    # define list of meshes
-    meshes = list({
+    # Remove duplicate meshes using `dict.fromkeys` instead of a `set`,
+    # because `dict.fromkeys` is ordered, and unwrapping results should be reproducible.
+    meshes = list(dict.fromkeys(
         me for obj in objects
         if obj.type == 'MESH'
         if (me := obj.data).polygons and me.is_editable
-    })
+    ))
 
     if not meshes:
         operator.report({'ERROR'}, "No mesh object")
@@ -606,8 +607,8 @@ class LightMapPack(Operator):
     PREF_CONTEXT: bpy.props.EnumProperty(
         name="Selection",
         items=(
-            ('SEL_FACES', "Selected Faces", "Space all UVs evenly"),
-            ('ALL_FACES', "All Faces", "Average space UVs edge length of each loop"),
+            ('SEL_FACES', "Selected Faces", "Pack only selected faces"),
+            ('ALL_FACES', "All Faces", "Pack all faces in the mesh"),
         ),
     )
 

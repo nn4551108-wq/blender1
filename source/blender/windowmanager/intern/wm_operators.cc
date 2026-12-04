@@ -9,6 +9,7 @@
  * as well as some generic operators and shared operator properties.
  */
 
+#include "UI_interface_c.hh"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -21,7 +22,7 @@
 #include <fmt/format.h>
 
 #ifdef WIN32
-#  include "GHOST_C-api.h"
+#  include "GHOST_ISystem.hh"
 #endif
 
 #include "MEM_guardedalloc.h"
@@ -39,16 +40,16 @@
 
 #include "BLT_translation.hh"
 
-#include "BLI_dial_2d.h"
-#include "BLI_listbase.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
+#include "BLI_dial_2d.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_time.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_time.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_anim_data.hh"
 #include "BKE_brush.hh"
@@ -63,10 +64,12 @@
 #include "BKE_library.hh"
 #include "BKE_main.hh"
 #include "BKE_material.hh"
+#include "BKE_paint.hh"
 #include "BKE_preview_image.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_screen.hh" /* #BKE_ST_MAXNAME. */
+#include "BKE_wm_runtime.hh"
 
 #include "BKE_idtype.hh"
 
@@ -77,6 +80,7 @@
 #include "GPU_matrix.hh"
 #include "GPU_state.hh"
 
+#include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
 
 #include "ED_fileselect.hh"
@@ -110,9 +114,12 @@
 #include "wm_event_types.hh"
 #include "wm_files.hh"
 #include "wm_window.hh"
+
 #ifdef WITH_XR_OPENXR
 #  include "wm_xr.hh"
 #endif
+
+namespace blender {
 
 #define UNDOCUMENTED_OPERATOR_TIP N_("(undocumented operator)")
 
@@ -142,13 +149,13 @@ size_t WM_operator_py_idname(char *dst, const char *src)
     BLI_str_tolower_ascii(dst, sep_offset);
 
     dst[sep_offset] = OP_PY_SEP_CHAR;
-    return BLI_strncpy_rlen(dst + (sep_offset + OP_PY_SEP_LEN),
-                            sep + OP_BL_SEP_LEN,
-                            OP_MAX_TYPENAME - sep_offset - OP_PY_SEP_LEN) +
+    return BLI_strncpy_utf8_rlen(dst + (sep_offset + OP_PY_SEP_LEN),
+                                 sep + OP_BL_SEP_LEN,
+                                 OP_MAX_TYPENAME - sep_offset - OP_PY_SEP_LEN) +
            (sep_offset + OP_PY_SEP_LEN);
   }
   /* Should not happen but support just in case. */
-  return BLI_strncpy_rlen(dst, src, OP_MAX_TYPENAME);
+  return BLI_strncpy_utf8_rlen(dst, src, OP_MAX_TYPENAME);
 }
 
 size_t WM_operator_bl_idname(char *dst, const char *src)
@@ -162,13 +169,13 @@ size_t WM_operator_bl_idname(char *dst, const char *src)
     BLI_str_toupper_ascii(dst, sep_offset);
 
     memcpy(dst + sep_offset, OP_BL_SEP_STRING, OP_BL_SEP_LEN);
-    BLI_strncpy(dst + sep_offset + OP_BL_SEP_LEN,
-                sep + OP_PY_SEP_LEN,
-                from_len - sep_offset - OP_PY_SEP_LEN + 1);
+    memcpy(dst + sep_offset + OP_BL_SEP_LEN,
+           sep + OP_PY_SEP_LEN,
+           from_len - sep_offset - OP_PY_SEP_LEN + 1);
     return from_len + OP_BL_SEP_LEN - OP_PY_SEP_LEN;
   }
   /* Should not happen but support just in case. */
-  return BLI_strncpy_rlen(dst, src, OP_MAX_TYPENAME);
+  return BLI_strncpy_utf8_rlen(dst, src, OP_MAX_TYPENAME);
 }
 
 bool WM_operator_bl_idname_is_valid(const char *idname)
@@ -197,7 +204,7 @@ bool WM_operator_bl_idname_is_valid(const char *idname)
 
 static bool operator_idname_ok_or_report_impl(ReportList *reports,
                                               const char *idname,
-                                              blender::FunctionRef<std::string()> error_prefix_fn)
+                                              FunctionRef<std::string()> error_prefix_fn)
 {
   const char *ch = idname;
   int dot = 0;
@@ -274,12 +281,12 @@ std::string WM_operator_pystring_ex(bContext *C,
   WM_operator_py_idname(idname_py, ot->idname);
   ss << "bpy.ops." << idname_py << "(";
 
-  if (op && op->macro.first) {
+  if (op && op->macro.first()) {
     /* Special handling for macros, else we only get default values in this case... */
     wmOperator *opm;
     bool first_op = true;
 
-    opm = static_cast<wmOperator *>(macro_args ? op->macro.first : nullptr);
+    opm = macro_args ? op->macro.first() : nullptr;
 
     for (; opm; opm = opm->next) {
       PointerRNA *opmptr = opm->ptr;
@@ -306,7 +313,7 @@ std::string WM_operator_pystring_ex(bContext *C,
   else {
     /* Only to get the original props for comparisons. */
     PointerRNA opptr_default;
-    const bool macro_args_test = ot->macro.first ? macro_args : true;
+    const bool macro_args_test = ot->macro.first() ? macro_args : true;
 
     if (opptr == nullptr) {
       opptr_default = WM_operator_properties_create_ptr(ot);
@@ -382,7 +389,7 @@ static const char *wm_context_member_from_ptr(bContext *C, const PointerRNA *ptr
 
   /* Don't get from the context store since this is normally
    * set only for the UI and not usable elsewhere. */
-  ListBase lb = CTX_data_dir_get_ex(C, false, true, true);
+  ListBaseT<LinkData> lb = CTX_data_dir_get_ex(C, false, true, true);
   LinkData *link;
 
   const char *member_found = nullptr;
@@ -394,7 +401,7 @@ static const char *wm_context_member_from_ptr(bContext *C, const PointerRNA *ptr
     PointerRNA ctx_item_ptr = {};
     // CTX_data_pointer_get(C, identifier);  /* XXX, this isn't working. */
 
-    if (ctx_item_ptr.type == nullptr) {
+    if (!ctx_item_ptr.has_type()) {
       continue;
     }
 
@@ -412,7 +419,7 @@ static const char *wm_context_member_from_ptr(bContext *C, const PointerRNA *ptr
       }
     }
   }
-  BLI_freelistN(&lb);
+  lb.free_no_destruct();
 
   if (member_found) {
     *r_is_id = member_found_is_id;
@@ -480,7 +487,7 @@ static const char *wm_context_member_from_ptr(const bContext *C,
 #  define TEST_PTR_DATA_TYPE(member, rna_type, rna_ptr, dataptr_cmp) \
     { \
       const char *ctx_member = member; \
-      if (RNA_struct_is_a((rna_ptr)->type, &(rna_type)) && (rna_ptr)->data == (dataptr_cmp)) { \
+      if (RNA_struct_is_a((rna_ptr)->type, (rna_type)) && (rna_ptr)->data == (dataptr_cmp)) { \
         member_id = ctx_member; \
         break; \
       } \
@@ -491,8 +498,8 @@ static const char *wm_context_member_from_ptr(const bContext *C,
 #  define TEST_PTR_DATA_TYPE_FROM_CONTEXT(member, rna_type, rna_ptr) \
     { \
       const char *ctx_member = member; \
-      if (RNA_struct_is_a((rna_ptr)->type, &(rna_type)) && \
-          (rna_ptr)->data == (CTX_data_pointer_get_type(C, ctx_member, &(rna_type)).data)) \
+      if (RNA_struct_is_a((rna_ptr)->type, (rna_type)) && \
+          (rna_ptr)->data == (CTX_data_pointer_get_type(C, ctx_member, (rna_type)).data)) \
       { \
         member_id = ctx_member; \
         break; \
@@ -535,7 +542,7 @@ static const char *wm_context_member_from_ptr(const bContext *C,
       case OB_DATA_SUPPORT_ID_CASE: {
 
         if (ptr_id_type == ID_AR) {
-          const bArmature *arm = (bArmature *)ptr->owner_id;
+          const bArmature *arm = id_cast<bArmature *>(ptr->owner_id);
           if (arm->edbo != nullptr) {
             TEST_PTR_DATA_TYPE("active_bone", RNA_EditBone, ptr, arm->act_edbone);
           }
@@ -575,55 +582,58 @@ static const char *wm_context_member_from_ptr(const bContext *C,
 
           switch (space_data->spacetype) {
             case SPACE_VIEW3D: {
-              const View3D *v3d = (View3D *)space_data;
+              const View3D *v3d = reinterpret_cast<View3D *>(space_data);
               const View3DShading *shading = &v3d->shading;
 
               TEST_PTR_DATA_TYPE("space_data.overlay", RNA_View3DOverlay, ptr, v3d);
               TEST_PTR_DATA_TYPE("space_data.shading", RNA_View3DShading, ptr, shading);
+              const ARegion *region = ED_view3d_area_main_region(CTX_wm_area(C), v3d);
+              TEST_PTR_DATA_TYPE(
+                  "space_data.region_3d", RNA_RegionView3D, ptr, region->regiondata);
               break;
             }
             case SPACE_GRAPH: {
-              const SpaceGraph *sipo = (SpaceGraph *)space_data;
+              const SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(space_data);
               const bDopeSheet *ads = sipo->ads;
               TEST_PTR_DATA_TYPE("space_data.dopesheet", RNA_DopeSheet, ptr, ads);
               break;
             }
             case SPACE_FILE: {
-              const SpaceFile *sfile = (SpaceFile *)space_data;
+              const SpaceFile *sfile = reinterpret_cast<SpaceFile *>(space_data);
               const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
               TEST_PTR_DATA_TYPE("space_data.params", RNA_FileSelectParams, ptr, params);
               break;
             }
             case SPACE_IMAGE: {
-              const SpaceImage *sima = (SpaceImage *)space_data;
+              const SpaceImage *sima = reinterpret_cast<SpaceImage *>(space_data);
               TEST_PTR_DATA_TYPE("space_data.overlay", RNA_SpaceImageOverlay, ptr, sima);
               TEST_PTR_DATA_TYPE("space_data.uv_editor", RNA_SpaceUVEditor, ptr, sima);
               break;
             }
             case SPACE_NLA: {
-              const SpaceNla *snla = (SpaceNla *)space_data;
+              const SpaceNla *snla = reinterpret_cast<SpaceNla *>(space_data);
               const bDopeSheet *ads = snla->ads;
               TEST_PTR_DATA_TYPE("space_data.dopesheet", RNA_DopeSheet, ptr, ads);
               break;
             }
             case SPACE_ACTION: {
-              const SpaceAction *sact = (SpaceAction *)space_data;
+              const SpaceAction *sact = reinterpret_cast<SpaceAction *>(space_data);
               const bDopeSheet *ads = &sact->ads;
               TEST_PTR_DATA_TYPE("space_data.dopesheet", RNA_DopeSheet, ptr, ads);
               break;
             }
             case SPACE_NODE: {
-              const SpaceNode *snode = (SpaceNode *)space_data;
+              const SpaceNode *snode = reinterpret_cast<SpaceNode *>(space_data);
               TEST_PTR_DATA_TYPE("space_data.overlay", RNA_SpaceNodeOverlay, ptr, snode);
               break;
             }
             case SPACE_CLIP: {
-              const SpaceClip *sclip = (SpaceClip *)space_data;
+              const SpaceClip *sclip = reinterpret_cast<SpaceClip *>(space_data);
               TEST_PTR_DATA_TYPE("space_data.overlay", RNA_SpaceClipOverlay, ptr, sclip);
               break;
             }
             case SPACE_SEQ: {
-              const SpaceSeq *sseq = (SpaceSeq *)space_data;
+              const SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(space_data);
               TEST_PTR_DATA_TYPE(
                   "space_data.preview_overlay", RNA_SequencerPreviewOverlay, ptr, sseq);
               TEST_PTR_DATA_TYPE(
@@ -632,6 +642,59 @@ static const char *wm_context_member_from_ptr(const bContext *C,
               break;
             }
           }
+        }
+
+        break;
+      }
+      case ID_BR: {
+        const enum eContextObjectMode mode = CTX_data_mode_enum(C);
+        const SpaceLink *space_data = CTX_wm_space_data(C);
+
+        if (space_data != nullptr && space_data->spacetype == SPACE_IMAGE) {
+          member_id = "tool_settings.image_paint.brush";
+          is_id = true;
+          break;
+        }
+
+        switch (mode) {
+          case CTX_MODE_PAINT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_sculpt_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_WEIGHT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_weight_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_VERTEX_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_vertex_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT:
+            member_id = "tool_settings.sculpt.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_WEIGHT:
+            member_id = "tool_settings.weight_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_VERTEX:
+            member_id = "tool_settings.vertex_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_TEXTURE:
+            member_id = "tool_settings.image_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT_CURVES:
+            member_id = "tool_settings.curves_sculpt.brush";
+            is_id = true;
+            break;
+          default:
+            break;
         }
 
         break;
@@ -740,8 +803,9 @@ std::optional<std::string> WM_prop_pystring_assign(bContext *C,
 
 PointerRNA WM_operator_properties_create_ptr(wmOperatorType *ot)
 {
+  wmWindowManager *wm = G_MAIN->wm.first();
   /* Set the ID so the context can be accessed: see #STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID. */
-  return RNA_pointer_create_discrete(static_cast<ID *>(G_MAIN->wm.first), ot->srna, nullptr);
+  return RNA_pointer_create_discrete(wm ? &wm->id : nullptr, ot->srna, nullptr);
 }
 
 PointerRNA WM_operator_properties_create(const char *opstring)
@@ -751,9 +815,9 @@ PointerRNA WM_operator_properties_create(const char *opstring)
   if (ot) {
     return WM_operator_properties_create_ptr(ot);
   }
+  wmWindowManager *wm = G_MAIN->wm.first();
   /* Set the ID so the context can be accessed: see #STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID. */
-  return RNA_pointer_create_discrete(
-      static_cast<ID *>(G_MAIN->wm.first), &RNA_OperatorProperties, nullptr);
+  return RNA_pointer_create_discrete(wm ? &wm->id : nullptr, RNA_OperatorProperties, nullptr);
 }
 
 void WM_operator_properties_alloc(PointerRNA **ptr, IDProperty **properties, const char *opstring)
@@ -765,7 +829,7 @@ void WM_operator_properties_alloc(PointerRNA **ptr, IDProperty **properties, con
   }
 
   if (*properties == nullptr) {
-    *properties = blender::bke::idprop::create_group("wmOpItemProp").release();
+    *properties = bke::idprop::create_group("wmOpItemProp").release();
   }
 
   if (*ptr == nullptr) {
@@ -791,7 +855,7 @@ void WM_operator_properties_sanitize(PointerRNA *ptr, const bool no_context)
         StructRNA *ptype = RNA_property_pointer_type(ptr, prop);
 
         /* Recurse into operator properties. */
-        if (RNA_struct_is_a(ptype, &RNA_OperatorProperties)) {
+        if (RNA_struct_is_a(ptype, RNA_OperatorProperties)) {
           PointerRNA opptr = RNA_property_pointer_get(ptr, prop);
           WM_operator_properties_sanitize(&opptr, no_context);
         }
@@ -811,7 +875,7 @@ bool WM_operator_properties_default(PointerRNA *ptr, const bool do_update)
     switch (RNA_property_type(prop)) {
       case PROP_POINTER: {
         StructRNA *ptype = RNA_property_pointer_type(ptr, prop);
-        if (ptype != &RNA_Struct) {
+        if (ptype != RNA_Struct) {
           PointerRNA opptr = RNA_property_pointer_get(ptr, prop);
           changed |= WM_operator_properties_default(&opptr, do_update);
         }
@@ -819,7 +883,7 @@ bool WM_operator_properties_default(PointerRNA *ptr, const bool do_update)
       }
       default:
         if ((do_update == false) || (RNA_property_is_set(ptr, prop) == false)) {
-          if (RNA_property_reset(ptr, prop, -1)) {
+          if (RNA_property_reset(nullptr, ptr, prop, -1)) {
             changed = true;
           }
         }
@@ -833,7 +897,7 @@ bool WM_operator_properties_default(PointerRNA *ptr, const bool do_update)
 
 void WM_operator_properties_reset(wmOperator *op)
 {
-  if (op->ptr->data) {
+  if (*op->ptr) {
     PropertyRNA *iterprop = RNA_struct_iterator_property(op->type->srna);
 
     RNA_PROP_BEGIN (op->ptr, itemptr, iterprop) {
@@ -878,7 +942,7 @@ void WM_operator_properties_free(PointerRNA *ptr)
 static bool operator_last_properties_init_impl(wmOperator *op, IDProperty *last_properties)
 {
   bool changed = false;
-  IDProperty *replaceprops = blender::bke::idprop::create_group("wmOperatorProperties").release();
+  IDProperty *replaceprops = bke::idprop::create_group("wmOperatorProperties").release();
 
   PropertyRNA *iterprop = RNA_struct_iterator_property(op->type->srna);
 
@@ -918,10 +982,10 @@ bool WM_operator_last_properties_init(wmOperator *op)
   bool changed = false;
   if (op->type->last_properties) {
     changed |= operator_last_properties_init_impl(op, op->type->last_properties);
-    LISTBASE_FOREACH (wmOperator *, opm, &op->macro) {
-      IDProperty *idp_src = IDP_GetPropertyFromGroup(op->type->last_properties, opm->idname);
+    for (wmOperator &opm : op->macro) {
+      IDProperty *idp_src = IDP_GetPropertyFromGroup(op->type->last_properties, opm.idname);
       if (idp_src) {
-        changed |= operator_last_properties_init_impl(opm, idp_src);
+        changed |= operator_last_properties_init_impl(&opm, idp_src);
       }
     }
   }
@@ -936,21 +1000,20 @@ bool WM_operator_last_properties_store(wmOperator *op)
   }
 
   if (op->properties) {
-    if (!BLI_listbase_is_empty(&op->properties->data.group)) {
+    if (!op->properties->data.group.is_empty()) {
       CLOG_DEBUG(WM_LOG_OPERATORS, "Storing properties for '%s'", op->type->idname);
     }
     op->type->last_properties = IDP_CopyProperty(op->properties);
   }
 
-  if (op->macro.first != nullptr) {
-    LISTBASE_FOREACH (wmOperator *, opm, &op->macro) {
-      if (opm->properties) {
+  if (op->macro.first() != nullptr) {
+    for (wmOperator &opm : op->macro) {
+      if (opm.properties) {
         if (op->type->last_properties == nullptr) {
-          op->type->last_properties =
-              blender::bke::idprop::create_group("wmOperatorProperties").release();
+          op->type->last_properties = bke::idprop::create_group("wmOperatorProperties").release();
         }
-        IDProperty *idp_macro = IDP_CopyProperty(opm->properties);
-        STRNCPY(idp_macro->name, opm->type->idname);
+        IDProperty *idp_macro = IDP_CopyProperty(opm.properties);
+        STRNCPY_UTF8(idp_macro->name, opm.type->idname);
         IDP_ReplaceInGroup(op->type->last_properties, idp_macro);
       }
     }
@@ -1097,9 +1160,7 @@ int WM_operator_smooth_viewtx_get(const wmOperator *op)
   return (op->flag & OP_IS_INVOKE && !(U.uiflag & USER_REDUCE_MOTION)) ? U.smooth_viewtx : 0;
 }
 
-wmOperatorStatus WM_menu_invoke_ex(bContext *C,
-                                   wmOperator *op,
-                                   blender::wm::OpCallContext opcontext)
+wmOperatorStatus WM_menu_invoke_ex(bContext *C, wmOperator *op, wm::OpCallContext opcontext)
 {
   PropertyRNA *prop = op->type->prop;
 
@@ -1118,9 +1179,9 @@ wmOperatorStatus WM_menu_invoke_ex(bContext *C,
     return retval;
   }
   else {
-    blender::ui::PopupMenu *pup = blender::ui::popup_menu_begin(
+    ui::PopupMenu *pup = ui::popup_menu_begin(
         C, WM_operatortype_name(op->type, op->ptr).c_str(), ICON_NONE);
-    blender::ui::Layout &layout = *popup_menu_layout(pup);
+    ui::Layout &layout = *popup_menu_layout(pup);
     /* Set this so the default execution context is the same as submenus. */
     layout.operator_context_set(opcontext);
     layout.op_enum(op->type->idname,
@@ -1137,7 +1198,7 @@ wmOperatorStatus WM_menu_invoke_ex(bContext *C,
 
 wmOperatorStatus WM_menu_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  return WM_menu_invoke_ex(C, op, blender::wm::OpCallContext::InvokeRegionWin);
+  return WM_menu_invoke_ex(C, op, wm::OpCallContext::InvokeRegionWin);
 }
 
 struct EnumSearchMenu {
@@ -1145,51 +1206,39 @@ struct EnumSearchMenu {
 };
 
 /** Generic enum search invoke popup. */
-static blender::ui::Block *wm_enum_search_menu(bContext *C, ARegion *region, void *arg)
+static ui::Block *wm_enum_search_menu(bContext *C, ARegion *region, void *arg)
 {
   EnumSearchMenu *search_menu = static_cast<EnumSearchMenu *>(arg);
   wmWindow *win = CTX_wm_window(C);
   wmOperator *op = search_menu->op;
   /* `template_ID` uses `4 * widget_unit` for width,
    * we use a bit more, some items may have a suffix to show. */
-  const int width = blender::ui::searchbox_size_x();
-  const int height = blender::ui::searchbox_size_y();
+  const int width = ui::searchbox_size_x();
+  const int height = ui::searchbox_size_y();
   static char search[256] = "";
 
-  blender::ui::Block *block = block_begin(C, region, "_popup", blender::ui::EmbossType::Emboss);
-  block_flag_enable(block,
-                    blender::ui::BLOCK_LOOP | blender::ui::BLOCK_MOVEMOUSE_QUIT |
-                        blender::ui::BLOCK_SEARCH_MENU);
-  block_theme_style_set(block, blender::ui::BLOCK_THEME_STYLE_POPUP);
+  ui::Block *block = block_begin(C, region, "_popup", ui::EmbossType::Emboss);
+  block_flag_enable(block, ui::BLOCK_LOOP | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_SEARCH_MENU);
+  block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
   search[0] = '\0';
-  blender::ui::Button *but = uiDefSearchButO_ptr(block,
-                                                 op->type,
-                                                 static_cast<IDProperty *>(op->ptr->data),
-                                                 search,
-                                                 ICON_VIEWZOOM,
-                                                 sizeof(search),
-                                                 0,
-                                                 0,
-                                                 width,
-                                                 UI_UNIT_Y,
-                                                 "");
+  ui::Button *but = uiDefSearchButO_ptr(block,
+                                        op->type,
+                                        static_cast<IDProperty *>(op->ptr->data),
+                                        search,
+                                        ICON_VIEWZOOM,
+                                        0,
+                                        0,
+                                        width,
+                                        UI_UNIT_Y,
+                                        "");
 
   /* Fake button, it holds space for search items. */
-  uiDefBut(block,
-           blender::ui::ButtonType::Label,
-           "",
-           0,
-           -height,
-           width,
-           height,
-           nullptr,
-           0,
-           0,
-           std::nullopt);
+  uiDefBut(
+      block, ui::ButtonType::Label, "", 0, -height, width, height, nullptr, 0, 0, std::nullopt);
 
   /* Move it downwards, mouse over button. */
-  block_bounds_set_popup(block, UI_SEARCHBOX_BOUNDS, blender::int2{0, -UI_UNIT_Y});
+  block_bounds_set_popup(block, UI_SEARCHBOX_BOUNDS, int2{0, -UI_UNIT_Y});
 
   button_focus_on_enter_event(win, but);
 
@@ -1211,24 +1260,24 @@ wmOperatorStatus WM_operator_confirm_message_ex(bContext *C,
                                                 const char *title,
                                                 const int icon,
                                                 const char *message,
-                                                const blender::wm::OpCallContext /*opcontext*/)
+                                                const wm::OpCallContext /*opcontext*/)
 {
-  blender::ui::AlertIcon alert_icon = blender::ui::AlertIcon::Question;
+  ui::AlertIcon alert_icon = ui::AlertIcon::Question;
   switch (icon) {
     case ICON_NONE:
-      alert_icon = blender::ui::AlertIcon::None;
+      alert_icon = ui::AlertIcon::None;
       break;
-    case ICON_ERROR:
-      alert_icon = blender::ui::AlertIcon::Warning;
+    case ICON_STATUS_WARNING_FILLED:
+      alert_icon = ui::AlertIcon::Warning;
       break;
     case ICON_QUESTION:
-      alert_icon = blender::ui::AlertIcon::Question;
+      alert_icon = ui::AlertIcon::Question;
       break;
-    case ICON_CANCEL:
-      alert_icon = blender::ui::AlertIcon::Error;
+    case ICON_STATUS_ERROR_FILLED:
+      alert_icon = ui::AlertIcon::Error;
       break;
-    case ICON_INFO:
-      alert_icon = blender::ui::AlertIcon::Info;
+    case ICON_STATUS_INFO_FILLED:
+      alert_icon = ui::AlertIcon::Info;
       break;
   }
   return WM_operator_confirm_ex(C, op, IFACE_(title), nullptr, IFACE_(message), alert_icon, false);
@@ -1237,13 +1286,13 @@ wmOperatorStatus WM_operator_confirm_message_ex(bContext *C,
 wmOperatorStatus WM_operator_confirm_message(bContext *C, wmOperator *op, const char *message)
 {
   return WM_operator_confirm_ex(
-      C, op, IFACE_(message), nullptr, IFACE_("OK"), blender::ui::AlertIcon::None, false);
+      C, op, IFACE_(message), nullptr, IFACE_("OK"), ui::AlertIcon::None, false);
 }
 
 wmOperatorStatus WM_operator_confirm(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
   return WM_operator_confirm_ex(
-      C, op, IFACE_(op->type->name), nullptr, IFACE_("OK"), blender::ui::AlertIcon::None, false);
+      C, op, IFACE_(op->type->name), nullptr, IFACE_("OK"), ui::AlertIcon::None, false);
 }
 
 wmOperatorStatus WM_operator_confirm_or_exec(bContext *C,
@@ -1253,7 +1302,7 @@ wmOperatorStatus WM_operator_confirm_or_exec(bContext *C,
   const bool confirm = RNA_boolean_get(op->ptr, "confirm");
   if (confirm) {
     return WM_operator_confirm_ex(
-        C, op, IFACE_(op->type->name), nullptr, IFACE_("OK"), blender::ui::AlertIcon::None, false);
+        C, op, IFACE_(op->type->name), nullptr, IFACE_("OK"), ui::AlertIcon::None, false);
   }
   return op->type->exec(C, op);
 }
@@ -1273,7 +1322,7 @@ bool WM_operator_filesel_ensure_ext_imtype(wmOperator *op, const ImageFormatData
   /* Don't nullptr check prop, this can only run on ops with a 'filepath'. */
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "filepath");
   RNA_property_string_get(op->ptr, prop, filepath);
-  if (BKE_image_path_ext_from_imformat_ensure(filepath, sizeof(filepath), im_format)) {
+  if (BKE_image_path_ext_from_imformat_ensure(filepath, im_format)) {
     RNA_property_string_set(op->ptr, prop, filepath);
     /* NOTE: we could check for and update 'filename' here,
      * but so far nothing needs this. */
@@ -1295,7 +1344,8 @@ bool WM_operator_check_ui_enabled(const bContext *C, const char *idname)
   wmWindowManager *wm = CTX_wm_manager(C);
   Scene *scene = CTX_data_scene(C);
 
-  return !((ED_undo_is_valid(C, idname) == false) || WM_jobs_test(wm, scene, WM_JOB_TYPE_ANY));
+  return !((ED_undo_is_valid(C, idname) == false) ||
+           WM_jobs_has_running(wm, scene, WM_JOB_TYPE_ANY, WM_JOB_BACKGROUND));
 }
 
 wmOperator *WM_operator_last_redo(const bContext *C)
@@ -1303,9 +1353,9 @@ wmOperator *WM_operator_last_redo(const bContext *C)
   wmWindowManager *wm = CTX_wm_manager(C);
 
   /* Only for operators that are registered and did an undo push. */
-  LISTBASE_FOREACH_BACKWARD (wmOperator *, op, &wm->runtime->operators) {
-    if ((op->type->flag & OPTYPE_REGISTER) && (op->type->flag & OPTYPE_UNDO)) {
-      return op;
+  for (wmOperator &op : wm->runtime->operators.items_reversed()) {
+    if ((op.type->flag & OPTYPE_REGISTER) && (op.type->flag & OPTYPE_UNDO)) {
+      return &op;
     }
   }
 
@@ -1315,15 +1365,16 @@ wmOperator *WM_operator_last_redo(const bContext *C)
 IDProperty *WM_operator_last_properties_ensure_idprops(wmOperatorType *ot)
 {
   if (ot->last_properties == nullptr) {
-    ot->last_properties = blender::bke::idprop::create_group("wmOperatorProperties").release();
+    ot->last_properties = bke::idprop::create_group("wmOperatorProperties").release();
   }
   return ot->last_properties;
 }
 
 void WM_operator_last_properties_ensure(wmOperatorType *ot, PointerRNA *ptr)
 {
+  wmWindowManager *wm = G_MAIN->wm.first();
   IDProperty *props = WM_operator_last_properties_ensure_idprops(ot);
-  *ptr = RNA_pointer_create_discrete(static_cast<ID *>(G_MAIN->wm.first), ot->srna, props);
+  *ptr = RNA_pointer_create_discrete(wm ? &wm->id : nullptr, ot->srna, props);
 }
 
 ID *WM_operator_drop_load_path(bContext *C, wmOperator *op, const short idcode)
@@ -1342,7 +1393,7 @@ ID *WM_operator_drop_load_path(bContext *C, wmOperator *op, const short idcode)
     errno = 0;
 
     if (idcode == ID_IM) {
-      id = reinterpret_cast<ID *>(BKE_image_load_exists(bmain, filepath, &exists));
+      id = reinterpret_cast<ID *>(BKE_image_load_exists(bmain, filepath, true, &exists));
     }
     else {
       BLI_assert_unreachable();
@@ -1361,7 +1412,7 @@ ID *WM_operator_drop_load_path(bContext *C, wmOperator *op, const short idcode)
     if (is_relative_path) {
       if (exists == false) {
         if (idcode == ID_IM) {
-          BLI_path_rel(((Image *)id)->filepath, BKE_main_blendfile_path(bmain));
+          BLI_path_rel((id_cast<Image *>(id))->filepath, BKE_main_blendfile_path(bmain));
         }
         else {
           BLI_assert_unreachable();
@@ -1398,7 +1449,7 @@ ID *WM_operator_drop_load_path(bContext *C, wmOperator *op, const short idcode)
   return id;
 }
 
-static void wm_block_redo_cb(bContext *C, void *arg_op, int /*arg_event*/)
+static void wm_block_redo_cb(bContext *C, void *arg_op)
 {
   wmOperator *op = static_cast<wmOperator *>(arg_op);
 
@@ -1425,36 +1476,36 @@ static void wm_block_redo_cancel_cb(bContext *C, void *arg_op)
   }
 }
 
-static blender::ui::Block *wm_block_create_redo(bContext *C, ARegion *region, void *arg_op)
+static ui::Block *wm_block_create_redo(bContext *C, ARegion *region, void *arg_op)
 {
   wmOperator *op = static_cast<wmOperator *>(arg_op);
-  const uiStyle *style = blender::ui::style_get_dpi();
+  const uiStyle *style = ui::style_get_dpi();
   int width = 15 * UI_UNIT_X;
 
-  blender::ui::Block *block = block_begin(C, region, __func__, blender::ui::EmbossType::Emboss);
-  block_flag_disable(block, blender::ui::BLOCK_LOOP);
-  block_theme_style_set(block, blender::ui::BLOCK_THEME_STYLE_REGULAR);
+  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  block_flag_disable(block, ui::BLOCK_LOOP);
+  block_theme_style_set(block, ui::BLOCK_THEME_STYLE_REGULAR);
 
   /* #BLOCK_NUMSELECT for layer buttons. */
   block_flag_enable(block,
-                    blender::ui::BLOCK_NUMSELECT | blender::ui::BLOCK_KEEP_OPEN |
-                        blender::ui::BLOCK_MOVEMOUSE_QUIT);
+                    ui::BLOCK_NUMSELECT | ui::BLOCK_KEEP_OPEN | ui::BLOCK_MOVEMOUSE_QUIT |
+                        ui::BLOCK_POPUP);
 
   /* If register is not enabled, the operator gets freed on #OPERATOR_FINISHED
-   * ui_apply_but_funcs_after calls #ED_undo_operator_repeate_cb and crashes. */
+   * ui_apply_but_funcs_after calls #ED_undo_operator_repeat_cb and crashes. */
   BLI_assert(op->type->flag & OPTYPE_REGISTER);
 
   block_func_handle_set(block, wm_block_redo_cb, arg_op);
-  popup_dummy_panel_set(region, block);
-  blender::ui::Layout &layout = blender::ui::block_layout(block,
-                                                          blender::ui::LayoutDirection::Vertical,
-                                                          blender::ui::LayoutType::Panel,
-                                                          0,
-                                                          0,
-                                                          width,
-                                                          UI_UNIT_Y,
-                                                          0,
-                                                          style);
+  popup_dummy_panel_set(region, block, op->idname);
+  ui::Layout &layout = ui::block_layout(block,
+                                        ui::LayoutDirection::Vertical,
+                                        ui::LayoutType::Panel,
+                                        0,
+                                        0,
+                                        width,
+                                        UI_UNIT_Y,
+                                        0,
+                                        style);
 
   if (op == WM_operator_last_redo(C)) {
     if (!WM_operator_check_ui_enabled(C, op->type->name)) {
@@ -1463,11 +1514,11 @@ static blender::ui::Block *wm_block_create_redo(bContext *C, ARegion *region, vo
   }
 
   uiItemL_ex(&layout, WM_operatortype_name(op->type, op->ptr), ICON_NONE, true, false);
-  layout.separator(0.2f, blender::ui::LayoutSeparatorType::Line);
+  layout.separator(0.2f, ui::LayoutSeparatorType::Line);
   layout.separator(0.5f);
 
-  blender::ui::Layout &col = layout.column(false);
-  uiTemplateOperatorPropertyButs(C, &col, op, blender::ui::BUT_LABEL_ALIGN_NONE, 0);
+  ui::Layout &col = layout.column(false);
+  uiTemplateOperatorPropertyButs(C, &col, op, ui::BUT_LABEL_ALIGN_NONE, 0);
 
   block_bounds_set_popup(block, 7 * UI_SCALE_FAC, nullptr);
 
@@ -1481,31 +1532,31 @@ struct wmOpPopUp {
   std::string title;
   std::string message;
   std::string confirm_text;
-  blender::ui::AlertIcon icon;
+  ui::AlertIcon icon;
   wmPopupSize size;
   wmPopupPosition position;
   bool cancel_default;
   bool mouse_move_quit;
+  /** Assign accelerator keys to buttons (#ui::BLOCK_NUMSELECT). */
+  bool use_numselect;
   bool include_properties;
 };
 
 /* Only invoked by OK button in popups created with #wm_block_dialog_create(). */
-static void dialog_exec_cb(bContext *C, void *arg1, void *arg2)
+static void dialog_exec_cb(bContext *C, wmOpPopUp *data, ui::Block *block)
 {
   wmOperator *op;
   {
     /* Execute will free the operator.
      * In this case, wm_operator_ui_popup_cancel won't run. */
-    wmOpPopUp *data = static_cast<wmOpPopUp *>(arg1);
     op = data->op;
     MEM_delete(data);
   }
 
-  blender::ui::Block *block = static_cast<blender::ui::Block *>(arg2);
   /* Explicitly set RETURN_OK flag, otherwise the menu might be canceled
    * in case WM_operator_call_ex exits/reloads the current file (#49199). */
 
-  popup_menu_retval_set(block, blender::ui::RETURN_OK, true);
+  popup_menu_retval_set(block, ui::RETURN_OK, true);
 
   /* Get context data *after* WM_operator_call_ex
    * which might have closed the current file and changed context. */
@@ -1518,11 +1569,10 @@ static void dialog_exec_cb(bContext *C, void *arg1, void *arg2)
 static void wm_operator_ui_popup_cancel(bContext *C, void *user_data);
 
 /* Only invoked by Cancel button in popups created with #wm_block_dialog_create(). */
-static void dialog_cancel_cb(bContext *C, void *arg1, void *arg2)
+static void dialog_cancel_cb(bContext *C, wmOpPopUp *data, ui::Block *block)
 {
-  wm_operator_ui_popup_cancel(C, arg1);
-  blender::ui::Block *block = static_cast<blender::ui::Block *>(arg2);
-  popup_menu_retval_set(block, blender::ui::RETURN_CANCEL, true);
+  wm_operator_ui_popup_cancel(C, data);
+  popup_menu_retval_set(block, ui::RETURN_CANCEL, true);
   wmWindow *win = CTX_wm_window(C);
   popup_block_close(C, win, block);
 }
@@ -1530,43 +1580,43 @@ static void dialog_cancel_cb(bContext *C, void *arg1, void *arg2)
 /**
  * Dialogs are popups that require user verification (click OK) before exec.
  */
-static blender::ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *user_data)
+static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *user_data)
 {
   wmOpPopUp *data = static_cast<wmOpPopUp *>(user_data);
   wmOperator *op = data->op;
-  const uiStyle *style = blender::ui::style_get_dpi();
+  const uiStyle *style = ui::style_get_dpi();
   const bool small = data->size == WM_POPUP_SIZE_SMALL;
   const short icon_size = (small ? 32 : 40) * UI_SCALE_FAC;
 
-  blender::ui::Block *block = block_begin(C, region, __func__, blender::ui::EmbossType::Emboss);
-  block_flag_disable(block, blender::ui::BLOCK_LOOP);
-  block_theme_style_set(block, blender::ui::BLOCK_THEME_STYLE_POPUP);
-  popup_dummy_panel_set(region, block);
+  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  block_flag_disable(block, ui::BLOCK_LOOP);
+  block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
+  popup_dummy_panel_set(region, block, op->idname);
 
   if (data->mouse_move_quit) {
-    block_flag_enable(block, blender::ui::BLOCK_MOVEMOUSE_QUIT);
+    block_flag_enable(block, ui::BLOCK_MOVEMOUSE_QUIT);
   }
-  if (data->icon < blender::ui::AlertIcon::None || data->icon >= blender::ui::AlertIcon::Max) {
-    data->icon = blender::ui::AlertIcon::Question;
+  if (data->icon < ui::AlertIcon::None || data->icon >= ui::AlertIcon::Max) {
+    data->icon = ui::AlertIcon::Question;
   }
 
-  block_flag_enable(block, blender::ui::BLOCK_KEEP_OPEN | blender::ui::BLOCK_NUMSELECT);
+  block_flag_enable(block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_NUMSELECT | ui::BLOCK_POPUP);
 
-  blender::ui::fontstyle_set(&style->widget);
+  ui::fontstyle_set(&style->widget);
   /* Width based on the text lengths. */
   int text_width = std::max(
       120 * UI_SCALE_FAC,
       BLF_width(style->widget.uifont_id, data->title.c_str(), BLF_DRAW_STR_DUMMY_MAX));
 
-  /* Break Message into multiple lines. */
-  blender::Vector<std::string> message_lines;
-  blender::StringRef messaged_trimmed = blender::StringRef(data->message).trim();
-  std::istringstream message_stream(messaged_trimmed);
+  /* Widen the dialog to fit message lines, wrapping lines that are longer than the maximum. */
+  const std::string message = StringRef(data->message).trim();
+  const int message_width_max = std::max(data->width, 30 * UI_UNIT_X);
+  std::istringstream message_stream(message);
   std::string line;
   while (std::getline(message_stream, line)) {
-    message_lines.append(line);
-    text_width = std::max(
-        text_width, int(BLF_width(style->widget.uifont_id, line.c_str(), BLF_DRAW_STR_DUMMY_MAX)));
+    const int line_width = BLF_width(
+        style->widget.uifont_id, line.c_str(), BLF_DRAW_STR_DUMMY_MAX);
+    text_width = std::max(text_width, std::min(line_width, message_width_max));
   }
 
   int dialog_width = std::max(text_width + int(style->columnspace * 2.5), data->width);
@@ -1577,19 +1627,19 @@ static blender::ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, 
       BLF_width(style->widget.uifont_id, IFACE_("Cancel"), BLF_DRAW_STR_DUMMY_MAX));
   dialog_width = std::max(dialog_width, 3 * longest_button_text);
 
-  blender::ui::Layout &layout = [&]() -> blender::ui::Layout & {
-    if (data->icon != blender::ui::AlertIcon::None) {
+  ui::Layout &layout = [&]() -> ui::Layout & {
+    if (data->icon != ui::AlertIcon::None) {
       return *uiItemsAlertBox(block, style, dialog_width + icon_size, data->icon, icon_size);
     }
-    return blender::ui::block_layout(block,
-                                     blender::ui::LayoutDirection::Vertical,
-                                     blender::ui::LayoutType::Panel,
-                                     0,
-                                     0,
-                                     dialog_width,
-                                     0,
-                                     0,
-                                     style);
+    return ui::block_layout(block,
+                            ui::LayoutDirection::Vertical,
+                            ui::LayoutType::Panel,
+                            0,
+                            0,
+                            dialog_width,
+                            0,
+                            0,
+                            style);
   }();
 
   /* Title. */
@@ -1597,24 +1647,19 @@ static blender::ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, 
     uiItemL_ex(&layout, data->title, ICON_NONE, true, false);
 
     /* Line under the title if there are properties but no message body. */
-    if (data->include_properties && message_lines.size() == 0) {
-      layout.separator(0.2f, blender::ui::LayoutSeparatorType::Line);
+    if (data->include_properties && message.empty()) {
+      layout.separator(0.2f, ui::LayoutSeparatorType::Line);
     };
   }
 
-  /* Message lines. */
-  if (message_lines.size() > 0) {
-    blender::ui::Layout &lines = layout.column(false);
-    lines.scale_y_set(0.65f);
-    lines.separator(0.1f);
-    for (auto &st : message_lines) {
-      lines.label(st, ICON_NONE);
-    }
+  if (!message.empty()) {
+    layout.separator(0.1f);
+    layout.label_multiline(message, ICON_NONE);
   }
 
   if (data->include_properties) {
     layout.separator(0.5f);
-    uiTemplateOperatorPropertyButs(C, &layout, op, blender::ui::BUT_LABEL_ALIGN_SPLIT_COLUMN, 0);
+    uiTemplateOperatorPropertyButs(C, &layout, op, ui::BUT_LABEL_ALIGN_SPLIT_COLUMN, 0);
   }
 
   layout.separator(small ? 0.1f : 1.8f);
@@ -1632,17 +1677,28 @@ static blender::ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, 
    * confirmation buttons which are shown instead of these, see: #124098. */
   if (!block_has_active_default_button(layout.block())) {
     /* New column so as not to interfere with custom layouts, see: #26436. */
-    blender::ui::Layout &col = layout.column(false);
-    blender::ui::Block *col_block = col.block();
-    blender::ui::Button *confirm_but;
-    blender::ui::Button *cancel_but;
+    ui::Layout &col = layout.column(false);
+    ui::Block *col_block = col.block();
+    ui::Button *confirm_but;
+    ui::Button *cancel_but;
 
-    blender::ui::Layout &split = col.split(0.0f, true);
+    /* Right align buttons in wide dialogs, instead of stretching them. Same width as the
+     * buttons in the unsaved changes dialog. */
+    const int buttons_width_max = std::max(18 * UI_UNIT_X, 3 * longest_button_text);
+    ui::Layout *buttons_layout = &col;
+    if (dialog_width > buttons_width_max) {
+      ui::Layout &buttons_split = col.split(1.0f - float(buttons_width_max) / float(dialog_width),
+                                            false);
+      buttons_split.column(false);
+      buttons_layout = &buttons_split.column(false);
+    }
+
+    ui::Layout &split = buttons_layout->split(0.0f, true);
     split.scale_y_set(small ? 1.0f : 1.2f);
 
     if (windows_layout) {
       confirm_but = uiDefBut(col_block,
-                             blender::ui::ButtonType::But,
+                             ui::ButtonType::But,
                              data->confirm_text.c_str(),
                              0,
                              0,
@@ -1655,22 +1711,13 @@ static blender::ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, 
       split.column(false);
     }
 
-    cancel_but = uiDefBut(col_block,
-                          blender::ui::ButtonType::But,
-                          IFACE_("Cancel"),
-                          0,
-                          0,
-                          0,
-                          UI_UNIT_Y,
-                          nullptr,
-                          0,
-                          0,
-                          "");
+    cancel_but = uiDefBut(
+        col_block, ui::ButtonType::But, IFACE_("Cancel"), 0, 0, 0, UI_UNIT_Y, nullptr, 0, 0, "");
 
     if (!windows_layout) {
       split.column(false);
       confirm_but = uiDefBut(col_block,
-                             blender::ui::ButtonType::But,
+                             ui::ButtonType::But,
                              data->confirm_text.c_str(),
                              0,
                              0,
@@ -1682,10 +1729,11 @@ static blender::ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, 
                              "");
     }
 
-    button_func_set(confirm_but, dialog_exec_cb, data, col_block);
-    button_func_set(cancel_but, dialog_cancel_cb, data, col_block);
-    button_flag_enable((data->cancel_default) ? cancel_but : confirm_but,
-                       blender::ui::BUT_ACTIVE_DEFAULT);
+    button_func_set(confirm_but,
+                    [data, col_block](bContext &C) { dialog_exec_cb(&C, data, col_block); });
+    button_func_set(cancel_but,
+                    [data, col_block](bContext &C) { dialog_cancel_cb(&C, data, col_block); });
+    button_flag_enable((data->cancel_default) ? cancel_but : confirm_but, ui::BUT_ACTIVE_DEFAULT);
   }
 
   const int padding = (small ? 7 : 14) * UI_SCALE_FAC;
@@ -1704,31 +1752,27 @@ static blender::ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, 
   return block;
 }
 
-static blender::ui::Block *wm_operator_ui_create(bContext *C, ARegion *region, void *user_data)
+static ui::Block *wm_operator_ui_create(bContext *C, ARegion *region, void *user_data)
 {
   wmOpPopUp *data = static_cast<wmOpPopUp *>(user_data);
   wmOperator *op = data->op;
-  const uiStyle *style = blender::ui::style_get_dpi();
+  const uiStyle *style = ui::style_get_dpi();
 
-  blender::ui::Block *block = block_begin(C, region, __func__, blender::ui::EmbossType::Emboss);
-  block_flag_disable(block, blender::ui::BLOCK_LOOP);
-  block_flag_enable(block, blender::ui::BLOCK_KEEP_OPEN | blender::ui::BLOCK_MOVEMOUSE_QUIT);
-  block_theme_style_set(block, blender::ui::BLOCK_THEME_STYLE_REGULAR);
+  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  block_flag_disable(block, ui::BLOCK_LOOP);
+  block_flag_enable(block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_POPUP);
+  if (data->use_numselect) {
+    block_flag_enable(block, ui::BLOCK_NUMSELECT);
+  }
+  block_theme_style_set(block, ui::BLOCK_THEME_STYLE_REGULAR);
 
-  popup_dummy_panel_set(region, block);
+  popup_dummy_panel_set(region, block, op->idname);
 
-  blender::ui::Layout &layout = blender::ui::block_layout(block,
-                                                          blender::ui::LayoutDirection::Vertical,
-                                                          blender::ui::LayoutType::Panel,
-                                                          0,
-                                                          0,
-                                                          data->width,
-                                                          0,
-                                                          0,
-                                                          style);
+  ui::Layout &layout = ui::block_layout(
+      block, ui::LayoutDirection::Vertical, ui::LayoutType::Panel, 0, 0, data->width, 0, 0, style);
 
   /* Since UI is defined the auto-layout args are not used. */
-  uiTemplateOperatorPropertyButs(C, &layout, op, blender::ui::BUT_LABEL_ALIGN_COLUMN, 0);
+  uiTemplateOperatorPropertyButs(C, &layout, op, ui::BUT_LABEL_ALIGN_COLUMN, 0);
 
   block_func_set(block, nullptr, nullptr, nullptr);
 
@@ -1772,7 +1816,7 @@ wmOperatorStatus WM_operator_confirm_ex(bContext *C,
                                         const char *title,
                                         const char *message,
                                         const char *confirm_text,
-                                        blender::ui::AlertIcon icon,
+                                        ui::AlertIcon icon,
                                         bool cancel_default)
 {
   wmOpPopUp *data = MEM_new<wmOpPopUp>(__func__);
@@ -1780,7 +1824,7 @@ wmOperatorStatus WM_operator_confirm_ex(bContext *C,
 
   /* Larger dialog needs a wider minimum width to balance with the big icon. */
   const float min_width = (message == nullptr) ? 180.0f : 230.0f;
-  data->width = int(min_width * UI_SCALE_FAC * blender::ui::style_get()->widget.points /
+  data->width = int(min_width * UI_SCALE_FAC * ui::style_get()->widget.points /
                     UI_DEFAULT_TEXT_POINTS);
 
   data->free_op = true;
@@ -1800,11 +1844,15 @@ wmOperatorStatus WM_operator_confirm_ex(bContext *C,
   return OPERATOR_RUNNING_MODAL;
 }
 
-wmOperatorStatus WM_operator_ui_popup(bContext *C, wmOperator *op, int width)
+wmOperatorStatus WM_operator_ui_popup(bContext *C,
+                                      wmOperator *op,
+                                      int width,
+                                      const bool use_numselect)
 {
   wmOpPopUp *data = MEM_new<wmOpPopUp>(__func__);
   data->op = op;
   data->width = width * UI_SCALE_FAC;
+  data->use_numselect = use_numselect;
   data->free_op = true; /* If this runs and gets registered we may want not to free it. */
   popup_block_ex(C, wm_operator_ui_create, nullptr, wm_operator_ui_popup_cancel, data, op);
   return OPERATOR_RUNNING_MODAL;
@@ -1853,7 +1901,7 @@ static wmOperatorStatus wm_operator_props_popup_ex(
   popup_block_ex(C, wm_block_create_redo, nullptr, wm_block_redo_cancel_cb, op, op);
 
   if (do_call) {
-    wm_block_redo_cb(C, op, 0);
+    wm_block_redo_cb(C, op);
   }
 
   return OPERATOR_RUNNING_MODAL;
@@ -1896,18 +1944,19 @@ wmOperatorStatus WM_operator_props_dialog_popup(bContext *C,
                                                 std::optional<std::string> title,
                                                 std::optional<std::string> confirm_text,
                                                 const bool cancel_default,
-                                                std::optional<std::string> message)
+                                                std::optional<std::string> message,
+                                                const bool show_icon)
 {
   wmOpPopUp *data = MEM_new<wmOpPopUp>(__func__);
   data->op = op;
-  data->width = int(float(width) * UI_SCALE_FAC * blender::ui::style_get()->widget.points /
+  data->width = int(float(width) * UI_SCALE_FAC * ui::style_get()->widget.points /
                     UI_DEFAULT_TEXT_POINTS);
   data->free_op = true; /* If this runs and gets registered we may want not to free it. */
   data->title = title ? std::move(*title) : WM_operatortype_name(op->type, op->ptr);
   data->confirm_text = confirm_text ? std::move(*confirm_text) : IFACE_("OK");
   data->message = message ? std::move(*message) : std::string();
-  data->icon = blender::ui::AlertIcon::None;
-  data->size = WM_POPUP_SIZE_SMALL;
+  data->icon = show_icon ? ui::AlertIcon::Info : ui::AlertIcon::None;
+  data->size = (show_icon || message) ? WM_POPUP_SIZE_LARGE : WM_POPUP_SIZE_SMALL;
   data->position = (message) ? WM_POPUP_POSITION_CENTER : WM_POPUP_POSITION_MOUSE;
   data->cancel_default = cancel_default;
   data->mouse_move_quit = false;
@@ -1938,10 +1987,54 @@ wmOperatorStatus WM_operator_redo_popup(bContext *C, wmOperator *op)
 
   /* Operator is stored and kept alive in the window manager. So passing a pointer to the UI is
    * fine, it will remain valid. */
-  blender::ui::popup_block_invoke(C, wm_block_create_redo, op, nullptr);
+  ui::popup_block_invoke(C, wm_block_create_redo, op, nullptr, op->type->srna);
 
   return OPERATOR_CANCELLED;
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name IME Operator Helpers
+ * \{ */
+
+#ifdef WITH_INPUT_IME
+std::optional<wmOperatorStatus> WM_operator_IME_insert_maybe(bContext *C,
+                                                             wmOperator *op,
+                                                             const wmEvent *event,
+                                                             const char *prop_id)
+{
+  const wmWindow *win = CTX_wm_window(C);
+  if (win == nullptr) {
+    return std::nullopt;
+  }
+  if (IS_EVENT_IME_ANY(event->type)) {
+    /* Keep the composition preview current, including #WM_IME_COMPOSITE_END which must
+     * erase it (canceling inserts no text so nothing else redraws). */
+    ED_region_tag_redraw(CTX_wm_region(C));
+  }
+  if (event->type == WM_IME_COMPOSITE_EVENT) {
+    const wmIMEData *ime_data = win->runtime->ime_data;
+    if (ime_data && !ime_data->result.empty()) {
+      RNA_string_set(op->ptr, prop_id, ime_data->result.c_str());
+      return op->type->exec(C, op);
+    }
+  }
+  if (win->runtime->ime_data_is_composing) {
+    return OPERATOR_CANCELLED;
+  }
+  return std::nullopt;
+}
+
+std::optional<wmOperatorStatus> WM_operator_IME_edit_maybe(const bContext *C)
+{
+  const wmWindow *win = CTX_wm_window(C);
+  if (win && win->runtime->ime_data_is_composing) {
+    return OPERATOR_CANCELLED;
+  }
+  return std::nullopt;
+}
+#endif /* WITH_INPUT_IME */
 
 /** \} */
 
@@ -1990,14 +2083,14 @@ static void WM_OT_debug_menu(wmOperatorType *ot)
 
 static wmOperatorStatus wm_operator_defaults_exec(bContext *C, wmOperator *op)
 {
-  PointerRNA ptr = CTX_data_pointer_get_type(C, "active_operator", &RNA_Operator);
+  PointerRNA ptr = CTX_data_pointer_get_type(C, "active_operator", RNA_Operator);
 
-  if (!ptr.data) {
+  if (!ptr) {
     BKE_report(op->reports, RPT_ERROR, "No operator in context");
     return OPERATOR_CANCELLED;
   }
 
-  WM_operator_properties_reset((wmOperator *)ptr.data);
+  WM_operator_properties_reset(static_cast<wmOperator *>(ptr.data));
   return OPERATOR_FINISHED;
 }
 
@@ -2033,25 +2126,16 @@ struct SearchPopupInit_Data {
 
 static char g_search_text[256] = "";
 
-static blender::ui::Block *wm_block_search_menu(bContext *C, ARegion *region, void *userdata)
+static ui::Block *wm_block_search_menu(bContext *C, ARegion *region, void *userdata)
 {
   const SearchPopupInit_Data *init_data = static_cast<const SearchPopupInit_Data *>(userdata);
 
-  blender::ui::Block *block = block_begin(C, region, "_popup", blender::ui::EmbossType::Emboss);
-  block_flag_enable(block,
-                    blender::ui::BLOCK_LOOP | blender::ui::BLOCK_MOVEMOUSE_QUIT |
-                        blender::ui::BLOCK_SEARCH_MENU);
-  block_theme_style_set(block, blender::ui::BLOCK_THEME_STYLE_POPUP);
+  ui::Block *block = block_begin(C, region, "_popup", ui::EmbossType::Emboss);
+  block_flag_enable(block, ui::BLOCK_LOOP | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_SEARCH_MENU);
+  block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
-  blender::ui::Button *but = uiDefSearchBut(block,
-                                            g_search_text,
-                                            ICON_VIEWZOOM,
-                                            sizeof(g_search_text),
-                                            0,
-                                            0,
-                                            init_data->size[0],
-                                            UI_UNIT_Y,
-                                            "");
+  ui::Button *but = uiDefSearchBut(
+      block, g_search_text, ICON_VIEWZOOM, 0, 0, init_data->size[0], UI_UNIT_Y, "");
 
   if (init_data->search_type == SEARCH_TYPE_OPERATOR) {
     button_func_operator_search(but);
@@ -2061,18 +2145,18 @@ static blender::ui::Block *wm_block_search_menu(bContext *C, ARegion *region, vo
   }
   else if (init_data->search_type == SEARCH_TYPE_SINGLE_MENU) {
     button_func_menu_search(but, init_data->single_menu_idname.c_str());
-    button_flag2_enable(but, blender::ui::BUT2_ACTIVATE_ON_INIT_NO_SELECT);
+    button_flag_enable(but, ui::BUT_ACTIVATE_ON_INIT_NO_SELECT);
   }
   else {
     BLI_assert_unreachable();
   }
 
-  button_flag_enable(but, blender::ui::BUT_ACTIVATE_ON_INIT);
+  button_flag_enable(but, ui::BUT_ACTIVATE_ON_INIT);
 
   /* Fake button, it holds space for search items. */
   const int height = init_data->size[1] - UI_SEARCHBOX_BOUNDS;
   uiDefBut(block,
-           blender::ui::ButtonType::Label,
+           ui::ButtonType::Label,
            "",
            0,
            -height,
@@ -2084,7 +2168,7 @@ static blender::ui::Block *wm_block_search_menu(bContext *C, ARegion *region, vo
            std::nullopt);
 
   /* Move it downwards, mouse over button. */
-  block_bounds_set_popup(block, UI_SEARCHBOX_BOUNDS, blender::int2{0, -UI_UNIT_Y});
+  block_bounds_set_popup(block, UI_SEARCHBOX_BOUNDS, int2{0, -UI_UNIT_Y});
 
   return block;
 }
@@ -2139,15 +2223,15 @@ static wmOperatorStatus wm_search_menu_invoke(bContext *C, wmOperator *op, const
     data.single_menu_idname = RNA_string_get(op->ptr, "menu_idname");
 
     std::string buffer = RNA_string_get(op->ptr, "initial_query");
-    STRNCPY(g_search_text, buffer.c_str());
+    STRNCPY_UTF8(g_search_text, buffer.c_str());
   }
   else {
     g_search_text[0] = '\0';
   }
 
   data.search_type = search_type;
-  data.size[0] = blender::ui::searchbox_size_x() * 2;
-  data.size[1] = blender::ui::searchbox_size_y();
+  data.size[0] = ui::searchbox_size_x() * 2;
+  data.size[1] = ui::searchbox_size_y();
 
   popup_block_invoke_ex(C, wm_block_search_menu, &data, nullptr, false);
 
@@ -2200,7 +2284,7 @@ static wmOperatorStatus wm_call_menu_exec(bContext *C, wmOperator *op)
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(op->ptr, "name", idname);
 
-  return blender::ui::popup_menu_invoke(C, idname, op->reports);
+  return ui::popup_menu_invoke(C, idname, op->reports);
 }
 
 static std::string wm_call_menu_get_name(wmOperatorType *ot, PointerRNA *ptr)
@@ -2212,6 +2296,22 @@ static std::string wm_call_menu_get_name(wmOperatorType *ot, PointerRNA *ptr)
                 CTX_IFACE_(ot->translation_context, ot->name);
 }
 
+static std::string wm_call_menu_get_description(bContext * /*C*/,
+                                                wmOperatorType * /*ot*/,
+                                                PointerRNA *ptr)
+{
+  char idname[BKE_ST_MAXNAME];
+  RNA_string_get(ptr, "name", idname);
+  MenuType *mt = WM_menutype_find(idname, true);
+  if (!mt) {
+    return "";
+  }
+  if (!mt->description) {
+    return "";
+  }
+  return CTX_IFACE_(mt->translation_context, mt->description);
+}
+
 static void WM_OT_call_menu(wmOperatorType *ot)
 {
   ot->name = "Call Menu";
@@ -2221,6 +2321,7 @@ static void WM_OT_call_menu(wmOperatorType *ot)
   ot->exec = wm_call_menu_exec;
   ot->poll = WM_operator_winactive;
   ot->get_name = wm_call_menu_get_name;
+  ot->get_description = wm_call_menu_get_description;
 
   ot->flag = OPTYPE_INTERNAL;
 
@@ -2239,7 +2340,7 @@ static wmOperatorStatus wm_call_pie_menu_invoke(bContext *C, wmOperator *op, con
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(op->ptr, "name", idname);
 
-  return blender::ui::pie_menu_invoke(C, idname, event);
+  return ui::pie_menu_invoke(C, idname, event);
 }
 
 static wmOperatorStatus wm_call_pie_menu_exec(bContext *C, wmOperator *op)
@@ -2247,7 +2348,7 @@ static wmOperatorStatus wm_call_pie_menu_exec(bContext *C, wmOperator *op)
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(op->ptr, "name", idname);
 
-  return blender::ui::pie_menu_invoke(C, idname, CTX_wm_window(C)->runtime->eventstate);
+  return ui::pie_menu_invoke(C, idname, CTX_wm_window(C)->runtime->eventstate);
 }
 
 static void WM_OT_call_menu_pie(wmOperatorType *ot)
@@ -2278,8 +2379,9 @@ static wmOperatorStatus wm_call_panel_exec(bContext *C, wmOperator *op)
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(op->ptr, "name", idname);
   const bool keep_open = RNA_boolean_get(op->ptr, "keep_open");
+  const bool use_numselect = RNA_boolean_get(op->ptr, "auto_keymap");
 
-  return blender::ui::popover_panel_invoke(C, idname, keep_open, op->reports);
+  return ui::popover_panel_invoke(C, idname, keep_open, use_numselect, op->reports);
 }
 
 static std::string wm_call_panel_get_name(wmOperatorType *ot, PointerRNA *ptr)
@@ -2314,6 +2416,12 @@ static void WM_OT_call_panel(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   prop = RNA_def_boolean(ot->srna, "keep_open", true, "Keep Open", "");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  prop = RNA_def_boolean(ot->srna,
+                         "auto_keymap",
+                         false,
+                         "Auto Keymap",
+                         "Assign accelerator keys to buttons, shown as underlined characters");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 }
 
 static wmOperatorStatus asset_shelf_popover_invoke(bContext *C,
@@ -2322,7 +2430,7 @@ static wmOperatorStatus asset_shelf_popover_invoke(bContext *C,
 {
   std::string asset_shelf_id = RNA_string_get(op->ptr, "name");
 
-  if (!blender::ui::asset_shelf_popover_invoke(*C, asset_shelf_id, *op->reports)) {
+  if (!ui::asset_shelf_popover_invoke(*C, asset_shelf_id, *op->reports)) {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
@@ -2476,7 +2584,8 @@ static void WM_OT_quit_blender(wmOperatorType *ot)
 
 static wmOperatorStatus wm_console_toggle_exec(bContext * /*C*/, wmOperator * /*op*/)
 {
-  GHOST_setConsoleWindowState(GHOST_kConsoleWindowStateToggle);
+  GHOST_ISystem *ghost_system = GHOST_ISystem::getSystem();
+  ghost_system->setConsoleWindowState(GHOST_kConsoleWindowStateToggle);
   return OPERATOR_FINISHED;
 }
 
@@ -2504,17 +2613,17 @@ static void WM_OT_console_toggle(wmOperatorType *ot)
  *
  * \{ */
 
-wmPaintCursor *WM_paint_cursor_activate(short space_type,
-                                        short region_type,
-                                        bool (*poll)(bContext *C),
-                                        wmPaintCursorDraw draw,
-                                        void *customdata)
+wmCursorOverlay *WM_cursor_overlay_activate(short space_type,
+                                            short region_type,
+                                            wmCursorOverlayPoll poll,
+                                            wmCursorOverlayDraw draw,
+                                            void *customdata)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(G_MAIN->wm.first);
+  wmWindowManager *wm = G_MAIN->wm.first();
 
-  wmPaintCursor *pc = MEM_callocN<wmPaintCursor>("paint cursor");
+  wmCursorOverlay *pc = MEM_new_zeroed<wmCursorOverlay>(__func__);
 
-  BLI_addtail(&wm->runtime->paintcursors, pc);
+  BLI_addtail(&wm->runtime->cursor_overlays, pc);
 
   pc->customdata = customdata;
   pc->poll = poll;
@@ -2526,28 +2635,30 @@ wmPaintCursor *WM_paint_cursor_activate(short space_type,
   return pc;
 }
 
-bool WM_paint_cursor_end(wmPaintCursor *handle)
+bool WM_cursor_overlay_end(wmCursorOverlay *handle)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(G_MAIN->wm.first);
-  LISTBASE_FOREACH (wmPaintCursor *, pc, &wm->runtime->paintcursors) {
-    if (pc == handle) {
-      BLI_remlink(&wm->runtime->paintcursors, pc);
-      MEM_freeN(pc);
+  wmWindowManager *wm = G_MAIN->wm.first();
+  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays) {
+    if (&pc == handle) {
+      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
+      MEM_delete(&pc);
       return true;
     }
   }
   return false;
 }
 
-void WM_paint_cursor_remove_by_type(wmWindowManager *wm, void *draw_fn, void (*free)(void *))
+void WM_cursor_overlay_remove_by_type(wmWindowManager *wm,
+                                      wmCursorOverlayDraw draw_fn,
+                                      void (*free)(void *))
 {
-  LISTBASE_FOREACH_MUTABLE (wmPaintCursor *, pc, &wm->runtime->paintcursors) {
-    if (pc->draw == draw_fn) {
+  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays.items_mutable()) {
+    if (pc.draw == draw_fn) {
       if (free) {
-        free(pc->customdata);
+        free(pc.customdata);
       }
-      BLI_remlink(&wm->runtime->paintcursors, pc);
-      MEM_freeN(pc);
+      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
+      MEM_delete(&pc);
     }
   }
 }
@@ -2589,8 +2700,8 @@ struct RadialControl {
   bool slow_mode = false;
   bool snap = false;
   Dial *dial = nullptr;
-  blender::gpu::Texture *texture = nullptr;
-  ListBase orig_paintcursors = {};
+  gpu::Texture *texture = nullptr;
+  ListBaseT<wmCursorOverlay> orig_cursor_overlays = {};
   bool use_secondary_tex = false;
   void *cursor = nullptr;
   NumInput num_input = {};
@@ -2607,7 +2718,7 @@ static void radial_control_update_header(wmOperator *op, bContext *C)
   if (hasNumInput(&rc->num_input)) {
     char num_str[NUM_STR_REP_LEN];
     outputNumInput(&rc->num_input, num_str, scene->unit);
-    SNPRINTF(msg, "%s: %s", RNA_property_ui_name(rc->prop), num_str);
+    SNPRINTF_UTF8(msg, "%s: %s", RNA_property_ui_name(rc->prop), num_str);
   }
   else {
     const char *ui_name = RNA_property_ui_name(rc->prop);
@@ -2615,23 +2726,23 @@ static void radial_control_update_header(wmOperator *op, bContext *C)
       case PROP_NONE:
       case PROP_DISTANCE:
       case PROP_DISTANCE_DIAMETER:
-        SNPRINTF(msg, "%s: %0.4f", ui_name, rc->current_value);
+        SNPRINTF_UTF8(msg, "%s: %0.4f", ui_name, rc->current_value);
         break;
       case PROP_PIXEL:
       case PROP_PIXEL_DIAMETER:
-        SNPRINTF(msg, "%s: %d", ui_name, int(rc->current_value)); /* XXX: round to nearest? */
+        SNPRINTF_UTF8(msg, "%s: %d", ui_name, int(rc->current_value)); /* XXX: round to nearest? */
         break;
       case PROP_PERCENTAGE:
-        SNPRINTF(msg, "%s: %3.1f%%", ui_name, rc->current_value);
+        SNPRINTF_UTF8(msg, "%s: %3.1f%%", ui_name, rc->current_value);
         break;
       case PROP_FACTOR:
-        SNPRINTF(msg, "%s: %1.3f", ui_name, rc->current_value);
+        SNPRINTF_UTF8(msg, "%s: %1.3f", ui_name, rc->current_value);
         break;
       case PROP_ANGLE:
-        SNPRINTF(msg, "%s: %3.2f", ui_name, RAD2DEGF(rc->current_value));
+        SNPRINTF_UTF8(msg, "%s: %3.2f", ui_name, RAD2DEGF(rc->current_value));
         break;
       default:
-        STRNCPY(msg, ui_name); /* XXX: No value? */
+        STRNCPY_UTF8(msg, ui_name); /* XXX: No value? */
         break;
     }
   }
@@ -2703,15 +2814,14 @@ static void radial_control_set_tex(RadialControl *rc)
                                             ibuf->x,
                                             ibuf->y,
                                             1,
-                                            blender::gpu::TextureFormat::UNORM_8,
+                                            gpu::TextureFormat::UNORM_8,
                                             GPU_TEXTURE_USAGE_SHADER_READ,
-                                            ibuf->float_buffer.data);
+                                            ibuf->float_data());
 
         GPU_texture_filter_mode(rc->texture, true);
         GPU_texture_swizzle_set(rc->texture, "111r");
 
-        MEM_freeN(ibuf->float_buffer.data);
-        MEM_freeN(ibuf);
+        IMB_freeImBuf(ibuf);
       }
       break;
     default:
@@ -2743,11 +2853,10 @@ static void radial_control_paint_tex(RadialControl *rc, float radius, float alph
   }
 
   GPUVertFormat *format = immVertexFormat();
-  uint pos = GPU_vertformat_attr_add(format, "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+  uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   if (rc->texture) {
-    uint texCoord = GPU_vertformat_attr_add(
-        format, "texCoord", blender::gpu::VertAttrType::SFLOAT_32_32);
+    uint texCoord = GPU_vertformat_attr_add(format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
 
     /* Set up rotation if available. */
     if (rc->rot_prop) {
@@ -2811,13 +2920,13 @@ static void radial_control_paint_curve(uint pos, Brush *br, float radius, int li
   immEnd();
 }
 
-static void radial_control_paint_cursor(bContext * /*C*/,
-                                        const blender::int2 & /*xy*/,
-                                        const blender::float2 & /*tilt*/,
+static void radial_control_paint_cursor(bContext *C,
+                                        const int2 & /*xy*/,
+                                        const float2 & /*tilt*/,
                                         void *customdata)
 {
   RadialControl *rc = static_cast<RadialControl *>(customdata);
-  const uiStyle *style = blender::ui::style_get();
+  const uiStyle *style = ui::style_get();
   const uiFontStyle *fstyle = &style->widget;
   const int fontid = fstyle->uifont_id;
   short fstyle_points = fstyle->points;
@@ -2849,7 +2958,7 @@ static void radial_control_paint_cursor(bContext * /*C*/,
            WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
       r2 = tex_radius = WM_RADIAL_CONTROL_DISPLAY_SIZE;
       rmin = WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
-      SNPRINTF(str, "%3.1f%%", rc->current_value);
+      SNPRINTF_UTF8(str, "%3.1f%%", rc->current_value);
       strdrawlen = BLI_strlen_utf8(str);
       tex_radius = r1;
       alpha = 0.75;
@@ -2860,14 +2969,14 @@ static void radial_control_paint_cursor(bContext * /*C*/,
       r2 = tex_radius = WM_RADIAL_CONTROL_DISPLAY_SIZE;
       rmin = WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
       alpha = rc->current_value / 2.0f + 0.5f;
-      SNPRINTF(str, "%1.3f", rc->current_value);
+      SNPRINTF_UTF8(str, "%1.3f", rc->current_value);
       strdrawlen = BLI_strlen_utf8(str);
       break;
     case PROP_ANGLE:
       r1 = r2 = tex_radius = WM_RADIAL_CONTROL_DISPLAY_SIZE;
       alpha = 0.75;
       rmin = WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
-      SNPRINTF(str, "%3.2f", RAD2DEGF(rc->current_value));
+      SNPRINTF_UTF8(str, "%3.2f", RAD2DEGF(rc->current_value));
       strdrawlen = BLI_strlen_utf8(str);
       break;
     default:
@@ -2908,7 +3017,7 @@ static void radial_control_paint_cursor(bContext * /*C*/,
   }
 
   GPUVertFormat *format = immVertexFormat();
-  uint pos = GPU_vertformat_attr_add(format, "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+  uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
@@ -2932,14 +3041,49 @@ static void radial_control_paint_cursor(bContext * /*C*/,
     GPU_matrix_pop();
   }
 
+  bool draw_rounded_box = false;
+  float roundness = 1.0f;
+  float tip_scale_x = 1.0f;
+  if (RNA_type_to_ID_code(rc->image_id_ptr.type) == ID_BR && rc->prop &&
+      STREQ(RNA_property_identifier(rc->prop), "size"))
+  {
+    const Brush *br = static_cast<const Brush *>(rc->image_id_ptr.data);
+    if (br) {
+      const PaintMode paint_mode = BKE_paintmode_get_active_from_context(C);
+      draw_rounded_box = BKE_brush_has_cube_tip(br, paint_mode);
+      roundness = br->tip_roundness;
+      tip_scale_x = br->tip_scale_x;
+    }
+  }
+
   /* Draw circles on top. */
   GPU_line_width(2.0f);
   immUniformColor3fvAlpha(col, 0.8f);
-  imm_draw_circle_wire_2d(pos, 0.0f, 0.0f, r1, 80);
+  if (draw_rounded_box) {
+    gpu::imm_draw_rounded_box_wire_2d(pos,
+                                      0,
+                                      0,
+                                      float2(r1, r1 * tip_scale_x),
+                                      float2(r1 * roundness, r1 * roundness * tip_scale_x),
+                                      80);
+  }
+  else {
+    imm_draw_circle_wire_2d(pos, 0.0f, 0.0f, r1, 80);
+  }
 
   GPU_line_width(1.0f);
   immUniformColor3fvAlpha(col, 0.5f);
-  imm_draw_circle_wire_2d(pos, 0.0f, 0.0f, r2, 80);
+  if (draw_rounded_box) {
+    gpu::imm_draw_rounded_box_wire_2d(pos,
+                                      0,
+                                      0,
+                                      float2(r2, r2 * tip_scale_x),
+                                      float2(r2 * roundness, r2 * roundness * tip_scale_x),
+                                      80);
+  }
+  else {
+    imm_draw_circle_wire_2d(pos, 0.0f, 0.0f, r2, 80);
+  }
   if (rmin > 0.0f) {
     /* Inner fill circle to increase the contrast of the value. */
     const float black[3] = {0.0f};
@@ -2961,7 +3105,7 @@ static void radial_control_paint_cursor(bContext * /*C*/,
   immUnbindProgram();
 
   BLF_size(fontid, 1.75f * fstyle_points * UI_SCALE_FAC);
-  blender::ui::theme::get_color_4fv(TH_TEXT_HI, text_color);
+  ui::theme::get_color_4fv(TH_TEXT_HI, text_color);
   BLF_color4fv(fontid, text_color);
 
   /* Draw value. */
@@ -3055,7 +3199,7 @@ static int radial_control_get_properties(bContext *C, wmOperator *op)
 {
   RadialControl *rc = static_cast<RadialControl *>(op->customdata);
 
-  PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, &RNA_Context, C);
+  PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_Context, C);
 
   /* Check if we use primary or secondary path. */
   PointerRNA use_secondary_ptr;
@@ -3150,7 +3294,7 @@ static int radial_control_get_properties(bContext *C, wmOperator *op)
   {
     return 0;
   }
-  if (rc->image_id_ptr.data) {
+  if (rc->image_id_ptr) {
     /* Extra check, pointer must be to an ID. */
     if (!RNA_struct_is_ID(rc->image_id_ptr.type)) {
       BKE_report(op->reports, RPT_ERROR, "Pointer from path image_id is not an ID");
@@ -3252,11 +3396,11 @@ static wmOperatorStatus radial_control_invoke(bContext *C, wmOperator *op, const
 
   /* Temporarily disable other paint cursors. */
   wmWindowManager *wm = CTX_wm_manager(C);
-  rc->orig_paintcursors = wm->runtime->paintcursors;
-  BLI_listbase_clear(&wm->runtime->paintcursors);
+  rc->orig_cursor_overlays = wm->runtime->cursor_overlays;
+  wm->runtime->cursor_overlays.clear_no_delete();
 
   /* Add radial control paint cursor. */
-  rc->cursor = WM_paint_cursor_activate(
+  rc->cursor = WM_cursor_overlay_activate(
       SPACE_TYPE_ANY, RGN_TYPE_ANY, op->type->poll, radial_control_paint_cursor, rc);
 
   WM_event_add_modal_handler(C, op);
@@ -3293,10 +3437,10 @@ static void radial_control_cancel(bContext *C, wmOperator *op)
   ED_area_status_text(area, nullptr);
   ED_workspace_status_text(C, nullptr);
 
-  WM_paint_cursor_end(static_cast<wmPaintCursor *>(rc->cursor));
+  WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(rc->cursor));
 
   /* Restore original paint cursors. */
-  wm->runtime->paintcursors = rc->orig_paintcursors;
+  wm->runtime->cursor_overlays = rc->orig_cursor_overlays;
 
   /* Not sure if this is a good notifier to use;
    * intended purpose is to update the UI so that the
@@ -3373,9 +3517,9 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
             delta[1] = rc->initial_radial_center[1] - rc->slow_mouse[1];
 
             /* Precision angle gets calculated from dial and gets added later. */
-            angle_precision = -0.1f * BLI_dial_angle(rc->dial,
-                                                     blender::float2{float(event->xy[0]),
-                                                                     float(event->xy[1])});
+            angle_precision = -0.1f *
+                              BLI_dial_angle(rc->dial,
+                                             float2{float(event->xy[0]), float(event->xy[1])});
           }
           else {
             delta[0] = rc->initial_radial_center[0] - rc->slow_mouse[0];
@@ -3552,8 +3696,10 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
     wmWindowManager *wm = CTX_wm_manager(C);
     if (wm->op_undo_depth == 0) {
       ID *id = rc->ptr.owner_id;
-      if (ED_undo_is_legacy_compatible_for_property(C, id, rc->ptr)) {
-        ED_undo_push(C, op->type->name);
+      std::optional<UndoEncodeHints> undo_hints_or_none =
+          ED_undo_is_legacy_compatible_for_property(C, id, rc->ptr, *rc->prop);
+      if (undo_hints_or_none) {
+        ED_undo_push(C, op->type->name, *undo_hints_or_none);
       }
     }
   }
@@ -3679,8 +3825,8 @@ static void redraw_timer_window_swap(bContext *C)
 
   CTX_wm_region_popup_set(C, nullptr);
 
-  LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-    ED_area_tag_redraw(area);
+  for (ScrArea &area : screen->areabase) {
+    ED_area_tag_redraw(&area);
   }
   wm_draw_update(C);
 
@@ -3737,14 +3883,14 @@ static void redraw_timer_step(bContext *C,
 
     CTX_wm_region_popup_set(C, nullptr);
 
-    LISTBASE_FOREACH (ScrArea *, area_iter, &screen->areabase) {
-      CTX_wm_area_set(C, area_iter);
-      LISTBASE_FOREACH (ARegion *, region_iter, &area_iter->regionbase) {
-        if (!region_iter->runtime->visible) {
+    for (ScrArea &area_iter : screen->areabase) {
+      CTX_wm_area_set(C, &area_iter);
+      for (ARegion &region_iter : area_iter.regionbase) {
+        if (!region_iter.runtime->visible) {
           continue;
         }
-        CTX_wm_region_set(C, region_iter);
-        wm_draw_region_test(C, area_iter, region_iter);
+        CTX_wm_region_set(C, &region_iter);
+        wm_draw_region_test(C, &area_iter, &region_iter);
       }
     }
 
@@ -3829,7 +3975,7 @@ static wmOperatorStatus redraw_timer_exec(bContext *C, wmOperator *op)
 
     if (type == eRTAnimationPlay) {
       WorkspaceStatus status(C);
-      status.item(fmt::format("{} / {} {}", a + 1, iter, infostr), ICON_INFO);
+      status.item(fmt::format("{} / {} {}", a + 1, iter, infostr), ICON_STATUS_INFO);
     }
 
     redraw_timer_step(C, scene, depsgraph, win, area, region, type, cfra, a, iter);
@@ -3930,8 +4076,8 @@ static void previews_id_ensure(bContext *C, Scene *scene, ID *id)
   /* Only preview non-library datablocks, lib ones do not pertain to this .blend file!
    * Same goes for ID with no user. */
   if (ID_IS_EDITABLE(id) && (id->us != 0)) {
-    blender::ui::icon_render_id(C, scene, id, ICON_SIZE_ICON, false);
-    blender::ui::icon_render_id(C, scene, id, ICON_SIZE_PREVIEW, false);
+    ui::icon_render_id(C, scene, id, ICON_SIZE_ICON, false);
+    ui::icon_render_id(C, scene, id, ICON_SIZE_PREVIEW, false);
   }
 }
 
@@ -3958,12 +4104,12 @@ static int previews_id_ensure_callback(LibraryIDLinkCallbackData *cb_data)
 static wmOperatorStatus previews_ensure_exec(bContext *C, wmOperator * /*op*/)
 {
   Main *bmain = CTX_data_main(C);
-  ListBase *lb[] = {&bmain->materials,
-                    &bmain->textures,
-                    &bmain->images,
-                    &bmain->worlds,
-                    &bmain->lights,
-                    nullptr};
+  ListBaseT<ID> *lb[] = {&bmain->materials.cast<ID>(),
+                         &bmain->textures.cast<ID>(),
+                         &bmain->images.cast<ID>(),
+                         &bmain->worlds.cast<ID>(),
+                         &bmain->lights.cast<ID>(),
+                         nullptr};
   PreviewsIDEnsureData preview_id_data;
 
   /* We use ID_TAG_DOIT to check whether we have already handled a given ID or not. */
@@ -3973,9 +4119,9 @@ static wmOperatorStatus previews_ensure_exec(bContext *C, wmOperator * /*op*/)
   }
 
   preview_id_data.C = C;
-  LISTBASE_FOREACH (Scene *, scene, &bmain->scenes) {
-    preview_id_data.scene = scene;
-    ID *id = (ID *)scene;
+  for (Scene &scene : bmain->scenes) {
+    preview_id_data.scene = &scene;
+    ID *id = id_cast<ID *>(&scene);
 
     BKE_library_foreach_ID_link(
         nullptr, id, previews_id_ensure_callback, &preview_id_data, IDWALK_RECURSE);
@@ -3984,10 +4130,10 @@ static wmOperatorStatus previews_ensure_exec(bContext *C, wmOperator * /*op*/)
   /* Check a last time for ID not used (fake users only, in theory), and
    * do our best for those, using current scene... */
   for (int i = 0; lb[i]; i++) {
-    LISTBASE_FOREACH (ID *, id, lb[i]) {
-      if (id->tag & ID_TAG_DOIT) {
-        previews_id_ensure(C, nullptr, id);
-        id->tag &= ~ID_TAG_DOIT;
+    for (ID &id : *lb[i]) {
+      if (id.tag & ID_TAG_DOIT) {
+        previews_id_ensure(C, nullptr, &id);
+        id.tag &= ~ID_TAG_DOIT;
       }
     }
   }
@@ -4087,22 +4233,22 @@ static uint preview_filter_to_idfilter(enum PreviewFilterID filter)
 static wmOperatorStatus previews_clear_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  ListBase *lb[] = {
-      &bmain->objects,
-      &bmain->collections,
-      &bmain->materials,
-      &bmain->worlds,
-      &bmain->lights,
-      &bmain->textures,
-      &bmain->images,
+  ListBaseT<ID> *lb[] = {
+      &bmain->objects.cast<ID>(),
+      &bmain->collections.cast<ID>(),
+      &bmain->materials.cast<ID>(),
+      &bmain->worlds.cast<ID>(),
+      &bmain->lights.cast<ID>(),
+      &bmain->textures.cast<ID>(),
+      &bmain->images.cast<ID>(),
       nullptr,
   };
 
   const int id_filters = preview_filter_to_idfilter(
-      PreviewFilterID(RNA_enum_get(op->ptr, "id_type")));
+      RNA_enum_get<PreviewFilterID>(op->ptr, "id_type"));
 
   for (int i = 0; lb[i]; i++) {
-    ID *id = static_cast<ID *>(lb[i]->first);
+    ID *id = lb[i]->first();
     if (!id) {
       continue;
     }
@@ -4158,13 +4304,13 @@ static wmOperatorStatus doc_view_manual_ui_context_exec(bContext *C, wmOperator 
 {
   wmOperatorStatus retval = OPERATOR_CANCELLED;
 
-  if (std::optional<std::string> manual_id = blender::ui::button_online_manual_id_from_active(C)) {
+  if (std::optional<std::string> manual_id = ui::button_online_manual_id_from_active(C)) {
     PointerRNA ptr_props = WM_operator_properties_create("WM_OT_doc_view_manual");
     RNA_string_set(&ptr_props, "doc_id", manual_id.value().c_str());
 
     retval = WM_operator_name_call_ptr(C,
                                        WM_operatortype_find("WM_OT_doc_view_manual", false),
-                                       blender::wm::OpCallContext::ExecDefault,
+                                       wm::OpCallContext::ExecDefault,
                                        &ptr_props,
                                        nullptr);
 
@@ -4258,6 +4404,7 @@ void wm_operatortypes_register()
   WM_operatortype_append(WM_OT_read_history);
   WM_operatortype_append(WM_OT_read_homefile);
   WM_operatortype_append(WM_OT_read_factory_settings);
+  WM_operatortype_append(WM_OT_save_auto_save);
   WM_operatortype_append(WM_OT_save_homefile);
   WM_operatortype_append(WM_OT_save_userpref);
   WM_operatortype_append(WM_OT_read_userpref);
@@ -4276,6 +4423,7 @@ void wm_operatortypes_register()
   WM_operatortype_append(WM_OT_save_as_mainfile);
   WM_operatortype_append(WM_OT_save_mainfile);
   WM_operatortype_append(WM_OT_clear_recent_files);
+  WM_operatortype_append(WM_OT_clear_recent_projects);
   WM_operatortype_append(WM_OT_redraw_timer);
   WM_operatortype_append(WM_OT_memory_statistics);
   WM_operatortype_append(WM_OT_debug_menu);
@@ -4587,9 +4735,15 @@ static const EnumPropertyItem *rna_id_itemf(bool *r_free,
         item_tmp.identifier = item_tmp.name = id->name + 2;
         item_tmp.value = i++;
 
+        const BIFIconID lib_state_icon = ui::icon_from_library(id);
+        /* Indicate library linking, override or asset state in icon. In enum menus that's the only
+         * way to tell apart linked IDs from their overridden versions. */
+        if (lib_state_icon != ICON_NONE) {
+          item_tmp.icon = lib_state_icon;
+        }
         /* Show collection color tag icons in menus. */
-        if (id_type == ID_GR) {
-          item_tmp.icon = blender::ui::icon_color_from_collection((Collection *)id);
+        else if (id_type == ID_GR) {
+          item_tmp.icon = ui::icon_color_from_collection(reinterpret_cast<Collection *>(id));
         }
 
         RNA_enum_item_add(&item, &totitem, &item_tmp);
@@ -4612,7 +4766,7 @@ const EnumPropertyItem *RNA_action_itemf(bContext *C,
 {
 
   return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->actions.first : nullptr, false, nullptr, nullptr);
+      r_free, C ? CTX_data_main(C)->actions.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
 #if 0 /* UNUSED. */
 const EnumPropertyItem *RNA_action_local_itemf(bContext *C,
@@ -4630,7 +4784,7 @@ const EnumPropertyItem *RNA_collection_itemf(bContext *C,
                                              bool *r_free)
 {
   return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->collections.first : nullptr, false, nullptr, nullptr);
+      r_free, C ? CTX_data_main(C)->collections.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
 const EnumPropertyItem *RNA_collection_local_itemf(bContext *C,
                                                    PointerRNA * /*ptr*/,
@@ -4638,7 +4792,7 @@ const EnumPropertyItem *RNA_collection_local_itemf(bContext *C,
                                                    bool *r_free)
 {
   return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->collections.first : nullptr, true, nullptr, nullptr);
+      r_free, C ? CTX_data_main(C)->collections.first_as<ID>() : nullptr, true, nullptr, nullptr);
 }
 
 const EnumPropertyItem *RNA_image_itemf(bContext *C,
@@ -4647,7 +4801,7 @@ const EnumPropertyItem *RNA_image_itemf(bContext *C,
                                         bool *r_free)
 {
   return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->images.first : nullptr, false, nullptr, nullptr);
+      r_free, C ? CTX_data_main(C)->images.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
 const EnumPropertyItem *RNA_image_local_itemf(bContext *C,
                                               PointerRNA * /*ptr*/,
@@ -4655,7 +4809,7 @@ const EnumPropertyItem *RNA_image_local_itemf(bContext *C,
                                               bool *r_free)
 {
   return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->images.first : nullptr, true, nullptr, nullptr);
+      r_free, C ? CTX_data_main(C)->images.first_as<ID>() : nullptr, true, nullptr, nullptr);
 }
 
 const EnumPropertyItem *RNA_scene_itemf(bContext *C,
@@ -4664,7 +4818,7 @@ const EnumPropertyItem *RNA_scene_itemf(bContext *C,
                                         bool *r_free)
 {
   return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->scenes.first : nullptr, false, nullptr, nullptr);
+      r_free, C ? CTX_data_main(C)->scenes.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
 const EnumPropertyItem *RNA_scene_local_itemf(bContext *C,
                                               PointerRNA * /*ptr*/,
@@ -4672,7 +4826,7 @@ const EnumPropertyItem *RNA_scene_local_itemf(bContext *C,
                                               bool *r_free)
 {
   return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->scenes.first : nullptr, true, nullptr, nullptr);
+      r_free, C ? CTX_data_main(C)->scenes.first_as<ID>() : nullptr, true, nullptr, nullptr);
 }
 const EnumPropertyItem *RNA_scene_without_sequencer_scene_itemf(bContext *C,
                                                                 PointerRNA * /*ptr*/,
@@ -4681,7 +4835,7 @@ const EnumPropertyItem *RNA_scene_without_sequencer_scene_itemf(bContext *C,
 {
   Scene *sequencer_scene = C ? CTX_data_sequencer_scene(C) : nullptr;
   return rna_id_itemf(r_free,
-                      C ? (ID *)CTX_data_main(C)->scenes.first : nullptr,
+                      C ? CTX_data_main(C)->scenes.first_as<ID>() : nullptr,
                       false,
                       rna_id_enum_filter_single_and_assets,
                       sequencer_scene);
@@ -4692,7 +4846,7 @@ const EnumPropertyItem *RNA_movieclip_itemf(bContext *C,
                                             bool *r_free)
 {
   return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->movieclips.first : nullptr, false, nullptr, nullptr);
+      r_free, C ? CTX_data_main(C)->movieclips.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
 const EnumPropertyItem *RNA_movieclip_local_itemf(bContext *C,
                                                   PointerRNA * /*ptr*/,
@@ -4700,7 +4854,7 @@ const EnumPropertyItem *RNA_movieclip_local_itemf(bContext *C,
                                                   bool *r_free)
 {
   return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->movieclips.first : nullptr, true, nullptr, nullptr);
+      r_free, C ? CTX_data_main(C)->movieclips.first_as<ID>() : nullptr, true, nullptr, nullptr);
 }
 
 const EnumPropertyItem *RNA_mask_itemf(bContext *C,
@@ -4708,16 +4862,24 @@ const EnumPropertyItem *RNA_mask_itemf(bContext *C,
                                        PropertyRNA * /*prop*/,
                                        bool *r_free)
 {
-  return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->masks.first : nullptr, false, nullptr, nullptr);
+  return rna_id_itemf(r_free,
+                      C ? static_cast<ID *>(CTX_data_main(C)->masks.first_) : nullptr,
+                      false,
+                      nullptr,
+                      nullptr);
 }
 const EnumPropertyItem *RNA_mask_local_itemf(bContext *C,
                                              PointerRNA * /*ptr*/,
                                              PropertyRNA * /*prop*/,
                                              bool *r_free)
 {
-  return rna_id_itemf(
-      r_free, C ? (ID *)CTX_data_main(C)->masks.first : nullptr, true, nullptr, nullptr);
+  return rna_id_itemf(r_free,
+                      C ? static_cast<ID *>(CTX_data_main(C)->masks.first_) : nullptr,
+                      true,
+                      nullptr,
+                      nullptr);
 }
 
 /** \} */
+
+}  // namespace blender

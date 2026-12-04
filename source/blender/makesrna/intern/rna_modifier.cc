@@ -11,30 +11,37 @@
 #include <cstdlib>
 
 #include "DNA_armature_types.h"
-#include "DNA_gpencil_modifier_types.h"
+#include "DNA_grease_pencil_modifier_types.h"
 #include "DNA_lineart_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
-#include "BLI_math_rotation.h"
+#include "BLI_math_rotation_c.hh"
 
 #include "BLT_translation.hh"
 
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_customdata.hh"
 #include "BKE_data_transfer.h"
+#include "BKE_global.hh"
 #include "BKE_mesh_remap.hh"
+#include "BKE_node.hh"
+#include "BKE_node_runtime.hh"
+#include "BKE_node_tree_interface.hh"
 
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
+#include "RNA_path.hh"
 
 #include "rna_internal.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
 
-#include "NOD_geometry_nodes_log.hh"
+#include "NOD_eval_log.hh"
+
+namespace blender {
 
 const EnumPropertyItem rna_enum_object_modifier_type_items[] = {
     RNA_ENUM_ITEM_HEADING(N_("Modify"), nullptr),
@@ -553,9 +560,9 @@ const EnumPropertyItem rna_enum_shrinkwrap_face_cull_items[] = {
 };
 
 const EnumPropertyItem rna_enum_node_warning_type_items[] = {
-    {int(blender::nodes::NodeWarningType::Error), "ERROR", ICON_CANCEL, "Error", ""},
-    {int(blender::nodes::NodeWarningType::Warning), "WARNING", ICON_ERROR, "Warning", ""},
-    {int(blender::nodes::NodeWarningType::Info), "INFO", ICON_INFO, "Info", ""},
+    {int(nodes::NodeWarningType::Error), "ERROR", ICON_STATUS_ERROR_FILLED, "Error", ""},
+    {int(nodes::NodeWarningType::Warning), "WARNING", ICON_STATUS_WARNING_FILLED, "Warning", ""},
+    {int(nodes::NodeWarningType::Info), "INFO", ICON_STATUS_INFO_FILLED, "Info", ""},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -567,7 +574,7 @@ static const EnumPropertyItem modifier_warp_falloff_items[] = {
     {eWarp_Falloff_Smooth, "SMOOTH", ICON_SMOOTHCURVE, "Smooth", ""},
     {eWarp_Falloff_Sphere, "SPHERE", ICON_SPHERECURVE, "Sphere", ""},
     {eWarp_Falloff_Root, "ROOT", ICON_ROOTCURVE, "Root", ""},
-    {eWarp_Falloff_InvSquare, "INVERSE_SQUARE", ICON_ROOTCURVE, "Inverse Square", ""},
+    {eWarp_Falloff_InvSquare, "INVERSE_SQUARE", ICON_INVERSESQUARECURVE, "Inverse Square", ""},
     {eWarp_Falloff_Sharp, "SHARP", ICON_SHARPCURVE, "Sharp", ""},
     {eWarp_Falloff_Linear, "LINEAR", ICON_LINCURVE, "Linear", ""},
     {eWarp_Falloff_Const, "CONSTANT", ICON_NOCURVE, "Constant", ""},
@@ -830,6 +837,8 @@ static const EnumPropertyItem grease_pencil_build_time_mode_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
+}  // namespace blender
+
 #ifdef RNA_RUNTIME
 
 #  include <algorithm>
@@ -842,12 +851,20 @@ static const EnumPropertyItem grease_pencil_build_time_mode_items[] = {
 #  include "DNA_object_force_types.h"
 #  include "DNA_particle_types.h"
 
+#  include "BLI_listbase.hh"
+#  include "BLI_string.hh"
+#  include "BLI_string_utf8.hh"
+
+#  include "BKE_attribute.hh"
+#  include "BKE_bake_geometry_nodes_modifier.hh"
 #  include "BKE_cachefile.hh"
 #  include "BKE_compute_contexts.hh"
 #  include "BKE_context.hh"
 #  include "BKE_curveprofile.h"
 #  include "BKE_deform.hh"
 #  include "BKE_fluid.h"
+#  include "BKE_lib_id.hh"
+#  include "BKE_lib_override.hh"
 #  include "BKE_material.hh"
 #  include "BKE_mesh_runtime.hh"
 #  include "BKE_modifier.hh"
@@ -856,7 +873,7 @@ static const EnumPropertyItem grease_pencil_build_time_mode_items[] = {
 #  include "BKE_ocean.h"
 #  include "BKE_particle.h"
 
-#  include "BLI_sort_utils.h"
+#  include "BLI_sort_utils.hh"
 #  include "BLI_string_utils.hh"
 
 #  include "DEG_depsgraph.hh"
@@ -865,27 +882,36 @@ static const EnumPropertyItem grease_pencil_build_time_mode_items[] = {
 
 #  include "MOD_nodes.hh"
 
+#  include "NOD_nodes_srna.hh"
+
 #  include "ED_object.hh"
 
 #  ifdef WITH_ALEMBIC
 #    include "ABC_alembic.h"
 #  endif
 
+namespace blender {
+
 static void rna_UVProject_projectors_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  UVProjectModifierData *uvp = (UVProjectModifierData *)ptr->data;
-  rna_iterator_array_begin(
-      iter, ptr, (void *)uvp->projectors, sizeof(Object *), uvp->projectors_num, 0, nullptr);
+  UVProjectModifierData *uvp = static_cast<UVProjectModifierData *>(ptr->data);
+  rna_iterator_array_begin(iter,
+                           ptr,
+                           static_cast<void *>(uvp->projectors),
+                           sizeof(Object *),
+                           uvp->projectors_num,
+                           0,
+                           nullptr);
 }
 
 static StructRNA *rna_Modifier_refine(PointerRNA *ptr)
 {
-  ModifierData *md = (ModifierData *)ptr->data;
-  const ModifierTypeInfo *modifier_type = BKE_modifier_get_info(ModifierType(md->type));
+  ModifierData *md = static_cast<ModifierData *>(ptr->data);
+  const ModifierTypeInfo *modifier_type = BKE_modifier_get_info(md->type);
   if (modifier_type != nullptr) {
-    return modifier_type->srna;
+    return *modifier_type->srna;
   }
-  return &RNA_Modifier;
+  return RNA_Modifier;
 }
 
 static void rna_Modifier_name_set(PointerRNA *ptr, const char *value)
@@ -901,12 +927,16 @@ static void rna_Modifier_name_set(PointerRNA *ptr, const char *value)
 
   /* make sure the name is truly unique */
   if (ptr->owner_id) {
-    Object *ob = (Object *)ptr->owner_id;
+    Object *ob = id_cast<Object *>(ptr->owner_id);
     BKE_modifier_unique_name(&ob->modifiers, md);
-  }
 
-  /* fix all the animation data which may link to this */
-  BKE_animdata_fix_paths_rename_all(nullptr, "modifiers", oldname, md->name);
+    BKE_animdata_fix_paths(ob->id,
+                           "modifiers",
+                           RNA_path_name_to_infix(oldname),
+                           RNA_path_name_to_infix(md->name),
+                           /*verify_paths=*/true,
+                           *ob->id.owner_bmain_for_write());
+  }
 }
 
 static void rna_Modifier_name_update(Main *bmain, Scene * /*scene*/, PointerRNA * /*ptr*/)
@@ -919,7 +949,7 @@ static std::optional<std::string> rna_Modifier_path(const PointerRNA *ptr)
   const ModifierData *md = static_cast<const ModifierData *>(ptr->data);
   char name_esc[sizeof(md->name) * 2];
 
-  BLI_str_escape(name_esc, md->name, sizeof(name_esc));
+  BLI_str_escape(name_esc, md->name);
   return fmt::format("modifiers[\"{}\"]", name_esc);
 }
 
@@ -980,7 +1010,7 @@ static void rna_Modifier_use_pin_to_last_set(PointerRNA *ptr, bool value)
       md_iter = md_iter->prev;
     }
   }
-  blender::ed::object::modifier_move_to_index(nullptr, RPT_ERROR, object, md, to_index, true);
+  ed::object::modifier_move_to_index(nullptr, RPT_ERROR, object, md, to_index, true);
 }
 
 /* Vertex Groups */
@@ -989,7 +1019,7 @@ static void rna_Modifier_use_pin_to_last_set(PointerRNA *ptr, bool value)
     static void rna_##_type##Modifier_##_prop##_set(PointerRNA *ptr, const char *value) \
     { \
       _type##ModifierData *tmd = (_type##ModifierData *)ptr->data; \
-      rna_object_vgroup_name_set(ptr, value, tmd->_prop, sizeof(tmd->_prop)); \
+      rna_object_vgroup_name_set(ptr, value, tmd->_prop); \
     }
 
 RNA_MOD_VGROUP_NAME_SET(Armature, defgrp_name);
@@ -1035,19 +1065,19 @@ RNA_MOD_VGROUP_NAME_SET(GreasePencilBuild, target_vgname);
 
 static void rna_ExplodeModifier_vgroup_get(PointerRNA *ptr, char *value)
 {
-  ExplodeModifierData *emd = (ExplodeModifierData *)ptr->data;
+  ExplodeModifierData *emd = static_cast<ExplodeModifierData *>(ptr->data);
   rna_object_vgroup_name_index_get(ptr, value, emd->vgroup);
 }
 
 static int rna_ExplodeModifier_vgroup_length(PointerRNA *ptr)
 {
-  ExplodeModifierData *emd = (ExplodeModifierData *)ptr->data;
+  ExplodeModifierData *emd = static_cast<ExplodeModifierData *>(ptr->data);
   return rna_object_vgroup_name_index_length(ptr, emd->vgroup);
 }
 
 static void rna_ExplodeModifier_vgroup_set(PointerRNA *ptr, const char *value)
 {
-  ExplodeModifierData *emd = (ExplodeModifierData *)ptr->data;
+  ExplodeModifierData *emd = static_cast<ExplodeModifierData *>(ptr->data);
   rna_object_vgroup_name_index_set(ptr, value, &emd->vgroup);
 }
 
@@ -1059,7 +1089,7 @@ static void rna_ExplodeModifier_vgroup_set(PointerRNA *ptr, const char *value)
     static void rna_##_type##Modifier_##_prop##_set(PointerRNA *ptr, const char *value) \
     { \
       _type##ModifierData *tmd = (_type##ModifierData *)ptr->data; \
-      rna_object_uvlayer_name_set(ptr, value, tmd->_prop, sizeof(tmd->_prop)); \
+      rna_object_uvlayer_name_set(ptr, value, tmd->_prop); \
     }
 
 RNA_MOD_UVLAYER_NAME_SET(MappingInfo, uvlayer_name);
@@ -1079,7 +1109,7 @@ static void modifier_object_set(Object *self, Object **ob_p, int type, PointerRN
 
   if (!self || ob != self) {
     if (!ob || type == OB_EMPTY || ob->type == type) {
-      id_lib_extern((ID *)ob);
+      id_lib_extern(id_cast<ID *>(ob));
       *ob_p = ob;
     }
   }
@@ -1118,17 +1148,18 @@ RNA_MOD_OBJECT_SET(GreasePencilOutline, object, OB_EMPTY);
 RNA_MOD_OBJECT_SET(GreasePencilShrinkwrap, target, OB_MESH);
 RNA_MOD_OBJECT_SET(GreasePencilShrinkwrap, aux_target, OB_MESH);
 RNA_MOD_OBJECT_SET(GreasePencilBuild, object, OB_EMPTY);
+RNA_MOD_OBJECT_SET(GreasePencilLineart, source_camera, OB_CAMERA);
 
 static void rna_HookModifier_object_set(PointerRNA *ptr,
                                         PointerRNA value,
                                         ReportList * /*reports*/)
 {
-  Object *owner = (Object *)ptr->owner_id;
+  Object *owner = id_cast<Object *>(ptr->owner_id);
   HookModifierData *hmd = static_cast<HookModifierData *>(ptr->data);
-  Object *ob = (Object *)value.data;
+  Object *ob = static_cast<Object *>(value.data);
 
   hmd->object = ob;
-  id_lib_extern((ID *)ob);
+  id_lib_extern(id_cast<ID *>(ob));
   BKE_object_modifier_hook_reset(owner, hmd);
 }
 
@@ -1153,7 +1184,7 @@ static bool rna_HookModifier_object_override_apply(Main *bmain,
   /* We need a special handling here because setting hook target resets invert parent matrix,
    * which is evil in our case. */
   HookModifierData *hmd = static_cast<HookModifierData *>(ptr_dst->data);
-  Object *owner = (Object *)ptr_dst->owner_id;
+  Object *owner = id_cast<Object *>(ptr_dst->owner_id);
   Object *target_dst = static_cast<Object *>(RNA_property_pointer_get(ptr_dst, prop_dst).data);
   Object *target_src = static_cast<Object *>(RNA_property_pointer_get(ptr_src, prop_src).data);
 
@@ -1168,13 +1199,15 @@ static bool rna_HookModifier_object_override_apply(Main *bmain,
     /* The only case where we do want default behavior (with matrix reset). */
     BKE_object_modifier_hook_reset(owner, hmd);
   }
-  RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  if (bmain) {
+    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  }
   return true;
 }
 
 static void rna_HookModifier_subtarget_set(PointerRNA *ptr, const char *value)
 {
-  Object *owner = (Object *)ptr->owner_id;
+  Object *owner = id_cast<Object *>(ptr->owner_id);
   HookModifierData *hmd = static_cast<HookModifierData *>(ptr->data);
 
   STRNCPY(hmd->subtarget, value);
@@ -1203,7 +1236,7 @@ static void rna_HookModifier_vertex_indices_set(HookModifierData *hmd,
                                                 int indices_num)
 {
   if (indices_num <= 0) {
-    MEM_SAFE_FREE(hmd->indexar);
+    MEM_SAFE_DELETE(hmd->indexar);
     hmd->indexar_num = 0;
   }
   else {
@@ -1217,7 +1250,7 @@ static void rna_HookModifier_vertex_indices_set(HookModifierData *hmd,
 
     /* Copy and sort the index array. */
     size_t size = sizeof(int) * indices_num;
-    int *buffer = MEM_malloc_arrayN<int>(size_t(indices_num), "hook indexar");
+    int *buffer = MEM_new_array_uninitialized<int>(size_t(indices_num), "hook indexar");
     memcpy(buffer, indices, size);
 
     qsort(buffer, indices_num, sizeof(int), BLI_sortutil_cmp_int);
@@ -1226,13 +1259,13 @@ static void rna_HookModifier_vertex_indices_set(HookModifierData *hmd,
     for (int i = 1; i < indices_num; i++) {
       if (buffer[i] == buffer[i - 1]) {
         BKE_reportf(reports, RPT_ERROR, "Duplicate index %d in vertex_indices_set", buffer[i]);
-        MEM_freeN(buffer);
+        MEM_delete(buffer);
         return;
       }
     }
 
     /* Success - save the new array. */
-    MEM_SAFE_FREE(hmd->indexar);
+    MEM_SAFE_DELETE(hmd->indexar);
     hmd->indexar = buffer;
     hmd->indexar_num = indices_num;
   }
@@ -1240,15 +1273,15 @@ static void rna_HookModifier_vertex_indices_set(HookModifierData *hmd,
 
 static PointerRNA rna_UVProjector_object_get(PointerRNA *ptr)
 {
-  Object **ob = (Object **)ptr->data;
+  Object **ob = static_cast<Object **>(ptr->data);
   return RNA_id_pointer_create(reinterpret_cast<ID *>(*ob));
 }
 
 static void rna_UVProjector_object_set(PointerRNA *ptr, PointerRNA value, ReportList * /*reports*/)
 {
-  Object **ob_p = (Object **)ptr->data;
-  Object *ob = (Object *)value.data;
-  id_lib_extern((ID *)ob);
+  Object **ob_p = static_cast<Object **>(ptr->data);
+  Object *ob = static_cast<Object *>(value.data);
+  id_lib_extern(id_cast<ID *>(ob));
   *ob_p = ob;
 }
 
@@ -1258,8 +1291,8 @@ static void rna_UVProjector_object_set(PointerRNA *ptr, PointerRNA value, Report
 
 static void rna_fluid_set_type(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  FluidModifierData *fmd = (FluidModifierData *)ptr->data;
-  Object *ob = (Object *)ptr->owner_id;
+  FluidModifierData *fmd = static_cast<FluidModifierData *>(ptr->data);
+  Object *ob = id_cast<Object *>(ptr->owner_id);
 
   /* nothing changed */
   if ((fmd->type & MOD_FLUID_TYPE_DOMAIN) && fmd->domain) {
@@ -1277,7 +1310,6 @@ static void rna_fluid_set_type(Main *bmain, Scene *scene, PointerRNA *ptr)
       break;
     case MOD_FLUID_TYPE_FLOW:
     case MOD_FLUID_TYPE_EFFEC:
-    case 0:
     default:
       break;
   }
@@ -1289,7 +1321,7 @@ static void rna_fluid_set_type(Main *bmain, Scene *scene, PointerRNA *ptr)
 static void rna_MultiresModifier_level_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int * /*softmax*/)
 {
-  MultiresModifierData *mmd = (MultiresModifierData *)ptr->data;
+  MultiresModifierData *mmd = static_cast<MultiresModifierData *>(ptr->data);
 
   *min = 0;
   *max = max_ii(0, mmd->totlvl); /* intentionally _not_ -1 */
@@ -1297,24 +1329,24 @@ static void rna_MultiresModifier_level_range(
 
 static bool rna_MultiresModifier_external_get(PointerRNA *ptr)
 {
-  Object *ob = (Object *)ptr->owner_id;
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
+  Object *ob = id_cast<Object *>(ptr->owner_id);
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
 
   return CustomData_external_test(&mesh->corner_data, CD_MDISPS);
 }
 
 static void rna_MultiresModifier_filepath_get(PointerRNA *ptr, char *value)
 {
-  Object *ob = (Object *)ptr->owner_id;
-  CustomDataExternal *external = ((Mesh *)ob->data)->corner_data.external;
+  Object *ob = id_cast<Object *>(ptr->owner_id);
+  CustomDataExternal *external = (id_cast<Mesh *>(ob->data))->corner_data.external;
 
   strcpy(value, (external) ? external->filepath : "");
 }
 
 static void rna_MultiresModifier_filepath_set(PointerRNA *ptr, const char *value)
 {
-  Object *ob = (Object *)ptr->owner_id;
-  CustomDataExternal *external = ((Mesh *)ob->data)->corner_data.external;
+  Object *ob = id_cast<Object *>(ptr->owner_id);
+  CustomDataExternal *external = (id_cast<Mesh *>(ob->data))->corner_data.external;
 
   if (external && !STREQ(external->filepath, value)) {
     STRNCPY(external->filepath, value);
@@ -1324,52 +1356,52 @@ static void rna_MultiresModifier_filepath_set(PointerRNA *ptr, const char *value
 
 static int rna_MultiresModifier_filepath_length(PointerRNA *ptr)
 {
-  Object *ob = (Object *)ptr->owner_id;
-  CustomDataExternal *external = ((Mesh *)ob->data)->corner_data.external;
+  Object *ob = id_cast<Object *>(ptr->owner_id);
+  CustomDataExternal *external = (id_cast<Mesh *>(ob->data))->corner_data.external;
 
   return strlen((external) ? external->filepath : "");
 }
 
 static int rna_ShrinkwrapModifier_face_cull_get(PointerRNA *ptr)
 {
-  ShrinkwrapModifierData *swm = (ShrinkwrapModifierData *)ptr->data;
+  ShrinkwrapModifierData *swm = static_cast<ShrinkwrapModifierData *>(ptr->data);
   return swm->shrinkOpts & MOD_SHRINKWRAP_CULL_TARGET_MASK;
 }
 
 static void rna_ShrinkwrapModifier_face_cull_set(PointerRNA *ptr, int value)
 {
-  ShrinkwrapModifierData *swm = (ShrinkwrapModifierData *)ptr->data;
+  ShrinkwrapModifierData *swm = static_cast<ShrinkwrapModifierData *>(ptr->data);
   swm->shrinkOpts = (swm->shrinkOpts & ~MOD_SHRINKWRAP_CULL_TARGET_MASK) | value;
 }
 
 static bool rna_MeshDeformModifier_is_bound_get(PointerRNA *ptr)
 {
-  return (((MeshDeformModifierData *)ptr->data)->bindcagecos != nullptr);
+  return ((static_cast<MeshDeformModifierData *>(ptr->data))->bindcagecos != nullptr);
 }
 
 static PointerRNA rna_SoftBodyModifier_settings_get(PointerRNA *ptr)
 {
-  Object *ob = (Object *)ptr->owner_id;
-  return RNA_pointer_create_with_parent(*ptr, &RNA_SoftBodySettings, ob->soft);
+  Object *ob = id_cast<Object *>(ptr->owner_id);
+  return RNA_pointer_create_with_parent(*ptr, RNA_SoftBodySettings, ob->soft);
 }
 
 static PointerRNA rna_SoftBodyModifier_point_cache_get(PointerRNA *ptr)
 {
-  Object *ob = (Object *)ptr->owner_id;
-  return RNA_pointer_create_with_parent(*ptr, &RNA_PointCache, ob->soft->shared->pointcache);
+  Object *ob = id_cast<Object *>(ptr->owner_id);
+  return RNA_pointer_create_with_parent(*ptr, RNA_PointCache, ob->soft->shared->pointcache);
 }
 
 static PointerRNA rna_CollisionModifier_settings_get(PointerRNA *ptr)
 {
-  Object *ob = (Object *)ptr->owner_id;
-  return RNA_pointer_create_with_parent(*ptr, &RNA_CollisionSettings, ob->pd);
+  Object *ob = id_cast<Object *>(ptr->owner_id);
+  return RNA_pointer_create_with_parent(*ptr, RNA_CollisionSettings, ob->pd);
 }
 
 /* Special update function for setting the number of segments of the modifier that also resamples
  * the segments in the custom profile. */
 static void rna_BevelModifier_update_segments(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  BevelModifierData *bmd = (BevelModifierData *)ptr->data;
+  BevelModifierData *bmd = static_cast<BevelModifierData *>(ptr->data);
   if (RNA_enum_get(ptr, "profile_type") == MOD_BEVEL_PROFILE_CUSTOM) {
     short segments = short(RNA_int_get(ptr, "segments"));
     BKE_curveprofile_init(bmd->custom_profile, segments);
@@ -1382,19 +1414,19 @@ static void rna_BevelModifier_weight_attribute_visit_for_search(
     PointerRNA *ptr,
     PropertyRNA * /*prop*/,
     const char * /*edit_text*/,
-    blender::FunctionRef<void(StringPropertySearchVisitParams)> visit_fn)
+    FunctionRef<void(StringPropertySearchVisitParams)> visit_fn)
 {
-  Object *ob = (Object *)ptr->owner_id;
+  Object *ob = id_cast<Object *>(ptr->owner_id);
   if (ob->type != OB_MESH) {
     return;
   }
-  PointerRNA mesh_ptr = RNA_id_pointer_create(static_cast<ID *>(ob->data));
+  PointerRNA mesh_ptr = RNA_id_pointer_create(ob->data);
   PropertyRNA *attributes_prop = RNA_struct_find_property(&mesh_ptr, "attributes");
   RNA_PROP_BEGIN (&mesh_ptr, itemptr, attributes_prop) {
-    const CustomDataLayer *layer = static_cast<const CustomDataLayer *>(itemptr.data);
-    if (blender::bke::allow_procedural_attribute_access(layer->name)) {
+    const StringRefNull name = rna_Attribute_name_get(itemptr);
+    if (bke::allow_procedural_attribute_access(name)) {
       StringPropertySearchVisitParams visit_params{};
-      visit_params.text = layer->name;
+      visit_params.text = name;
       visit_fn(visit_params);
     }
   }
@@ -1403,7 +1435,7 @@ static void rna_BevelModifier_weight_attribute_visit_for_search(
 
 static void rna_UVProjectModifier_num_projectors_set(PointerRNA *ptr, int value)
 {
-  UVProjectModifierData *md = (UVProjectModifierData *)ptr->data;
+  UVProjectModifierData *md = static_cast<UVProjectModifierData *>(ptr->data);
   int a;
 
   md->projectors_num = std::clamp(value, 1, MOD_UVPROJECT_MAXPROJECTORS);
@@ -1414,7 +1446,7 @@ static void rna_UVProjectModifier_num_projectors_set(PointerRNA *ptr, int value)
 
 static void rna_OceanModifier_init_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  OceanModifierData *omd = (OceanModifierData *)ptr->data;
+  OceanModifierData *omd = static_cast<OceanModifierData *>(ptr->data);
 
   BKE_ocean_free_modifier_cache(omd);
   rna_Modifier_update(bmain, scene, ptr);
@@ -1422,7 +1454,7 @@ static void rna_OceanModifier_init_update(Main *bmain, Scene *scene, PointerRNA 
 
 static void rna_OceanModifier_ocean_chop_set(PointerRNA *ptr, float value)
 {
-  OceanModifierData *omd = (OceanModifierData *)ptr->data;
+  OceanModifierData *omd = static_cast<OceanModifierData *>(ptr->data);
   float old_value = omd->chop_amount;
 
   omd->chop_amount = value;
@@ -1432,9 +1464,23 @@ static void rna_OceanModifier_ocean_chop_set(PointerRNA *ptr, float value)
   }
 }
 
+static void rna_OceanModifier_start_frame_set(PointerRNA *ptr, int value)
+{
+  OceanModifierData *omd = static_cast<OceanModifierData *>(ptr->data);
+  CLAMP(value, MINAFRAME, MAXFRAME);
+  omd->bakestart = std::min(value, omd->bakeend);
+}
+
+static void rna_OceanModifier_end_frame_set(PointerRNA *ptr, int value)
+{
+  OceanModifierData *omd = static_cast<OceanModifierData *>(ptr->data);
+  CLAMP(value, MINAFRAME, MAXFRAME);
+  omd->bakeend = std::max(value, omd->bakestart);
+}
+
 static bool rna_LaplacianDeformModifier_is_bind_get(PointerRNA *ptr)
 {
-  LaplacianDeformModifierData *lmd = (LaplacianDeformModifierData *)ptr->data;
+  LaplacianDeformModifierData *lmd = static_cast<LaplacianDeformModifierData *>(ptr->data);
   return ((lmd->flag & MOD_LAPLACIANDEFORM_BIND) && (lmd->vertexco != nullptr));
 }
 
@@ -1448,11 +1494,11 @@ static bool rna_LaplacianDeformModifier_is_bind_get(PointerRNA *ptr)
 
 static void rna_CurveModifier_dependency_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  CurveModifierData *cmd = (CurveModifierData *)ptr->data;
+  CurveModifierData *cmd = static_cast<CurveModifierData *>(ptr->data);
   rna_Modifier_update(bmain, scene, ptr);
   DEG_relations_tag_update(bmain);
   if (cmd->object != nullptr) {
-    Curve *curve = static_cast<Curve *>(cmd->object->data);
+    Curve *curve = id_cast<Curve *>(cmd->object->data);
     if ((curve->flag & CU_PATH) == 0) {
       DEG_id_tag_update(&curve->id, ID_RECALC_GEOMETRY);
     }
@@ -1461,11 +1507,11 @@ static void rna_CurveModifier_dependency_update(Main *bmain, Scene *scene, Point
 
 static void rna_ArrayModifier_dependency_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  ArrayModifierData *amd = (ArrayModifierData *)ptr->data;
+  ArrayModifierData *amd = static_cast<ArrayModifierData *>(ptr->data);
   rna_Modifier_update(bmain, scene, ptr);
   DEG_relations_tag_update(bmain);
   if (amd->curve_ob != nullptr) {
-    Curve *curve = static_cast<Curve *>(amd->curve_ob->data);
+    Curve *curve = id_cast<Curve *>(amd->curve_ob->data);
     if ((curve->flag & CU_PATH) == 0) {
       DEG_id_tag_update(&curve->id, ID_RECALC_GEOMETRY);
     }
@@ -1474,7 +1520,7 @@ static void rna_ArrayModifier_dependency_update(Main *bmain, Scene *scene, Point
 
 static void rna_DataTransferModifier_use_data_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  DataTransferModifierData *dtmd = (DataTransferModifierData *)ptr->data;
+  DataTransferModifierData *dtmd = static_cast<DataTransferModifierData *>(ptr->data);
 
   if (!(dtmd->flags & MOD_DATATRANSFER_USE_VERT)) {
     dtmd->data_types &= ~DT_TYPE_VERT_ALL;
@@ -1494,7 +1540,7 @@ static void rna_DataTransferModifier_use_data_update(Main *bmain, Scene *scene, 
 
 static void rna_DataTransferModifier_data_types_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  DataTransferModifierData *dtmd = (DataTransferModifierData *)ptr->data;
+  DataTransferModifierData *dtmd = static_cast<DataTransferModifierData *>(ptr->data);
   const int item_types = BKE_object_data_transfer_get_dttypes_item_types(dtmd->data_types);
 
   if (item_types & ME_VERT) {
@@ -1513,13 +1559,34 @@ static void rna_DataTransferModifier_data_types_update(Main *bmain, Scene *scene
   rna_Modifier_dependency_update(bmain, scene, ptr);
 }
 
+/* Add the color attributes of a domain, in the order data transfer indexes them. */
+static void rna_DataTransferModifier_color_layers_add(const Mesh &mesh,
+                                                      const bke::AttrDomain domain,
+                                                      EnumPropertyItem **r_item,
+                                                      int *r_totitem)
+{
+  int idx = 0;
+  for (const bke::AttrType type : {bke::AttrType::ColorFloat, bke::AttrType::ColorByte}) {
+    RNA_enum_item_add_separator(r_item, r_totitem);
+
+    mesh.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
+      if (iter.domain != domain || iter.data_type != type) {
+        return;
+      }
+      EnumPropertyItem tmp_item = {0};
+      tmp_item.value = idx++;
+      tmp_item.identifier = tmp_item.name = iter.name.c_str();
+      RNA_enum_item_add(r_item, r_totitem, &tmp_item);
+    });
+  }
+}
+
 static const EnumPropertyItem *rna_DataTransferModifier_layers_select_src_itemf(bContext *C,
                                                                                 PointerRNA *ptr,
                                                                                 PropertyRNA *prop,
                                                                                 bool *r_free)
 {
-  using namespace blender;
-  DataTransferModifierData *dtmd = (DataTransferModifierData *)ptr->data;
+  DataTransferModifierData *dtmd = static_cast<DataTransferModifierData *>(ptr->data);
   EnumPropertyItem *item = nullptr, tmp_item = {0};
   int totitem = 0;
 
@@ -1549,8 +1616,8 @@ static const EnumPropertyItem *rna_DataTransferModifier_layers_select_src_itemf(
 
       RNA_enum_item_add_separator(&item, &totitem);
 
-      const ListBase *defbase = BKE_object_defgroup_list(ob_src);
-      for (i = 0, dg = static_cast<const bDeformGroup *>(defbase->first); dg; i++, dg = dg->next) {
+      const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob_src);
+      for (i = 0, dg = defbase->first(); dg; i++, dg = dg->next) {
         tmp_item.value = i;
         tmp_item.identifier = tmp_item.name = dg->name;
         RNA_enum_item_add(&item, &totitem, &tmp_item);
@@ -1615,28 +1682,7 @@ static const EnumPropertyItem *rna_DataTransferModifier_layers_select_src_itemf(
         return item;
       }
 
-      const CustomData *cdata;
-      if (domain == bke::AttrDomain::Point) {
-        cdata = &mesh_eval->vert_data;
-      }
-      else {
-        cdata = &mesh_eval->corner_data;
-      }
-
-      eCustomDataType types[2] = {CD_PROP_COLOR, CD_PROP_BYTE_COLOR};
-
-      int idx = 0;
-      for (int i = 0; i < 2; i++) {
-        int num_data = CustomData_number_of_layers(cdata, types[i]);
-
-        RNA_enum_item_add_separator(&item, &totitem);
-
-        for (int j = 0; j < num_data; j++) {
-          tmp_item.value = idx++;
-          tmp_item.identifier = tmp_item.name = CustomData_get_layer_name(cdata, types[i], j);
-          RNA_enum_item_add(&item, &totitem, &tmp_item);
-        }
-      }
+      rna_DataTransferModifier_color_layers_add(*mesh_eval, domain, &item, &totitem);
     }
   }
 
@@ -1651,8 +1697,7 @@ static const EnumPropertyItem *rna_DataTransferModifier_layers_select_dst_itemf(
                                                                                 PropertyRNA *prop,
                                                                                 bool *r_free)
 {
-  using namespace blender;
-  DataTransferModifierData *dtmd = (DataTransferModifierData *)ptr->data;
+  DataTransferModifierData *dtmd = static_cast<DataTransferModifierData *>(ptr->data);
   EnumPropertyItem *item = nullptr, tmp_item = {0};
   int totitem = 0;
 
@@ -1671,15 +1716,14 @@ static const EnumPropertyItem *rna_DataTransferModifier_layers_select_dst_itemf(
     if (dtmd->layers_select_src[DT_MULTILAYER_INDEX_MDEFORMVERT] >= 0) {
       Object *ob_dst = CTX_data_active_object(C); /* XXX Is this OK? */
 
-      if (ob_dst) {
+      if (ob_dst && BKE_object_supports_vertex_groups(ob_dst)) {
         const bDeformGroup *dg;
         int i;
 
         RNA_enum_item_add_separator(&item, &totitem);
 
-        const ListBase *defbase = BKE_object_defgroup_list(ob_dst);
-        for (i = 0, dg = static_cast<const bDeformGroup *>(defbase->first); dg; i++, dg = dg->next)
-        {
+        const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob_dst);
+        for (i = 0, dg = defbase->first(); dg; i++, dg = dg->next) {
           tmp_item.value = i;
           tmp_item.identifier = tmp_item.name = dg->name;
           RNA_enum_item_add(&item, &totitem, &tmp_item);
@@ -1695,8 +1739,8 @@ static const EnumPropertyItem *rna_DataTransferModifier_layers_select_dst_itemf(
     if (dtmd->layers_select_src[DT_MULTILAYER_INDEX_UV] >= 0) {
       Object *ob_dst = CTX_data_active_object(C); /* XXX Is this OK? */
 
-      if (ob_dst && ob_dst->data) {
-        Mesh *me_dst = static_cast<Mesh *>(ob_dst->data);
+      if (ob_dst && ob_dst->type == OB_MESH && ob_dst->data) {
+        Mesh *me_dst = id_cast<Mesh *>(ob_dst->data);
         const VectorSet<StringRefNull> uv_map_names = me_dst->uv_map_names();
         const int num_data = uv_map_names.size();
 
@@ -1721,26 +1765,14 @@ static const EnumPropertyItem *rna_DataTransferModifier_layers_select_dst_itemf(
     if (dtmd->layers_select_src[multilayer_index] >= 0) {
       Object *ob_dst = CTX_data_active_object(C); /* XXX Is this OK? */
 
-      if (ob_dst && ob_dst->data) {
-        eCustomDataType types[2] = {CD_PROP_COLOR, CD_PROP_BYTE_COLOR};
+      if (ob_dst && ob_dst->type == OB_MESH && ob_dst->data) {
+        const Mesh *me_dst = id_cast<const Mesh *>(ob_dst->data);
+        const bke::AttrDomain domain = STREQ(RNA_property_identifier(prop),
+                                             "layers_vcol_vert_select_dst") ?
+                                           bke::AttrDomain::Point :
+                                           bke::AttrDomain::Corner;
 
-        Mesh *me_dst = static_cast<Mesh *>(ob_dst->data);
-        CustomData *cdata = STREQ(RNA_property_identifier(prop), "layers_vcol_vert_select_dst") ?
-                                &me_dst->vert_data :
-                                &me_dst->corner_data;
-
-        int idx = 0;
-        for (int i = 0; i < 2; i++) {
-          int num_data = CustomData_number_of_layers(cdata, types[i]);
-
-          RNA_enum_item_add_separator(&item, &totitem);
-
-          for (int j = 0; j < num_data; j++) {
-            tmp_item.value = idx++;
-            tmp_item.identifier = tmp_item.name = CustomData_get_layer_name(cdata, types[i], j);
-            RNA_enum_item_add(&item, &totitem, &tmp_item);
-          }
-        }
+        rna_DataTransferModifier_color_layers_add(*me_dst, domain, &item, &totitem);
       }
     }
   }
@@ -1756,7 +1788,7 @@ static const EnumPropertyItem *rna_DataTransferModifier_mix_mode_itemf(bContext 
                                                                        PropertyRNA * /*prop*/,
                                                                        bool *r_free)
 {
-  DataTransferModifierData *dtmd = (DataTransferModifierData *)ptr->data;
+  DataTransferModifierData *dtmd = static_cast<DataTransferModifierData *>(ptr->data);
   EnumPropertyItem *item = nullptr;
   int totitem = 0;
 
@@ -1794,9 +1826,9 @@ static const EnumPropertyItem *rna_DataTransferModifier_mix_mode_itemf(bContext 
 
 static void rna_CorrectiveSmoothModifier_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  CorrectiveSmoothModifierData *csmd = (CorrectiveSmoothModifierData *)ptr->data;
+  CorrectiveSmoothModifierData *csmd = static_cast<CorrectiveSmoothModifierData *>(ptr->data);
 
-  MEM_SAFE_FREE(csmd->delta_cache.deltas);
+  MEM_SAFE_DELETE(csmd->delta_cache.deltas);
 
   rna_Modifier_update(bmain, scene, ptr);
 }
@@ -1805,11 +1837,10 @@ static void rna_CorrectiveSmoothModifier_rest_source_update(Main *bmain,
                                                             Scene *scene,
                                                             PointerRNA *ptr)
 {
-  CorrectiveSmoothModifierData *csmd = (CorrectiveSmoothModifierData *)ptr->data;
+  CorrectiveSmoothModifierData *csmd = static_cast<CorrectiveSmoothModifierData *>(ptr->data);
 
   if (csmd->rest_source != MOD_CORRECTIVESMOOTH_RESTSOURCE_BIND) {
-    blender::implicit_sharing::free_shared_data(&csmd->bind_coords,
-                                                &csmd->bind_coords_sharing_info);
+    implicit_sharing::free_shared_data(&csmd->bind_coords, &csmd->bind_coords_sharing_info);
     csmd->bind_coords_num = 0;
   }
 
@@ -1818,13 +1849,13 @@ static void rna_CorrectiveSmoothModifier_rest_source_update(Main *bmain,
 
 static bool rna_CorrectiveSmoothModifier_is_bind_get(PointerRNA *ptr)
 {
-  CorrectiveSmoothModifierData *csmd = (CorrectiveSmoothModifierData *)ptr->data;
+  CorrectiveSmoothModifierData *csmd = static_cast<CorrectiveSmoothModifierData *>(ptr->data);
   return (csmd->bind_coords != nullptr);
 }
 
 static bool rna_SurfaceDeformModifier_is_bound_get(PointerRNA *ptr)
 {
-  return (((SurfaceDeformModifierData *)ptr->data)->verts != nullptr);
+  return ((static_cast<SurfaceDeformModifierData *>(ptr->data))->verts != nullptr);
 }
 
 static bool rna_ParticleInstanceModifier_particle_system_poll(PointerRNA *ptr,
@@ -1847,11 +1878,11 @@ static PointerRNA rna_ParticleInstanceModifier_particle_system_get(PointerRNA *p
   ParticleSystem *psys;
 
   if (!psmd->ob) {
-    return PointerRNA_NULL;
+    return {};
   }
 
   psys = static_cast<ParticleSystem *>(BLI_findlink(&psmd->ob->particlesystem, psmd->psys - 1));
-  PointerRNA rptr = RNA_pointer_create_discrete((ID *)psmd->ob, &RNA_ParticleSystem, psys);
+  PointerRNA rptr = RNA_pointer_create_discrete(id_cast<ID *>(psmd->ob), RNA_ParticleSystem, psys);
   return rptr;
 }
 
@@ -1907,25 +1938,60 @@ static bool rna_NodesModifier_node_group_poll(PointerRNA * /*ptr*/, PointerRNA v
 
 static void rna_NodesModifier_node_group_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  Object *object = (Object *)ptr->owner_id;
+  Object *object = id_cast<Object *>(ptr->owner_id);
   NodesModifierData *nmd = static_cast<NodesModifierData *>(ptr->data);
   rna_Modifier_dependency_update(bmain, scene, ptr);
-  MOD_nodes_update_interface(object, nmd);
+  MOD_nodes_update_interface(*bmain, object, nmd);
 }
 
-static blender::nodes::geo_eval_log::GeoTreeLog *get_nodes_modifier_log(NodesModifierData &nmd)
+static StructRNA *rna_NodesModifierProperties_refine(PointerRNA *ptr)
+{
+  auto *nmd = ptr->data_as<NodesModifierData>();
+  if (!nmd->node_group || ID_MISSING(nmd->node_group)) {
+    return RNA_NodesModifierPropertiesEmpty;
+  }
+  if (!nmd->node_group->runtime->geometry_nodes_srna_data) {
+    return RNA_NodesModifierPropertiesEmpty;
+  }
+  return nmd->node_group->runtime->geometry_nodes_srna_data->properties_struct;
+}
+
+static std::optional<std::string> rna_NodesModifierProperties_path(const PointerRNA *ptr)
+{
+  const auto *nmd = ptr->data_as<NodesModifierData>();
+  return fmt::format("modifiers[\"{}\"].properties", BLI_str_escape(nmd->modifier.name));
+}
+
+static IDProperty **rna_Modifier_idprops(PointerRNA *ptr)
+{
+  auto *md = ptr->data_as<ModifierData>();
+  return &md->system_properties;
+}
+
+static PointerRNA rna_NodesModifierProperties_get(PointerRNA *ptr)
+{
+  auto *nmd = ptr->data_as<NodesModifierData>();
+  if (!nmd->node_group) {
+    return {};
+  }
+  return RNA_pointer_create_with_parent(*ptr, RNA_NodesModifierProperties, nmd);
+}
+
+static nodes::eval_log::NodeTreeLog *get_nodes_modifier_log(const Object &object,
+                                                            NodesModifierData &nmd)
 {
   if (!nmd.runtime->eval_log) {
     return nullptr;
   }
-  blender::bke::ModifierComputeContext compute_context{nullptr, nmd};
-  return &nmd.runtime->eval_log->get_tree_log(compute_context.hash());
+  bke::DataBlockComputeContext data_block_context{nullptr, object.id};
+  bke::GeometryNodesModifierComputeContext modifier_context{&data_block_context, nmd};
+  return &nmd.runtime->eval_log->get_tree_log(modifier_context.hash());
 }
 
-static blender::Span<blender::nodes::geo_eval_log::NodeWarning> get_node_modifier_warnings(
-    NodesModifierData &nmd)
+static Span<nodes::NodeWarning> get_node_modifier_warnings(const Object &object,
+                                                           NodesModifierData &nmd)
 {
-  if (auto *log = get_nodes_modifier_log(nmd)) {
+  if (auto *log = get_nodes_modifier_log(object, nmd)) {
     log->ensure_node_warnings(nmd);
     return log->all_warnings;
   }
@@ -1935,60 +2001,103 @@ static blender::Span<blender::nodes::geo_eval_log::NodeWarning> get_node_modifie
 static void rna_NodesModifier_node_warnings_iterator_begin(CollectionPropertyIterator *iter,
                                                            PointerRNA *ptr)
 {
+  Object &object = id_cast<Object &>(*iter->parent.owner_id);
   NodesModifierData *nmd = static_cast<NodesModifierData *>(ptr->data);
   iter->internal.count.item = 0;
-  iter->valid = !get_node_modifier_warnings(*nmd).is_empty();
+  iter->valid = !get_node_modifier_warnings(object, *nmd).is_empty();
 }
 
 static void rna_NodesModifier_node_warnings_iterator_next(CollectionPropertyIterator *iter)
 {
+  Object &object = id_cast<Object &>(*iter->parent.owner_id);
   NodesModifierData *nmd = static_cast<NodesModifierData *>(iter->parent.data);
   iter->internal.count.item++;
-  iter->valid = get_node_modifier_warnings(*nmd).size() > iter->internal.count.item;
+  iter->valid = get_node_modifier_warnings(object, *nmd).size() > iter->internal.count.item;
 }
 
 static PointerRNA rna_NodesModifier_node_warnings_iterator_get(CollectionPropertyIterator *iter)
 {
+  Object &object = id_cast<Object &>(*iter->parent.owner_id);
   NodesModifierData *nmd = static_cast<NodesModifierData *>(iter->parent.data);
-  blender::Span warnings = get_node_modifier_warnings(*nmd);
+  Span warnings = get_node_modifier_warnings(object, *nmd);
   return RNA_pointer_create_with_parent(
-      iter->parent, &RNA_NodesModifierWarning, (void *)&warnings[iter->internal.count.item]);
+      iter->parent, RNA_NodesModifierWarning, (void *)&warnings[iter->internal.count.item]);
 }
 
 static int rna_NodesModifier_node_warnings_length(PointerRNA *ptr)
 {
+  Object &object = id_cast<Object &>(*ptr->owner_id);
   NodesModifierData *nmd = static_cast<NodesModifierData *>(ptr->data);
-  return get_node_modifier_warnings(*nmd).size();
+  return get_node_modifier_warnings(object, *nmd).size();
 }
 
 static void rna_NodesModifierWarning_message_get(PointerRNA *ptr, char *r_value)
 {
-  const auto *warning = static_cast<const blender::nodes::geo_eval_log::NodeWarning *>(ptr->data);
+  const auto *warning = static_cast<const nodes::NodeWarning *>(ptr->data);
   strcpy(r_value, warning->message.c_str());
 }
 
 static int rna_NodesModifierWarning_message_length(PointerRNA *ptr)
 {
-  const auto *warning = static_cast<const blender::nodes::geo_eval_log::NodeWarning *>(ptr->data);
+  const auto *warning = static_cast<const nodes::NodeWarning *>(ptr->data);
   return warning->message.size();
 }
 
 static int rna_NodesModifierWarning_type_get(PointerRNA *ptr)
 {
-  const auto *warning = static_cast<const blender::nodes::geo_eval_log::NodeWarning *>(ptr->data);
+  const auto *warning = static_cast<const nodes::NodeWarning *>(ptr->data);
   return int(warning->type);
 }
 
-static IDProperty **rna_NodesModifier_properties(PointerRNA *ptr)
+static bool rna_NodesModifier_is_input_visible(PointerRNA nmd_ptr,
+                                               ReportList *reports,
+                                               const char *identifier)
 {
-  NodesModifierData *nmd = static_cast<NodesModifierData *>(ptr->data);
-  NodesModifierSettings *settings = &nmd->settings;
-  return &settings->properties;
+  const Object &object = *id_cast<Object *>(nmd_ptr.owner_id);
+  const NodesModifierData *nmd = nmd_ptr.data_as<NodesModifierData>();
+  bNodeTree *ntree = nmd->node_group;
+  if (ntree == nullptr) {
+    return false;
+  }
+
+  nmd->runtime->usage_cache.ensure(object, *nmd);
+  const auto &input_usages = nmd->runtime->usage_cache.inputs;
+
+  const int index = ntree->interface_input_index_by_identifier(identifier);
+  if (index != -1) {
+    return input_usages[index].is_visible;
+  }
+
+  BKE_reportf(reports, RPT_ERROR, "Input '%s' not found", identifier);
+  return false;
+}
+
+static bool rna_NodesModifier_is_input_used(PointerRNA nmd_ptr,
+                                            ReportList *reports,
+                                            const char *identifier)
+{
+  const Object &object = *id_cast<Object *>(nmd_ptr.owner_id);
+  const NodesModifierData *nmd = nmd_ptr.data_as<NodesModifierData>();
+  bNodeTree *ntree = nmd->node_group;
+  if (ntree == nullptr) {
+    return false;
+  }
+
+  nmd->runtime->usage_cache.ensure(object, *nmd);
+  const auto &input_usages = nmd->runtime->usage_cache.inputs;
+
+  const int index = ntree->interface_input_index_by_identifier(identifier);
+  if (index != -1) {
+    return input_usages[index].is_used;
+  }
+
+  BKE_reportf(reports, RPT_ERROR, "Input '%s' not found", identifier);
+  return false;
 }
 
 static void rna_Lineart_start_level_set(PointerRNA *ptr, int value)
 {
-  GreasePencilLineartModifierData *lmd = (GreasePencilLineartModifierData *)ptr->data;
+  GreasePencilLineartModifierData *lmd = static_cast<GreasePencilLineartModifierData *>(ptr->data);
 
   value = std::clamp(value, 0, 128);
   lmd->level_start = value;
@@ -1997,7 +2106,7 @@ static void rna_Lineart_start_level_set(PointerRNA *ptr, int value)
 
 static void rna_Lineart_end_level_set(PointerRNA *ptr, int value)
 {
-  GreasePencilLineartModifierData *lmd = (GreasePencilLineartModifierData *)ptr->data;
+  GreasePencilLineartModifierData *lmd = static_cast<GreasePencilLineartModifierData *>(ptr->data);
 
   value = std::clamp(value, 0, 128);
   lmd->level_end = value;
@@ -2007,12 +2116,12 @@ static void rna_Lineart_end_level_set(PointerRNA *ptr, int value)
 static const NodesModifierData *find_nodes_modifier_by_bake(const Object &object,
                                                             const NodesModifierBake &bake)
 {
-  LISTBASE_FOREACH (const ModifierData *, md, &object.modifiers) {
-    if (md->type != eModifierType_Nodes) {
+  for (const ModifierData &md : object.modifiers) {
+    if (md.type != eModifierType_Nodes) {
       continue;
     }
-    const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(md);
-    const blender::Span<NodesModifierBake> bakes{nmd->bakes, nmd->bakes_num};
+    const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(&md);
+    const Span<NodesModifierBake> bakes{nmd->bakes, nmd->bakes_num};
     if (bakes.contains_ptr(&bake)) {
       return nmd;
     }
@@ -2026,22 +2135,221 @@ static PointerRNA rna_NodesModifierBake_node_get(PointerRNA *ptr)
   const NodesModifierBake *bake = static_cast<NodesModifierBake *>(ptr->data);
   const NodesModifierData *nmd = find_nodes_modifier_by_bake(*ob, *bake);
   if (!nmd->node_group) {
-    return PointerRNA_NULL;
+    return {};
   }
   const bNodeTree *tree;
   const bNode *node = nmd->node_group->find_nested_node(bake->id, &tree);
   if (!node) {
-    return PointerRNA_NULL;
+    return {};
   }
   BLI_assert(tree != nullptr);
   return RNA_pointer_create_discrete(
-      const_cast<ID *>(&tree->id), &RNA_Node, const_cast<bNode *>(node));
+      const_cast<ID *>(&tree->id), RNA_Node, const_cast<bNode *>(node));
+}
+
+void rna_NodesModifierBake_override_diff(Main *bmain, RNAPropertyOverrideDiffContext &rnadiff_ctx)
+{
+  /* This diffing code uses the `LIBOVERRIDE_OP_CUSTOM` liboverride operation to encode a 'packed
+   * data is changed into that bake's info. */
+
+  rna_property_override_diff_default(bmain, rnadiff_ctx);
+
+  const bool do_create = rnadiff_ctx.liboverride != nullptr &&
+                         (rnadiff_ctx.liboverride_flags & RNA_OVERRIDE_COMPARE_CREATE) != 0 &&
+                         rnadiff_ctx.rna_path != nullptr;
+
+  if (rnadiff_ctx.comparison && !do_create) {
+    /* Default diffing found a difference, no need to go further. */
+    return;
+  }
+
+  const NodesModifierData *nmd_a = rnadiff_ctx.prop_a->ptr->data_as<NodesModifierData>();
+  const NodesModifierData *nmd_b = rnadiff_ctx.prop_b->ptr->data_as<NodesModifierData>();
+
+  /* In standard context (same nodes in both modifiers), the bake ids and their order should
+   * always match. For now, simply ignore cases where they don't. */
+  if (nmd_a->bakes_num != nmd_b->bakes_num) {
+    return;
+  }
+
+  for (int i : IndexRange(nmd_a->bakes_num)) {
+    const NodesModifierBake *nmd_bake_a = &nmd_a->bakes[i];
+    const NodesModifierBake *nmd_bake_b = &nmd_b->bakes[i];
+
+    if (nmd_bake_a->id != nmd_bake_b->id) {
+      /* Bakes for different nodes, cannot do anything else here, ignore. */
+      /* NOTE: Not sure if this can actually happen? Maybe in case the user assigns a different
+       * node-tree in the overridden version of the modifier, which happens to have exactly the
+       * same amount of bake nodes? */
+      BLI_assert_unreachable();
+      continue;
+    }
+
+    if (!nmd_bake_a->packed && !nmd_bake_b->packed) {
+      /* There are no packed bake data in either, so regular diffing above should be sufficient to
+       * ensure valid diffing and liboverride operations results. */
+      continue;
+    }
+
+    if (nmd_bake_a->packed && nmd_bake_b->packed) {
+      /* Both bakes have packed data, no other solution than doing full byte-wise comparison of the
+       * whole packed data. */
+      /* TODO: #NodesModifierPackedBake could store a hash of its data, in case this full
+       * comparison becomes a performance issue? */
+      bool is_different =
+          ((nmd_bake_a->packed->meta_files_num != nmd_bake_b->packed->meta_files_num) ||
+           (nmd_bake_a->packed->blob_files_num != nmd_bake_b->packed->blob_files_num));
+      if (!is_different) {
+        for (int i : IndexRange(nmd_bake_a->packed->meta_files_num)) {
+          if ((StringRefNull(nmd_bake_a->packed->meta_files[i].name) !=
+               StringRefNull(nmd_bake_b->packed->meta_files[i].name)) ||
+              (nmd_bake_a->packed->meta_files[i].data() !=
+               nmd_bake_b->packed->meta_files[i].data()))
+          {
+            is_different = true;
+            break;
+          }
+        }
+      }
+      if (!is_different) {
+        for (int i : IndexRange(nmd_bake_a->packed->blob_files_num)) {
+          if ((StringRefNull(nmd_bake_a->packed->blob_files[i].name) !=
+               StringRefNull(nmd_bake_b->packed->blob_files[i].name)) ||
+              (nmd_bake_a->packed->blob_files[i].data() !=
+               nmd_bake_b->packed->blob_files[i].data()))
+          {
+            is_different = true;
+            break;
+          }
+        }
+      }
+      if (!is_different) {
+        continue;
+      }
+    }
+
+    /* Sign doesn't make sense here, these are not orderable data. */
+    rnadiff_ctx.comparison = 1;
+
+    /* The remainder of this function was taken from rna_property_override_diff_default(). It's
+     * just formatted a little differently to allow for early returns. */
+
+    if (!do_create) {
+      /* Not enough info to create an override operation, so bail out. */
+      continue;
+    }
+
+    /* Create the override operation. */
+    bool created = false;
+    IDOverrideLibraryProperty *op = BKE_lib_override_library_property_get(
+        rnadiff_ctx.liboverride, rnadiff_ctx.rna_path, &created);
+    if (!op) {
+      continue;
+    }
+
+    if (created || op->rna_prop_type == 0) {
+      op->rna_prop_type = PROP_COLLECTION;
+    }
+    else {
+      BLI_assert(op->rna_prop_type == PROP_COLLECTION);
+    }
+    IDOverrideLibraryPropertyOperation *opop = BKE_lib_override_library_property_operation_get(
+        op, LIBOVERRIDE_OP_CUSTOM, nullptr, nullptr, {}, {}, i, i, true, nullptr, &created);
+    if (!opop) {
+      continue;
+    }
+
+    const bNodeTree *owner_ntree = nullptr;
+    const bNode *node = nmd_a->node_group->find_nested_node(nmd_bake_a->id, &owner_ntree);
+    owner_ntree = owner_ntree ? owner_ntree : nmd_a->node_group;
+
+    if (node) {
+      BKE_lib_override_library_property_operation_ui_info_set(
+          *opop,
+          node->name,
+          fmt::format("{}::{}::{}",
+                      owner_ntree->id.lib ? BKE_id_name(owner_ntree->id.lib->id) : "LOCAL",
+                      BKE_id_name(owner_ntree->id),
+                      node->name));
+    }
+
+    if (created) {
+      rnadiff_ctx.report_flag |= RNA_OVERRIDE_MATCH_RESULT_CREATED;
+    }
+  }
+}
+
+bool rna_NodesModifierBake_override_apply(Main *bmain,
+                                          RNAPropertyOverrideApplyContext &rnaapply_ctx)
+{
+  PointerRNA *ptr_dst = &rnaapply_ctx.ptr_dst;
+  PropertyRNA *prop_dst = rnaapply_ctx.prop_dst;
+
+#  ifndef NDEBUG
+  IDOverrideLibraryPropertyOperation *opop = rnaapply_ctx.liboverride_operation;
+  IDOverrideLibraryPropertyOperation *removed_opop = rnaapply_ctx.liboverride_removed_operation;
+
+  /* `REPLACE` operation will be generated by the 'remove liboverride' feature (see
+   * #override_remove_button_exec), to revert the overridden changes. */
+  BLI_assert_msg((((opop->operation == LIBOVERRIDE_OP_CUSTOM) && !removed_opop) ||
+                  ((opop->operation == LIBOVERRIDE_OP_REPLACE) &&
+                   (removed_opop && (removed_opop->operation == LIBOVERRIDE_OP_CUSTOM)))),
+                 "Unsupported RNA override operation on Nodes modifier bakes collection");
+#  endif
+
+  NodesModifierBake *nmd_bake_src = rnaapply_ctx.ptr_item_src.data_as<NodesModifierBake>();
+
+  /* Ignore index-based default 'destination item' defined by the generic liboverride apply code
+   * and stored in RNAPropertyOverrideApplyContext::ptr_item_dst, as changes in source linked
+   * node-tree may have re-ordered its bakes. Instead, lookup by bake id. */
+  NodesModifierData *nmd_dst = ptr_dst->data_as<NodesModifierData>();
+  NodesModifierBake *nmd_bake_dst = nmd_dst->find_bake(nmd_bake_src->id);
+  if (!nmd_bake_dst) {
+    return false;
+  }
+  BLI_assert(nmd_bake_dst->id == nmd_bake_src->id);
+
+  if (nmd_bake_dst->packed) {
+    nodes_modifier_packed_bake_free(nmd_bake_dst->packed);
+    nmd_bake_dst->packed = nullptr;
+  }
+  nodes_modifier_packed_bake_copy(*nmd_bake_dst, *nmd_bake_src);
+  if (nmd_dst->runtime) {
+    nmd_dst->runtime->cache->reset_cache(nmd_bake_dst->id);
+  }
+
+  if (bmain) {
+    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+    rna_NodesModifier_bake_update(bmain, nullptr, ptr_dst);
+  }
+  return true;
 }
 
 static StructRNA *rna_NodesModifierBake_data_block_typef(PointerRNA *ptr)
 {
   NodesModifierDataBlock *data_block = static_cast<NodesModifierDataBlock *>(ptr->data);
   return ID_code_to_RNA_type(data_block->id_type);
+}
+
+static std::optional<std::string> rna_NodesModifierBake_path(const PointerRNA *ptr)
+{
+  const std::optional<AncestorPointerRNA> ancestor = RNA_struct_search_closest_ancestor_by_type(
+      ptr, RNA_NodesModifier);
+  if (!ancestor) {
+    return std::nullopt;
+  }
+
+  const ModifierData *md = static_cast<ModifierData *>(ancestor->data);
+  BLI_assert(md->type == eModifierType_Nodes);
+  const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(md);
+  const NodesModifierBake *nmd_bake = ptr->data_as<NodesModifierBake>();
+  Span<NodesModifierBake> bakes = {nmd->bakes, nmd->bakes_num};
+  if (!bakes.contains_ptr(nmd_bake)) {
+    return std::nullopt;
+  }
+  const int64_t idx = nmd_bake - bakes.begin();
+
+  return fmt::format("modifiers[\"{}\"].bakes[{}]", BLI_str_escape(md->name), idx);
 }
 
 bool rna_GreasePencilModifier_material_poll(PointerRNA *ptr, PointerRNA value)
@@ -2091,10 +2399,7 @@ static void rna_GreasePencilModifier_material_set(PointerRNA *ptr,
     static void rna_##_type##Modifier_vertex_group_name_set(PointerRNA *ptr, const char *value) \
     { \
       _type##ModifierData *tmd = static_cast<_type##ModifierData *>(ptr->data); \
-      rna_object_vgroup_name_set(ptr, \
-                                 value, \
-                                 tmd->influence.vertex_group_name, \
-                                 sizeof(tmd->influence.vertex_group_name)); \
+      rna_object_vgroup_name_set(ptr, value, tmd->influence.vertex_group_name); \
     }
 
 RNA_MOD_GREASE_PENCIL_MATERIAL_FILTER_SET(GreasePencilColor);
@@ -2170,9 +2475,9 @@ static void rna_GreasePencilOpacityModifier_opacity_factor_max_set(PointerRNA *p
 static const GreasePencilDashModifierData *find_grease_pencil_dash_modifier_of_segment(
     const Object &ob, const GreasePencilDashModifierSegment &dash_segment)
 {
-  LISTBASE_FOREACH (const ModifierData *, md, &ob.modifiers) {
-    if (md->type == eModifierType_GreasePencilDash) {
-      const auto *dmd = reinterpret_cast<const GreasePencilDashModifierData *>(md);
+  for (const ModifierData &md : ob.modifiers) {
+    if (md.type == eModifierType_GreasePencilDash) {
+      const auto *dmd = reinterpret_cast<const GreasePencilDashModifierData *>(&md);
       if (dmd->segments().contains_ptr(&dash_segment)) {
         return dmd;
       }
@@ -2191,10 +2496,10 @@ static std::optional<std::string> rna_GreasePencilDashModifierSegment_path(const
   BLI_assert(dmd != nullptr);
 
   char name_esc[sizeof(dmd->modifier.name) * 2];
-  BLI_str_escape(name_esc, dmd->modifier.name, sizeof(name_esc));
+  BLI_str_escape(name_esc, dmd->modifier.name);
 
   char ds_name_esc[sizeof(dash_segment->name) * 2];
-  BLI_str_escape(ds_name_esc, dash_segment->name, sizeof(ds_name_esc));
+  BLI_str_escape(ds_name_esc, dash_segment->name);
 
   return fmt::format("modifiers[\"{}\"].segments[\"{}\"]", name_esc, ds_name_esc);
 }
@@ -2210,7 +2515,7 @@ static void rna_GreasePencilDashModifierSegment_name_set(PointerRNA *ptr, const 
   const std::string oldname = dash_segment->name;
   STRNCPY_UTF8(dash_segment->name, value);
   BLI_uniquename_cb(
-      [dmd, dash_segment](const blender::StringRef name) {
+      [dmd, dash_segment](const StringRef name) {
         for (const GreasePencilDashModifierSegment &ds : dmd->segments()) {
           if (&ds != dash_segment && ds.name == name) {
             return true;
@@ -2223,10 +2528,15 @@ static void rna_GreasePencilDashModifierSegment_name_set(PointerRNA *ptr, const 
 
   /* Fix all the animation data which may link to this. */
   char name_esc[sizeof(dmd->modifier.name) * 2];
-  BLI_str_escape(name_esc, dmd->modifier.name, sizeof(name_esc));
+  BLI_str_escape(name_esc, dmd->modifier.name);
   char rna_path_prefix[36 + sizeof(name_esc) + 1];
   SNPRINTF_UTF8(rna_path_prefix, "modifiers[\"%s\"].segments", name_esc);
-  BKE_animdata_fix_paths_rename_all(nullptr, rna_path_prefix, oldname.c_str(), dash_segment->name);
+  BKE_animdata_fix_paths(*ptr->owner_id,
+                         rna_path_prefix,
+                         RNA_path_name_to_infix(oldname),
+                         RNA_path_name_to_infix(dash_segment->name),
+                         /*verify_paths=*/true,
+                         *ptr->owner_id->owner_bmain_for_write());
 }
 
 static void rna_GreasePencilDashModifier_segments_begin(CollectionPropertyIterator *iter,
@@ -2250,7 +2560,7 @@ const EnumPropertyItem *grease_pencil_build_time_mode_filter(bContext * /*C*/,
 
   auto *md = static_cast<ModifierData *>(ptr->data);
   auto *mmd = reinterpret_cast<BuildGpencilModifierData *>(md);
-  const bool is_concurrent = (mmd->mode == MOD_GREASE_PENCIL_BUILD_MODE_CONCURRENT);
+  const bool is_concurrent = (mmd->mode == GP_BUILD_MODE_CONCURRENT);
 
   EnumPropertyItem *item_list = nullptr;
   int totitem = 0;
@@ -2274,9 +2584,9 @@ const EnumPropertyItem *grease_pencil_build_time_mode_filter(bContext * /*C*/,
 static const GreasePencilTimeModifierData *find_grease_pencil_time_modifier_of_segment(
     const Object &ob, const GreasePencilTimeModifierSegment &time_segment)
 {
-  LISTBASE_FOREACH (const ModifierData *, md, &ob.modifiers) {
-    if (md->type == eModifierType_GreasePencilTime) {
-      const auto *tmd = reinterpret_cast<const GreasePencilTimeModifierData *>(md);
+  for (const ModifierData &md : ob.modifiers) {
+    if (md.type == eModifierType_GreasePencilTime) {
+      const auto *tmd = reinterpret_cast<const GreasePencilTimeModifierData *>(&md);
       if (tmd->segments().contains_ptr(&time_segment)) {
         return tmd;
       }
@@ -2295,10 +2605,10 @@ static std::optional<std::string> rna_GreasePencilTimeModifierSegment_path(const
   BLI_assert(tmd != nullptr);
 
   char name_esc[sizeof(tmd->modifier.name) * 2];
-  BLI_str_escape(name_esc, tmd->modifier.name, sizeof(name_esc));
+  BLI_str_escape(name_esc, tmd->modifier.name);
 
   char ds_name_esc[sizeof(segment->name) * 2];
-  BLI_str_escape(ds_name_esc, segment->name, sizeof(ds_name_esc));
+  BLI_str_escape(ds_name_esc, segment->name);
 
   return fmt::format("modifiers[\"{}\"].segments[\"{}\"]", name_esc, ds_name_esc);
 }
@@ -2314,7 +2624,7 @@ static void rna_GreasePencilTimeModifierSegment_name_set(PointerRNA *ptr, const 
   const std::string oldname = segment->name;
   STRNCPY_UTF8(segment->name, value);
   BLI_uniquename_cb(
-      [tmd, segment](const blender::StringRef name) {
+      [tmd, segment](const StringRef name) {
         for (const GreasePencilTimeModifierSegment &ds : tmd->segments()) {
           if (&ds != segment && ds.name == name) {
             return true;
@@ -2327,10 +2637,15 @@ static void rna_GreasePencilTimeModifierSegment_name_set(PointerRNA *ptr, const 
 
   /* Fix all the animation data which may link to this. */
   char name_esc[sizeof(tmd->modifier.name) * 2];
-  BLI_str_escape(name_esc, tmd->modifier.name, sizeof(name_esc));
+  BLI_str_escape(name_esc, tmd->modifier.name);
   char rna_path_prefix[36 + sizeof(name_esc) + 1];
   SNPRINTF_UTF8(rna_path_prefix, "modifiers[\"%s\"].segments", name_esc);
-  BKE_animdata_fix_paths_rename_all(nullptr, rna_path_prefix, oldname.c_str(), segment->name);
+  BKE_animdata_fix_paths(*ptr->owner_id,
+                         rna_path_prefix,
+                         RNA_path_name_to_infix(oldname),
+                         RNA_path_name_to_infix(segment->name),
+                         /*verify_paths=*/true,
+                         *ptr->owner_id->owner_bmain_for_write());
 }
 
 static void rna_GreasePencilTimeModifier_segments_begin(CollectionPropertyIterator *iter,
@@ -2349,7 +2664,7 @@ static void rna_GreasePencilTimeModifier_segments_begin(CollectionPropertyIterat
 static void rna_GreasePencilTimeModifier_start_frame_set(PointerRNA *ptr, int value)
 {
   auto *tmd = static_cast<GreasePencilTimeModifierData *>(ptr->data);
-  CLAMP(value, MINFRAME, MAXFRAME);
+  CLAMP(value, MINAFRAME, MAXFRAME);
   tmd->sfra = value;
 
   if (tmd->sfra >= tmd->efra) {
@@ -2360,7 +2675,7 @@ static void rna_GreasePencilTimeModifier_start_frame_set(PointerRNA *ptr, int va
 static void rna_GreasePencilTimeModifier_end_frame_set(PointerRNA *ptr, int value)
 {
   auto *tmd = static_cast<GreasePencilTimeModifierData *>(ptr->data);
-  CLAMP(value, MINFRAME, MAXFRAME);
+  CLAMP(value, MINAFRAME, MAXFRAME);
   tmd->efra = value;
 
   if (tmd->sfra >= tmd->efra) {
@@ -2390,7 +2705,11 @@ static void rna_GreasePencilShrinkwrapModifier_face_cull_set(PointerRNA *ptr, in
   smd->shrink_opts = (smd->shrink_opts & ~MOD_SHRINKWRAP_CULL_TARGET_MASK) | value;
 }
 
+}  // namespace blender
+
 #else
+
+namespace blender {
 
 static void rna_def_modifier_panel_open_prop(StructRNA *srna, const char *identifier, const int id)
 {
@@ -5876,6 +6195,7 @@ static void rna_def_modifier_weightvg_mask(BlenderRNA * /*brna*/,
 
   prop = RNA_def_property(srna, "mask_tex_use_channel", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_items(prop, weightvg_mask_tex_used_items);
+  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR);
   RNA_def_property_ui_text(prop, "Use Channel", "Which texture channel to use for masking");
   RNA_def_property_update(prop, 0, "rna_Modifier_update");
 
@@ -6323,7 +6643,7 @@ static void rna_def_modifier_remesh(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Modifier_update");
 
   prop = RNA_def_property(srna, "scale", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_ui_range(prop, 0, 0.99, 0.01, 3);
+  RNA_def_property_ui_range(prop, 0, 0.99, 0.01, 4);
   RNA_def_property_range(prop, 0, 0.99);
   RNA_def_property_ui_text(
       prop, "Scale", "The ratio of the largest dimension of the model over the size of the grid");
@@ -6370,7 +6690,7 @@ static void rna_def_modifier_remesh(BlenderRNA *brna)
                            "values preserve finer details.");
   RNA_def_property_update(prop, 0, "rna_Modifier_update");
 
-  prop = RNA_def_property(srna, "adaptivity", PROP_FLOAT, PROP_DISTANCE);
+  prop = RNA_def_property(srna, "adaptivity", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "adaptivity");
   RNA_def_property_ui_range(prop, 0, 1, 0.1, 3);
   RNA_def_property_ui_text(
@@ -6659,12 +6979,16 @@ static void rna_def_modifier_ocean(BlenderRNA *brna)
   prop = RNA_def_property(srna, "frame_start", PROP_INT, PROP_TIME);
   RNA_def_property_int_sdna(prop, nullptr, "bakestart");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_range(prop, MINAFRAME, MAXFRAME);
+  RNA_def_property_int_funcs(prop, nullptr, "rna_OceanModifier_start_frame_set", nullptr);
   RNA_def_property_ui_text(prop, "Bake Start", "Start frame of the ocean baking");
   RNA_def_property_update(prop, 0, "rna_OceanModifier_init_update");
 
   prop = RNA_def_property(srna, "frame_end", PROP_INT, PROP_TIME);
   RNA_def_property_int_sdna(prop, nullptr, "bakeend");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_range(prop, MINAFRAME, MAXFRAME);
+  RNA_def_property_int_funcs(prop, nullptr, "rna_OceanModifier_end_frame_set", nullptr);
   RNA_def_property_ui_text(prop, "Bake End", "End frame of the ocean baking");
   RNA_def_property_update(prop, 0, "rna_OceanModifier_init_update");
 
@@ -7899,9 +8223,10 @@ static void rna_def_modifier_nodes_bake(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "NodesModifierBake", nullptr);
   RNA_def_struct_ui_text(srna, "Nodes Modifier Bake", "");
+  RNA_def_struct_path_func(srna, "rna_NodesModifierBake_path");
 
   prop = RNA_def_property(srna, "directory", PROP_STRING, PROP_DIRPATH);
-  RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE);
+  RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE | PROP_PATH_SUPPORTS_TEMPLATES);
   RNA_def_property_ui_text(prop, "Directory", "Location on disk where the bake data is stored");
   RNA_def_property_update(prop, 0, "rna_NodesModifier_bake_update");
 
@@ -7973,30 +8298,6 @@ static void rna_def_modifier_nodes_bakes(BlenderRNA *brna)
   RNA_def_struct_ui_text(srna, "Bakes", "Bake data for every bake node");
 }
 
-static void rna_def_modifier_nodes_panel(BlenderRNA *brna)
-{
-  StructRNA *srna;
-  PropertyRNA *prop;
-
-  srna = RNA_def_struct(brna, "NodesModifierPanel", nullptr);
-  RNA_def_struct_ui_text(srna, "Nodes Modifier Panel", "");
-
-  prop = RNA_def_property(srna, "is_open", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "flag", NODES_MODIFIER_PANEL_OPEN);
-  RNA_def_property_ui_text(prop, "Is Open", "Whether the panel is expanded or closed");
-  RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, nullptr);
-}
-
-static void rna_def_modifier_nodes_panels(BlenderRNA *brna)
-{
-  StructRNA *srna;
-
-  srna = RNA_def_struct(brna, "NodesModifierPanels", nullptr);
-  RNA_def_struct_sdna(srna, "NodesModifierData");
-  RNA_def_struct_ui_text(srna, "Panels", "State of all panels defined by the node group");
-}
-
 static void rna_def_modifier_nodes_warning(BlenderRNA *brna)
 {
   StructRNA *srna;
@@ -8022,28 +8323,41 @@ static void rna_def_modifier_nodes_warning(BlenderRNA *brna)
   RNA_def_property_enum_funcs(prop, "rna_NodesModifierWarning_type_get", nullptr, nullptr);
 }
 
+static void rna_def_modifier_nodes_properties(BlenderRNA *brna)
+{
+  StructRNA *srna;
+
+  srna = RNA_def_struct(brna, "NodesModifierProperties", nullptr);
+  RNA_def_struct_ui_text(srna, "Geometry Nodes Modifier Properties", "");
+  RNA_def_struct_refine_func(srna, "rna_NodesModifierProperties_refine");
+  RNA_def_struct_system_idprops_func(srna, "rna_Modifier_idprops");
+  RNA_def_struct_path_func(srna, "rna_NodesModifierProperties_path");
+
+  srna = RNA_def_struct(brna, "NodesModifierPropertiesEmpty", nullptr);
+  RNA_def_struct_ui_text(srna, "Geometry Nodes Modifier Empty Properties", "");
+  RNA_def_struct_system_idprops_func(srna, "rna_Modifier_idprops");
+  RNA_def_struct_path_func(srna, "rna_NodesModifierProperties_path");
+}
+
 static void rna_def_modifier_nodes(BlenderRNA *brna)
 {
   StructRNA *srna;
   PropertyRNA *prop;
+  FunctionRNA *func;
+  PropertyRNA *parm;
 
   rna_def_modifier_nodes_data_block(brna);
 
   rna_def_modifier_nodes_bake(brna);
   rna_def_modifier_nodes_bakes(brna);
 
-  rna_def_modifier_nodes_panel(brna);
-  rna_def_modifier_nodes_panels(brna);
-
   rna_def_modifier_nodes_warning(brna);
+
+  rna_def_modifier_nodes_properties(brna);
 
   srna = RNA_def_struct(brna, "NodesModifier", "Modifier");
   RNA_def_struct_ui_text(srna, "Nodes Modifier", "");
   RNA_def_struct_sdna(srna, "NodesModifierData");
-  /* NOTE: `RNA_def_struct_idprops_func` should be removed once #132129 is implemented.
-   * Similar to the issue with Operator (for node tools), see #rna_def_operator. */
-  RNA_def_struct_idprops_func(srna, "rna_NodesModifier_properties");
-  RNA_def_struct_system_idprops_func(srna, "rna_NodesModifier_properties");
   RNA_def_struct_ui_icon(srna, ICON_GEOMETRY_NODES);
 
   RNA_define_lib_overridable(true);
@@ -8056,7 +8370,7 @@ static void rna_def_modifier_nodes(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_NodesModifier_node_group_update");
 
   prop = RNA_def_property(srna, "bake_directory", PROP_STRING, PROP_DIRPATH);
-  RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE);
+  RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE | PROP_PATH_SUPPORTS_TEMPLATES);
   RNA_def_property_ui_text(
       prop, "Simulation Bake Directory", "Location on disk where the bake data is stored");
   RNA_def_property_update(prop, 0, "rna_NodesModifier_bake_update");
@@ -8069,13 +8383,14 @@ static void rna_def_modifier_nodes(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "bakes", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "NodesModifierBake");
+  RNA_def_property_ui_text(
+      prop, "Bakes", "All potential bakes, as defined by the assigned Geometry Nodes");
   RNA_def_property_collection_sdna(prop, nullptr, "bakes", "bakes_num");
   RNA_def_property_srna(prop, "NodesModifierBakes");
-
-  prop = RNA_def_property(srna, "panels", PROP_COLLECTION, PROP_NONE);
-  RNA_def_property_struct_type(prop, "NodesModifierPanel");
-  RNA_def_property_collection_sdna(prop, nullptr, "panels", "panels_num");
-  RNA_def_property_srna(prop, "NodesModifierPanels");
+  RNA_def_property_override_funcs(prop,
+                                  "rna_NodesModifierBake_override_diff",
+                                  nullptr,
+                                  "rna_NodesModifierBake_override_apply");
 
   prop = RNA_def_property(srna, "show_group_selector", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_negative_sdna(
@@ -8104,6 +8419,24 @@ static void rna_def_modifier_nodes(BlenderRNA *brna)
   RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_override_clear_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
+  func = RNA_def_function(srna, "is_input_visible", "rna_NodesModifier_is_input_visible");
+  RNA_def_function_flag(func, FUNC_SELF_AS_RNA | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(
+      func, "Check whether an input is currently visible based on modifier settings.");
+  parm = RNA_def_string(func, "identifier", "Identifier", 0, "", "The identifier of the input");
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  parm = RNA_def_boolean(func, "result", false, "Result", "");
+  RNA_def_function_return(func, parm);
+
+  func = RNA_def_function(srna, "is_input_used", "rna_NodesModifier_is_input_used");
+  RNA_def_function_flag(func, FUNC_SELF_AS_RNA | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(
+      func, "Check whether an input is currently used based on modifier settings.");
+  parm = RNA_def_string(func, "identifier", "Identifier", 0, "", "The identifier of the input");
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  parm = RNA_def_boolean(func, "result", false, "Result", "");
+  RNA_def_function_return(func, parm);
+
   rna_def_modifier_panel_open_prop(
       srna, "open_output_attributes_panel", NODES_MODIFIER_PANEL_OUTPUT_ATTRIBUTES);
   rna_def_modifier_panel_open_prop(srna, "open_manage_panel", NODES_MODIFIER_PANEL_MANAGE);
@@ -8113,6 +8446,12 @@ static void rna_def_modifier_nodes(BlenderRNA *brna)
   rna_def_modifier_panel_open_prop(
       srna, "open_bake_data_blocks_panel", NODES_MODIFIER_PANEL_BAKE_DATA_BLOCKS);
   rna_def_modifier_panel_open_prop(srna, "open_warnings_panel", NODES_MODIFIER_PANEL_WARNINGS);
+
+  prop = RNA_def_property(srna, "properties", PROP_POINTER, PROP_NONE);
+  RNA_def_property_struct_type(prop, "NodesModifierProperties");
+  RNA_def_property_ui_text(prop, "Properties", "");
+  RNA_def_property_pointer_funcs(
+      prop, "rna_NodesModifierProperties_get", nullptr, nullptr, nullptr);
 
   RNA_define_lib_overridable(false);
 }
@@ -8610,6 +8949,7 @@ static void rna_def_modifier_grease_pencil_color(BlenderRNA *brna)
   RNA_def_property_ui_range(prop, 0.0, 2.0, 0.1, 3);
   RNA_def_property_float_sdna(prop, nullptr, "hsv[2]");
   RNA_def_property_ui_text(prop, "Value", "Color value factor");
+  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR);
   RNA_def_property_update(prop, 0, "rna_Modifier_update");
 
   RNA_define_lib_overridable(false);
@@ -8925,6 +9265,11 @@ static void rna_def_modifier_grease_pencil_lineart(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Modifier_update");
 
   prop = RNA_def_property(srna, "source_camera", PROP_POINTER, PROP_NONE);
+  RNA_def_property_pointer_funcs(prop,
+                                 nullptr,
+                                 "rna_GreasePencilLineartModifier_source_camera_set",
+                                 nullptr,
+                                 "rna_Camera_object_poll");
   RNA_def_property_flag(prop, PROP_EDITABLE | PROP_ID_SELF_CHECK);
   RNA_def_property_struct_type(prop, "Object");
   RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
@@ -9019,6 +9364,12 @@ static void rna_def_modifier_grease_pencil_lineart(BlenderRNA *brna)
   RNA_def_property_enum_items(prop, modifier_lineart_silhouette_filtering);
   RNA_def_property_ui_text(prop, "Silhouette Filtering", "Select contour or silhouette");
   RNA_def_property_update(prop, 0, "rna_Modifier_dependency_update");
+
+  prop = RNA_def_property(srna, "fill_strokes", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "fill_strokes", 0);
+  RNA_def_property_ui_text(
+      prop, "Fill Strokes", "Generate filled strokes instead of only outline");
+  RNA_def_property_update(prop, 0, "rna_Modifier_update");
 
   prop = RNA_def_property(srna, "use_multiple_levels", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "use_multiple_levels", 0);
@@ -9870,6 +10221,7 @@ static void rna_def_modifier_grease_pencil_dash_segment(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Name", "Name of the dash segment");
   RNA_def_property_string_funcs(
       prop, nullptr, nullptr, "rna_GreasePencilDashModifierSegment_name_set");
+  RNA_def_property_editable_func(prop, "rna_ID_owner_editable_if_in_bmain");
   RNA_def_struct_name_property(srna, prop);
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER | NA_RENAME, nullptr);
 
@@ -10112,7 +10464,7 @@ static void rna_def_modifier_grease_pencil_hook(BlenderRNA *brna)
       {MOD_GREASE_PENCIL_HOOK_Falloff_Root, "ROOT", ICON_ROOTCURVE, "Root", ""},
       {MOD_GREASE_PENCIL_HOOK_Falloff_InvSquare,
        "INVERSE_SQUARE",
-       ICON_ROOTCURVE,
+       ICON_INVERSESQUARECURVE,
        "Inverse Square",
        ""},
       {MOD_GREASE_PENCIL_HOOK_Falloff_Sharp, "SHARP", ICON_SHARPCURVE, "Sharp", ""},
@@ -10432,6 +10784,7 @@ static void rna_def_modifier_grease_pencil_time_segment(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Name", "Name of the dash segment");
   RNA_def_property_string_funcs(
       prop, nullptr, nullptr, "rna_GreasePencilTimeModifierSegment_name_set");
+  RNA_def_property_editable_func(prop, "rna_ID_owner_editable_if_in_bmain");
   RNA_def_struct_name_property(srna, prop);
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER | NA_RENAME, nullptr);
 
@@ -10545,7 +10898,8 @@ static void rna_def_modifier_grease_pencil_time(BlenderRNA *brna)
   RNA_def_property_int_sdna(prop, nullptr, "sfra");
   RNA_def_property_int_funcs(
       prop, nullptr, "rna_GreasePencilTimeModifier_start_frame_set", nullptr);
-  RNA_def_property_range(prop, MINFRAME, MAXFRAME);
+  RNA_def_property_range(prop, MINAFRAME, MAXFRAME);
+  RNA_def_property_ui_range(prop, MINFRAME, MAXFRAME, 1, 1);
   RNA_def_property_ui_text(prop, "Start Frame", "First frame of the range");
   RNA_def_property_update(prop, 0, "rna_Modifier_update");
 
@@ -10553,7 +10907,8 @@ static void rna_def_modifier_grease_pencil_time(BlenderRNA *brna)
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_int_sdna(prop, nullptr, "efra");
   RNA_def_property_int_funcs(prop, nullptr, "rna_GreasePencilTimeModifier_end_frame_set", nullptr);
-  RNA_def_property_range(prop, MINFRAME, MAXFRAME);
+  RNA_def_property_range(prop, MINAFRAME, MAXFRAME);
+  RNA_def_property_ui_range(prop, MINFRAME, MAXFRAME, 1, 1);
   RNA_def_property_ui_text(prop, "End Frame", "Final frame of the range");
   RNA_def_property_update(prop, 0, "rna_Modifier_update");
 
@@ -11199,6 +11554,7 @@ void RNA_def_modifier(BlenderRNA *brna)
   /* strings */
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_Modifier_name_set");
+  RNA_def_property_editable_func(prop, "rna_ID_owner_editable_if_in_bmain");
   RNA_def_property_ui_text(prop, "Name", "Modifier name");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER | NA_RENAME, "rna_Modifier_name_update");
   RNA_def_struct_name_property(srna, prop);
@@ -11388,5 +11744,7 @@ void RNA_def_modifier(BlenderRNA *brna)
   rna_def_modifier_grease_pencil_build(brna);
   rna_def_modifier_grease_pencil_texture(brna);
 }
+
+}  // namespace blender
 
 #endif

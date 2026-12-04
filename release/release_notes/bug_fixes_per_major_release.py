@@ -224,7 +224,7 @@ LIST_OF_OFFICIAL_BLENDER_VERSIONS = (
     # 4.x.
     '4.0', '4.1', '4.2', '4.3', '4.4', '4.5',
     # 5.x.
-    '5.0', '5.1',
+    '5.0', '5.1', '5.2', '5.3', '5.4',
 )
 
 # Catch duplicates
@@ -326,7 +326,8 @@ class CommitInfo:
         # E.g. Fix `blender/blender-manual#NUMBER`, will be picked out for processing.
         match = re.findall(r'\s#+(\d+)', command_output)
         if match:
-            return match
+            # Remove duplicates reports.
+            return list(dict.fromkeys(match))
         return []
 
     def get_backports(self, dict_of_backports: dict[str, list[str]]) -> None:
@@ -362,6 +363,15 @@ class CommitInfo:
 
         return False
 
+    def is_todo_or_design(self, labels: list[dict[Any, Any]]) -> bool:
+        # Figures out if a task is a TODO or Design task.
+        for label in labels:
+            lower_label = label['name'].lower()
+            if "todo" in lower_label or "design" in lower_label:
+                return True
+
+        return False
+
     def get_module(self, labels: list[dict[Any, Any]]) -> str:
         # Figures out what module the report that was fixed belongs too.
         for label in labels:
@@ -394,7 +404,16 @@ class CommitInfo:
                 continue
 
             report_title = report_information['title']
-            module = self.get_module(report_information['labels'])
+            report_labels = report_information['labels']
+            module = self.get_module(report_labels)
+
+            if self.is_todo_or_design(report_labels):
+                # If a commit claims to "fix" a TODO or Design task,
+                # then it didn't actually fix the issue, it implemented a new feature,
+                # and the "Fix #123" was there to automatically close the TODO/Design task.
+                # In that case, ignore the commit.
+                self.override_report_info(IGNORED, report_title, module)
+                break
 
             if "pull" in report_information['html_url']:
                 # The fixed issue turns out to be a pull request.
@@ -541,10 +560,11 @@ def get_fix_commits(
 # -----------------------------------------------------------------------------
 # Utility Functions for `classify_based_on_report()`
 
-def get_version_numbers(broken_lines: str, working_lines: str) -> tuple[list[str], list[str]]:
-    def extract_numbers(string: str) -> list[str]:
-        return re.findall(r"(\d+\.\d+)", string)
+def extract_numbers(string: str) -> list[str]:
+    return re.findall(r"(\d+\.\d+)", string)
 
+
+def get_version_numbers(broken_lines: str, working_lines: str) -> tuple[list[str], list[str]]:
     # Extracts all version numbers from the broken and working fields
     # (Sometimes including weird version numbers like dates).
     temp_broken_versions = extract_numbers(broken_lines)
@@ -581,6 +601,27 @@ def version_extraction(report_body: str) -> tuple[list[str], list[str]]:
                 # because it means the user probably wrote something like "Worked: It was also broken in X.X"
                 # which lead to incorrect information.
                 working_lines += f'{line}\n'
+
+    if not broken_lines and not working_lines:
+        # Broken and working lines is most commonly empty as a result of someone filling out the
+        # Blender version field with something like "Blender 5.2" instead of "Broken: Blender 5.2".
+        # This tries to handle the case automatically.
+        version_info = re.search(r"### Blender Version\s*"
+                                 r"(.*?)\s*"
+                                 r"### Description of the Issue",
+                                 report_body, re.DOTALL)
+
+        if version_info:
+            broken_version_numbers = extract_numbers(version_info.group(1))
+            if broken_version_numbers:
+                # If a user lists multiple version numbers, it could be in this format:
+                # "Blender 5.2, but it used to work in 5.1"
+                # So only use the first extracted version number to avoid the wrong version
+                # numbers ending up in the wrong category.
+                version_number = broken_version_numbers[0]
+                if version_number in LIST_OF_OFFICIAL_BLENDER_VERSIONS:
+                    return [version_number], []
+            return [], []
 
     return get_version_numbers(broken_lines, working_lines)
 
@@ -660,10 +701,14 @@ def get_backported_commits(issue_number: str) -> dict[str, list[str]]:
 
     dict_of_backports: dict[str, list[str]] = {}
 
-    blender_version_start = "## Blender "
     for line in lines:
-        if line.startswith(blender_version_start):
-            current_version = line.strip(blender_version_start)
+        if line.startswith("## Blender "):
+            version_match = re.search(r"(\d+.\d+.\d+)", line)
+            if version_match:
+                current_version = version_match[0]
+            else:
+                print(f"{line} from backport task {issue_number} did not follow the expected Blender version format.")
+                current_version = None
         if current_version is None:
             # We haven't got a Blender version yet.
             continue
@@ -766,7 +811,7 @@ def organize_commits(list_of_commits: list[CommitInfo]) -> dict[str, dict[str, l
     return dict_of_sorted_commits
 
 
-def print_list_of_commits(title: str, dict_of_commits: dict[str, list[CommitInfo]]) -> None:
+def gather_list_of_commits_to_print(title: str, dict_of_commits: dict[str, list[CommitInfo]]) -> str:
     commits_message = ""
     number_of_commits = 0
     unknown_module_commit_message = ""
@@ -789,33 +834,47 @@ def print_list_of_commits(title: str, dict_of_commits: dict[str, list[CommitInfo
                 commits_message += printed_line
 
     if number_of_commits != 0:
-        print(f"{title} {number_of_commits}")
-        print(commits_message)
-        print(unknown_module_commit_message)
-        print("\n\n\n")
+        return f"""{title} {number_of_commits}
+        {commits_message}
+        {unknown_module_commit_message}"""
+    return ""
 
 
 # ---
 
 def print_release_notes(list_of_commits: list[CommitInfo]) -> None:
+    def print_with_spacer(info_to_print: str) -> None:
+        if len(info_to_print) > 0:
+            print(info_to_print)
+            # Print spacer
+            print("\n\n\n")
+
     dict_of_sorted_commits = organize_commits(list_of_commits)
 
-    print_list_of_commits("Commits that fixed old issues:", dict_of_sorted_commits[FIXED_OLD_ISSUE])
+    print_with_spacer(
+        gather_list_of_commits_to_print(
+            "Commits that fixed old issues:",
+            dict_of_sorted_commits[FIXED_OLD_ISSUE]))
 
-    print_list_of_commits(
-        "Revert commits. Add overrides to https://projects.blender.org/blender/blender/issues/137983:",
-        dict_of_sorted_commits[REVERT])
+    print_with_spacer(
+        gather_list_of_commits_to_print(
+            "Revert commits. Add overrides to https://projects.blender.org/blender/blender/issues/137983:",
+            dict_of_sorted_commits[REVERT]))
 
-    print_list_of_commits("Commits that need manual sorting:", dict_of_sorted_commits[NEEDS_MANUAL_SORTING])
+    print_with_spacer(
+        gather_list_of_commits_to_print(
+            "Commits that need manual sorting:",
+            dict_of_sorted_commits[NEEDS_MANUAL_SORTING]))
 
-    print_list_of_commits(
-        "Commits that need a override in https://projects.blender.org/blender/blender/issues/137983 as they claim to fix a PR:",
-        dict_of_sorted_commits[FIXED_PR])
+    print_with_spacer(
+        gather_list_of_commits_to_print(
+            "Commits that need a override in https://projects.blender.org/blender/blender/issues/137983 as they claim to fix a PR:",
+            dict_of_sorted_commits[FIXED_PR]))
 
-    print_list_of_commits("Ignored commits:", dict_of_sorted_commits[IGNORED])
+    print_with_spacer(gather_list_of_commits_to_print("Ignored commits:", dict_of_sorted_commits[IGNORED]))
 
     # Currently disabled as this information isn't particularly useful.
-    # print_list_of_commits(dict_of_sorted_commits[FIXED_NEW_ISSUE])
+    # print(gather_list_of_commits_to_print(dict_of_sorted_commits[FIXED_NEW_ISSUE]))
 
     print(r"""What to do with this output:
     - Go through every commit in the "Commits that need manual sorting" section and:

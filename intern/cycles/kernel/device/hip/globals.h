@@ -12,7 +12,7 @@
 #include "kernel/util/profiler.h"
 
 #include "util/color.h"
-#include "util/texture.h"
+#include "util/types_image.h"
 
 CCL_NAMESPACE_BEGIN
 
@@ -27,6 +27,7 @@ struct KernelParamsHIP {
   /* Global scene data and textures */
   KernelData data;
 #define KERNEL_DATA_ARRAY(type, name) const type *name;
+#define KERNEL_DATA_ARRAY_WRITABLE(type, name) type *name;
 #include "kernel/data_arrays.h"
 
   /* Integrator state */

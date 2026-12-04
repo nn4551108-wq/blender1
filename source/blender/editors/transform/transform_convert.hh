@@ -9,31 +9,43 @@
 
 #pragma once
 
+#include <climits>
+
+#include "DNA_listBase.h"
+#include "DNA_scene_types.h"
+
 #include "BLI_index_mask.hh"
+#include "BLI_math_matrix_types.hh"
+#include "BLI_vector.hh"
+#include "BLI_vector_set.hh"
 
 #include "ED_grease_pencil.hh"
 
+#include "UI_view2d.hh"
+
 #include "transform.hh"
 
-struct BMEditMesh;
-struct BMesh;
-struct BezTriple;
-struct ListBase;
-struct Object;
 struct TransData;
 struct TransDataCurveHandleFlags;
 struct TransInfo;
+namespace blender {
+
+struct EditMesh;
+struct BMesh;
+struct bConstraint;
+struct BezTriple;
+struct Object;
 struct bContext;
 struct Strip;
 
-namespace blender::bke::crazyspace {
+namespace bke::crazyspace {
 struct GeometryDeformation;
 }
-namespace blender::bke {
+namespace bke {
 class CurvesGeometry;
 }
 
-namespace blender::ed::transform {
+namespace ed::transform {
 
 struct TransConvertTypeInfo {
   int flags; /* #eTFlag. */
@@ -96,6 +108,11 @@ struct TransDataVertSlideVert {
  */
 struct CurvesTransformData {
   Vector<ed::greasepencil::MutableDrawingInfo> drawings;
+  /**
+   * Store grease pencil keyframes that are duplicated during transform, later remove them when
+   * operation is cancelled.
+   */
+  Map<bke::greasepencil::Layer *, int> duplicate_layer_keyframes;
 
   IndexMaskMemory memory;
   Vector<IndexMask> selection_by_layer;
@@ -153,6 +170,9 @@ void transform_convert_mesh_customdatacorrect_init(TransInfo *t);
 /* `transform_convert_sequencer.cc` */
 
 bool transform_convert_sequencer_clamp(const TransInfo *t, float r_val[2]);
+int transform_convert_sequencer_time_extend_flag(const Scene *scene,
+                                                 const Strip *strip,
+                                                 char frame_side);
 
 /********************* intern **********************/
 
@@ -172,7 +192,7 @@ void transform_around_single_fallback(TransInfo *t);
  * These particular constraints benefit from this, but others don't, hence
  * this semi-hack ;-)    - Aligorith
  */
-bool constraints_list_needinv(TransInfo *t, ListBase *list);
+bool constraints_list_needinv(TransInfo *t, ListBaseT<bConstraint> *list);
 void calc_distanceCurveVerts(TransData *head, TransData *tail, bool cyclic);
 /**
  * Utility function for getting the handle data from bezier's.
@@ -294,10 +314,12 @@ extern TransConvertTypeInfo TransConvertType_MBall;
 extern TransConvertTypeInfo TransConvertType_Mesh;
 
 struct TransIslandData {
-  float (*center)[3];
-  float (*axismtx)[3][3];
-  int island_tot;
-  int *island_vert_map;
+  /** Optional, empty when not calculated. */
+  Vector<float3> center;
+  /** Optional, empty when not calculated. */
+  Vector<float3x3> axismtx;
+  int island_tot = 0;
+  int *island_vert_map = nullptr;
 };
 
 struct MirrorDataVert {
@@ -315,7 +337,8 @@ struct TransMeshDataCrazySpace {
   Array<float3x3, 0> defmats;
 };
 
-void transform_convert_mesh_islands_calc(BMEditMesh *em,
+void transform_convert_mesh_islands_calc(EditMesh *em,
+                                         BMesh *bm,
                                          bool calc_single_islands,
                                          bool calc_island_center,
                                          bool calc_island_axismtx,
@@ -330,7 +353,8 @@ void transform_convert_mesh_connectivity_distance(BMesh *bm,
                                                   const float mtx[3][3],
                                                   float *dists,
                                                   int *index);
-void transform_convert_mesh_mirrordata_calc(BMEditMesh *em,
+void transform_convert_mesh_mirrordata_calc(EditMesh *em,
+                                            BMesh *bm,
                                             bool use_select,
                                             bool use_topology,
                                             const bool mirror_axis[3],
@@ -342,7 +366,6 @@ void transform_convert_mesh_mirrordata_free(TransMirrorData *mirror_data);
  */
 void transform_convert_mesh_crazyspace_detect(TransInfo *t,
                                               TransDataContainer *tc,
-                                              BMEditMesh *em,
                                               TransMeshDataCrazySpace *r_crazyspace_data);
 void transform_convert_mesh_crazyspace_transdata_set(const float mtx[3][3],
                                                      const float smtx[3][3],
@@ -350,6 +373,8 @@ void transform_convert_mesh_crazyspace_transdata_set(const float mtx[3][3],
                                                      const float quat[4],
                                                      TransData *r_td);
 void transform_convert_mesh_crazyspace_free(TransMeshDataCrazySpace *r_crazyspace_data);
+
+float *transform_convert_mesh_shell_factor_calc(const TransDataContainer *tc);
 
 Array<TransDataVertSlideVert> transform_mesh_vert_slide_data_create(
     const TransDataContainer *tc, Vector<float3> &r_loc_dst_buffer);
@@ -412,6 +437,29 @@ extern TransConvertTypeInfo TransConvertType_Sculpt;
 
 extern TransConvertTypeInfo TransConvertType_Sequencer;
 
+/**
+ * Sequencer transform customdata (stored in #TransCustomDataContainer).
+ */
+struct TransSeq {
+  /* An array of TransDataSeq for either retiming or normal transform. */
+  void *tdseq;
+  /* Maximum delta allowed along x and y before clamping selected strips/handles. Always active. */
+  rcti offset_clamp;
+  /* Maximum delta before clamping handles to the bounds of underlying content. May be disabled. */
+  int hold_clamp_min = INT_MIN;
+  int hold_clamp_max = INT_MAX;
+
+  /* Initial rect of the view2d, used for computing offset during edge panning. */
+  rctf initial_v2d_cur;
+  ui::View2DEdgePanData edge_pan;
+
+  /* Strips that aren't selected, but their position entirely depends on transformed strips. */
+  VectorSet<Strip *> time_dependent_strips;
+
+  /* Overlap mode when the transform started, restored if the transform is canceled. */
+  eSeqOverlapMode overlap_mode_orig = SEQ_OVERLAP_OVERWRITE;
+};
+
 bool seq_transform_check_overlap(Span<Strip *> transformed_strips);
 
 /* `transform_convert_sequencer_image.cc` */
@@ -430,4 +478,5 @@ extern TransConvertTypeInfo TransConvertType_Tracking;
 
 extern TransConvertTypeInfo TransConvertType_TrackingCurves;
 
-}  // namespace blender::ed::transform
+}  // namespace ed::transform
+}  // namespace blender

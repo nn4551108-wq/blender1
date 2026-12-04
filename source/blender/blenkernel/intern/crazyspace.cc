@@ -12,12 +12,12 @@
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 
-#include "BLI_linklist.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
+#include "BLI_linklist.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_span.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "BKE_crazyspace.hh"
 #include "BKE_curves.hh"
@@ -34,6 +34,8 @@
 #include "BKE_report.hh"
 
 #include "DEG_depsgraph_query.hh"
+
+namespace blender {
 
 BLI_INLINE void tan_calc_quat_v3(float r_quat[4],
                                  const float co_1[3],
@@ -77,7 +79,7 @@ static bool modifiers_disable_subsurf_temporary(Object *ob, const int cageIndex)
 {
   bool changed = false;
 
-  ModifierData *md = static_cast<ModifierData *>(ob->modifiers.first);
+  ModifierData *md = ob->modifiers.first();
   for (int i = 0; md && i <= cageIndex; i++, md = md->next) {
     if (md->type == eModifierType_Subsurf) {
       md->mode ^= eModifierMode_DisableTemporary;
@@ -88,8 +90,7 @@ static bool modifiers_disable_subsurf_temporary(Object *ob, const int cageIndex)
   return changed;
 }
 
-blender::Array<blender::float3> BKE_crazyspace_get_mapped_editverts(Depsgraph *depsgraph,
-                                                                    Object *obedit)
+Array<float3> BKE_crazyspace_get_mapped_editverts(Depsgraph *depsgraph, Object *obedit)
 {
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
   Object *obedit_eval = DEG_get_evaluated(depsgraph, obedit);
@@ -99,17 +100,17 @@ blender::Array<blender::float3> BKE_crazyspace_get_mapped_editverts(Depsgraph *d
   if (modifiers_disable_subsurf_temporary(obedit_eval, cageIndex)) {
     /* Need to make new cage.
      * TODO: Avoid losing original evaluated geometry. */
-    blender::bke::mesh_data_update(*depsgraph, *scene_eval, *obedit_eval, CD_MASK_BAREMESH);
+    bke::mesh_data_update(*depsgraph, *scene_eval, *obedit_eval, CD_MASK_BAREMESH);
   }
 
   /* Now get the cage. */
-  BMEditMesh *em_eval = BKE_editmesh_from_object(obedit_eval);
-  Mesh *mesh_eval_cage = blender::bke::editbmesh_get_eval_cage(
-      depsgraph, scene_eval, obedit_eval, em_eval, &CD_MASK_BAREMESH);
+  const Mesh *mesh_eval_cage = bke::editbmesh_get_eval_cage(
+      depsgraph, scene_eval, obedit_eval, &CD_MASK_BAREMESH);
 
-  const int nverts = em_eval->bm->totvert;
-  blender::Array<blender::float3> vertexcos(nverts);
-  blender::bke::mesh_get_mapped_verts_coords(mesh_eval_cage, vertexcos);
+  const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
+  const int nverts = bm->totvert;
+  Array<float3> vertexcos(nverts);
+  bke::mesh_get_mapped_verts_coords(mesh_eval_cage, vertexcos);
 
   /* Set back the flag, and ensure new cage needs to be built. */
   if (modifiers_disable_subsurf_temporary(obedit_eval, cageIndex)) {
@@ -119,13 +120,12 @@ blender::Array<blender::float3> BKE_crazyspace_get_mapped_editverts(Depsgraph *d
   return vertexcos;
 }
 
-void BKE_crazyspace_set_quats_editmesh(BMEditMesh *em,
-                                       const blender::Span<blender::float3> origcos,
-                                       const blender::Span<blender::float3> mappedcos,
+void BKE_crazyspace_set_quats_editmesh(BMesh *bm,
+                                       const Span<float3> origcos,
+                                       const Span<float3> mappedcos,
                                        float (*quats)[4],
                                        const bool use_select)
 {
-  using namespace blender;
   BMFace *f;
   BMIter iter;
   int index;
@@ -133,14 +133,14 @@ void BKE_crazyspace_set_quats_editmesh(BMEditMesh *em,
 
   {
     BMVert *v;
-    BM_ITER_MESH_INDEX (v, &iter, em->bm, BM_VERTS_OF_MESH, index) {
+    BM_ITER_MESH_INDEX (v, &iter, bm, BM_VERTS_OF_MESH, index) {
       BM_elem_flag_disable(v, BM_ELEM_TAG);
       BM_elem_index_set(v, index); /* set_inline */
     }
-    em->bm->elem_index_dirty &= ~BM_VERT;
+    bm->elem_index_dirty &= ~BM_VERT;
   }
 
-  BM_ITER_MESH (f, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
     BMLoop *l_iter, *l_first;
 
     l_iter = l_first = BM_FACE_FIRST_LOOP(f);
@@ -184,11 +184,10 @@ void BKE_crazyspace_set_quats_editmesh(BMEditMesh *em,
 }
 
 void BKE_crazyspace_set_quats_mesh(Mesh *mesh,
-                                   const blender::Span<blender::float3> origcos,
-                                   const blender::Span<blender::float3> mappedcos,
+                                   const Span<float3> origcos,
+                                   const Span<float3> mappedcos,
                                    float (*quats)[4])
 {
-  using namespace blender;
   using namespace blender::bke;
   BitVector<> vert_tag(mesh->verts_num);
 
@@ -223,19 +222,20 @@ void BKE_crazyspace_set_quats_mesh(Mesh *mesh,
   }
 }
 
-int BKE_crazyspace_get_first_deform_matrices_editbmesh(
-    Depsgraph *depsgraph,
-    Scene *scene,
-    Object *ob,
-    BMEditMesh *em,
-    blender::Array<blender::float3x3, 0> &deformmats,
-    blender::Array<blender::float3, 0> &deformcos)
+int BKE_crazyspace_get_first_deform_matrices_editbmesh(Depsgraph *depsgraph,
+                                                       Scene *scene,
+                                                       Object *ob,
+                                                       EditMesh *em,
+                                                       Array<float3x3, 0> &deformmats,
+                                                       Array<float3, 0> &deformcos)
 {
   ModifierData *md;
-  Mesh *me_input = static_cast<Mesh *>(ob->data);
+  Mesh *me_input = id_cast<Mesh *>(ob->data);
   Mesh *mesh = nullptr;
   int i, modifiers_left_num = 0;
-  const int verts_num = em->bm->totvert;
+  /* The evaluated mesh may not have an edit-mesh, use the original. */
+  const BMesh *bm = BKE_editmesh_bmesh_get(DEG_get_original(ob));
+  const int verts_num = bm->totvert;
   int cageIndex = BKE_modifiers_get_cage_index(scene, ob, nullptr, true);
   VirtualModifierData virtual_modifier_data;
   ModifierEvalContext mectx = {depsgraph, ob, ModifierApplyFlag(0)};
@@ -248,9 +248,9 @@ int BKE_crazyspace_get_first_deform_matrices_editbmesh(
    * modifiers with on cage editing that are enabled and support computing
    * deform matrices */
   for (i = 0; md && i <= cageIndex; i++, md = md->next) {
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(static_cast<ModifierType>(md->type));
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
-    if (!blender::bke::editbmesh_modifier_is_enabled(scene, ob, md, mesh != nullptr)) {
+    if (!bke::editbmesh_modifier_is_enabled(scene, ob, md, mesh != nullptr)) {
       continue;
     }
 
@@ -261,16 +261,16 @@ int BKE_crazyspace_get_first_deform_matrices_editbmesh(
         CDMaskLink *datamasks = BKE_modifier_calc_data_masks(
             scene, md, &cd_mask_extra, required_mode);
         cd_mask_extra = datamasks->mask;
-        BLI_linklist_free((LinkNode *)datamasks, nullptr);
+        BLI_linklist_free(reinterpret_cast<LinkNode *>(datamasks), nullptr);
 
         mesh = BKE_mesh_wrapper_from_editmesh(
-            std::make_shared<BMEditMesh>(*em), &cd_mask_extra, me_input);
+            std::make_shared<EditMesh>(*em), &cd_mask_extra, me_input);
         deformcos.reinitialize(verts_num);
         BKE_mesh_wrapper_vert_coords_copy(mesh, deformcos);
         deformmats.reinitialize(verts_num);
-        deformmats.fill(blender::float3x3::identity());
+        deformmats.fill(float3x3::identity());
       }
-      mti->deform_matrices_EM(md, &mectx, em, mesh, deformcos, deformmats);
+      mti->deform_matrices_EM(md, &mectx, mesh, deformcos, deformmats);
     }
     else {
       break;
@@ -278,7 +278,7 @@ int BKE_crazyspace_get_first_deform_matrices_editbmesh(
   }
 
   for (; md && i <= cageIndex; md = md->next, i++) {
-    if (blender::bke::editbmesh_modifier_is_enabled(scene, ob, md, mesh != nullptr) &&
+    if (bke::editbmesh_modifier_is_enabled(scene, ob, md, mesh != nullptr) &&
         BKE_modifier_is_correctable_deformed(md))
     {
       modifiers_left_num++;
@@ -304,8 +304,8 @@ static void crazyspace_init_object_for_eval(Depsgraph *depsgraph,
                                             Object *object_crazy)
 {
   Object *object_eval = DEG_get_evaluated(depsgraph, object);
-  *object_crazy = blender::dna::shallow_copy(*object_eval);
-  object_crazy->runtime = MEM_new<blender::bke::ObjectRuntime>(__func__, *object_eval->runtime);
+  *object_crazy = dna::shallow_copy(*object_eval);
+  object_crazy->runtime = MEM_new<bke::ObjectRuntime>(__func__, *object_eval->runtime);
   if (object_crazy->runtime->data_orig != nullptr) {
     object_crazy->data = object_crazy->runtime->data_orig;
   }
@@ -316,21 +316,21 @@ static bool crazyspace_modifier_supports_deform_matrices(ModifierData *md)
   if (ELEM(md->type, eModifierType_Subsurf, eModifierType_Multires)) {
     return true;
   }
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(static_cast<ModifierType>(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
   return (mti->type == ModifierTypeType::OnlyDeform);
 }
 
 static bool crazyspace_modifier_supports_deform(ModifierData *md)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(static_cast<ModifierType>(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
   return (mti->type == ModifierTypeType::OnlyDeform);
 }
 
 int BKE_sculpt_get_first_deform_matrices(Depsgraph *depsgraph,
                                          Scene *scene,
                                          Object *object,
-                                         blender::Array<blender::float3x3, 0> &deformmats,
-                                         blender::Array<blender::float3, 0> &deformcos)
+                                         Array<float3x3, 0> &deformmats,
+                                         Array<float3, 0> &deformcos)
 {
   ModifierData *md;
   Mesh *mesh_eval = nullptr;
@@ -342,9 +342,11 @@ int BKE_sculpt_get_first_deform_matrices(Depsgraph *depsgraph,
   MultiresModifierData *mmd = get_multires_modifier(scene, &object_eval, false);
   const bool is_sculpt_mode = (object->mode & OB_MODE_SCULPT) != 0;
   const bool has_multires = mmd != nullptr && mmd->sculptlvl > 0;
+  const bool is_sculpt_base_mesh = mmd != nullptr &&
+                                   (mmd->flags & eMultiresModifierFlag_UseSculptBaseMesh);
   const ModifierEvalContext mectx = {depsgraph, &object_eval, ModifierApplyFlag(0)};
 
-  if (is_sculpt_mode && has_multires) {
+  if (is_sculpt_mode && has_multires && !is_sculpt_base_mesh) {
     deformcos = {};
     deformmats = {};
     return modifiers_left_num;
@@ -357,15 +359,19 @@ int BKE_sculpt_get_first_deform_matrices(Depsgraph *depsgraph,
       continue;
     }
 
+    if (is_sculpt_base_mesh && md->type == eModifierType_Multires) {
+      continue;
+    }
+
     if (crazyspace_modifier_supports_deform_matrices(md)) {
-      const ModifierTypeInfo *mti = BKE_modifier_get_info(static_cast<ModifierType>(md->type));
+      const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
       if (deformmats.is_empty()) {
         /* NOTE: Evaluated object is re-set to its original un-deformed state. */
-        Mesh *mesh = static_cast<Mesh *>(object_eval.data);
+        Mesh *mesh = id_cast<Mesh *>(object_eval.data);
         mesh_eval = BKE_mesh_copy_for_eval(*mesh);
         deformcos = mesh->vert_positions();
         deformmats.reinitialize(mesh->verts_num);
-        deformmats.fill(blender::float3x3::identity());
+        deformmats.fill(float3x3::identity());
       }
 
       if (mti->deform_matrices) {
@@ -400,8 +406,8 @@ int BKE_sculpt_get_first_deform_matrices(Depsgraph *depsgraph,
 void BKE_crazyspace_build_sculpt(Depsgraph *depsgraph,
                                  Scene *scene,
                                  Object *object,
-                                 blender::Array<blender::float3x3, 0> &deformmats,
-                                 blender::Array<blender::float3, 0> &deformcos)
+                                 Array<float3x3, 0> &deformmats,
+                                 Array<float3, 0> &deformcos)
 {
   int totleft = BKE_sculpt_get_first_deform_matrices(
       depsgraph, scene, object, deformmats, deformcos);
@@ -410,16 +416,16 @@ void BKE_crazyspace_build_sculpt(Depsgraph *depsgraph,
     /* There are deformation modifier which doesn't support deformation matrices calculation.
      * Need additional crazy-space correction. */
 
-    Mesh *mesh = (Mesh *)object->data;
+    Mesh *mesh = id_cast<Mesh *>(object->data);
     Mesh *mesh_eval = nullptr;
 
     if (deformcos.is_empty()) {
       deformcos = mesh->vert_positions();
       deformmats.reinitialize(mesh->verts_num);
-      deformmats.fill(blender::float3x3::identity());
+      deformmats.fill(float3x3::identity());
     }
 
-    blender::Array<blender::float3, 0> origVerts = deformcos;
+    Array<float3, 0> origVerts = deformcos;
     float (*quats)[4];
     int i, deformed = 0;
     VirtualModifierData virtual_modifier_data;
@@ -436,7 +442,7 @@ void BKE_crazyspace_build_sculpt(Depsgraph *depsgraph,
       }
 
       if (crazyspace_modifier_supports_deform(md)) {
-        const ModifierTypeInfo *mti = BKE_modifier_get_info(static_cast<ModifierType>(md->type));
+        const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
         /* skip leading modifiers which have been already
          * handled in sculpt_get_first_deform_matrices */
@@ -453,7 +459,7 @@ void BKE_crazyspace_build_sculpt(Depsgraph *depsgraph,
       }
     }
 
-    quats = MEM_malloc_arrayN<float[4]>(size_t(mesh->verts_num), "crazy quats");
+    quats = MEM_new_array_uninitialized<float[4]>(size_t(mesh->verts_num), "crazy quats");
 
     BKE_crazyspace_set_quats_mesh(mesh, origVerts, deformcos, quats);
 
@@ -465,7 +471,7 @@ void BKE_crazyspace_build_sculpt(Depsgraph *depsgraph,
       copy_m3_m3(deformmats[i].ptr(), tmat);
     }
 
-    MEM_freeN(quats);
+    MEM_delete(quats);
 
     if (mesh_eval != nullptr) {
       BKE_id_free(nullptr, mesh_eval);
@@ -473,11 +479,11 @@ void BKE_crazyspace_build_sculpt(Depsgraph *depsgraph,
   }
 
   if (deformmats.is_empty()) {
-    Mesh *mesh = (Mesh *)object->data;
+    Mesh *mesh = id_cast<Mesh *>(object->data);
 
     deformcos = mesh->vert_positions();
     deformmats.reinitialize(mesh->verts_num);
-    deformmats.fill(blender::float3x3::identity());
+    deformmats.fill(float3x3::identity());
   }
 }
 
@@ -561,18 +567,21 @@ void BKE_crazyspace_api_eval_clear(Object *object)
 
 /** \} */
 
-namespace blender::bke::crazyspace {
+namespace bke::crazyspace {
 
 GeometryDeformation get_evaluated_curves_deformation(const Object *ob_eval, const Object &ob_orig)
 {
   BLI_assert(ob_orig.type == OB_CURVES);
-  const Curves &curves_id_orig = *static_cast<const Curves *>(ob_orig.data);
+  const Curves &curves_id_orig = *id_cast<const Curves *>(ob_orig.data);
   const CurvesGeometry &curves_orig = curves_id_orig.geometry.wrap();
   const int points_num = curves_orig.points_num();
 
   GeometryDeformation deformation;
   /* Use the undeformed positions by default. */
   deformation.positions = curves_orig.positions();
+  deformation.handle_positions_left = curves_orig.handle_positions_left().value_or(Span<float3>());
+  deformation.handle_positions_right = curves_orig.handle_positions_right().value_or(
+      Span<float3>());
 
   if (ob_eval == nullptr) {
     return deformation;
@@ -610,6 +619,10 @@ GeometryDeformation get_evaluated_curves_deformation(const Object *ob_eval, cons
         const CurvesGeometry &curves_eval = curves_id_eval->geometry.wrap();
         if (curves_eval.points_num() == points_num) {
           deformation.positions = curves_eval.positions();
+          deformation.handle_positions_left = curves_eval.handle_positions_left().value_or(
+              Span<float3>());
+          deformation.handle_positions_right = curves_eval.handle_positions_right().value_or(
+              Span<float3>());
         }
       }
     }
@@ -639,11 +652,15 @@ GeometryDeformation get_evaluated_grease_pencil_drawing_deformation(
     const Object *ob_eval, const Object &ob_orig, const bke::greasepencil::Drawing &drawing_orig)
 {
   BLI_assert(ob_orig.type == OB_GREASE_PENCIL);
-  const GreasePencil &grease_pencil_orig = *static_cast<const GreasePencil *>(ob_orig.data);
+  const GreasePencil &grease_pencil_orig = *id_cast<const GreasePencil *>(ob_orig.data);
 
   GeometryDeformation deformation;
   /* Use the undeformed positions by default. */
   deformation.positions = drawing_orig.strokes().positions();
+  deformation.handle_positions_left = drawing_orig.strokes().handle_positions_left().value_or(
+      Span<float3>());
+  deformation.handle_positions_right = drawing_orig.strokes().handle_positions_right().value_or(
+      Span<float3>());
 
   if (ob_eval == nullptr) {
     return deformation;
@@ -652,6 +669,8 @@ GeometryDeformation get_evaluated_grease_pencil_drawing_deformation(
   if (geometry_eval == nullptr) {
     return deformation;
   }
+
+  bool uses_drawing_hints = false;
 
   /* If there are edit hints, use the positions of those. */
   if (geometry_eval->has<GeometryComponentEditData>()) {
@@ -667,11 +686,52 @@ GeometryDeformation get_evaluated_grease_pencil_drawing_deformation(
         if (drawing_hints->positions()) {
           deformation.positions = *drawing_hints->positions();
         }
+        if (drawing_hints->handle_positions_left()) {
+          deformation.handle_positions_left = *drawing_hints->handle_positions_left();
+        }
+        if (drawing_hints->handle_positions_right()) {
+          deformation.handle_positions_right = *drawing_hints->handle_positions_right();
+        }
         if (drawing_hints->deform_mats.has_value()) {
           deformation.deform_mats = *drawing_hints->deform_mats;
         }
+        uses_drawing_hints = true;
       }
     }
+  }
+  if (uses_drawing_hints) {
+    return deformation;
+  }
+
+  /* Use the positions of the evaluated drawing that corresponds to the original drawing, if the
+   * number of points matches. */
+  const GreasePencil *grease_pencil_eval = geometry_eval->get_grease_pencil();
+  if (grease_pencil_eval == nullptr) {
+    return deformation;
+  }
+
+  const Span<const greasepencil::Layer *> orig_layers = grease_pencil_orig.layers();
+  for (const greasepencil::Layer *layer_eval : grease_pencil_eval->layers()) {
+    const int orig_layer_index = layer_eval->runtime->orig_layer_index_;
+    if (!orig_layers.index_range().contains(orig_layer_index)) {
+      continue;
+    }
+    const greasepencil::Drawing *drawing_orig_at_frame = grease_pencil_orig.get_drawing_at(
+        *orig_layers[orig_layer_index], grease_pencil_eval->runtime->eval_frame);
+    if (drawing_orig_at_frame != &drawing_orig) {
+      continue;
+    }
+    const greasepencil::Drawing *drawing_eval = grease_pencil_eval->get_eval_drawing(*layer_eval);
+    if (drawing_eval != nullptr &&
+        drawing_eval->strokes().points_num() == drawing_orig.strokes().points_num())
+    {
+      deformation.positions = drawing_eval->strokes().positions();
+      deformation.handle_positions_left = drawing_eval->strokes().handle_positions_left().value_or(
+          Span<float3>());
+      deformation.handle_positions_right =
+          drawing_eval->strokes().handle_positions_right().value_or(Span<float3>());
+    }
+    break;
   }
 
   return deformation;
@@ -686,4 +746,5 @@ GeometryDeformation get_evaluated_grease_pencil_drawing_deformation(
   return get_evaluated_grease_pencil_drawing_deformation(ob_eval, ob_orig, drawing_orig);
 }
 
-}  // namespace blender::bke::crazyspace
+}  // namespace bke::crazyspace
+}  // namespace blender

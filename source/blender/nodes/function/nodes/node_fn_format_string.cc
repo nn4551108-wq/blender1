@@ -6,6 +6,8 @@
 #include <fmt/format.h>
 #include <regex>
 
+#include "BLI_mutex.hh"
+
 #include "RNA_enum_types.hh"
 
 #include "UI_interface_layout.hh"
@@ -16,14 +18,18 @@
 #include "NOD_fn_format_string.hh"
 #include "NOD_geometry_nodes_lazy_function.hh"
 #include "NOD_socket_items_blend.hh"
+#include "NOD_socket_items_name_util.hh"
 #include "NOD_socket_items_ops.hh"
 #include "NOD_socket_items_ui.hh"
 
 #include "BKE_path_templates.hh"
 
 #include "node_function_util.hh"
+#include "node_shader_util.hh"
 
-namespace blender::nodes::node_fn_format_string_cc {
+namespace blender {
+
+namespace nodes::node_fn_format_string_cc {
 
 NODE_STORAGE_FUNCS(NodeFunctionFormatString)
 
@@ -33,10 +39,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.use_custom_socket_order();
   b.allow_any_socket_order();
 
-  b.add_input<decl::String>("Format").optional_label().description(
-      "Format string using a Python and path template compatible syntax. For example, \"Count: "
-      "{}\" would replace the {} with the first input value.");
-  b.add_output<decl::String>("String").align_with_previous();
+  b.add_input<decl::String>("Format"_ustr)
+      .optional_label()
+      .description(
+          "Format string using a Python and path template compatible syntax. For example, "
+          "\"Count: "
+          "{}\" would replace the {} with the first input value.");
+  b.add_output<decl::String>("String"_ustr).align_with_previous();
 
   const bNodeTree *ntree = b.tree_or_null();
   const bNode *node = b.node_or_null();
@@ -47,26 +56,27 @@ static void node_declare(NodeDeclarationBuilder &b)
   const NodeFunctionFormatString &storage = node_storage(*node);
   for (const int i : IndexRange(storage.items_num)) {
     const NodeFunctionFormatStringItem &item = storage.items[i];
-    const eNodeSocketDatatype socket_type = eNodeSocketDatatype(item.socket_type);
-    const StringRef name = item.name;
+    const eNodeSocketDatatype socket_type = item.socket_type;
+    const UString name(item.name);
     const std::string identifier = FormatStringItemsAccessor::socket_identifier_for_item(item);
-    b.add_input(socket_type, name, identifier)
-        .socket_name_ptr(&ntree->id, FormatStringItemsAccessor::item_srna, &item, "name");
+    b.add_input(socket_type, name, UString(identifier))
+        .socket_name_ptr(&ntree->id, *FormatStringItemsAccessor::item_srna, &item, "name");
   }
 
-  b.add_input<decl::Extend>("", "__extend__");
+  b.add_input<decl::Extend>(""_ustr, "__extend__"_ustr)
+      .custom_draw(socket_items::ui::draw_extend_socket_fn<FormatStringItemsAccessor>());
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeFunctionFormatString *data = MEM_callocN<NodeFunctionFormatString>(__func__);
+  NodeFunctionFormatString *data = MEM_new<NodeFunctionFormatString>(__func__);
   node->storage = data;
 }
 
 static void node_copy_storage(bNodeTree * /*tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeFunctionFormatString &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_dupallocN<NodeFunctionFormatString>(__func__, src_storage);
+  auto *dst_storage = MEM_new<NodeFunctionFormatString>(__func__, dna::shallow_copy(src_storage));
   dst_node->storage = dst_storage;
 
   socket_items::copy_array<FormatStringItemsAccessor>(*src_node, *dst_node);
@@ -75,7 +85,7 @@ static void node_copy_storage(bNodeTree * /*tree*/, bNode *dst_node, const bNode
 static void node_free_storage(bNode *node)
 {
   socket_items::destruct_array<FormatStringItemsAccessor>(*node);
-  MEM_freeN(node->storage);
+  MEM_delete(static_cast<NodeFunctionFormatString *>(node->storage));
 }
 
 static bool node_insert_link(bke::NodeInsertLinkParams &params)
@@ -134,16 +144,18 @@ static std::optional<StringRef> find_format_specifier(const StringRef format)
   return std::nullopt;
 }
 
+/** Returns the index of the next unescaped '{', the string size, or -1 on error. */
 static int64_t find_next_format_start_or_end(const StringRef format,
                                              const int64_t start,
-                                             std::string &r_out)
+                                             std::string &r_out,
+                                             std::optional<std::string> &r_error)
 {
   int64_t i = start;
   while (i < format.size()) {
     const char c = format[i];
     switch (c) {
-      case '{':
-      case '}': {
+      case '{': {
+        /* '{{' is an escaped '{'. */
         if (i + 1 < format.size()) {
           const char next_c = format[i + 1];
           if (next_c == c) {
@@ -152,7 +164,23 @@ static int64_t find_next_format_start_or_end(const StringRef format,
             continue;
           }
         }
+        /* Not escaped, so this is the start of the next format group. */
         return i;
+      }
+      case '}': {
+        /* '}}' is an escaped '}'. */
+        if (i + 1 < format.size()) {
+          const char next_c = format[i + 1];
+          if (next_c == c) {
+            i += 2;
+            r_out += c;
+            continue;
+          }
+        }
+        if (!r_error) {
+          r_error = fmt::format("{}: \"{}\"", TIP_("Unescaped '}' in format string"), format);
+        }
+        return -1;
       }
       default: {
         r_out += c;
@@ -190,18 +218,19 @@ static FormatPatternInfo get_pattern_by_type_impl(const CPPType &type)
     /* Sign-aware zero padding. */
     pattern += "0?";
   }
-  const std::string integer_or_identifier = "(\\d+|(\\{.*\\}))";
-  /* Width. */
-  pattern += integer_or_identifier;
+  /* A width cannot start with 0, as 0 is parsed as the padding flag. */
+  const std::string width_integer_or_identifier = "([1-9]\\d*|(\\{.*\\}))";
+  pattern += width_integer_or_identifier;
   pattern += "?";
   groups_num += 2;
   const int width_group = groups_num;
 
   std::optional<int> precision_group;
   if (type.is<float>() || type.is<std::string>()) {
-    /* Precision. */
+    /* Precision is allowed to be 0. */
+    const std::string precision_integer_or_identifier = "(\\d+|(\\{.*\\}))";
     pattern += "(\\.";
-    pattern += integer_or_identifier;
+    pattern += precision_integer_or_identifier;
     pattern += ")?";
     groups_num += 3;
     precision_group = groups_num;
@@ -628,7 +657,11 @@ static bool format_strings(const StringRef format,
     /* Find the string until the next format starts or the string ends. */
     std::string copy_str;
     const int64_t next_format_start_or_end = find_next_format_start_or_end(
-        format, current_index, copy_str);
+        format, current_index, copy_str, r_error);
+    if (next_format_start_or_end < 0) {
+      BLI_assert(r_error);
+      return false;
+    }
 
     /* Append the non-formatted string to the outputs. */
     if (!copy_str.empty()) {
@@ -716,7 +749,7 @@ class FormatStringMultiFunction : public mf::MultiFunction {
     builder.single_input<std::string>("Format");
     for (const int i : IndexRange(storage.items_num)) {
       const NodeFunctionFormatStringItem &item = storage.items[i];
-      const eNodeSocketDatatype socket_type = eNodeSocketDatatype(item.socket_type);
+      const eNodeSocketDatatype socket_type = item.socket_type;
       const CPPType &type = *bke::socket_type_to_geo_nodes_base_cpp_type(socket_type);
       builder.single_input(item.name, type);
       input_names_.add_new(StringRef(item.name));
@@ -748,14 +781,32 @@ class FormatStringMultiFunction : public mf::MultiFunction {
       }
     }
     else {
-      mask.foreach_index(GrainSize(256), [&](const int64_t i) {
-        const StringRef format = formats[i];
-        if (!format_strings(
-                format, inputs, input_names_, IndexRange::from_single(i), outputs, error_message))
-        {
-          outputs[i].clear();
-        }
-      });
+      /* Elements are formatted in parallel and an error in one must not affect the others. Report
+       * the error of the first invalid element so the result does not depend on thread timing. */
+      Mutex error_mutex;
+      int64_t first_error_index = INT64_MAX;
+      mask.foreach_index(
+          [&](const int64_t i) {
+            const std::string format = formats[i];
+            std::optional<std::string> element_error;
+            if (format_strings(format,
+                               inputs,
+                               input_names_,
+                               IndexRange::from_single(i),
+                               outputs,
+                               element_error))
+            {
+              return;
+            }
+            outputs[i].clear();
+
+            std::lock_guard lock{error_mutex};
+            if (i < first_error_index) {
+              first_error_index = i;
+              error_message = std::move(element_error);
+            }
+          },
+          exec_mode::grain_size(256));
     }
 
     if (error_message.has_value()) {
@@ -772,15 +823,14 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
 
 static void node_register()
 {
-  static blender::bke::bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  fn_node_type_base(&ntype, "FunctionNodeFormatString");
+  common_node_type_base(&ntype, "FunctionNodeFormatString"_ustr);
   ntype.ui_name = "Format String";
   ntype.ui_description =
       "Insert values into a string using a Python and path template compatible formatting syntax";
   ntype.nclass = NODE_CLASS_CONVERTER;
-  blender::bke::node_type_storage(
-      ntype, "NodeFunctionFormatString", node_free_storage, node_copy_storage);
+  bke::node_type_storage(ntype, "NodeFunctionFormatString", node_free_storage, node_copy_storage);
   ntype.declare = node_declare;
   ntype.build_multi_function = node_build_multi_function;
   ntype.initfunc = node_init;
@@ -789,19 +839,19 @@ static void node_register()
   ntype.register_operators = node_operators;
   ntype.blend_write_storage_content = node_blend_write;
   ntype.blend_data_read_storage_content = node_blend_read;
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 
-}  // namespace blender::nodes::node_fn_format_string_cc
+}  // namespace nodes::node_fn_format_string_cc
 
-namespace blender::nodes {
+namespace nodes {
 
-StructRNA *FormatStringItemsAccessor::item_srna = &RNA_NodeFunctionFormatStringItem;
+StructRNA **FormatStringItemsAccessor::item_srna = &RNA_NodeFunctionFormatStringItem;
 
 void FormatStringItemsAccessor::blend_write_item(BlendWriter *writer, const ItemT &item)
 {
-  BLO_write_string(writer, item.name);
+  writer->write_string(item.name);
 }
 
 void FormatStringItemsAccessor::blend_read_data_item(BlendDataReader *reader, ItemT &item)
@@ -809,62 +859,5 @@ void FormatStringItemsAccessor::blend_read_data_item(BlendDataReader *reader, It
   BLO_read_string(reader, &item.name);
 }
 
-std::string FormatStringItemsAccessor::custom_initial_name(const bNode &node, StringRef src_name)
-{
-  /* The goal is to find a single-letter name that is not used already. Ideally, it starts with the
-   * same letter as the given name. */
-
-  const auto &storage = *static_cast<NodeFunctionFormatString *>(node.storage);
-  char initial = 'a';
-  if (!src_name.is_empty()) {
-    const char first_c = src_name[0];
-    if (first_c >= 'a' && first_c <= 'z') {
-      initial = first_c;
-    }
-    else if (first_c >= 'A' && first_c <= 'Z') {
-      initial = first_c - 'A' + 'a';
-    }
-  }
-  for (const int i : IndexRange('z' - 'a' + 1)) {
-    char c = initial + i;
-    if (c > 'z') {
-      /* Start at 'a' again. */
-      c = c - 'z' + 'a' - 1;
-    }
-    const std::string potential_name = std::string(1, c);
-    const bool name_exists = std::any_of(
-        storage.items,
-        storage.items + storage.items_num,
-        [&](const NodeFunctionFormatStringItem &item) { return item.name == potential_name; });
-    if (!name_exists) {
-      return potential_name;
-    }
-  }
-  return src_name;
-}
-
-std::string FormatStringItemsAccessor::validate_name(const StringRef name)
-{
-  /* The name has to start with a letter or underscore. The remaining letters may additionally be
-   * digits. */
-  std::string result;
-  if (name.is_empty()) {
-    return result;
-  }
-  const char first_char = name[0];
-  if (!std::isalpha(first_char) && first_char != '_') {
-    result += '_';
-  }
-  for (const char c : name) {
-    if (std::isalnum(c) || c == '_') {
-      result += c;
-    }
-    if (ELEM(c, '-', '.', ' ', '\t')) {
-      result += '_';
-    }
-  }
-
-  return result;
-}
-
-}  // namespace blender::nodes
+}  // namespace nodes
+}  // namespace blender

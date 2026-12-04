@@ -20,10 +20,10 @@
 #include "DNA_screen_types.h"
 #include "DNA_windowmanager_types.h"
 
-#include "BLI_fileops.h"
+#include "BLI_fileops.hh"
 #include "BLI_map.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BLO_readfile.hh"
 
@@ -64,6 +64,8 @@
 
 #include "wm_files.hh"
 
+namespace blender {
+
 static CLG_LogRef LOG = {"blend.link"};
 
 /* -------------------------------------------------------------------- */
@@ -98,7 +100,7 @@ static wmOperatorStatus wm_link_append_invoke(bContext *C,
     }
     else if (blendfile_path[0] != '\0') {
       char dirpath[FILE_MAX];
-      BLI_path_split_dir_part(blendfile_path, dirpath, sizeof(dirpath));
+      BLI_path_split_dir_part(blendfile_path, dirpath);
       RNA_string_set(op->ptr, "filepath", dirpath);
     }
   }
@@ -206,8 +208,7 @@ static wmOperatorStatus wm_link_append_exec(bContext *C, wmOperator *op)
   ViewLayer *view_layer = CTX_data_view_layer(C);
   PropertyRNA *prop;
   BlendfileLinkAppendContext *lapp_context;
-  char filepath[FILE_MAX_LIBEXTRA], root[FILE_MAXDIR], libname[FILE_MAX_LIBEXTRA],
-      relname[FILE_MAX];
+  char filepath[FILE_MAX_LIBEXTRA], root[FILE_MAX], libname[FILE_MAX_LIBEXTRA], relname[FILE_MAX];
   char *group, *name;
   int totfiles = 0;
 
@@ -217,7 +218,7 @@ static wmOperatorStatus wm_link_append_exec(bContext *C, wmOperator *op)
     BLI_path_abs(root, blendfile_path);
   }
 
-  BLI_path_join(filepath, sizeof(filepath), root, relname);
+  BLI_path_join(filepath, root, relname);
 
   /* Test if we have a valid data. */
   const bool is_librarypath_valid = BKE_blendfile_library_path_explode(
@@ -267,7 +268,7 @@ static wmOperatorStatus wm_link_append_exec(bContext *C, wmOperator *op)
   /* From here down, no error returns. */
 
   if (view_layer && RNA_boolean_get(op->ptr, "autoselect")) {
-    BKE_view_layer_base_deselect_all(scene, view_layer);
+    BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
   }
 
   /* Sanity checks for flag. */
@@ -283,7 +284,7 @@ static wmOperatorStatus wm_link_append_exec(bContext *C, wmOperator *op)
   /* Tag everything, all untagged data can be made local
    * its also generally useful to know what is new.
    *
-   * Take extra care `BKE_main_id_flag_all(bmain, ID_TAG_PRE_EXISTING, false)` is called after! */
+   * Take extra care `BKE_main_id_tag_all(bmain, ID_TAG_PRE_EXISTING, false)` is called after! */
   BKE_main_id_tag_all(bmain, ID_TAG_PRE_EXISTING, true);
 
   /* We define our working data...
@@ -297,13 +298,13 @@ static wmOperatorStatus wm_link_append_exec(bContext *C, wmOperator *op)
       lapp_context, datatoc_startup_blend, datatoc_startup_blend_size);
 
   if (totfiles != 0) {
-    blender::Map<std::string, int> libraries;
+    Map<std::string, int> libraries;
     int lib_idx = 0;
 
     RNA_BEGIN (op->ptr, itemptr, "files") {
       RNA_string_get(&itemptr, "name", relname);
 
-      BLI_path_join(filepath, sizeof(filepath), root, relname);
+      BLI_path_join(filepath, root, relname);
 
       if (BKE_blendfile_library_path_explode(filepath, libname, &group, &name)) {
         if (!wm_link_append_item_poll(nullptr, filepath, group, name, do_append)) {
@@ -321,7 +322,7 @@ static wmOperatorStatus wm_link_append_exec(bContext *C, wmOperator *op)
     RNA_BEGIN (op->ptr, itemptr, "files") {
       RNA_string_get(&itemptr, "name", relname);
 
-      BLI_path_join(filepath, sizeof(filepath), root, relname);
+      BLI_path_join(filepath, root, relname);
 
       if (BKE_blendfile_library_path_explode(filepath, libname, &group, &name)) {
         BlendfileLinkAppendContextItem *item;
@@ -520,12 +521,12 @@ void WM_OT_append(wmOperatorType *ot)
                   false,
                   "Fake User",
                   "Set \"Fake User\" for appended items (except objects and collections)");
-  RNA_def_boolean(
-      ot->srna,
-      "use_recursive",
-      true,
-      "Localize All",
-      "Localize all appended data, including those indirectly linked from other libraries");
+  RNA_def_boolean(ot->srna,
+                  "use_recursive",
+                  true,
+                  "Make Linked Local",
+                  "Localize all appended data, including those indirectly linked from other "
+                  "libraries, but excluding the packed linked data");
 }
 
 static wmOperatorStatus wm_id_linked_relocate_exec(bContext *C, wmOperator *op)
@@ -535,8 +536,7 @@ static wmOperatorStatus wm_id_linked_relocate_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   BlendfileLinkAppendContext *lapp_context;
-  char filepath[FILE_MAX_LIBEXTRA], root[FILE_MAXDIR], libname[FILE_MAX_LIBEXTRA],
-      relname[FILE_MAX];
+  char filepath[FILE_MAX_LIBEXTRA], root[FILE_MAX], libname[FILE_MAX_LIBEXTRA], relname[FILE_MAX];
   char *group, *name;
 
   RNA_string_get(op->ptr, "filename", relname);
@@ -545,7 +545,7 @@ static wmOperatorStatus wm_id_linked_relocate_exec(bContext *C, wmOperator *op)
     BLI_path_abs(root, blendfile_path);
   }
 
-  BLI_path_join(filepath, sizeof(filepath), root, relname);
+  BLI_path_join(filepath, root, relname);
 
   /* Test if we have a valid data. */
   const bool is_librarypath_valid = BKE_blendfile_library_path_explode(
@@ -615,7 +615,7 @@ static wmOperatorStatus wm_id_linked_relocate_exec(bContext *C, wmOperator *op)
   /* From here down, no error returns. */
 
   if (view_layer && RNA_boolean_get(op->ptr, "autoselect")) {
-    BKE_view_layer_base_deselect_all(scene, view_layer);
+    BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
   }
 
   /* Never enforce instantiation of anything when relocating. */
@@ -623,7 +623,7 @@ static wmOperatorStatus wm_id_linked_relocate_exec(bContext *C, wmOperator *op)
 
   /* Tag everything, its generally useful to know what is new.
    *
-   * Take extra care `BKE_main_id_flag_all(bmain, ID_TAG_PRE_EXISTING, false)` is called after! */
+   * Take extra care `BKE_main_id_tag_all(bmain, ID_TAG_PRE_EXISTING, false)` is called after! */
   BKE_main_id_tag_all(bmain, ID_TAG_PRE_EXISTING, true);
 
   /* We define our working data...
@@ -820,7 +820,7 @@ static wmOperatorStatus wm_lib_relocate_invoke(bContext *C,
   char lib_name[MAX_NAME];
 
   RNA_string_get(op->ptr, "library", lib_name);
-  lib = (Library *)BKE_libblock_find_name(CTX_data_main(C), ID_LI, lib_name);
+  lib = id_cast<Library *>(BKE_libblock_find_name(CTX_data_main(C), ID_LI, lib_name));
 
   if (lib) {
     if (lib->runtime->parent) {
@@ -898,7 +898,7 @@ static wmOperatorStatus wm_lib_relocate_exec_do(bContext *C, wmOperator *op, boo
   char lib_name[MAX_NAME];
 
   RNA_string_get(op->ptr, "library", lib_name);
-  Library *lib = (Library *)BKE_libblock_find_name(bmain, ID_LI, lib_name);
+  Library *lib = id_cast<Library *>(BKE_libblock_find_name(bmain, ID_LI, lib_name));
   if (lib == nullptr) {
     return OPERATOR_CANCELLED;
   }
@@ -906,7 +906,7 @@ static wmOperatorStatus wm_lib_relocate_exec_do(bContext *C, wmOperator *op, boo
   PropertyRNA *prop;
   BlendfileLinkAppendContext *lapp_context;
 
-  char filepath[FILE_MAX], root[FILE_MAXDIR], libname[FILE_MAX], relname[FILE_MAX];
+  char filepath[FILE_MAX], root[FILE_MAX], libname[FILE_MAX], relname[FILE_MAX];
 
   if (lib->runtime->parent && !do_reload) {
     BKE_reportf(op->reports,
@@ -927,7 +927,7 @@ static wmOperatorStatus wm_lib_relocate_exec_do(bContext *C, wmOperator *op, boo
     return OPERATOR_CANCELLED;
   }
 
-  BLI_path_join(filepath, sizeof(filepath), root, libname);
+  BLI_path_join(filepath, root, libname);
 
   if (!BLI_exists(filepath)) {
     BKE_reportf(op->reports,
@@ -994,7 +994,7 @@ static wmOperatorStatus wm_lib_relocate_exec_do(bContext *C, wmOperator *op, boo
       RNA_BEGIN (op->ptr, itemptr, "files") {
         RNA_string_get(&itemptr, "name", relname);
 
-        BLI_path_join(filepath, sizeof(filepath), root, relname);
+        BLI_path_join(filepath, root, relname);
 
         if (BLI_path_cmp(filepath, lib->runtime->filepath_abs) == 0 ||
             !BKE_blendfile_extension_check(relname))
@@ -1101,3 +1101,5 @@ void WM_OT_lib_reload(wmOperatorType *ot)
 }
 
 /** \} */
+
+}  // namespace blender

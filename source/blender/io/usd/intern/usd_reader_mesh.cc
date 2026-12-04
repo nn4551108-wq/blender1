@@ -8,7 +8,6 @@
 #include "usd_reader_mesh.hh"
 #include "usd.hh"
 #include "usd_attribute_utils.hh"
-#include "usd_hash_types.hh"
 #include "usd_mesh_utils.hh"
 #include "usd_reader_material.hh"
 #include "usd_skel_convert.hh"
@@ -37,6 +36,8 @@
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 
+#include "IO_validate.hh"
+
 #include <pxr/base/gf/matrix4f.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/types.h>
@@ -50,6 +51,9 @@
 #include <algorithm>
 
 #include "CLG_log.h"
+
+namespace blender {
+
 static CLG_LogRef LOG = {"io.usd"};
 
 namespace usdtokens {
@@ -58,12 +62,12 @@ static const pxr::TfToken st("st", pxr::TfToken::Immortal);
 static const pxr::TfToken normalsPrimvar("normals", pxr::TfToken::Immortal);
 }  // namespace usdtokens
 
-namespace blender::io::usd {
+namespace io::usd {
 
 namespace utils {
 
 static pxr::UsdShadeMaterial compute_bound_material(const pxr::UsdPrim &prim,
-                                                    eUSDMtlPurpose mtl_purpose)
+                                                    MtlPurpose mtl_purpose)
 {
   const pxr::UsdShadeMaterialBindingAPI api = pxr::UsdShadeMaterialBindingAPI(prim);
 
@@ -73,17 +77,17 @@ static pxr::UsdShadeMaterial compute_bound_material(const pxr::UsdPrim &prim,
 
   pxr::UsdShadeMaterial mtl;
   switch (mtl_purpose) {
-    case USD_MTL_PURPOSE_FULL:
+    case MtlPurpose::Full:
       mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->full);
       if (!mtl) {
         /* Add an additional Blender-specific fallback to help with oddly authored USD files. */
         mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->preview);
       }
       break;
-    case USD_MTL_PURPOSE_PREVIEW:
+    case MtlPurpose::Preview:
       mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->preview);
       break;
-    case USD_MTL_PURPOSE_ALL:
+    case MtlPurpose::All:
       mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->allPurpose);
       break;
   }
@@ -139,7 +143,7 @@ static void assign_materials(Main *bmain,
 
       settings.mat_name_to_mat.add_new(assigned_mat->id.name + 2, assigned_mat);
 
-      if (params.mtl_name_collision_mode == USD_MTL_NAME_COLLISION_MAKE_UNIQUE) {
+      if (params.mtl_name_collision_mode == MtlNameCollisionMode::MakeUnique) {
         /* Record the Blender material we created for the USD material with the given path. */
         settings.usd_path_to_mat.add_new(item.key, assigned_mat);
       }
@@ -166,17 +170,43 @@ static void assign_materials(Main *bmain,
 
 }  // namespace utils
 
+USDMeshReadData::USDMeshReadData(const pxr::UsdGeomMesh &mesh_prim, const pxr::UsdTimeCode time)
+{
+  mesh_prim.GetPointsAttr().Get(&positions_, time);
+  mesh_prim.GetFaceVertexIndicesAttr().Get(&face_indices_, time);
+  mesh_prim.GetFaceVertexCountsAttr().Get(&face_counts_, time);
+
+  /* If 'normals' and 'primvars:normals' are both specified, the latter has precedence. */
+  const pxr::UsdGeomPrimvarsAPI primvarsAPI(mesh_prim);
+  const pxr::UsdGeomPrimvar primvar = primvarsAPI.GetPrimvar(usdtokens::normalsPrimvar);
+  if (primvar.HasValue()) {
+    primvar.ComputeFlattened(&normals_, time);
+    normal_interpolation = primvar.GetInterpolation();
+  }
+  else {
+    mesh_prim.GetNormalsAttr().Get(&normals_, time);
+    normal_interpolation = mesh_prim.GetNormalsInterpolation();
+  }
+
+  /* Drop dangling face_indices when there are no faces. */
+  if (face_counts_.empty()) {
+    face_indices_.clear();
+  }
+
+  mesh_prim.GetOrientationAttr().Get(&orientation, time);
+}
+
 void USDMeshReader::create_object(Main *bmain)
 {
   Mesh *mesh = BKE_mesh_add(bmain, name_.c_str());
 
   object_ = BKE_object_add_only_object(bmain, OB_MESH, name_.c_str());
-  object_->data = mesh;
+  object_->data = id_cast<ID *>(mesh);
 }
 
 void USDMeshReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
 {
-  Mesh *mesh = (Mesh *)object_->data;
+  Mesh *mesh = id_cast<Mesh *>(object_->data);
 
   is_initial_load_ = true;
   const USDMeshReadParams params = create_mesh_read_params(time.GetValue(),
@@ -203,6 +233,15 @@ void USDMeshReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
     is_time_varying_ = true;
   }
 
+  /* Make one final check against the special primvars:normals in case that was set. */
+  if (!is_time_varying_) {
+    const pxr::UsdGeomPrimvarsAPI primvarsAPI(mesh_prim_);
+    const pxr::UsdGeomPrimvar primvar = primvarsAPI.GetPrimvar(usdtokens::normalsPrimvar);
+    if (primvar.HasValue() && primvar.ValueMightBeTimeVarying()) {
+      is_time_varying_ = true;
+    }
+  }
+
   if (is_time_varying_) {
     add_cache_modifier();
   }
@@ -211,8 +250,10 @@ void USDMeshReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
     pxr::TfToken subdivScheme;
     mesh_prim_.GetSubdivisionSchemeAttr().Get(&subdivScheme, time);
 
-    if (subdivScheme == pxr::UsdGeomTokens->catmullClark) {
-      add_subdiv_modifier();
+    const bool is_simple = subdivScheme == pxr::UsdGeomTokens->bilinear;
+    const bool is_catmullClark = subdivScheme == pxr::UsdGeomTokens->catmullClark;
+    if (is_catmullClark || is_simple) {
+      add_subdiv_modifier(is_simple);
       read_subdiv();
     }
   }
@@ -230,58 +271,60 @@ void USDMeshReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
 
 bool USDMeshReader::topology_changed(const Mesh *existing_mesh, const pxr::UsdTimeCode time)
 {
-  /* TODO(makowalski): Is it the best strategy to cache the mesh
-   * geometry in this function? This needs to be revisited. */
-
-  mesh_prim_.GetFaceVertexIndicesAttr().Get(&face_indices_, time);
-  mesh_prim_.GetFaceVertexCountsAttr().Get(&face_counts_, time);
-  mesh_prim_.GetPointsAttr().Get(&positions_, time);
-
-  const pxr::UsdGeomPrimvarsAPI primvarsAPI(mesh_prim_);
-
-  /* TODO(makowalski): Reading normals probably doesn't belong in this function,
-   * as this is not required to determine if the topology has changed. */
-
-  /* If 'normals' and 'primvars:normals' are both specified, the latter has precedence. */
-  const pxr::UsdGeomPrimvar primvar = primvarsAPI.GetPrimvar(usdtokens::normalsPrimvar);
-  if (primvar.HasValue()) {
-    primvar.ComputeFlattened(&normals_, time);
-    normal_interpolation_ = primvar.GetInterpolation();
-  }
-  else {
-    mesh_prim_.GetNormalsAttr().Get(&normals_, time);
-    normal_interpolation_ = mesh_prim_.GetNormalsInterpolation();
-  }
-
-  return positions_.size() != existing_mesh->verts_num ||
-         face_counts_.size() != existing_mesh->faces_num ||
-         face_indices_.size() != existing_mesh->corners_num;
+  USDMeshReadData usd_data(mesh_prim_, time);
+  return topology_changed(existing_mesh, usd_data);
 }
 
-bool USDMeshReader::read_faces(Mesh *mesh) const
+bool USDMeshReader::topology_changed(const Mesh *existing_mesh,
+                                     const USDMeshReadData &usd_data) const
+{
+  return usd_data.positions().size() != existing_mesh->verts_num ||
+         usd_data.face_counts().size() != existing_mesh->faces_num ||
+         usd_data.face_indices().size() != existing_mesh->corners_num;
+}
+bool USDMeshReader::read_faces(Mesh *mesh, const USDMeshReadData &usd_data) const
 {
   MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
   MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
 
-  int loop_index = 0;
+  int64_t loop_index = 0;
+  bool all_faces_ok = true;
 
-  for (int i = 0; i < face_counts_.size(); i++) {
-    const int face_size = face_counts_[i];
+  const Span<int> face_counts = usd_data.face_counts();
+  const Span<int> face_indices = usd_data.face_indices();
+  const int64_t corners_num = face_indices.size();
+  for (const int64_t i : face_counts.index_range()) {
+    int face_size = face_counts[i];
 
-    face_offsets[i] = loop_index;
+    face_offsets[i] = int(loop_index);
+
+    if (face_size < 3 || face_size > corners_num - loop_index) {
+      face_size = 0;
+      all_faces_ok = false;
+    }
 
     /* Polygons are always assumed to be smooth-shaded. If the mesh should be flat-shaded,
      * this is encoded in custom loop normals. */
 
     if (is_left_handed_) {
-      int loop_end_index = loop_index + (face_size - 1);
-      for (int f = 0; f < face_size; ++f, ++loop_index) {
-        corner_verts[loop_index] = face_indices_[loop_end_index - f];
+      int64_t loop_end_index = loop_index + (face_size - 1);
+      for (int64_t f = 0; f < face_size; ++f, ++loop_index) {
+        int vidx = face_indices[loop_end_index - f];
+        if (!validate::index_in_range(vidx, mesh->verts_num)) {
+          vidx = 0;
+          all_faces_ok = false;
+        }
+        corner_verts[loop_index] = vidx;
       }
     }
     else {
-      for (int f = 0; f < face_size; ++f, ++loop_index) {
-        corner_verts[loop_index] = face_indices_[loop_index];
+      for (int64_t f = 0; f < face_size; ++f, ++loop_index) {
+        int vidx = face_indices[loop_index];
+        if (!validate::index_in_range(vidx, mesh->verts_num)) {
+          vidx = 0;
+          all_faces_ok = false;
+        }
+        corner_verts[loop_index] = vidx;
       }
     }
   }
@@ -289,7 +332,9 @@ bool USDMeshReader::read_faces(Mesh *mesh) const
   /* Check for faces with duplicate vertex indices. These will require a mesh validate to fix. */
   IndexMaskMemory memory;
   const IndexMask bad_faces = bke::mesh_find_faces_duplicate_verts(*mesh, memory);
-  const bool all_faces_ok = bad_faces.is_empty();
+  if (!bad_faces.is_empty()) {
+    all_faces_ok = false;
+  }
 
   /* If we detect bad faces it would be unsafe to continue beyond this point without first
    * performing a destructive validate. Any operation requiring mesh connectivity information can
@@ -367,12 +412,15 @@ void USDMeshReader::read_uv_data_primvar(Mesh *mesh,
         const IndexRange face = faces[i];
         for (int j : face.index_range()) {
           const int rev_index = face.last(j);
-          uv_data.span[face.start() + j] = float2(usd_uvs[rev_index][0], usd_uvs[rev_index][1]);
+          uv_data.span[face.start() + j] = validate::index_in_range(rev_index, usd_uvs.size()) ?
+                                               float2(usd_uvs[rev_index][0],
+                                                      usd_uvs[rev_index][1]) :
+                                               float2(0.0f);
         }
       }
     }
     else {
-      for (int i = 0; i < uv_data.span.size(); ++i) {
+      for (const int64_t i : uv_data.span.index_range()) {
         uv_data.span[i] = float2(usd_uvs[i][0], usd_uvs[i][1]);
       }
     }
@@ -383,8 +431,10 @@ void USDMeshReader::read_uv_data_primvar(Mesh *mesh,
     BLI_assert(mesh->verts_num == usd_uvs.size());
     for (int i = 0; i < uv_data.span.size(); ++i) {
       /* Get the vertex index for this corner. */
-      int vi = corner_verts[i];
-      uv_data.span[i] = float2(usd_uvs[vi][0], usd_uvs[vi][1]);
+      const int vi = corner_verts[i];
+      uv_data.span[i] = validate::index_in_range(vi, usd_uvs.size()) ?
+                            float2(usd_uvs[vi][0], usd_uvs[vi][1]) :
+                            float2(0.0f);
     }
   }
 
@@ -393,7 +443,7 @@ void USDMeshReader::read_uv_data_primvar(Mesh *mesh,
 
 void USDMeshReader::read_subdiv()
 {
-  ModifierData *md = (ModifierData *)(object_->modifiers.last);
+  ModifierData *md = object_->modifiers.last();
   SubsurfModifierData *subdiv_data = reinterpret_cast<SubsurfModifierData *>(md);
 
   pxr::TfToken uv_smooth;
@@ -461,7 +511,7 @@ void USDMeshReader::read_vertex_creases(Mesh *mesh, const pxr::UsdTimeCode time)
   }
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter creases = attributes.lookup_or_add_for_write_only_span<float>(
+  bke::SpanAttributeWriter creases = attributes.ensure_for_write_only_span<float>(
       "crease_vert", bke::AttrDomain::Point);
   creases.span.fill(0.0f);
 
@@ -469,11 +519,15 @@ void USDMeshReader::read_vertex_creases(Mesh *mesh, const pxr::UsdTimeCode time)
   Span<float> corner_sharpnesses = Span(usd_corner_sharpnesses.cdata(),
                                         usd_corner_sharpnesses.size());
 
-  for (size_t i = 0; i < corner_indices.size(); i++) {
+  for (const int64_t i : corner_indices.index_range()) {
+    const int idx = corner_indices[i];
+    if (!validate::index_in_range(idx, mesh->verts_num)) {
+      continue;
+    }
     const float crease = settings_->blender_stage_version_prior_44 ?
                              corner_sharpnesses[i] :
                              bke::subdiv::sharpness_to_crease(corner_sharpnesses[i]);
-    creases.span[corner_indices[i]] = std::clamp(crease, 0.0f, 1.0f);
+    creases.span[idx] = std::clamp(crease, 0.0f, 1.0f);
   }
   creases.finish();
 }
@@ -517,7 +571,7 @@ void USDMeshReader::read_edge_creases(Mesh *mesh, const pxr::UsdTimeCode time)
   }
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter creases = attributes.lookup_or_add_for_write_only_span<float>(
+  bke::SpanAttributeWriter creases = attributes.ensure_for_write_only_span<float>(
       "crease_edge", bke::AttrDomain::Edge);
   creases.span.fill(0.0f);
 
@@ -525,8 +579,8 @@ void USDMeshReader::read_edge_creases(Mesh *mesh, const pxr::UsdTimeCode time)
   Span<int> crease_indices = Span(usd_crease_indices.cdata(), usd_crease_indices.size());
   Span<float> crease_sharpness = Span(usd_crease_sharpness.cdata(), usd_crease_sharpness.size());
 
-  size_t index_start = 0;
-  for (size_t i = 0; i < crease_lengths.size(); i++) {
+  int64_t index_start = 0;
+  for (const int64_t i : crease_lengths.index_range()) {
     const int length = crease_lengths[i];
     if (length < 2) {
       /* Since each crease must be at least one edge long, each element of this array must be at
@@ -549,7 +603,7 @@ void USDMeshReader::read_edge_creases(Mesh *mesh, const pxr::UsdTimeCode time)
                        crease_sharpness[i] :
                        bke::subdiv::sharpness_to_crease(crease_sharpness[i]);
     crease = std::clamp(crease, 0.0f, 1.0f);
-    for (size_t j = 0; j < length - 1; j++) {
+    for (int64_t j = 0; j < length - 1; j++) {
       const int v1 = crease_indices[index_start + j];
       const int v2 = crease_indices[index_start + j + 1];
       const int edge_i = edge_map.index_of_try({v1, v2});
@@ -573,8 +627,8 @@ void USDMeshReader::read_velocities(Mesh *mesh, const pxr::UsdTimeCode time)
 
   if (!velocities.empty()) {
     bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-    bke::SpanAttributeWriter<float3> velocity =
-        attributes.lookup_or_add_for_write_only_span<float3>("velocity", bke::AttrDomain::Point);
+    bke::SpanAttributeWriter<float3> velocity = attributes.ensure_for_write_only_span<float3>(
+        "velocity", bke::AttrDomain::Point);
 
     Span<pxr::GfVec3f> usd_data(velocities.cdata(), velocities.size());
     velocity.span.copy_from(usd_data.cast<float3>());
@@ -582,32 +636,31 @@ void USDMeshReader::read_velocities(Mesh *mesh, const pxr::UsdTimeCode time)
   }
 }
 
-void USDMeshReader::process_normals_vertex_varying(Mesh *mesh)
+void USDMeshReader::process_normals_vertex_varying(Mesh *mesh,
+                                                   const MutableSpan<float3> usd_normals) const
 {
-  if (normals_.empty()) {
+  if (usd_normals.is_empty()) {
     return;
   }
 
-  if (normals_.size() != mesh->verts_num) {
+  if (usd_normals.size() != mesh->verts_num) {
     CLOG_WARN(&LOG,
               "Vertex varying normals count mismatch for mesh '%s'",
               this->prim_path().GetAsString().c_str());
     return;
   }
 
-  BLI_STATIC_ASSERT(sizeof(normals_[0]) == sizeof(float3), "Expected float3 normals size");
-  bke::mesh_set_custom_normals_from_verts(
-      *mesh, {reinterpret_cast<float3 *>(normals_.data()), int64_t(normals_.size())});
+  bke::mesh_set_custom_normals_from_verts(*mesh, usd_normals);
 }
 
-void USDMeshReader::process_normals_face_varying(Mesh *mesh) const
+void USDMeshReader::process_normals_face_varying(Mesh *mesh, const Span<float3> usd_normals) const
 {
-  if (normals_.empty()) {
+  if (usd_normals.is_empty()) {
     return;
   }
 
   /* Check for normals count mismatches to prevent crashes. */
-  if (normals_.size() != mesh->corners_num) {
+  if (usd_normals.size() != mesh->corners_num) {
     CLOG_WARN(
         &LOG, "Loop normal count mismatch for mesh '%s'", this->prim_path().GetAsString().c_str());
     return;
@@ -629,21 +682,21 @@ void USDMeshReader::process_normals_face_varying(Mesh *mesh) const
         usd_index += j;
       }
 
-      corner_normals[corner] = detail::convert_value<pxr::GfVec3f, float3>(normals_[usd_index]);
+      corner_normals[corner] = usd_normals[usd_index];
     }
   }
 
   bke::mesh_set_custom_normals(*mesh, corner_normals);
 }
 
-void USDMeshReader::process_normals_uniform(Mesh *mesh) const
+void USDMeshReader::process_normals_uniform(Mesh *mesh, const Span<float3> usd_normals) const
 {
-  if (normals_.empty()) {
+  if (usd_normals.is_empty()) {
     return;
   }
 
   /* Check for normals count mismatches to prevent crashes. */
-  if (normals_.size() != mesh->faces_num) {
+  if (usd_normals.size() != mesh->faces_num) {
     CLOG_WARN(&LOG,
               "Uniform normal count mismatch for mesh '%s'",
               this->prim_path().GetAsString().c_str());
@@ -655,7 +708,7 @@ void USDMeshReader::process_normals_uniform(Mesh *mesh) const
   const OffsetIndices faces = mesh->faces();
   for (const int i : faces.index_range()) {
     for (const int corner : faces[i]) {
-      corner_normals[corner] = detail::convert_value<pxr::GfVec3f, float3>(normals_[i]);
+      corner_normals[corner] = usd_normals[i];
     }
   }
 
@@ -664,6 +717,7 @@ void USDMeshReader::process_normals_uniform(Mesh *mesh) const
 
 void USDMeshReader::read_mesh_sample(ImportSettings *settings,
                                      Mesh *mesh,
+                                     USDMeshReadData &usd_data,
                                      const pxr::UsdTimeCode time,
                                      const bool new_mesh)
 {
@@ -673,31 +727,31 @@ void USDMeshReader::read_mesh_sample(ImportSettings *settings,
 
   if (new_mesh || (settings->read_flag & MOD_MESHSEQ_READ_VERT) != 0) {
     MutableSpan<float3> vert_positions = mesh->vert_positions_for_write();
-    vert_positions.copy_from(Span(positions_.cdata(), positions_.size()).cast<float3>());
+    vert_positions.copy_from(usd_data.positions());
     mesh->tag_positions_changed();
 
     read_vertex_creases(mesh, time);
   }
 
   if (new_mesh || (settings->read_flag & MOD_MESHSEQ_READ_POLY) != 0) {
-    if (!read_faces(mesh)) {
+    if (!read_faces(mesh, usd_data)) {
       return;
     }
     read_edge_creases(mesh, time);
 
-    if (normal_interpolation_ == pxr::UsdGeomTokens->faceVarying) {
-      process_normals_face_varying(mesh);
+    if (usd_data.normal_interpolation == pxr::UsdGeomTokens->faceVarying) {
+      process_normals_face_varying(mesh, usd_data.normals());
     }
-    else if (normal_interpolation_ == pxr::UsdGeomTokens->uniform) {
-      process_normals_uniform(mesh);
+    else if (usd_data.normal_interpolation == pxr::UsdGeomTokens->uniform) {
+      process_normals_uniform(mesh, usd_data.normals());
     }
   }
 
   /* Process point normals after reading faces. */
   if ((settings->read_flag & MOD_MESHSEQ_READ_VERT) != 0 &&
-      normal_interpolation_ == pxr::UsdGeomTokens->vertex)
+      ELEM(usd_data.normal_interpolation, pxr::UsdGeomTokens->vertex, pxr::UsdGeomTokens->varying))
   {
-    process_normals_vertex_varying(mesh);
+    process_normals_vertex_varying(mesh, usd_data.normals_for_write());
   }
 
   /* Custom Data layers. */
@@ -741,8 +795,8 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
       continue;
     }
 
-    /* We handle the non-standard primvar:velocity elsewhere. */
-    if (ELEM(name, "velocity")) {
+    /* We handle certain primvars elsewhere. */
+    if (ELEM(name, "velocity", "normals")) {
       continue;
     }
 
@@ -901,7 +955,7 @@ void USDMeshReader::readFaceSetsSample(Main *bmain, Mesh *mesh, const pxr::UsdTi
   Map<pxr::SdfPath, int> mat_map;
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter<int> material_indices = attributes.lookup_or_add_for_write_span<int>(
+  bke::SpanAttributeWriter<int> material_indices = attributes.ensure_for_write_span<int>(
       "material_index", bke::AttrDomain::Face);
   this->assign_facesets_to_material_indices(time, material_indices.span, &mat_map);
   material_indices.finish();
@@ -917,9 +971,19 @@ Mesh *USDMeshReader::read_mesh(Mesh *existing_mesh,
                                const USDMeshReadParams params,
                                const char ** /*r_err_str*/)
 {
-  mesh_prim_.GetOrientationAttr().Get(&orientation_);
-  if (orientation_ == pxr::UsdGeomTokens->leftHanded) {
+  USDMeshReadData usd_data(mesh_prim_, params.motion_sample_time);
+  if (usd_data.orientation == pxr::UsdGeomTokens->leftHanded) {
     is_left_handed_ = true;
+  }
+
+  if (!validate::size_fits_in_int(usd_data.positions().size()) ||
+      !validate::size_fits_in_int(usd_data.face_counts().size()) ||
+      !validate::size_fits_in_int(usd_data.face_indices().size()))
+  {
+    CLOG_WARN(&LOG,
+              "Mesh '%s' too large to import, exceeds max int size",
+              this->prim_path().GetAsString().c_str());
+    return existing_mesh;
   }
 
   Mesh *active_mesh = existing_mesh;
@@ -931,14 +995,17 @@ Mesh *USDMeshReader::read_mesh(Mesh *existing_mesh,
   ImportSettings settings;
   settings.read_flag |= params.read_flags;
 
-  if (topology_changed(existing_mesh, params.motion_sample_time)) {
+  if (topology_changed(existing_mesh, usd_data)) {
     new_mesh = true;
-    active_mesh = BKE_mesh_new_nomain_from_template(
-        existing_mesh, positions_.size(), 0, face_counts_.size(), face_indices_.size());
+    active_mesh = BKE_mesh_new_nomain_from_template(existing_mesh,
+                                                    usd_data.positions().size(),
+                                                    0,
+                                                    usd_data.face_counts().size(),
+                                                    usd_data.face_indices().size());
   }
 
   read_mesh_sample(
-      &settings, active_mesh, params.motion_sample_time, new_mesh || is_initial_load_);
+      &settings, active_mesh, usd_data, params.motion_sample_time, new_mesh || is_initial_load_);
 
   if (new_mesh) {
     /* Here we assume that the number of materials doesn't change, i.e. that
@@ -947,8 +1014,8 @@ Mesh *USDMeshReader::read_mesh(Mesh *existing_mesh,
     if (active_mesh->faces_num != 0 && import_params_.import_materials) {
       Map<pxr::SdfPath, int> mat_map;
       bke::MutableAttributeAccessor attributes = active_mesh->attributes_for_write();
-      bke::SpanAttributeWriter<int> material_indices =
-          attributes.lookup_or_add_for_write_span<int>("material_index", bke::AttrDomain::Face);
+      bke::SpanAttributeWriter<int> material_indices = attributes.ensure_for_write_span<int>(
+          "material_index", bke::AttrDomain::Face);
       assign_facesets_to_material_indices(
           params.motion_sample_time, material_indices.span, &mat_map);
       material_indices.finish();
@@ -1023,7 +1090,28 @@ std::optional<XformResult> USDMeshReader::get_local_usd_xform(const pxr::UsdTime
     }
   }
 
+  if (!get_skeleton_path().IsEmpty()) {
+    /* The mesh is bound to a skeleton but has no usable geomBindTransform. Per the UsdSkel
+     * spec the skinned mesh's own xformOps must be ignored (the skinned result is positioned by
+     * the bound Skeleton), so use the identity rather than the prim's own transform. The mesh is
+     * re-parented to the armature in USDStageReader::process_armature_modifiers(), giving a final
+     * world transform of (skeleton world * identity). */
+    return XformResult(pxr::GfMatrix4f(1.0), true);
+  }
+
   return USDXformReader::get_local_usd_xform(time);
 }
 
-}  // namespace blender::io::usd
+bool USDMeshReader::is_root_xform_prim() const
+{
+  if (import_params_.import_skeletons && !get_skeleton_path().IsEmpty()) {
+    /* Skinned meshes are re-parented to the bound armature during import, so they are never
+     * the root of the transform hierarchy. */
+    return false;
+  }
+
+  return USDXformReader::is_root_xform_prim();
+}
+
+}  // namespace io::usd
+}  // namespace blender

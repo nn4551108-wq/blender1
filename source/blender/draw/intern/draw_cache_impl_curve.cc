@@ -10,12 +10,12 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_color.hh"
-#include "BLI_listbase.h"
-#include "BLI_math_rotation.h"
+#include "BLI_color_types.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_span.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "DNA_curve_types.h"
 #include "DNA_object_types.h"
@@ -68,24 +68,24 @@ static void curve_batch_cache_clear(Curve *cu);
 /* ---------------------------------------------------------------------- */
 /* Curve Interface, direct access to basic data. */
 
-static void curve_render_overlay_verts_edges_len_get(ListBase *lb,
+static void curve_render_overlay_verts_edges_len_get(ListBaseT<Nurb> *lb,
                                                      int *r_vert_len,
                                                      int *r_edge_len)
 {
   BLI_assert(r_vert_len || r_edge_len);
   int vert_len = 0;
   int edge_len = 0;
-  LISTBASE_FOREACH (Nurb *, nu, lb) {
-    if (nu->bezt) {
-      vert_len += nu->pntsu * 3;
+  for (Nurb &nu : *lb) {
+    if (nu.bezt) {
+      vert_len += nu.pntsu * 3;
       /* 2x handles per point. */
-      edge_len += 2 * nu->pntsu;
+      edge_len += 2 * nu.pntsu;
     }
-    else if (nu->bp) {
-      vert_len += nu->pntsu * nu->pntsv;
+    else if (nu.bp) {
+      vert_len += nu.pntsu * nu.pntsv;
       /* segments between points */
-      edge_len += (nu->pntsu - 1) * nu->pntsv;
-      edge_len += (nu->pntsv - 1) * nu->pntsu;
+      edge_len += (nu.pntsu - 1) * nu.pntsv;
+      edge_len += (nu.pntsv - 1) * nu.pntsu;
     }
   }
   if (r_vert_len) {
@@ -112,13 +112,12 @@ static void curve_eval_render_wire_verts_edges_len_get(const bke::CurvesGeometry
   }
 }
 
-static int curve_render_normal_len_get(const ListBase *lb, const CurveCache *ob_curve_cache)
+static int curve_render_normal_len_get(const ListBaseT<Nurb> *lb, const CurveCache *ob_curve_cache)
 {
   int normal_len = 0;
   const BevList *bl;
   const Nurb *nu;
-  for (bl = (const BevList *)ob_curve_cache->bev.first, nu = (const Nurb *)lb->first; nu && bl;
-       bl = bl->next, nu = nu->next)
+  for (bl = ob_curve_cache->bev.first(), nu = lb->first(); nu && bl; bl = bl->next, nu = nu->next)
   {
     int nr = bl->nr;
     int skip = nu->resolu / 16;
@@ -170,7 +169,7 @@ struct CurveRenderData {
   const Curves *curve_eval;
 
   /* borrow from 'Curve' */
-  ListBase *nurbs;
+  ListBaseT<Nurb> *nurbs;
 
   /* edit, index in nurb list */
   int actnu;
@@ -198,9 +197,9 @@ static CurveRenderData *curve_render_data_create(Curve *cu,
                                                  CurveCache *ob_curve_cache,
                                                  const int types)
 {
-  CurveRenderData *rdata = (CurveRenderData *)MEM_callocN(sizeof(*rdata), __func__);
+  CurveRenderData *rdata = MEM_new_zeroed<CurveRenderData>(__func__);
   rdata->types = types;
-  ListBase *nurbs;
+  ListBaseT<Nurb> *nurbs;
 
   rdata->actnu = cu->actnu;
   rdata->actvert = cu->actvert;
@@ -248,10 +247,10 @@ static void curve_render_data_free(CurveRenderData *rdata)
 {
 #if 0
   if (rdata->loose_verts) {
-    MEM_freeN(rdata->loose_verts);
+    MEM_delete(rdata->loose_verts);
   }
 #endif
-  MEM_freeN(rdata);
+  MEM_delete(rdata);
 }
 
 static int curve_render_data_overlay_verts_len_get(const CurveRenderData *rdata)
@@ -314,12 +313,12 @@ struct CurveBatchCache {
   } ibo;
 
   struct {
-    gpu::Batch *curves;
-    gpu::Batch *curves_viewer_attribute;
+    Batch *curves;
+    Batch *curves_viewer_attribute;
     /* control handles and vertices */
-    gpu::Batch *edit_edges;
-    gpu::Batch *edit_verts;
-    gpu::Batch *edit_normals;
+    Batch *edit_edges;
+    Batch *edit_verts;
+    Batch *edit_normals;
   } batch;
 
   /* settings to determine if cache is invalid */
@@ -331,7 +330,7 @@ struct CurveBatchCache {
 
 static bool curve_batch_cache_valid(Curve *cu)
 {
-  CurveBatchCache *cache = (CurveBatchCache *)cu->batch_cache;
+  CurveBatchCache *cache = cu->batch_cache;
 
   if (cache == nullptr) {
     return false;
@@ -356,10 +355,10 @@ static bool curve_batch_cache_valid(Curve *cu)
 
 static void curve_batch_cache_init(Curve *cu)
 {
-  CurveBatchCache *cache = (CurveBatchCache *)cu->batch_cache;
+  CurveBatchCache *cache = cu->batch_cache;
 
   if (!cache) {
-    cache = (CurveBatchCache *)MEM_callocN(sizeof(*cache), __func__);
+    cache = MEM_new_zeroed<CurveBatchCache>(__func__);
     cu->batch_cache = cache;
   }
   else {
@@ -367,7 +366,7 @@ static void curve_batch_cache_init(Curve *cu)
   }
 
 #if 0
-  ListBase *nurbs;
+  ListBaseT<Nurb> *nurbs;
   if (cu->editnurb) {
     EditNurb *editnurb = cu->editnurb;
     nurbs = &editnurb->nurbs;
@@ -392,12 +391,12 @@ void DRW_curve_batch_cache_validate(Curve *cu)
 
 static CurveBatchCache *curve_batch_cache_get(Curve *cu)
 {
-  return (CurveBatchCache *)cu->batch_cache;
+  return cu->batch_cache;
 }
 
 void DRW_curve_batch_cache_dirty_tag(Curve *cu, int mode)
 {
-  CurveBatchCache *cache = (CurveBatchCache *)cu->batch_cache;
+  CurveBatchCache *cache = cu->batch_cache;
   if (cache == nullptr) {
     return;
   }
@@ -408,8 +407,8 @@ void DRW_curve_batch_cache_dirty_tag(Curve *cu, int mode)
     case BKE_CURVE_BATCH_DIRTY_SELECT:
       GPU_VERTBUF_DISCARD_SAFE(cache->edit.data);
 
-      GPU_BATCH_DISCARD_SAFE(cache->batch.edit_edges);
-      GPU_BATCH_DISCARD_SAFE(cache->batch.edit_verts);
+      MEM_SAFE_DELETE(cache->batch.edit_edges);
+      MEM_SAFE_DELETE(cache->batch.edit_verts);
       break;
     default:
       BLI_assert(0);
@@ -418,33 +417,33 @@ void DRW_curve_batch_cache_dirty_tag(Curve *cu, int mode)
 
 static void curve_batch_cache_clear(Curve *cu)
 {
-  CurveBatchCache *cache = (CurveBatchCache *)cu->batch_cache;
+  CurveBatchCache *cache = cu->batch_cache;
   if (!cache) {
     return;
   }
 
   for (int i = 0; i < sizeof(cache->ordered) / sizeof(void *); i++) {
-    gpu::VertBuf **vbo = (gpu::VertBuf **)&cache->ordered;
+    gpu::VertBuf **vbo = reinterpret_cast<gpu::VertBuf **>(&cache->ordered);
     GPU_VERTBUF_DISCARD_SAFE(vbo[i]);
   }
   for (int i = 0; i < sizeof(cache->edit) / sizeof(void *); i++) {
-    gpu::VertBuf **vbo = (gpu::VertBuf **)&cache->edit;
+    gpu::VertBuf **vbo = reinterpret_cast<gpu::VertBuf **>(&cache->edit);
     GPU_VERTBUF_DISCARD_SAFE(vbo[i]);
   }
   for (int i = 0; i < sizeof(cache->ibo) / sizeof(void *); i++) {
-    gpu::IndexBuf **ibo = (gpu::IndexBuf **)&cache->ibo;
+    gpu::IndexBuf **ibo = reinterpret_cast<gpu::IndexBuf **>(&cache->ibo);
     GPU_INDEXBUF_DISCARD_SAFE(ibo[i]);
   }
   for (int i = 0; i < sizeof(cache->batch) / sizeof(void *); i++) {
-    gpu::Batch **batch = (gpu::Batch **)&cache->batch;
-    GPU_BATCH_DISCARD_SAFE(batch[i]);
+    Batch **mesh = reinterpret_cast<Batch **>(&cache->batch);
+    MEM_SAFE_DELETE(mesh[i]);
   }
 }
 
 void DRW_curve_batch_cache_free(Curve *cu)
 {
   curve_batch_cache_clear(cu);
-  MEM_SAFE_FREE(cu->batch_cache);
+  MEM_SAFE_DELETE(cu->batch_cache);
 }
 
 /* -------------------------------------------------------------------- */
@@ -549,10 +548,8 @@ static void curve_create_edit_curves_nor(CurveRenderData *rdata,
     GPUVertFormat format{};
     attr_id.pos = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
     attr_id.rad = GPU_vertformat_attr_add(&format, "rad", gpu::VertAttrType::SFLOAT_32);
-    attr_id.nor = GPU_vertformat_attr_add(
-        &format, "nor", blender::gpu::VertAttrType::SNORM_10_10_10_2);
-    attr_id.tan = GPU_vertformat_attr_add(
-        &format, "tangent", blender::gpu::VertAttrType::SNORM_10_10_10_2);
+    attr_id.nor = GPU_vertformat_attr_add(&format, "nor", gpu::VertAttrType::SNORM_10_10_10_2);
+    attr_id.tan = GPU_vertformat_attr_add(&format, "tangent", gpu::VertAttrType::SNORM_10_10_10_2);
     return format;
   }();
 
@@ -582,9 +579,7 @@ static void curve_create_edit_curves_nor(CurveRenderData *rdata,
   const uint tan_id = do_hq_normals ? attr_id.tan_hq : attr_id.tan;
   const uint rad_id = do_hq_normals ? attr_id.rad_hq : attr_id.rad;
 
-  for (bl = (const BevList *)rdata->ob_curve_cache->bev.first,
-      nu = (const Nurb *)rdata->nurbs->first;
-       nu && bl;
+  for (bl = rdata->ob_curve_cache->bev.first(), nu = rdata->nurbs->first(); nu && bl;
        bl = bl->next, nu = nu->next)
   {
     const BevPoint *bevp = bl->bevpoints;
@@ -605,14 +600,14 @@ static void curve_create_edit_curves_nor(CurveRenderData *rdata,
         GPU_vertbuf_attr_set(&vbo_curves_nor, tan_id, vbo_len_used, &ptan);
       }
       else {
-        const gpu::PackedNormal pnor = gpu::convert_normal<gpu::PackedNormal>(nor);
-        const gpu::PackedNormal ptan = gpu::convert_normal<gpu::PackedNormal>(bevp->dir);
+        const int1010102_norm pnor = gpu::convert_normal<int1010102_norm>(nor);
+        const int1010102_norm ptan = gpu::convert_normal<int1010102_norm>(bevp->dir);
         GPU_vertbuf_attr_set(&vbo_curves_nor, nor_id, vbo_len_used, &pnor);
         GPU_vertbuf_attr_set(&vbo_curves_nor, tan_id, vbo_len_used, &ptan);
       }
       vbo_len_used++;
 
-      /* Skip the other vertex (it does not need to be offsetted). */
+      /* Skip the other vertex (it does not need to be offset). */
       GPU_vertbuf_attr_set(&vbo_curves_nor, attr_id.pos, vbo_len_used, bevp->vec);
       vbo_len_used++;
 
@@ -710,7 +705,7 @@ static void curve_create_edit_data_and_handles(CurveRenderData *rdata,
 #undef DRW_TEST_ASSIGN_IBO
 
   int nu_id = 0;
-  for (Nurb *nu = (Nurb *)rdata->nurbs->first; nu; nu = nu->next, nu_id++) {
+  for (Nurb *nu = rdata->nurbs->first(); nu; nu = nu->next, nu_id++) {
     const BezTriple *bezt = nu->bezt;
     const BPoint *bp = nu->bp;
 
@@ -805,31 +800,31 @@ static void curve_create_edit_data_and_handles(CurveRenderData *rdata,
 /** \name Public Object/Curve API
  * \{ */
 
-gpu::Batch *DRW_curve_batch_cache_get_wire_edge(Curve *cu)
+Batch *DRW_curve_batch_cache_get_wire_edge(Curve *cu)
 {
   CurveBatchCache *cache = curve_batch_cache_get(cu);
   return DRW_batch_request(&cache->batch.curves);
 }
 
-gpu::Batch *DRW_curve_batch_cache_get_wire_edge_viewer_attribute(Curve *cu)
+Batch *DRW_curve_batch_cache_get_wire_edge_viewer_attribute(Curve *cu)
 {
   CurveBatchCache *cache = curve_batch_cache_get(cu);
   return DRW_batch_request(&cache->batch.curves_viewer_attribute);
 }
 
-gpu::Batch *DRW_curve_batch_cache_get_normal_edge(Curve *cu)
+Batch *DRW_curve_batch_cache_get_normal_edge(Curve *cu)
 {
   CurveBatchCache *cache = curve_batch_cache_get(cu);
   return DRW_batch_request(&cache->batch.edit_normals);
 }
 
-gpu::Batch *DRW_curve_batch_cache_get_edit_edges(Curve *cu)
+Batch *DRW_curve_batch_cache_get_edit_edges(Curve *cu)
 {
   CurveBatchCache *cache = curve_batch_cache_get(cu);
   return DRW_batch_request(&cache->batch.edit_edges);
 }
 
-gpu::Batch *DRW_curve_batch_cache_get_edit_verts(Curve *cu)
+Batch *DRW_curve_batch_cache_get_edit_verts(Curve *cu)
 {
   CurveBatchCache *cache = curve_batch_cache_get(cu);
   return DRW_batch_request(&cache->batch.edit_verts);
@@ -845,33 +840,44 @@ void DRW_curve_batch_cache_create_requested(Object *ob, const Scene *scene)
 {
   BLI_assert(ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF, OB_FONT));
 
-  Curve *cu = (Curve *)ob->data;
+  Curve *cu = id_cast<Curve *>(ob->data);
   CurveBatchCache *cache = curve_batch_cache_get(cu);
 
   /* Init batches and request VBOs & IBOs */
-  if (DRW_batch_requested(cache->batch.curves, GPU_PRIM_LINE_STRIP)) {
-    DRW_ibo_request(cache->batch.curves, &cache->ibo.curves_lines);
-    DRW_vbo_request(cache->batch.curves, &cache->ordered.curves_pos);
+  if (cache->batch.curves &&
+      DRW_batch_requested(cache->batch.curves->gpu_batch(), GPU_PRIM_LINE_STRIP))
+  {
+    DRW_ibo_request(cache->batch.curves->gpu_batch(), &cache->ibo.curves_lines);
+    DRW_vbo_request(cache->batch.curves->gpu_batch(), &cache->ordered.curves_pos);
   }
-  if (DRW_batch_requested(cache->batch.curves_viewer_attribute, GPU_PRIM_LINE_STRIP)) {
-    DRW_ibo_request(cache->batch.curves_viewer_attribute, &cache->ibo.curves_lines);
-    DRW_vbo_request(cache->batch.curves_viewer_attribute, &cache->ordered.curves_pos);
-    DRW_vbo_request(cache->batch.curves_viewer_attribute, &cache->ordered.attr_viewer);
+  if (cache->batch.curves_viewer_attribute &&
+      DRW_batch_requested(cache->batch.curves_viewer_attribute->gpu_batch(), GPU_PRIM_LINE_STRIP))
+  {
+    DRW_ibo_request(cache->batch.curves_viewer_attribute->gpu_batch(), &cache->ibo.curves_lines);
+    DRW_vbo_request(cache->batch.curves_viewer_attribute->gpu_batch(), &cache->ordered.curves_pos);
+    DRW_vbo_request(cache->batch.curves_viewer_attribute->gpu_batch(),
+                    &cache->ordered.attr_viewer);
   }
 
   /* Edit mode */
-  if (DRW_batch_requested(cache->batch.edit_edges, GPU_PRIM_LINES)) {
-    DRW_ibo_request(cache->batch.edit_edges, &cache->ibo.edit_lines);
-    DRW_vbo_request(cache->batch.edit_edges, &cache->edit.pos);
-    DRW_vbo_request(cache->batch.edit_edges, &cache->edit.data);
+  if (cache->batch.edit_edges &&
+      DRW_batch_requested(cache->batch.edit_edges->gpu_batch(), GPU_PRIM_LINES))
+  {
+    DRW_ibo_request(cache->batch.edit_edges->gpu_batch(), &cache->ibo.edit_lines);
+    DRW_vbo_request(cache->batch.edit_edges->gpu_batch(), &cache->edit.pos);
+    DRW_vbo_request(cache->batch.edit_edges->gpu_batch(), &cache->edit.data);
   }
-  if (DRW_batch_requested(cache->batch.edit_verts, GPU_PRIM_POINTS)) {
-    DRW_ibo_request(cache->batch.edit_verts, &cache->ibo.edit_verts);
-    DRW_vbo_request(cache->batch.edit_verts, &cache->edit.pos);
-    DRW_vbo_request(cache->batch.edit_verts, &cache->edit.data);
+  if (cache->batch.edit_verts &&
+      DRW_batch_requested(cache->batch.edit_verts->gpu_batch(), GPU_PRIM_POINTS))
+  {
+    DRW_ibo_request(cache->batch.edit_verts->gpu_batch(), &cache->ibo.edit_verts);
+    DRW_vbo_request(cache->batch.edit_verts->gpu_batch(), &cache->edit.pos);
+    DRW_vbo_request(cache->batch.edit_verts->gpu_batch(), &cache->edit.data);
   }
-  if (DRW_batch_requested(cache->batch.edit_normals, GPU_PRIM_LINES)) {
-    DRW_vbo_request(cache->batch.edit_normals, &cache->edit.curves_nor);
+  if (cache->batch.edit_normals &&
+      DRW_batch_requested(cache->batch.edit_normals->gpu_batch(), GPU_PRIM_LINES))
+  {
+    DRW_vbo_request(cache->batch.edit_normals->gpu_batch(), &cache->edit.curves_nor);
   }
 
 #ifdef DRW_DEBUG_MESH_CACHE_REQUEST
@@ -922,7 +928,8 @@ void DRW_curve_batch_cache_create_requested(Object *ob, const Scene *scene)
 #ifndef NDEBUG
   /* Make sure all requested batches have been setup. */
   for (int i = 0; i < sizeof(cache->batch) / sizeof(void *); i++) {
-    BLI_assert(!DRW_batch_requested(((gpu::Batch **)&cache->batch)[i], (GPUPrimType)0));
+    Batch *mesh = reinterpret_cast<Batch **>(&cache->batch)[i];
+    BLI_assert(mesh == nullptr || !DRW_batch_requested(mesh->gpu_batch(), (GPUPrimType)0));
   }
 #endif
 }

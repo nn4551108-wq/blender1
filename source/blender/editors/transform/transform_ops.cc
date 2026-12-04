@@ -12,8 +12,9 @@
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -22,6 +23,7 @@
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
@@ -39,11 +41,14 @@
 #include "ED_screen.hh"
 /** For #USE_LOOPSLIDE_HACK only. */
 #include "ED_mesh.hh"
+#include "ED_sequencer.hh"
 
 #include "transform.hh"
 #include "transform_convert.hh"
 
-namespace blender::ed::transform {
+namespace blender {
+
+namespace ed::transform {
 
 struct TransformModeItem {
   const char *idname;
@@ -120,61 +125,44 @@ static TransformModeItem transform_modes[] = {
     {nullptr, 0},
 };
 
-}  // namespace blender::ed::transform
+}  // namespace ed::transform
 
 const EnumPropertyItem rna_enum_transform_mode_type_items[] = {
-    {blender::ed::transform::TFM_INIT, "INIT", 0, "Init", ""},
-    {blender::ed::transform::TFM_DUMMY, "DUMMY", 0, "Dummy", ""},
-    {blender::ed::transform::TFM_TRANSLATION, "TRANSLATION", 0, "Translation", ""},
-    {blender::ed::transform::TFM_ROTATION, "ROTATION", 0, "Rotation", ""},
-    {blender::ed::transform::TFM_RESIZE, "RESIZE", 0, "Resize", ""},
-    {blender::ed::transform::TFM_SKIN_RESIZE, "SKIN_RESIZE", 0, "Skin Resize", ""},
-    {blender::ed::transform::TFM_TOSPHERE, "TOSPHERE", 0, "To Sphere", ""},
-    {blender::ed::transform::TFM_SHEAR, "SHEAR", 0, "Shear", ""},
-    {blender::ed::transform::TFM_BEND, "BEND", 0, "Bend", ""},
-    {blender::ed::transform::TFM_SHRINKFATTEN, "SHRINKFATTEN", 0, "Shrink/Fatten", ""},
-    {blender::ed::transform::TFM_TILT, "TILT", 0, "Tilt", ""},
-    {blender::ed::transform::TFM_TRACKBALL, "TRACKBALL", 0, "Trackball", ""},
-    {blender::ed::transform::TFM_PUSHPULL, "PUSHPULL", 0, "Push/Pull", ""},
-    {blender::ed::transform::TFM_EDGE_CREASE, "CREASE", 0, "Crease", ""},
-    {blender::ed::transform::TFM_VERT_CREASE, "VERTEX_CREASE", 0, "Vertex Crease", ""},
-    {blender::ed::transform::TFM_MIRROR, "MIRROR", 0, "Mirror", ""},
-    {blender::ed::transform::TFM_BONESIZE, "BONE_SIZE", 0, "Bone Size", ""},
-    {blender::ed::transform::TFM_BONE_ENVELOPE, "BONE_ENVELOPE", 0, "Bone Envelope", ""},
-    {blender::ed::transform::TFM_BONE_ENVELOPE_DIST,
-     "BONE_ENVELOPE_DIST",
-     0,
-     "Bone Envelope Distance",
-     ""},
-    {blender::ed::transform::TFM_CURVE_SHRINKFATTEN,
-     "CURVE_SHRINKFATTEN",
-     0,
-     "Curve Shrink/Fatten",
-     ""},
-    {blender::ed::transform::TFM_MASK_SHRINKFATTEN,
-     "MASK_SHRINKFATTEN",
-     0,
-     "Mask Shrink/Fatten",
-     ""},
-    {blender::ed::transform::TFM_BONE_ROLL, "BONE_ROLL", 0, "Bone Roll", ""},
-    {blender::ed::transform::TFM_TIME_TRANSLATE, "TIME_TRANSLATE", 0, "Time Translate", ""},
-    {blender::ed::transform::TFM_TIME_SLIDE, "TIME_SLIDE", 0, "Time Slide", ""},
-    {blender::ed::transform::TFM_TIME_SCALE, "TIME_SCALE", 0, "Time Scale", ""},
-    {blender::ed::transform::TFM_TIME_EXTEND, "TIME_EXTEND", 0, "Time Extend", ""},
-    {blender::ed::transform::TFM_BAKE_TIME, "BAKE_TIME", 0, "Bake Time", ""},
-    {blender::ed::transform::TFM_BWEIGHT, "BWEIGHT", 0, "Bevel Weight", ""},
-    {blender::ed::transform::TFM_ALIGN, "ALIGN", 0, "Align", ""},
-    {blender::ed::transform::TFM_EDGE_SLIDE, "EDGESLIDE", 0, "Edge Slide", ""},
-    {blender::ed::transform::TFM_SEQ_SLIDE, "SEQSLIDE", 0, "Sequence Slide", ""},
-    {blender::ed::transform::TFM_GPENCIL_OPACITY,
-     "GPENCIL_OPACITY",
-     0,
-     "Grease Pencil Opacity",
-     ""},
+    {ed::transform::TFM_INIT, "INIT", 0, "Init", ""},
+    {ed::transform::TFM_DUMMY, "DUMMY", 0, "Dummy", ""},
+    {ed::transform::TFM_TRANSLATION, "TRANSLATION", 0, "Translation", ""},
+    {ed::transform::TFM_ROTATION, "ROTATION", 0, "Rotation", ""},
+    {ed::transform::TFM_RESIZE, "RESIZE", 0, "Resize", ""},
+    {ed::transform::TFM_SKIN_RESIZE, "SKIN_RESIZE", 0, "Skin Resize", ""},
+    {ed::transform::TFM_TOSPHERE, "TOSPHERE", 0, "To Sphere", ""},
+    {ed::transform::TFM_SHEAR, "SHEAR", 0, "Shear", ""},
+    {ed::transform::TFM_BEND, "BEND", 0, "Bend", ""},
+    {ed::transform::TFM_SHRINKFATTEN, "SHRINKFATTEN", 0, "Shrink/Fatten", ""},
+    {ed::transform::TFM_TILT, "TILT", 0, "Tilt", ""},
+    {ed::transform::TFM_TRACKBALL, "TRACKBALL", 0, "Trackball", ""},
+    {ed::transform::TFM_PUSHPULL, "PUSHPULL", 0, "Push/Pull", ""},
+    {ed::transform::TFM_EDGE_CREASE, "CREASE", 0, "Crease", ""},
+    {ed::transform::TFM_VERT_CREASE, "VERTEX_CREASE", 0, "Vertex Crease", ""},
+    {ed::transform::TFM_MIRROR, "MIRROR", 0, "Mirror", ""},
+    {ed::transform::TFM_BONESIZE, "BONE_SIZE", 0, "Bone Size", ""},
+    {ed::transform::TFM_BONE_ENVELOPE, "BONE_ENVELOPE", 0, "Bone Envelope", ""},
+    {ed::transform::TFM_BONE_ENVELOPE_DIST, "BONE_ENVELOPE_DIST", 0, "Bone Envelope Distance", ""},
+    {ed::transform::TFM_CURVE_SHRINKFATTEN, "CURVE_SHRINKFATTEN", 0, "Curve Shrink/Fatten", ""},
+    {ed::transform::TFM_MASK_SHRINKFATTEN, "MASK_SHRINKFATTEN", 0, "Mask Shrink/Fatten", ""},
+    {ed::transform::TFM_BONE_ROLL, "BONE_ROLL", 0, "Bone Roll", ""},
+    {ed::transform::TFM_TIME_TRANSLATE, "TIME_TRANSLATE", 0, "Time Translate", ""},
+    {ed::transform::TFM_TIME_SLIDE, "TIME_SLIDE", 0, "Time Slide", ""},
+    {ed::transform::TFM_TIME_SCALE, "TIME_SCALE", 0, "Time Scale", ""},
+    {ed::transform::TFM_TIME_EXTEND, "TIME_EXTEND", 0, "Time Extend", ""},
+    {ed::transform::TFM_BWEIGHT, "BWEIGHT", 0, "Bevel Weight", ""},
+    {ed::transform::TFM_ALIGN, "ALIGN", 0, "Align", ""},
+    {ed::transform::TFM_EDGE_SLIDE, "EDGESLIDE", 0, "Edge Slide", ""},
+    {ed::transform::TFM_SEQ_SLIDE, "SEQSLIDE", 0, "Sequence Slide", ""},
+    {ed::transform::TFM_GPENCIL_OPACITY, "GPENCIL_OPACITY", 0, "Grease Pencil Opacity", ""},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-namespace blender::ed::transform {
+namespace ed::transform {
 
 static wmOperatorStatus select_orientation_exec(bContext *C, wmOperator *op)
 {
@@ -383,7 +371,7 @@ static void transformops_exit(bContext *C, wmOperator *op)
 
   TransInfo *t = static_cast<TransInfo *>(op->customdata);
   saveTransform(C, t, op);
-  MEM_freeN(t);
+  MEM_delete(t);
   op->customdata = nullptr;
   G.moving = 0;
 }
@@ -403,7 +391,7 @@ static int transformops_data(bContext *C, wmOperator *op, const wmEvent *event)
 {
   int retval = 1;
   if (op->customdata == nullptr) {
-    TransInfo *t = MEM_callocN<TransInfo>("TransInfo data2");
+    TransInfo *t = MEM_new_zeroed<TransInfo>("TransInfo data2");
 
     t->undo_name = op->type->name;
 
@@ -416,7 +404,7 @@ static int transformops_data(bContext *C, wmOperator *op, const wmEvent *event)
       op->customdata = t;
     }
     else {
-      MEM_freeN(t);
+      MEM_delete(t);
     }
   }
 
@@ -449,7 +437,7 @@ static wmOperatorStatus transform_modal(bContext *C, wmOperator *op, const wmEve
   /* Allow navigation while transforming. */
   if (t->vod && (exit_code & OPERATOR_PASS_THROUGH)) {
     RegionView3D *rv3d = static_cast<RegionView3D *>(t->region->regiondata);
-    const bool is_navigating = (rv3d->rflag & RV3D_NAVIGATING) != 0;
+    const bool is_navigating = (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) != 0;
     if (ED_view3d_navigation_do(C, t->vod, event, t->center_global)) {
       if (!is_navigating) {
         /* Navigation has started. */
@@ -462,7 +450,7 @@ static wmOperatorStatus transform_modal(bContext *C, wmOperator *op, const wmEve
         }
       }
 
-      if (rv3d->rflag & RV3D_NAVIGATING) {
+      if (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) {
         /* Navigation is running. */
 
         /* Do not update transform while navigating. This can be distracting. */
@@ -509,6 +497,7 @@ static wmOperatorStatus transform_modal(bContext *C, wmOperator *op, const wmEve
       BLI_assert(ot_new != nullptr);
       if (ot_new) {
         WM_operator_type_set(op, ot_new);
+        t->keymap = WM_keymap_active(CTX_wm_manager(C), op->type->modalkeymap);
       }
       /* End suspicious code. */
     }
@@ -570,7 +559,7 @@ static wmOperatorStatus transform_invoke(bContext *C, wmOperator *op, const wmEv
   if ((t->flag & T_NO_CURSOR_WRAP) == 0) {
     op->flag |= OP_IS_MODAL_GRAB_CURSOR; /* XXX maybe we want this with the gizmo only? */
   }
-  if (UNLIKELY(!is_zero_v4(t->values_modal_offset))) {
+  if (!is_zero_v4(t->values_modal_offset)) [[unlikely]] {
     transformApply(C, t);
   }
 
@@ -602,7 +591,7 @@ static bool transform_poll_property(const bContext *C, wmOperator *op, const Pro
 
   /* Orientation Axis. */
   if (STREQ(prop_id, "orient_axis")) {
-    eTfmMode mode = (eTfmMode)transformops_mode(op);
+    eTfmMode mode = eTfmMode(transformops_mode(op));
     return mode != TFM_ALIGN;
   }
 
@@ -1011,7 +1000,7 @@ static bool tilt_poll(bContext *C)
     return false;
   }
   if (obedit->type == OB_CURVES_LEGACY) {
-    Curve *cu = (Curve *)obedit->data;
+    Curve *cu = id_cast<Curve *>(obedit->data);
     return (cu->flag & CU_3D) && (nullptr != cu->editnurb);
   }
   if (obedit->type == OB_CURVES) {
@@ -1215,7 +1204,7 @@ static void TRANSFORM_OT_bbone_resize(wmOperatorType *ot)
   ot->exec = transform_exec;
   ot->modal = transform_modal;
   ot->cancel = transform_cancel;
-  ot->poll = ED_operator_object_active;
+  ot->poll = ED_operator_object_active_only_from_view_layer;
   ot->poll_property = transform_poll_property;
 
   RNA_def_float_translation(
@@ -1382,6 +1371,17 @@ static void TRANSFORM_OT_edge_bevelweight(wmOperatorType *ot)
   properties_register(ot, P_SNAP);
 }
 
+static bool seq_slide_poll_property(const bContext * /*C*/,
+                                    wmOperator *op,
+                                    const PropertyRNA *prop)
+{
+  const char *prop_id = RNA_property_identifier(prop);
+  if (STR_ELEM(prop_id, "all_channels", "markers", "insert")) {
+    return RNA_enum_get(op->ptr, "overlap_mode") == SEQ_OVERLAP_RIPPLE;
+  }
+  return true;
+}
+
 static void TRANSFORM_OT_seq_slide(wmOperatorType *ot)
 {
   /* Identifiers. */
@@ -1396,13 +1396,14 @@ static void TRANSFORM_OT_seq_slide(wmOperatorType *ot)
   ot->modal = transform_modal;
   ot->cancel = transform_cancel;
   ot->poll = ED_operator_sequencer_active;
+  ot->poll_property = seq_slide_poll_property;
 
   /* Properties. */
   PropertyRNA *prop;
 
   prop = RNA_def_float_vector(
       ot->srna, "value", 2, nullptr, -FLT_MAX, FLT_MAX, "Offset", "", -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 1, 0);
+  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 100, 0);
 
   prop = RNA_def_boolean(ot->srna,
                          "use_restore_handle_selection",
@@ -1410,6 +1411,17 @@ static void TRANSFORM_OT_seq_slide(wmOperatorType *ot)
                          "Restore Handle Selection",
                          "Restore handle selection after tweaking");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+
+  prop = RNA_def_enum(ot->srna,
+                      "overlap_mode",
+                      rna_enum_strip_overlap_mode_items,
+                      SEQ_OVERLAP_SHUFFLE,
+                      "Overlap Mode",
+                      "How to resolve overlap after transformation");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  vse::operator_properties_ripple(
+      ot, SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS | SEQ_RIPPLE_INSERT);
 
   WM_operatortype_props_advanced_begin(ot);
 
@@ -1554,4 +1566,5 @@ void keymap_transform(wmKeyConfig *keyconf)
   WM_modalkeymap_assign(modalmap, "TRANSFORM_OT_transform");
 }
 
-}  // namespace blender::ed::transform
+}  // namespace ed::transform
+}  // namespace blender

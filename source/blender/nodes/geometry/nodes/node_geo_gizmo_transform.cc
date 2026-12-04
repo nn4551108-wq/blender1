@@ -15,18 +15,18 @@ NODE_STORAGE_FUNCS(NodeGeometryTransformGizmo)
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Matrix>("Value").multi_input();
-  b.add_input<decl::Vector>("Position").subtype(PROP_TRANSLATION);
-  b.add_input<decl::Rotation>("Rotation")
+  b.add_input<decl::Matrix>("Value"_ustr).multi_input();
+  b.add_input<decl::Vector>("Position"_ustr).subtype(PROP_TRANSLATION);
+  b.add_input<decl::Rotation>("Rotation"_ustr)
       .description(
           "Local rotation of the gizmo. Only used if the local transforms are used in the 3D "
           "view");
-  b.add_output<decl::Geometry>("Transform");
+  b.add_output<decl::Geometry>("Transform"_ustr);
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryTransformGizmo *storage = MEM_callocN<NodeGeometryTransformGizmo>(__func__);
+  NodeGeometryTransformGizmo *storage = MEM_new<NodeGeometryTransformGizmo>(__func__);
   storage->flag = (GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_X |
                    GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Y |
                    GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Z |
@@ -65,13 +65,15 @@ static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeGizmoTransform", GEO_NODE_GIZMO_TRANSFORM);
+  geo_node_type_base(&ntype, "GeometryNodeGizmoTransform"_ustr, GEO_NODE_GIZMO_TRANSFORM);
   ntype.ui_name = "Transform Gizmo";
   ntype.ui_description = "Show a transform gizmo in the viewport";
   ntype.enum_name_legacy = "GIZMO_TRANSFORM";
   ntype.nclass = NODE_CLASS_INTERFACE;
-  bke::node_type_storage(
-      ntype, "NodeGeometryTransformGizmo", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryTransformGizmo",
+                         node_free_standard_storage<NodeGeometryTransformGizmo>,
+                         node_copy_standard_storage<NodeGeometryTransformGizmo>);
   ntype.declare = node_declare;
   ntype.draw_buttons_ex = node_layout_ex;
   ntype.initfunc = node_init;

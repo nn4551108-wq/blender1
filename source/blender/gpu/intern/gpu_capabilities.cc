@@ -17,7 +17,9 @@
 
 #include "gpu_capabilities_private.hh"
 
-namespace blender::gpu {
+namespace blender {
+
+namespace gpu {
 
 GPUCapabilities GCaps = {};
 
@@ -60,21 +62,6 @@ bool GPU_is_safe_texture_size(int width, int height)
 int GPU_max_texture_layers()
 {
   return GCaps.max_texture_layers;
-}
-
-int GPU_max_textures_vert()
-{
-  return GCaps.max_textures_vert;
-}
-
-int GPU_max_textures_geom()
-{
-  return GCaps.max_textures_geom;
-}
-
-int GPU_max_textures_frag()
-{
-  return GCaps.max_textures_frag;
 }
 
 int GPU_max_textures()
@@ -137,11 +124,6 @@ const char *GPU_extension_get(int i)
   return GCaps.extension_get ? GCaps.extension_get(i) : "\0";
 }
 
-int GPU_max_samplers()
-{
-  return GCaps.max_samplers;
-}
-
 bool GPU_use_subprocess_compilation()
 {
   return GCaps.use_subprocess_shader_compilations;
@@ -167,9 +149,14 @@ bool GPU_use_hq_normals_workaround()
   return GCaps.use_hq_normals_workaround;
 }
 
-bool GPU_stencil_clasify_buffer_workaround()
+bool GPU_frontbuffer_read_workaround()
 {
-  return GCaps.stencil_clasify_buffer_workaround;
+  return GCaps.frontbuffer_read_workaround;
+}
+
+bool GPU_stencil_classify_buffer_workaround()
+{
+  return GCaps.stencil_classify_buffer_workaround;
 }
 
 bool GPU_geometry_shader_support()
@@ -182,9 +169,24 @@ bool GPU_hdr_support()
   return GCaps.hdr_viewport_support;
 }
 
+bool GPU_multi_viewport_support()
+{
+  return GCaps.multi_viewport_support;
+}
+
 bool GPU_stencil_export_support()
 {
   return GCaps.stencil_export_support;
+}
+
+bool GPU_ray_query_support()
+{
+  return GCaps.ray_query_support;
+}
+
+bool GPU_vertex_pipeline_stores_and_atomics_support()
+{
+  return GCaps.vertex_pipeline_stores_and_atomics_support;
 }
 
 int GPU_max_shader_storage_buffer_bindings()
@@ -251,3 +253,5 @@ void GPU_compilation_subprocess_override_set(int count)
 }
 
 /** \} */
+
+}  // namespace blender

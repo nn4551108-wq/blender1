@@ -13,7 +13,7 @@
 #include "DNA_collection_types.h"
 
 #include "BLI_path_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
@@ -21,6 +21,8 @@
 #include "rna_internal.hh"
 
 #include "WM_types.hh"
+
+namespace blender {
 
 const EnumPropertyItem rna_enum_collection_color_items[] = {
     {COLLECTION_COLOR_NONE, "NONE", ICON_X, "None", "Assign no color tag to the collection"},
@@ -38,7 +40,11 @@ const EnumPropertyItem rna_enum_collection_color_items[] = {
 BLI_STATIC_ASSERT(ARRAY_SIZE(rna_enum_collection_color_items) - 2 == COLLECTION_COLOR_TOT,
                   "Collection color total is an invalid size");
 
+}  // namespace blender
+
 #ifdef RNA_RUNTIME
+
+#  include <string>
 
 #  include <fmt/format.h>
 
@@ -48,6 +54,8 @@ BLI_STATIC_ASSERT(ARRAY_SIZE(rna_enum_collection_color_items) - 2 == COLLECTION_
 #  include "DEG_depsgraph.hh"
 #  include "DEG_depsgraph_build.hh"
 #  include "DEG_depsgraph_query.hh"
+
+#  include "BLI_listbase.hh"
 
 #  include "BKE_collection.hh"
 #  include "BKE_global.hh"
@@ -63,10 +71,12 @@ BLI_STATIC_ASSERT(ARRAY_SIZE(rna_enum_collection_color_items) - 2 == COLLECTION_
 
 #  include "RNA_access.hh"
 
+namespace blender {
+
 static void rna_Collection_all_objects_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Collection *collection = (Collection *)ptr->data;
-  ListBase collection_objects = BKE_collection_object_cache_get(collection);
+  Collection *collection = static_cast<Collection *>(ptr->data);
+  ListBaseT<Base> collection_objects = BKE_collection_object_cache_get(collection);
   rna_iterator_listbase_begin(iter, ptr, &collection_objects, nullptr);
 }
 
@@ -75,13 +85,13 @@ static PointerRNA rna_Collection_all_objects_get(CollectionPropertyIterator *ite
   ListBaseIterator *internal = &iter->internal.listbase;
 
   /* we are actually iterating a ObjectBase list, so override get */
-  Base *base = (Base *)internal->link;
+  Base *base = reinterpret_cast<Base *>(internal->link);
   return RNA_id_pointer_create(&base->object->id);
 }
 
 static void rna_Collection_objects_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Collection *collection = (Collection *)ptr->data;
+  Collection *collection = static_cast<Collection *>(ptr->data);
   rna_iterator_listbase_begin(iter, ptr, &collection->gobject, nullptr);
 }
 
@@ -90,7 +100,7 @@ static PointerRNA rna_Collection_objects_get(CollectionPropertyIterator *iter)
   ListBaseIterator *internal = &iter->internal.listbase;
 
   /* we are actually iterating a ObjectBase list, so override get */
-  CollectionObject *cob = (CollectionObject *)internal->link;
+  CollectionObject *cob = reinterpret_cast<CollectionObject *>(internal->link);
   return RNA_id_pointer_create(&cob->ob->id);
 }
 
@@ -107,23 +117,17 @@ static bool rna_collection_objects_edit_check(Collection *collection,
     BKE_reportf(reports, RPT_ERROR, "Collection '%s' is not an original ID", object->id.name + 2);
     return false;
   }
-  /* Currently this should not be allowed (might be supported in the future though...). */
-  if (ID_IS_OVERRIDE_LIBRARY(&collection->id)) {
+
+  std::string reason;
+  if (!BKE_collection_is_content_editable(collection, &reason)) {
     BKE_reportf(reports,
                 RPT_ERROR,
-                "Could not (un)link the object '%s' because the collection '%s' is overridden",
+                "Could not (un)link the object '%s'. %s",
                 object->id.name + 2,
-                collection->id.name + 2);
+                reason.c_str());
     return false;
   }
-  if (!ID_IS_EDITABLE(&collection->id)) {
-    BKE_reportf(reports,
-                RPT_ERROR,
-                "Could not (un)link the object '%s' because the collection '%s' is linked",
-                object->id.name + 2,
-                collection->id.name + 2);
-    return false;
-  }
+
   return true;
 }
 
@@ -184,9 +188,9 @@ static bool rna_Collection_objects_override_apply(Main *bmain,
                  "Unsupported RNA override operation on collections' objects");
   UNUSED_VARS_NDEBUG(opop);
 
-  Collection *coll_dst = (Collection *)ptr_dst->owner_id;
+  Collection *coll_dst = id_cast<Collection *>(ptr_dst->owner_id);
 
-  if (ptr_item_dst->type == nullptr || ptr_item_src->type == nullptr) {
+  if (!ptr_item_dst->has_type() || !ptr_item_src->has_type()) {
     // BLI_assert_msg(0, "invalid source or destination object.");
     return false;
   }
@@ -203,13 +207,15 @@ static bool rna_Collection_objects_override_apply(Main *bmain,
     return false;
   }
 
-  RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  if (bmain) {
+    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  }
   return true;
 }
 
 static void rna_Collection_children_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Collection *collection = (Collection *)ptr->data;
+  Collection *collection = static_cast<Collection *>(ptr->data);
   rna_iterator_listbase_begin(iter, ptr, &collection->children, nullptr);
 }
 
@@ -218,7 +224,7 @@ static PointerRNA rna_Collection_children_get(CollectionPropertyIterator *iter)
   ListBaseIterator *internal = &iter->internal.listbase;
 
   /* we are actually iterating a CollectionChild list, so override get */
-  CollectionChild *child = (CollectionChild *)internal->link;
+  CollectionChild *child = reinterpret_cast<CollectionChild *>(internal->link);
   return RNA_id_pointer_create(&child->collection->id);
 }
 
@@ -235,21 +241,14 @@ static bool rna_collection_children_edit_check(Collection *collection,
     BKE_reportf(reports, RPT_ERROR, "Collection '%s' is not an original ID", child->id.name + 2);
     return false;
   }
-  /* Currently this should not be allowed (might be supported in the future though...). */
-  if (ID_IS_OVERRIDE_LIBRARY(&collection->id)) {
+
+  std::string reason;
+  if (!BKE_collection_is_content_editable(collection, &reason)) {
     BKE_reportf(reports,
                 RPT_ERROR,
-                "Could not (un)link the collection '%s' because the collection '%s' is overridden",
+                "Could not (un)link the collection '%s'. %s",
                 child->id.name + 2,
-                collection->id.name + 2);
-    return false;
-  }
-  if (!ID_IS_EDITABLE(&collection->id)) {
-    BKE_reportf(reports,
-                RPT_ERROR,
-                "Could not (un)link the collection '%s' because the collection '%s' is linked",
-                child->id.name + 2,
-                collection->id.name + 2);
+                reason.c_str());
     return false;
   }
   return true;
@@ -312,9 +311,9 @@ static bool rna_Collection_children_override_apply(Main *bmain,
                  "Unsupported RNA override operation on collections' children");
   UNUSED_VARS_NDEBUG(opop);
 
-  Collection *coll_dst = (Collection *)ptr_dst->owner_id;
+  Collection *coll_dst = id_cast<Collection *>(ptr_dst->owner_id);
 
-  if (ptr_item_dst->type == nullptr || ptr_item_src->type == nullptr) {
+  if (!ptr_item_dst->has_type() || !ptr_item_src->has_type()) {
     /* This can happen when reference and overrides differ, just ignore then. */
     return false;
   }
@@ -336,16 +335,17 @@ static bool rna_Collection_children_override_apply(Main *bmain,
   collchild_dst->collection = subcoll_src;
   id_us_plus(&collchild_dst->collection->id);
 
-  BKE_collection_object_cache_free(bmain, coll_dst, 0);
-  BKE_main_collection_sync(bmain);
-
-  RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  BKE_collection_object_cache_free(bmain, coll_dst, bmain ? 0 : LIB_ID_CREATE_NO_DEG_TAG);
+  if (bmain) {
+    BKE_main_collection_sync(bmain);
+    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  }
   return true;
 }
 
-static void rna_Collection_flag_set(PointerRNA *ptr, const bool value, const int flag)
+static void rna_Collection_flag_set(PointerRNA *ptr, const bool value, const eCollection_Flag flag)
 {
-  Collection *collection = (Collection *)ptr->data;
+  Collection *collection = static_cast<Collection *>(ptr->data);
 
   if (collection->flag & COLLECTION_IS_MASTER) {
     return;
@@ -376,7 +376,7 @@ static void rna_Collection_hide_render_set(PointerRNA *ptr, bool value)
 
 static void rna_Collection_flag_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  Collection *collection = (Collection *)ptr->data;
+  Collection *collection = static_cast<Collection *>(ptr->data);
   BKE_collection_object_cache_free(bmain, collection, 0);
   BKE_main_collection_sync(bmain);
 
@@ -387,20 +387,20 @@ static void rna_Collection_flag_update(Main *bmain, Scene *scene, PointerRNA *pt
 
 static int rna_Collection_color_tag_get(PointerRNA *ptr)
 {
-  Collection *collection = (Collection *)ptr->data;
+  Collection *collection = static_cast<Collection *>(ptr->data);
 
   return collection->color_tag;
 }
 
 static void rna_Collection_color_tag_set(PointerRNA *ptr, int value)
 {
-  Collection *collection = (Collection *)ptr->data;
+  Collection *collection = static_cast<Collection *>(ptr->data);
 
   if (collection->flag & COLLECTION_IS_MASTER) {
     return;
   }
 
-  collection->color_tag = value;
+  collection->color_tag = CollectionColorTag(value);
 }
 
 static void rna_Collection_color_tag_update(Main * /*bmain*/, Scene *scene, PointerRNA * /*ptr*/)
@@ -412,28 +412,29 @@ static void rna_Collection_instance_offset_update(Main * /*bmain*/,
                                                   Scene * /*scene*/,
                                                   PointerRNA *ptr)
 {
-  Collection *collection = (Collection *)ptr->data;
+  Collection *collection = static_cast<Collection *>(ptr->data);
   DEG_id_tag_update(&collection->id, ID_RECALC_GEOMETRY);
 }
 
 static std::optional<std::string> rna_CollectionLightLinking_path(const PointerRNA *ptr)
 {
-  Collection *collection = (Collection *)ptr->owner_id;
-  CollectionLightLinking *collection_light_linking = (CollectionLightLinking *)ptr->data;
+  Collection *collection = id_cast<Collection *>(ptr->owner_id);
+  CollectionLightLinking *collection_light_linking = static_cast<CollectionLightLinking *>(
+      ptr->data);
 
   int counter;
 
   counter = 0;
-  LISTBASE_FOREACH (CollectionObject *, collection_object, &collection->gobject) {
-    if (&collection_object->light_linking == collection_light_linking) {
+  for (CollectionObject &collection_object : collection->gobject) {
+    if (&collection_object.light_linking == collection_light_linking) {
       return fmt::format("collection_objects[{}].light_linking", counter);
     }
     ++counter;
   }
 
   counter = 0;
-  LISTBASE_FOREACH (CollectionChild *, collection_child, &collection->children) {
-    if (&collection_child->light_linking == collection_light_linking) {
+  for (CollectionChild &collection_child : collection->children) {
+    if (&collection_child.light_linking == collection_light_linking) {
       return fmt::format("collection_children[{}].light_linking", counter);
     }
     ++counter;
@@ -453,6 +454,43 @@ static void rna_CollectionLightLinking_update(Main *bmain, Scene * /*scene*/, Po
   DEG_relations_tag_update(bmain);
 }
 
+static void rna_Collection_sort_index_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
+{
+  Collection *collection = id_cast<Collection *>(ptr->owner_id);
+  if (collection != nullptr) {
+    DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_HIERARCHY);
+    DEG_relations_tag_update(bmain);
+    WM_main_add_notifier(NC_SCENE | ND_LAYER, nullptr);
+  }
+}
+
+static PointerRNA rna_CollectionImport_archive_library_get(PointerRNA *ptr)
+{
+  const CollectionImport *data = reinterpret_cast<CollectionImport *>(ptr->data);
+  return RNA_pointer_create_discrete(ptr->owner_id, RNA_Library, data->runtime->archive_library);
+}
+
+static PointerRNA rna_CollectionImport_import_properties_get(PointerRNA *ptr)
+{
+  const CollectionImport *data = reinterpret_cast<CollectionImport *>(ptr->data);
+
+  /* If the File Handler or Operator is missing, we allow the data to be accessible
+   * as generic ID properties. */
+  blender::bke::FileHandlerType *fh = blender::bke::file_handler_find(data->fh_idname);
+  if (!fh) {
+    return RNA_pointer_create_discrete(
+        ptr->owner_id, RNA_IDPropertyWrapPtr, data->import_properties);
+  }
+
+  wmOperatorType *ot = WM_operatortype_find(fh->import_operator, false);
+  if (!ot) {
+    return RNA_pointer_create_discrete(
+        ptr->owner_id, RNA_IDPropertyWrapPtr, data->import_properties);
+  }
+
+  return RNA_pointer_create_discrete(ptr->owner_id, ot->srna, data->import_properties);
+}
+
 static void rna_CollectionExport_name_set(PointerRNA *ptr, const char *value)
 {
   CollectionExport *data = reinterpret_cast<CollectionExport *>(ptr->data);
@@ -464,15 +502,14 @@ static CollectionExport *rna_CollectionExport_new(Collection *collection,
                                                   int type,
                                                   const char *name)
 {
-  blender::bke::FileHandlerType *fh = nullptr;
-  blender::Span<std::unique_ptr<blender::bke::FileHandlerType>> types =
-      blender::bke::file_handlers();
+  bke::FileHandlerType *fh = nullptr;
+  Span<std::unique_ptr<bke::FileHandlerType>> types = bke::file_handlers();
   if (types.index_range().contains(type)) {
     fh = types[type].get();
   }
   if (fh) {
     CollectionExport *exporter = BKE_collection_exporter_add(
-        collection, fh->idname, name ? (char *)name : fh->label);
+        collection, fh->idname, name ? const_cast<char *>(name) : fh->label);
 
     WM_main_add_notifier(NC_SCENE, nullptr);
     return exporter;
@@ -513,11 +550,10 @@ static const EnumPropertyItem *rna_CollectionExport_type_itemf(bContext * /*C*/,
 {
   EnumPropertyItem *item = nullptr, item_tmp = {0};
   int totitem = 0;
-  blender::Span<std::unique_ptr<blender::bke::FileHandlerType>> types =
-      blender::bke::file_handlers();
+  Span<std::unique_ptr<bke::FileHandlerType>> types = bke::file_handlers();
 
   for (const int i : types.index_range()) {
-    blender::bke::FileHandlerType *fh = types[i].get();
+    bke::FileHandlerType *fh = types[i].get();
     if (WM_operatortype_find(fh->export_operator, true)) {
       item_tmp.value = i;
       item_tmp.identifier = fh->idname;
@@ -544,19 +580,78 @@ static PointerRNA rna_CollectionExport_export_properties_get(PointerRNA *ptr)
 
   /* If the File Handler or Operator is missing, we allow the data to be accessible
    * as generic ID properties. */
-  blender::bke::FileHandlerType *fh = blender::bke::file_handler_find(data->fh_idname);
+  bke::FileHandlerType *fh = bke::file_handler_find(data->fh_idname);
   if (!fh) {
     return RNA_pointer_create_discrete(
-        ptr->owner_id, &RNA_IDPropertyWrapPtr, data->export_properties);
+        ptr->owner_id, RNA_IDPropertyWrapPtr, data->export_properties);
   }
 
   wmOperatorType *ot = WM_operatortype_find(fh->export_operator, false);
   if (!ot) {
     return RNA_pointer_create_discrete(
-        ptr->owner_id, &RNA_IDPropertyWrapPtr, data->export_properties);
+        ptr->owner_id, RNA_IDPropertyWrapPtr, data->export_properties);
   }
 
   return RNA_pointer_create_discrete(ptr->owner_id, ot->srna, data->export_properties);
+}
+
+static const char *rna_CollectionImport_filepath_value_from_idprop(CollectionImport *data)
+{
+  if (IDProperty *group = data->import_properties) {
+    IDProperty *filepath_prop = IDP_GetPropertyFromGroup(group, "filepath");
+    if (filepath_prop && filepath_prop->type == IDP_STRING) {
+      return IDP_string_get(filepath_prop);
+    }
+  }
+  return nullptr;
+}
+
+static void rna_CollectionImport_filepath_get(PointerRNA *ptr, char *value)
+{
+  CollectionImport *data = reinterpret_cast<CollectionImport *>(ptr->data);
+  const char *value_src = rna_CollectionImport_filepath_value_from_idprop(data);
+  strcpy(value, value_src ? value_src : "");
+}
+static int rna_CollectionImport_filepath_length(PointerRNA *ptr)
+{
+  CollectionImport *data = reinterpret_cast<CollectionImport *>(ptr->data);
+  const char *value_src = rna_CollectionImport_filepath_value_from_idprop(data);
+  return value_src ? strlen(value_src) : 0;
+}
+static void rna_CollectionImport_filepath_set(PointerRNA *ptr, const char *value)
+{
+  CollectionImport *data = reinterpret_cast<CollectionImport *>(ptr->data);
+  if (!data->import_properties) {
+    IDPropertyTemplate val{};
+    data->import_properties = IDP_New(IDP_GROUP, &val, "import_properties");
+  }
+  IDProperty *group = data->import_properties;
+  /* By convention all exporters are expected to have a `filepath` property.
+   * See #WM_operator_properties_filesel. */
+  const char *prop_id = "filepath";
+  const size_t value_maxsize = FILE_MAX;
+  IDProperty *prop = IDP_GetPropertyFromGroup(group, prop_id);
+  if (prop && prop->type != IDP_STRING) {
+    IDP_FreeFromGroup(group, prop);
+    prop = nullptr;
+  }
+  if (prop == nullptr) {
+    prop = IDP_NewStringMaxSize(value, value_maxsize, prop_id);
+    IDP_AddToGroup(group, prop);
+  }
+  else {
+    IDP_AssignStringMaxSize(prop, value, value_maxsize);
+  }
+}
+static int rna_CollectionImport_filepath_is_editable(const PointerRNA *ptr, const char **r_info)
+{
+  CollectionImport *data = ptr->data_as<CollectionImport>();
+
+  if (data->runtime && data->runtime->archive_library) {
+    *r_info = N_("Path of imported external data cannot be edited");
+    return 0;
+  }
+  return int(PROP_EDITABLE);
 }
 
 static const char *rna_CollectionExport_filepath_value_from_idprop(CollectionExport *data)
@@ -608,7 +703,11 @@ static void rna_CollectionExport_filepath_set(PointerRNA *ptr, const char *value
   }
 }
 
+}  // namespace blender
+
 #else
+
+namespace blender {
 
 /* collection.objects */
 static void rna_def_collection_objects(BlenderRNA *brna, PropertyRNA *cprop)
@@ -684,6 +783,7 @@ static void rna_def_collection_exporters(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_parameter_flags(parm, PROP_ENUM_NO_CONTEXT, PARM_REQUIRED);
   RNA_def_string(func, "name", nullptr, 0, "Name", "Name of the new export handler");
   parm = RNA_def_pointer(func, "exporter", "CollectionExport", "", "Newly created export handler");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 
   func = RNA_def_function(srna, "remove", "rna_CollectionExport_remove");
@@ -746,6 +846,22 @@ static void rna_def_collection_object(BlenderRNA *brna)
 
   RNA_define_lib_overridable(true);
 
+  /* Sort Index. */
+  prop = RNA_def_property(srna, "sort_index", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "sort_index");
+  RNA_def_property_ui_text(
+      prop, "Sort Index", "Custom sort index of the object in the collection");
+  RNA_def_property_update(prop, NC_SCENE | ND_LAYER, "rna_Collection_sort_index_update");
+
+  /* Sort Index Child. */
+  prop = RNA_def_property(srna, "parented_sort_index", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "parented_sort_index");
+  RNA_def_property_ui_text(
+      prop,
+      "Sort Index Child",
+      "Custom sort index when the object is shown under a parent of another object");
+  RNA_def_property_update(prop, NC_SCENE | ND_LAYER, "rna_Collection_sort_index_update");
+
   /* Light Linking. */
   prop = RNA_def_property(srna, "light_linking", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
@@ -767,6 +883,13 @@ static void rna_def_collection_child(BlenderRNA *brna)
 
   RNA_define_lib_overridable(true);
 
+  /* Sort Index. */
+  prop = RNA_def_property(srna, "sort_index", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "sort_index");
+  RNA_def_property_ui_text(
+      prop, "Sort Index", "Custom sort index of the collection in the parent collection");
+  RNA_def_property_update(prop, NC_SCENE | ND_LAYER, "rna_Collection_sort_index_update");
+
   /* Light Linking. */
   prop = RNA_def_property(srna, "light_linking", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
@@ -775,6 +898,53 @@ static void rna_def_collection_child(BlenderRNA *brna)
       prop, "Light Linking", "Light linking settings of the collection object");
 
   RNA_define_lib_overridable(false);
+}
+
+static void rna_def_collection_importer_data(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+
+  srna = RNA_def_struct(brna, "CollectionImport", nullptr);
+  RNA_def_struct_sdna(srna, "CollectionImport");
+  RNA_def_struct_ui_text(srna, "Collection Import Data", "Importer configured for the collection");
+
+  prop = RNA_def_property(srna, "archive_library", PROP_POINTER, PROP_NONE);
+  RNA_def_property_pointer_sdna(prop, nullptr, "runtime->archive_library");
+  RNA_def_property_struct_type(prop, "Library");
+  RNA_def_property_pointer_funcs(
+      prop, "rna_CollectionImport_archive_library_get", nullptr, nullptr, nullptr);
+  RNA_def_property_ui_text(prop,
+                           "Imported Library",
+                           "Archive library owning all imported data from this collection "
+                           "importer (None if no data has been imported yet)");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+
+  prop = RNA_def_property(srna, "is_open", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", IO_HANDLER_PANEL_OPEN);
+  RNA_def_property_ui_text(prop, "Is Open", "Whether the panel is expanded or closed");
+  RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
+
+  prop = RNA_def_property(srna, "import_properties", PROP_POINTER, PROP_NONE);
+  RNA_def_property_struct_type(prop, "PropertyGroup");
+  RNA_def_property_ui_text(
+      prop, "Import Properties", "Properties associated with the configured importer");
+  RNA_def_property_pointer_funcs(
+      prop, "rna_CollectionImport_import_properties_get", nullptr, nullptr, nullptr);
+
+  /* Wrap the operator property for same reason as the CollectionExport filepath property below. */
+  prop = RNA_def_property(srna, "filepath", PROP_STRING, PROP_FILEPATH);
+  RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE);
+  RNA_def_property_string_funcs(prop,
+                                "rna_CollectionImport_filepath_get",
+                                "rna_CollectionImport_filepath_length",
+                                "rna_CollectionImport_filepath_set");
+  RNA_def_property_string_maxlength(prop, FILE_MAX);
+  RNA_def_property_ui_text(prop, "File Path", "The file path used for importing");
+  RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
+  RNA_def_property_editable_func(prop, "rna_CollectionImport_filepath_is_editable");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
 }
 
 static void rna_def_collection_exporter_data(BlenderRNA *brna)
@@ -906,6 +1076,12 @@ void RNA_def_collections(BlenderRNA *brna)
                            "Collection Children",
                            "Children collections with their parent-collection-specific settings");
 
+  /* Importer Handler. */
+  prop = RNA_def_property(srna, "importer", PROP_POINTER, PROP_NONE);
+  RNA_def_property_struct_type(prop, "CollectionImport");
+  RNA_def_property_ui_text(
+      prop, "Collection Import Handler", "Import Handler configured for the collection");
+
   /* Export Handlers. */
   prop = RNA_def_property(srna, "exporters", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "CollectionExport");
@@ -1021,7 +1197,10 @@ void RNA_def_collections(BlenderRNA *brna)
   rna_def_collection_light_linking(brna);
   rna_def_collection_object(brna);
   rna_def_collection_child(brna);
+  rna_def_collection_importer_data(brna);
   rna_def_collection_exporter_data(brna);
 }
+
+}  // namespace blender
 
 #endif

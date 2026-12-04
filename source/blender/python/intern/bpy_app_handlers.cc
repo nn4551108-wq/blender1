@@ -10,7 +10,12 @@
  * functions into (called via blenders generic BLI_cb API)
  */
 
-#include "BLI_utildefines.h"
+#include <cstdint>
+#include <optional>
+
+#include "BLI_hash.hh"
+#include "BLI_span.hh"
+#include "BLI_utildefines.hh"
 #include <Python.h>
 
 #include "../generic/python_compat.hh" /* IWYU pragma: keep. */
@@ -24,6 +29,8 @@
 
 #include "BPY_extern.hh"
 
+namespace blender {
+
 void bpy_app_generic_callback(Main *main,
                               PointerRNA **pointers,
                               const int pointers_num,
@@ -34,84 +41,131 @@ static PyTypeObject BlenderAppCbType;
 #define FILEPATH_SAVE_ARG \
   "Accepts one argument: " \
   "the file being saved, an empty string for the startup-file."
+#define PYDOC_FILEPATH_SAVE_TYPE "\n\n:type: list[Callable[[str], None]]"
+
 #define FILEPATH_LOAD_ARG \
   "Accepts one argument: " \
   "the file being loaded, an empty string for the startup-file."
+#define PYDOC_FILEPATH_LOAD_TYPE "\n\n:type: list[Callable[[str], None]]"
+
 #define RENDER_STATS_ARG \
   "Accepts one argument: " \
-  "the render stats (render/saving time plus in background mode frame/used [peak] memory)."
+  "the render progress as a string containing current frame, current sample, render time and " \
+  "saving time."
+#define PYDOC_RENDER_STATS_TYPE "\n\n:type: list[Callable[[str], None]]"
+
 #define DEPSGRAPH_UPDATE_ARG \
-  "Accepts two arguments: " \
-  "The scene data-block and the dependency graph being updated"
+  "Accepts one or two arguments: " \
+  "The scene data-block, and optionally the dependency graph being updated"
+#define PYDOC_DEPSGRAPH_UPDATE_TYPE \
+  "\n\n:type: list[" \
+  "Callable[[bpy.types.Scene, bpy.types.Depsgraph], None] | " \
+  "Callable[[bpy.types.Scene], None]" \
+  "]"
+
 #define RENDER_ARG \
   "Accepts one argument: " \
   "the scene data-block being rendered"
+#define PYDOC_RENDER_TYPE "\n\n:type: list[Callable[[bpy.types.Scene], None]]"
+
 #define OBJECT_BAKE_ARG \
   "Accepts one argument: " \
   "the object data-block being baked"
+#define PYDOC_OBJECT_BAKE_TYPE "\n\n:type: list[Callable[[bpy.types.Object], None]]"
+
 #define COMPOSITE_ARG \
   "Accepts one argument: " \
   "the scene data-block"
+#define PYDOC_COMPOSITE_TYPE "\n\n:type: list[Callable[[bpy.types.Scene], None]]"
+
 #define ANNOTATION_ARG \
   "Accepts two arguments: " \
   "the annotation data-block and dependency graph"
+#define PYDOC_ANNOTATION_TYPE \
+  "\n\n:type: list[Callable[[bpy.types.GreasePencil, bpy.types.Depsgraph], None]]"
+
 #define BLENDIMPORT_ARG \
   "Accepts one argument: " \
   "a BlendImportContext"
+#define PYDOC_BLENDIMPORT_TYPE "\n\n:type: list[Callable[[bpy.types.BlendImportContext], None]]"
+
+#define SCENE_ARG \
+  "Accepts one argument: " \
+  "the scene data-block"
+#define PYDOC_SCENE_TYPE "\n\n:type: list[Callable[[bpy.types.Scene], None]]"
+#define PYDOC_HANDLER_TYPE_NONE "\n\n:type: list[Callable[[], None]]"
+#define PYDOC_HANDLER_TYPE_BOOL "\n\n:type: list[Callable[[bool], None]]"
 
 /**
  * See `BKE_callbacks.hh` #eCbEvent declaration for the policy on naming.
  */
 static PyStructSequence_Field app_cb_info_fields[] = {
     {"frame_change_pre",
-     "Called after frame change for playback and rendering, before any data is evaluated for the "
-     "new frame. This makes it possible to change data and relations (for example swap an object "
+     "Called when a frame change is triggered for playback and rendering, "
+     "before any data is evaluated for the new frame. "
+     "This makes it possible to change data and relations (for example swap an object "
      "to another mesh) for the new frame. Note that this handler is **not** to be used as 'before "
      "the frame changes' event. The dependency graph is not available in this handler, as data "
      "and relations may have been altered and the dependency graph has not yet been updated for "
-     "that. " DEPSGRAPH_UPDATE_ARG},
+     "that. " SCENE_ARG PYDOC_SCENE_TYPE},
     {"frame_change_post",
      "Called after frame change for playback and rendering, after the data has been evaluated "
-     "for the new frame. " DEPSGRAPH_UPDATE_ARG},
-    {"render_pre", "on render (before)"},
-    {"render_post", "on render (after)"},
-    {"render_write", "on writing a render frame (directly after the frame is written)"},
-    {"render_stats", "on printing render statistics. " RENDER_STATS_ARG},
-    {"render_init", "on initialization of a render job. " RENDER_ARG},
-    {"render_complete", "on completion of render job. " RENDER_ARG},
-    {"render_cancel", "on canceling a render job. " RENDER_ARG},
+     "for the new frame. " DEPSGRAPH_UPDATE_ARG PYDOC_DEPSGRAPH_UPDATE_TYPE},
+    {"render_pre", "on render (before). " RENDER_ARG PYDOC_RENDER_TYPE},
+    {"render_post", "on render (after). " RENDER_ARG PYDOC_RENDER_TYPE},
+    {"render_write",
+     "on writing a render frame (directly after the frame is written). " RENDER_ARG
+         PYDOC_RENDER_TYPE},
+    {"render_stats", "on printing render statistics. " RENDER_STATS_ARG PYDOC_RENDER_STATS_TYPE},
+    {"render_init", "on initialization of a render job. " RENDER_ARG PYDOC_RENDER_TYPE},
+    {"render_complete", "on completion of render job. " RENDER_ARG PYDOC_RENDER_TYPE},
+    {"render_cancel", "on canceling a render job. " RENDER_ARG PYDOC_RENDER_TYPE},
 
-    {"load_pre", "on loading a new blend file (before)." FILEPATH_LOAD_ARG},
-    {"load_post", "on loading a new blend file (after). " FILEPATH_LOAD_ARG},
-    {"load_post_fail", "on failure to load a new blend file (after). " FILEPATH_LOAD_ARG},
+    {"load_pre",
+     "on loading a new blend file (before). " FILEPATH_LOAD_ARG PYDOC_FILEPATH_LOAD_TYPE},
+    {"load_post",
+     "on loading a new blend file (after). " FILEPATH_LOAD_ARG PYDOC_FILEPATH_LOAD_TYPE},
+    {"load_post_fail",
+     "on failure to load a new blend file (after). " FILEPATH_LOAD_ARG PYDOC_FILEPATH_LOAD_TYPE},
 
-    {"save_pre", "on saving a blend file (before). " FILEPATH_SAVE_ARG},
-    {"save_post", "on saving a blend file (after). " FILEPATH_SAVE_ARG},
-    {"save_post_fail", "on failure to save a blend file (after). " FILEPATH_SAVE_ARG},
+    {"save_pre", "on saving a blend file (before). " FILEPATH_SAVE_ARG PYDOC_FILEPATH_SAVE_TYPE},
+    {"save_post", "on saving a blend file (after). " FILEPATH_SAVE_ARG PYDOC_FILEPATH_SAVE_TYPE},
+    {"save_post_fail",
+     "on failure to save a blend file (after). " FILEPATH_SAVE_ARG PYDOC_FILEPATH_SAVE_TYPE},
 
-    {"undo_pre", "on loading an undo step (before)"},
-    {"undo_post", "on loading an undo step (after)"},
-    {"redo_pre", "on loading a redo step (before)"},
-    {"redo_post", "on loading a redo step (after)"},
-    {"depsgraph_update_pre", "on depsgraph update (pre). " DEPSGRAPH_UPDATE_ARG},
-    {"depsgraph_update_post", "on depsgraph update (post). " DEPSGRAPH_UPDATE_ARG},
-    {"version_update", "on ending the versioning code"},
-    {"load_factory_preferences_post", "on loading factory preferences (after)"},
-    {"load_factory_startup_post", "on loading factory startup (after)"},
-    {"xr_session_start_pre", "on starting an xr session (before)"},
-    {"annotation_pre", "on drawing an annotation (before). " ANNOTATION_ARG},
-    {"annotation_post", "on drawing an annotation (after). " ANNOTATION_ARG},
-    {"object_bake_pre", "before starting a bake job. " OBJECT_BAKE_ARG},
+    {"undo_pre", "on loading an undo step (before). " SCENE_ARG PYDOC_SCENE_TYPE},
+    {"undo_post", "on loading an undo step (after). " SCENE_ARG PYDOC_SCENE_TYPE},
+    {"redo_pre", "on loading a redo step (before). " SCENE_ARG PYDOC_SCENE_TYPE},
+    {"redo_post", "on loading a redo step (after). " SCENE_ARG PYDOC_SCENE_TYPE},
+    {"depsgraph_update_pre",
+     "on depsgraph update (pre). " DEPSGRAPH_UPDATE_ARG PYDOC_DEPSGRAPH_UPDATE_TYPE},
+    {"depsgraph_update_post",
+     "on depsgraph update (post). " DEPSGRAPH_UPDATE_ARG PYDOC_DEPSGRAPH_UPDATE_TYPE},
+    {"version_update", "on ending the versioning code" PYDOC_HANDLER_TYPE_NONE},
+    {"load_factory_preferences_post",
+     "on loading factory preferences (after)" PYDOC_HANDLER_TYPE_NONE},
+    {"load_factory_startup_post", "on loading factory startup (after)" PYDOC_HANDLER_TYPE_NONE},
+    {"xr_session_start_pre", "on starting an xr session (before)" PYDOC_HANDLER_TYPE_NONE},
+    {"annotation_pre", "on drawing an annotation (before). " ANNOTATION_ARG PYDOC_ANNOTATION_TYPE},
+    {"annotation_post", "on drawing an annotation (after). " ANNOTATION_ARG PYDOC_ANNOTATION_TYPE},
+    {"object_bake_pre", "before starting a bake job. " OBJECT_BAKE_ARG PYDOC_OBJECT_BAKE_TYPE},
     {"object_bake_complete",
-     "on completing a bake job; will be called in the main thread. " OBJECT_BAKE_ARG},
+     "on completing a bake job; will be called in the main "
+     "thread. " OBJECT_BAKE_ARG PYDOC_OBJECT_BAKE_TYPE},
     {"object_bake_cancel",
-     "on canceling a bake job; will be called in the main thread. " OBJECT_BAKE_ARG},
-    {"composite_pre", "on a compositing background job (before). " COMPOSITE_ARG},
-    {"composite_post", "on a compositing background job (after). " COMPOSITE_ARG},
-    {"composite_cancel", "on a compositing background job (cancel). " COMPOSITE_ARG},
-    {"animation_playback_pre", "on starting animation playback. " DEPSGRAPH_UPDATE_ARG},
-    {"animation_playback_post", "on ending animation playback. " DEPSGRAPH_UPDATE_ARG},
-    {"translation_update_post", "on translation settings update"},
+     "on canceling a bake job; will be called in the main "
+     "thread. " OBJECT_BAKE_ARG PYDOC_OBJECT_BAKE_TYPE},
+    {"composite_pre",
+     "on a compositing background job (before). " COMPOSITE_ARG PYDOC_COMPOSITE_TYPE},
+    {"composite_post",
+     "on a compositing background job (after). " COMPOSITE_ARG PYDOC_COMPOSITE_TYPE},
+    {"composite_cancel",
+     "on a compositing background job (cancel). " COMPOSITE_ARG PYDOC_COMPOSITE_TYPE},
+    {"animation_playback_pre",
+     "on starting animation playback. " DEPSGRAPH_UPDATE_ARG PYDOC_DEPSGRAPH_UPDATE_TYPE},
+    {"animation_playback_post",
+     "on ending animation playback. " DEPSGRAPH_UPDATE_ARG PYDOC_DEPSGRAPH_UPDATE_TYPE},
+    {"translation_update_post", "on translation settings update" PYDOC_HANDLER_TYPE_NONE},
     /* NOTE(@ideasman42): This avoids bad-level calls into BPY API
      * but should not be considered part of the public Python API.
      * If there is a compelling reason to make these public, the leading `_` can be removed. */
@@ -120,20 +174,29 @@ static PyStructSequence_Field app_cb_info_fields[] = {
     {"_extension_repos_sync", "on creating or synchronizing the active repository"},
     {"_extension_repos_files_clear",
      "remove files from the repository directory (uses as a string argument)"},
-    {"blend_import_pre", "on linking or appending data (before). " BLENDIMPORT_ARG},
-    {"blend_import_post", "on linking or appending data (after). " BLENDIMPORT_ARG},
+    {"blend_import_pre",
+     "on linking or appending data (before). " BLENDIMPORT_ARG PYDOC_BLENDIMPORT_TYPE},
+    {"blend_import_post",
+     "on linking or appending data (after). " BLENDIMPORT_ARG PYDOC_BLENDIMPORT_TYPE},
+    {"exit_pre",
+     "just before Blender shuts down, while all data is still valid. "
+     "Accepts one boolean argument. True indicates either that a user has been using Blender and "
+     "exited, or that Blender is exiting in a circumstance that should be treated as if that were "
+     "the case. False indicates that Blender is running in background mode, or is exiting due to "
+     "failed command line arguments, etc." PYDOC_HANDLER_TYPE_BOOL},
 
 /* sets the permanent tag */
 #define APP_CB_OTHER_FIELDS 1
     {"persistent",
-     "Function decorator for callback functions not to be removed when loading new files"},
+     "Function decorator for callback functions not to be removed when loading new files"
+     "\n\n:type: type"},
 
     {nullptr},
 };
 
 static PyStructSequence_Desc app_cb_info_desc = {
     /*name*/ "bpy.app.handlers",
-    /*doc*/ "This module contains callback lists",
+    /*doc*/ ".. include:: include__bpy_app_handlers.rst\n",
     /*fields*/ app_cb_info_fields,
     /*n_in_sequence*/ ARRAY_SIZE(app_cb_info_fields) - 1,
 };
@@ -156,7 +219,11 @@ static PyObject *bpy_app_handlers_persistent_new(PyTypeObject * /*type*/,
 {
   PyObject *value;
 
-  if (!PyArg_ParseTuple(args, "O:bpy.app.handlers.persistent", &value)) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `func` */
+                        ":bpy.app.handlers.persistent",
+                        &value))
+  {
     return nullptr;
   }
 
@@ -266,7 +333,7 @@ static PyObject *make_app_cb_info()
   }
 
   /* custom function */
-  PyStructSequence_SET_ITEM(app_cb_info, pos++, (PyObject *)&BPyPersistent_Type);
+  PyStructSequence_SET_ITEM(app_cb_info, pos++, Py_NewRef((PyObject *)&BPyPersistent_Type));
 
   return app_cb_info;
 }
@@ -291,7 +358,7 @@ PyObject *BPY_app_handlers_struct()
   BlenderAppCbType.tp_init = nullptr;
   BlenderAppCbType.tp_new = nullptr;
   /* Without this we can't do `set(sys.modules)` #29635. */
-  BlenderAppCbType.tp_hash = (hashfunc)Py_HashPointer;
+  BlenderAppCbType.tp_hash = reinterpret_cast<hashfunc>(Py_HashPointer);
 
   /* assign the C callbacks */
   if (ret) {
@@ -309,6 +376,26 @@ PyObject *BPY_app_handlers_struct()
   }
 
   return ret;
+}
+
+std::optional<uint64_t> BPY_app_handlers_frame_change_identity()
+{
+  if (!Py_IsInitialized()) {
+    return std::nullopt;
+  }
+  const PyGILState_STATE gilstate = PyGILState_Ensure();
+  const auto handlers = [](const int event) {
+    PyObject *list = py_cb_array[event];
+    return list != nullptr ? Span<PyObject *>(PySequence_Fast_ITEMS(list), PyList_GET_SIZE(list)) :
+                             Span<PyObject *>();
+  };
+  const Span<PyObject *> pre = handlers(BKE_CB_EVT_FRAME_CHANGE_PRE);
+  const Span<PyObject *> post = handlers(BKE_CB_EVT_FRAME_CHANGE_POST);
+  const bool has_frame_change = !pre.is_empty() || !post.is_empty();
+  const uint64_t hash = get_default_hash(pre.size(), pre.hash(), post.size(), post.hash());
+
+  PyGILState_Release(gilstate);
+  return has_frame_change ? std::optional<uint64_t>(hash) : std::nullopt;
 }
 
 void BPY_app_handlers_reset(const bool do_all)
@@ -366,7 +453,7 @@ static PyObject *choose_arguments(PyObject *func, PyObject *args_all, PyObject *
   if (!PyFunction_Check(func)) {
     return args_all;
   }
-  PyCodeObject *code = (PyCodeObject *)PyFunction_GetCode(func);
+  PyCodeObject *code = reinterpret_cast<PyCodeObject *>(PyFunction_GetCode(func));
   if (code->co_argcount == 1) {
     return args_single;
   }
@@ -379,16 +466,16 @@ void bpy_app_generic_callback(Main * /*main*/,
                               const int pointers_num,
                               void *arg)
 {
-  PyObject *cb_list = py_cb_array[POINTER_AS_INT(arg)];
-  if (PyList_GET_SIZE(cb_list) > 0) {
+  const int cb_index = POINTER_AS_INT(arg);
+  PyObject *cb_list = py_cb_array[cb_index];
+  /* NOTE: check without the GIL as an early exit since there are usually no handlers,
+   * acquiring it every time adds overhead. The size is read again once the GIL is held. */
+  if (PyList_GET_SIZE(cb_list) != 0) {
     const PyGILState_STATE gilstate = PyGILState_Ensure();
 
     const int num_arguments = 2;
     PyObject *args_all = PyTuple_New(num_arguments); /* save python creating each call */
     PyObject *args_single = PyTuple_New(1);
-    PyObject *func;
-    PyObject *ret;
-    Py_ssize_t pos;
 
     /* setup arguments */
     for (int i = 0; i < pointers_num; ++i) {
@@ -408,11 +495,12 @@ void bpy_app_generic_callback(Main * /*main*/,
     }
 
     /* Iterate the list and run the callbacks
-     * NOTE: don't store the list size since the scripts may remove themselves. */
-    for (pos = 0; pos < PyList_GET_SIZE(cb_list); pos++) {
-      func = PyList_GET_ITEM(cb_list, pos);
+     * NOTE: the list size is checked after each call since the scripts may remove themselves. */
+    Py_ssize_t cb_list_num = PyList_GET_SIZE(cb_list);
+    for (Py_ssize_t pos = 0; pos < cb_list_num; pos++) {
+      PyObject *func = PyList_GET_ITEM(cb_list, pos);
       PyObject *args = choose_arguments(func, args_all, args_single);
-      ret = PyObject_Call(func, args, nullptr);
+      PyObject *ret = PyObject_Call(func, args, nullptr);
       if (ret == nullptr) {
         /* Don't set last system variables because they might cause some
          * dangling pointers to external render engines (when exception
@@ -421,13 +509,39 @@ void bpy_app_generic_callback(Main * /*main*/,
          * is finished. */
 
         /* Note the handler called, the exception itself typically has the function name. */
-        PySys_WriteStderr("Error in bpy.app.handlers.%s[%d]:\n",
-                          app_cb_info_fields[POINTER_AS_INT(arg)].name,
-                          int(pos));
+        PySys_WriteStderr(
+            "Error in bpy.app.handlers.%s[%d]:\n", app_cb_info_fields[cb_index].name, int(pos));
         PyErr_PrintEx(0);
       }
       else {
         Py_DECREF(ret);
+      }
+
+      /* Only support removing itself, anything else is impractical to support.
+       * Furthermore it's bad practice and should not be needed.
+       *
+       * Script authors removing other handlers get undefined behavior (although it won't crash).
+       *
+       * NOTE: changes that keep the list size aren't detected, so a handler that removes itself
+       * and appends a handler skips the next handler, accept this limitation. */
+      const Py_ssize_t cb_list_num_next = PyList_GET_SIZE(cb_list);
+      if (cb_list_num != cb_list_num_next) [[unlikely]] {
+        if (cb_list_num_next + 1 == cb_list_num) {
+          /* When a later handler was removed, the handler is still at `pos`. */
+          if (!((pos < cb_list_num_next) && (PyList_GET_ITEM(cb_list, pos) == func))) {
+            pos--;
+          }
+        }
+        else if (cb_list_num_next < cb_list_num) {
+          /* Removed more than one. */
+          PySys_WriteStderr(
+              "Warning in bpy.app.handlers.%s[%d]:\n"
+              "Handlers must only ever remove themselves!\n",
+              app_cb_info_fields[cb_index].name,
+              int(pos));
+        }
+        /* Appending is supported. */
+        cb_list_num = cb_list_num_next;
       }
     }
 
@@ -437,3 +551,5 @@ void bpy_app_generic_callback(Main * /*main*/,
     PyGILState_Release(gilstate);
   }
 }
+
+}  // namespace blender

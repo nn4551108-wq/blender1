@@ -20,11 +20,100 @@ static std::string to_string_handle(uint64_t vk_handle)
   return ss.str();
 }
 
+const char *to_string(const shader::Type type)
+{
+  switch (type) {
+    case shader::Type::float_t:
+      return "float";
+    case shader::Type::float2_t:
+      return "vec2";
+    case shader::Type::float3_t:
+      return "vec3";
+    case shader::Type::float4_t:
+      return "vec4";
+    case shader::Type::float3x3_t:
+      return "mat3";
+    case shader::Type::float4x4_t:
+      return "mat4";
+    case shader::Type::uint_t:
+      return "uint";
+    case shader::Type::uint2_t:
+      return "uvec2";
+    case shader::Type::uint3_t:
+      return "uvec3";
+    case shader::Type::uint4_t:
+      return "uvec4";
+    case shader::Type::int_t:
+      return "int";
+    case shader::Type::int2_t:
+      return "ivec2";
+    case shader::Type::int3_t:
+      return "ivec3";
+    case shader::Type::int4_t:
+      return "ivec4";
+    case shader::Type::bool_t:
+      return "bool";
+    default:
+      return "unknown";
+  }
+}
+
+const char *to_string(VkResult result)
+{
+#define FORMAT_ERROR(X) \
+  case X: { \
+    return "" #X; \
+  }
+
+  switch (result) {
+    FORMAT_ERROR(VK_NOT_READY);
+    FORMAT_ERROR(VK_TIMEOUT);
+    FORMAT_ERROR(VK_EVENT_SET);
+    FORMAT_ERROR(VK_EVENT_RESET);
+    FORMAT_ERROR(VK_INCOMPLETE);
+    FORMAT_ERROR(VK_ERROR_OUT_OF_HOST_MEMORY);
+    FORMAT_ERROR(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+    FORMAT_ERROR(VK_ERROR_INITIALIZATION_FAILED);
+    FORMAT_ERROR(VK_ERROR_DEVICE_LOST);
+    FORMAT_ERROR(VK_ERROR_MEMORY_MAP_FAILED);
+    FORMAT_ERROR(VK_ERROR_LAYER_NOT_PRESENT);
+    FORMAT_ERROR(VK_ERROR_EXTENSION_NOT_PRESENT);
+    FORMAT_ERROR(VK_ERROR_FEATURE_NOT_PRESENT);
+    FORMAT_ERROR(VK_ERROR_INCOMPATIBLE_DRIVER);
+    FORMAT_ERROR(VK_ERROR_TOO_MANY_OBJECTS);
+    FORMAT_ERROR(VK_ERROR_FORMAT_NOT_SUPPORTED);
+    FORMAT_ERROR(VK_ERROR_FRAGMENTED_POOL);
+    FORMAT_ERROR(VK_ERROR_UNKNOWN);
+    FORMAT_ERROR(VK_ERROR_OUT_OF_POOL_MEMORY);
+    FORMAT_ERROR(VK_ERROR_INVALID_EXTERNAL_HANDLE);
+    FORMAT_ERROR(VK_ERROR_FRAGMENTATION);
+    FORMAT_ERROR(VK_ERROR_INVALID_OPAQUE_CAPTURE_ADDRESS);
+    FORMAT_ERROR(VK_ERROR_SURFACE_LOST_KHR);
+    FORMAT_ERROR(VK_ERROR_NATIVE_WINDOW_IN_USE_KHR);
+    FORMAT_ERROR(VK_SUBOPTIMAL_KHR);
+    FORMAT_ERROR(VK_ERROR_OUT_OF_DATE_KHR);
+    FORMAT_ERROR(VK_ERROR_INCOMPATIBLE_DISPLAY_KHR);
+    FORMAT_ERROR(VK_ERROR_VALIDATION_FAILED_EXT);
+    FORMAT_ERROR(VK_ERROR_INVALID_SHADER_NV);
+    FORMAT_ERROR(VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT);
+    FORMAT_ERROR(VK_ERROR_NOT_PERMITTED_EXT);
+    FORMAT_ERROR(VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT);
+    FORMAT_ERROR(VK_THREAD_IDLE_KHR);
+    FORMAT_ERROR(VK_THREAD_DONE_KHR);
+    FORMAT_ERROR(VK_OPERATION_DEFERRED_KHR);
+    FORMAT_ERROR(VK_OPERATION_NOT_DEFERRED_KHR);
+    FORMAT_ERROR(VK_PIPELINE_COMPILE_REQUIRED_EXT);
+    default:
+      return "Unknown Error";
+  }
+}
+
 std::string to_string(VkBuffer vk_handle)
 {
   return to_string_handle(uint64_t(vk_handle));
 }
 
+#if VK_USE_64_BIT_PTR_DEFINES == 1
 std::string to_string(VkImage vk_handle)
 {
   return to_string_handle(uint64_t(vk_handle));
@@ -59,6 +148,7 @@ std::string to_string(VkDescriptorSet vk_handle)
 {
   return to_string_handle(uint64_t(vk_handle));
 }
+#endif
 
 const char *to_string(const VkAttachmentLoadOp vk_attachment_load_op)
 {

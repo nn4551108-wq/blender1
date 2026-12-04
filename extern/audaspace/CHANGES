@@ -1,3 +1,43 @@
+Audaspace 1.10
+
+- Improved audio capture support with OpenAL adding the possibility to choose a device (thanks Yogeshgouda Patil)
+- More build fixes for Mac and SDL3 support (thanks Jonas Holzman)
+- Fixed cancellation of mixdown (thanks Kévin Dietrich)
+- Several more build and bug fixes (thanks Aras Pranckevicius and Ted Rodgers)
+
+Detailed list of changes:
+
+a69e6e0 Porting changes from Blender upstream.
+096cb28 Remove DefaultSampleRate and make values into constexpr.
+d6fbaa8 add 3 missing includes for gcc-17
+1eb0a9d Fix sound.data() crash on non-existing file
+21afb9a Fix AnimateableProperty::writeConstantRange resulting in garbage values when resampling
+437349a Bugfix: wrongly spaced animation updates.
+206f7a5 Upgrade SDL backend plugin from SDL2 to SDL3
+546b749 Mixdown, FileWriter: allow cancelation via callback
+f946ead Build: macOS: Fix deprecated enum float comparison warning in Audaspace
+b433cd9 Audaspace: Add OpenAL capture support (#68)
+
+Audaspace 1.9
+
+- New Echo effect (thanks AGoldenDragon)
+- Bugfix for Catmull-Rom spline interpolation
+- Build fixes for Mac (thanks Jonas Holzman)
+- Python API documentation for class constructors (thanks Andrej Zhilenkov)
+- CMake fixes (thanks Campbell Barton)
+- Sample rate type warnings (thanks Jacques Lucke and Ray Molenkamp)
+
+Detailed list of changes:
+
+e4a3d40 Porting fixes from blender
+3348de2 PyDoc: Add constructor docstrings to aud types
+7b04aa9 Build: macOS: Fix bitwise operation enum type warning in Audaspace
+a931d65 Bugfix: Catmull-Rom spline interpolation was wrong.
+1550e14 Fix AUD_Sound_Echo wrongly inside WITH_CONVOLUTION guard
+ddda09e Echo: change wet/dry behavior.
+31a59c4 Fixing Echo effect:
+c3d4ba9 Implemented a new Echo effect (#63)
+
 Audaspace 1.8
 
 - Time stretching and pitch scaling including animation and python API added (thanks Kacey La!).

@@ -19,17 +19,18 @@
 #include "DRW_render.hh"
 
 #include "BLI_listbase_wrapper.hh"
-#include "BLI_math_color.h"
-#include "BLI_math_matrix.h"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_matrix_c.hh"
 #include "BLI_math_matrix_types.hh"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_action.hh"
 #include "BKE_armature.hh"
 #include "BKE_deform.hh"
 #include "BKE_object.hh"
+#include "BKE_pose.hh"
 
 #include "DEG_depsgraph_query.hh"
 
@@ -49,6 +50,8 @@
 
 #include "draw_cache_impl.hh"
 
+namespace blender {
+
 #define PT_DEFAULT_RAD 0.05f /* radius of the point batch. */
 
 using namespace blender::draw::overlay;
@@ -62,6 +65,7 @@ class UnifiedBonePtr {
     EditBone *eBone_;
     bPoseChannel *pchan_;
   };
+  Bone *bone_;       /* Only set when pchan_ is set. */
   bool is_editbone_; /* Discriminator for the above union. */
 
  public:
@@ -69,7 +73,9 @@ class UnifiedBonePtr {
   ~UnifiedBonePtr() {}
 
   UnifiedBonePtr(EditBone *eBone) : eBone_(eBone), is_editbone_(true) {}
-  UnifiedBonePtr(bPoseChannel *pchan) : pchan_(pchan), is_editbone_(false) {}
+  UnifiedBonePtr(bPoseChannel *pchan, Bone *bone) : pchan_(pchan), bone_(bone), is_editbone_(false)
+  {
+  }
 
   const char *name() const
   {
@@ -106,6 +112,35 @@ class UnifiedBonePtr {
     return pchan_;
   }
 
+  const Bone *posebone_bone() const
+  {
+    BLI_assert_msg(!is_editbone_,
+                   "bPoseChannel's armature Bone* only set when "
+                   "UnifiedBonePtr contains a pose channel");
+    return bone_;
+  }
+  Bone *posebone_bone()
+  {
+    BLI_assert_msg(!is_editbone_,
+                   "bPoseChannel's armature Bone* only set when "
+                   "UnifiedBonePtr contains a pose channel");
+    return bone_;
+  }
+  bke::PChanBone as_pchanbone()
+  {
+    BLI_assert_msg(!is_editbone_,
+                   "bPoseChannel's armature Bone* only set when "
+                   "UnifiedBonePtr contains a pose channel");
+    return {pchan_, bone_};
+  }
+  bke::PChanBoneConst as_pchanbone() const
+  {
+    BLI_assert_msg(!is_editbone_,
+                   "bPoseChannel's armature Bone* only set when "
+                   "UnifiedBonePtr contains a pose channel");
+    return {pchan_, bone_};
+  }
+
   bool is_editbone() const
   {
     return is_editbone_;
@@ -132,7 +167,7 @@ class UnifiedBonePtr {
       return static_cast<eBone_Flag>(eBone_->flag);
     }
     /* Making sure the select flag is set correctly since it moved to the pose channel. */
-    eBone_Flag flag = static_cast<eBone_Flag>(pchan_->bone->flag);
+    eBone_Flag flag = static_cast<eBone_Flag>(bone_->flag);
     if (pchan_->flag & POSE_SELECTED) {
       flag |= BONE_SELECTED;
     }
@@ -150,7 +185,7 @@ class UnifiedBonePtr {
 
   bool has_parent() const
   {
-    return is_editbone_ ? eBone_->parent != nullptr : pchan_->bone->parent != nullptr;
+    return is_editbone_ ? eBone_->parent != nullptr : bone_->parent != nullptr;
   }
 
   using f44 = float[4][4];
@@ -177,15 +212,15 @@ class UnifiedBonePtr {
    * reason that these are returned as references. I'll leave refactoring that for another time. */
   const float &rad_head() const
   {
-    return is_editbone_ ? eBone_->rad_head : pchan_->bone->rad_head;
+    return is_editbone_ ? eBone_->rad_head : bone_->rad_head;
   }
 
   const float &rad_tail() const
   {
-    return is_editbone_ ? eBone_->rad_tail : pchan_->bone->rad_tail;
+    return is_editbone_ ? eBone_->rad_tail : bone_->rad_tail;
   }
 
-  const blender::animrig::BoneColor &effective_bonecolor() const
+  const animrig::BoneColor &effective_bonecolor() const
   {
     if (is_editbone_) {
       return eBone_->color.wrap();
@@ -194,7 +229,7 @@ class UnifiedBonePtr {
     if (pchan_->color.palette_index == 0) {
       /* If the pchan has the 'default' color, treat it as a signal to use the underlying bone
        * color. */
-      return pchan_->bone->color.wrap();
+      return bone_->color.wrap();
     }
     return pchan_->color.wrap();
   }
@@ -221,10 +256,10 @@ static void drw_shgroup_bone_stick(const Armatures::DrawContext *ctx,
 
   ctx->bone_buf->stick_buf.append({head,
                                    tail,
-                                   *(float4 *)col_wire,
-                                   *(float4 *)col_bone,
-                                   *(float4 *)col_head,
-                                   *(float4 *)col_tail},
+                                   *reinterpret_cast<float4 *>(const_cast<float *>(col_wire)),
+                                   *reinterpret_cast<float4 *>(const_cast<float *>(col_bone)),
+                                   *reinterpret_cast<float4 *>(const_cast<float *>(col_head)),
+                                   *reinterpret_cast<float4 *>(const_cast<float *>(col_tail))},
                                   sel_id);
 }
 
@@ -252,9 +287,10 @@ static void drw_shgroup_bone_envelope_distance(const Armatures::DrawContext *ctx
     tail_sph[3] = *radius_tail * obscale;
     tail_sph[3] += *distance * obscale;
     /* TODO(fclem): Cleanup these casts when Overlay Next is shipped. */
-    ctx->bone_buf->envelope_distance_buf.append(
-        {*(float4 *)head_sph, *(float4 *)tail_sph, *(float3 *)xaxis},
-        draw::select::SelectMap::select_invalid_id());
+    ctx->bone_buf->envelope_distance_buf.append({*reinterpret_cast<float4 *>(head_sph),
+                                                 *reinterpret_cast<float4 *>(tail_sph),
+                                                 *reinterpret_cast<float3 *>(xaxis)},
+                                                draw::select::SelectMap::select_invalid_id());
   }
 }
 
@@ -317,16 +353,20 @@ static void drw_shgroup_bone_envelope(const Armatures::DrawContext *ctx,
 
       if (ctx->is_filled) {
         /* TODO(fclem): Cleanup these casts when Overlay Next is shipped. */
-        ctx->bone_buf->envelope_fill_buf.append({*(float4 *)head_sph,
-                                                 *(float4 *)tail_sph,
-                                                 *(float3 *)bone_col,
-                                                 *(float3 *)hint_col,
-                                                 *(float3 *)xaxis},
-                                                sel_id);
+        ctx->bone_buf->envelope_fill_buf.append(
+            {*reinterpret_cast<float4 *>(head_sph),
+             *reinterpret_cast<float4 *>(tail_sph),
+             *reinterpret_cast<float3 *>(const_cast<float *>(bone_col)),
+             *reinterpret_cast<float3 *>(const_cast<float *>(hint_col)),
+             *reinterpret_cast<float3 *>(xaxis)},
+            sel_id);
       }
       if (outline_col[3] > 0.0f) {
         ctx->bone_buf->envelope_outline_buf.append(
-            {*(float4 *)head_sph, *(float4 *)tail_sph, *(float4 *)outline_col, *(float3 *)xaxis},
+            {*reinterpret_cast<float4 *>(head_sph),
+             *reinterpret_cast<float4 *>(tail_sph),
+             *reinterpret_cast<float4 *>(const_cast<float *>(outline_col)),
+             *reinterpret_cast<float3 *>(xaxis)},
             sel_id);
       }
     }
@@ -366,9 +406,9 @@ static void drw_shgroup_bone_custom_solid_mesh(const Armatures::DrawContext *ctx
    * to assure batch cache is valid. */
   DRW_mesh_batch_cache_validate(mesh);
 
-  blender::gpu::Batch *surf = DRW_mesh_batch_cache_get_surface(mesh);
-  blender::gpu::Batch *edges = DRW_mesh_batch_cache_get_edge_detection(mesh, nullptr);
-  blender::gpu::Batch *loose_edges = DRW_mesh_batch_cache_get_loose_edges(mesh);
+  draw::Batch *surf = DRW_mesh_batch_cache_get_surface(mesh);
+  draw::Batch *edges = DRW_mesh_batch_cache_get_edge_detection(mesh, nullptr);
+  draw::Batch *loose_edges = DRW_mesh_batch_cache_get_loose_edges(mesh);
   draw::overlay::BoneInstanceData inst_data;
 
   if (surf || edges || loose_edges) {
@@ -411,7 +451,7 @@ static void drw_shgroup_bone_custom_mesh_wire(const Armatures::DrawContext *ctx,
    * to assure batch cache is valid. */
   DRW_mesh_batch_cache_validate(mesh);
 
-  blender::gpu::Batch *geom = DRW_mesh_batch_cache_get_all_edges(mesh);
+  draw::Batch *geom = DRW_mesh_batch_cache_get_all_edges(mesh);
   if (geom) {
     draw::overlay::BoneInstanceData inst_data;
     inst_data.mat44 = ctx->ob->object_to_world() * float4x4(bone_mat);
@@ -440,7 +480,7 @@ static void drw_shgroup_custom_bone_curve(const Armatures::DrawContext *ctx,
 
   /* This only handles curves without any surface. The other curve types should have been converted
    * to meshes and rendered in the mesh drawing function. */
-  blender::gpu::Batch *loose_edges = nullptr;
+  draw::Batch *loose_edges = nullptr;
   if (custom->type == OB_FONT) {
     loose_edges = DRW_cache_text_edge_wire_get(custom);
   }
@@ -534,7 +574,7 @@ static void drw_shgroup_bone_custom_empty(const Armatures::DrawContext *ctx,
 {
   using namespace blender::draw;
 
-  gpu::Batch *geom = nullptr;
+  draw::Batch *geom = nullptr;
   switch (custom->empty_drawtype) {
     case OB_PLAINAXES:
       geom = ctx->res->shapes.plain_axes.get();
@@ -673,7 +713,7 @@ static void set_ctx_bcolor(Armatures::DrawContext *ctx, const UnifiedBonePtr bon
     return;
   }
 
-  const blender::animrig::BoneColor &bone_color = bone.effective_bonecolor();
+  const animrig::BoneColor &bone_color = bone.effective_bonecolor();
   ctx->bcolor = bone_color.effective_color();
 }
 
@@ -932,18 +972,18 @@ static const float *get_bone_hint_color(const Armatures::DrawContext *ctx,
 /** \name Helper Utils
  * \{ */
 
-static void pchan_draw_data_init(bPoseChannel *pchan)
+static void pchan_draw_data_init(bPoseChannel *pchan, Bone &bone)
 {
   if (pchan->draw_data != nullptr) {
-    if (pchan->draw_data->bbone_matrix_len != pchan->bone->segments) {
-      MEM_SAFE_FREE(pchan->draw_data);
+    if (pchan->draw_data->bbone_matrix_len != bone.segments) {
+      MEM_SAFE_DELETE(pchan->draw_data);
     }
   }
 
   if (pchan->draw_data == nullptr) {
     pchan->draw_data = static_cast<bPoseChannelDrawData *>(
-        MEM_mallocN(sizeof(*pchan->draw_data) + sizeof(Mat4) * pchan->bone->segments, __func__));
-    pchan->draw_data->bbone_matrix_len = pchan->bone->segments;
+        MEM_new_uninitialized(sizeof(*pchan->draw_data) + sizeof(Mat4) * bone.segments, __func__));
+    pchan->draw_data->bbone_matrix_len = bone.segments;
   }
 }
 
@@ -960,8 +1000,9 @@ static void draw_bone_update_disp_matrix_default(UnifiedBonePtr bone)
    * This would refresh armature without invalidating the draw cache */
   if (bone.is_posebone()) {
     bPoseChannel *pchan = bone.as_posebone();
+    Bone *pchan_bone = bone.posebone_bone();
     bone_mat = pchan->pose_mat;
-    copy_v3_fl(bone_scale, pchan->bone->length);
+    copy_v3_fl(bone_scale, pchan_bone->length);
   }
   else {
     EditBone *eBone = bone.as_editbone();
@@ -992,7 +1033,8 @@ static void draw_bone_update_disp_matrix_custom_shape(UnifiedBonePtr bone)
   /* TODO: This should be moved to depsgraph or armature refresh
    * and not be tied to the draw pass creation.
    * This would refresh armature without invalidating the draw cache. */
-  mul_v3_v3fl(bone_scale, pchan->custom_scale_xyz, PCHAN_CUSTOM_BONE_LENGTH(pchan));
+  const bke::PChanBoneConst pchanbone{pchan, bone.posebone_bone()};
+  mul_v3_v3fl(bone_scale, pchan->custom_scale_xyz, PCHAN_CUSTOM_BONE_LENGTH(pchanbone));
   bone_mat = pchan->custom_tx ? pchan->custom_tx->pose_mat : pchan->pose_mat;
   disp_mat = bone.disp_mat();
   disp_tail_mat = pchan->disp_tail_mat;
@@ -1013,13 +1055,13 @@ static void draw_bone_update_disp_matrix_custom_shape(UnifiedBonePtr bone)
 /* compute connected child pointer for B-Bone drawing */
 static void edbo_compute_bbone_child(bArmature *arm)
 {
-  LISTBASE_FOREACH (EditBone *, eBone, arm->edbo) {
-    eBone->bbone_child = nullptr;
+  for (EditBone &eBone : *arm->edbo) {
+    eBone.bbone_child = nullptr;
   }
 
-  LISTBASE_FOREACH (EditBone *, eBone, arm->edbo) {
-    if (eBone->parent && (eBone->flag & BONE_CONNECTED)) {
-      eBone->parent->bbone_child = eBone;
+  for (EditBone &eBone : *arm->edbo) {
+    if (eBone.parent && (eBone.flag & BONE_CONNECTED)) {
+      eBone.parent->bbone_child = &eBone;
     }
   }
 }
@@ -1141,7 +1183,7 @@ static void ebone_spline_preview(EditBone *ebone, const float result_array[MAX_B
 }
 
 /* This function is used for both B-Bone and Wire matrix updates. */
-static void draw_bone_update_disp_matrix_bbone(UnifiedBonePtr bone)
+static void draw_bone_update_disp_matrix_bbone(UnifiedBonePtr bone, bArmature &armature)
 {
   float s[4][4], ebmat[4][4];
   float length, xwidth, zwidth;
@@ -1153,11 +1195,12 @@ static void draw_bone_update_disp_matrix_bbone(UnifiedBonePtr bone)
    * This would refresh armature without invalidating the draw cache. */
   if (bone.is_posebone()) {
     bPoseChannel *pchan = bone.as_posebone();
-    length = pchan->bone->length;
-    xwidth = pchan->bone->xwidth;
-    zwidth = pchan->bone->zwidth;
+    const Bone *pchan_bone = bone.posebone_bone();
+    length = pchan_bone->length;
+    xwidth = pchan_bone->xwidth;
+    zwidth = pchan_bone->zwidth;
     bone_mat = pchan->pose_mat;
-    bbone_segments = pchan->bone->segments;
+    bbone_segments = pchan_bone->segments;
   }
   else {
     EditBone *eBone = bone.as_editbone();
@@ -1179,9 +1222,9 @@ static void draw_bone_update_disp_matrix_bbone(UnifiedBonePtr bone)
    * matrix for the box, that we cannot use to draw end points & co. */
   if (bone.is_posebone()) {
     bPoseChannel *pchan = bone.as_posebone();
-    Mat4 *bbones_mat = (Mat4 *)pchan->draw_data->bbone_matrix;
+    Mat4 *bbones_mat = reinterpret_cast<Mat4 *>(pchan->draw_data->bbone_matrix);
     if (bbone_segments > 1) {
-      BKE_pchan_bbone_spline_setup(pchan, false, false, bbones_mat);
+      BKE_pchan_bbone_spline_setup(bone.as_pchanbone(), armature, false, false, bbones_mat);
 
       for (int i = bbone_segments; i--; bbones_mat++) {
         mul_m4_m4m4(bbones_mat->mat, bbones_mat->mat, s);
@@ -1227,10 +1270,11 @@ static void draw_axes(const Armatures::DrawContext *ctx,
 
   if (bone.is_posebone() && bone.as_posebone()->custom && !(arm.flag & ARM_NO_CUSTOM)) {
     const bPoseChannel *pchan = bone.as_posebone();
+    const Bone *pchan_bone = bone.posebone_bone();
     /* Special case: Custom bones can have different scale than the bone.
      * Recompute display matrix without the custom scaling applied. (#65640). */
     float axis_mat[4][4];
-    float length = pchan->bone->length;
+    float length = pchan_bone->length;
     copy_m4_m4(axis_mat, pchan->custom_tx ? pchan->custom_tx->pose_mat : pchan->pose_mat);
     const float3 length_vec = {length, length, length};
     rescale_m4(axis_mat, length_vec);
@@ -1282,10 +1326,10 @@ static void draw_points(const Armatures::DrawContext *ctx,
   }
 
   const float *hint_color_shade_root = (ctx->const_color) ?
-                                           (const float *)theme.colors.bone_solid :
+                                           static_cast<const float *>(theme.colors.bone_solid) :
                                            col_wire_root;
   const float *hint_color_shade_tail = (ctx->const_color) ?
-                                           (const float *)theme.colors.bone_solid :
+                                           static_cast<const float *>(theme.colors.bone_solid) :
                                            col_wire_tail;
   bone_hint_color_shade(col_hint_root, hint_color_shade_root);
   bone_hint_color_shade(col_hint_tail, hint_color_shade_tail);
@@ -1468,11 +1512,13 @@ static void bone_draw_b_bone(const Armatures::DrawContext *ctx,
    * This would require a deeper refactor. */
   Span<Mat4> bbone_matrices;
   if (bone.is_posebone()) {
-    bbone_matrices = {(Mat4 *)bone.as_posebone()->draw_data->bbone_matrix,
-                      bone.as_posebone()->bone->segments};
+    bbone_matrices = {reinterpret_cast<Mat4 *>(bone.as_posebone()->draw_data->bbone_matrix),
+                      bone.posebone_bone()->segments};
   }
   else {
-    bbone_matrices = {(Mat4 *)bone.as_editbone()->disp_bbone_mat, bone.as_editbone()->segments};
+    bbone_matrices = {
+        reinterpret_cast<Mat4 *>(const_cast<float (*)[4][4]>(bone.as_editbone()->disp_bbone_mat)),
+        bone.as_editbone()->segments};
   }
 
   auto sel_id = ctx->res->select_id(*ctx->ob_ref, select_id | BONESEL_BONE);
@@ -1512,10 +1558,12 @@ static void bone_draw_envelope(const Armatures::DrawContext *ctx,
   }
   else {
     const bPoseChannel *pchan = bone.as_posebone();
-    rad_tail = &pchan->bone->rad_tail;
-    distance = &pchan->bone->dist;
-    rad_head = (pchan->parent && (boneflag & BONE_CONNECTED)) ? &pchan->parent->bone->rad_tail :
-                                                                &pchan->bone->rad_head;
+    const Bone *pchan_bone = bone.posebone_bone();
+    rad_tail = &pchan_bone->rad_tail;
+    distance = &pchan_bone->dist;
+    rad_head = (pchan->parent && (boneflag & BONE_CONNECTED)) ?
+                   &pchan->parent->bone_get(*ctx->armature)->rad_tail :
+                   &pchan_bone->rad_head;
   }
 
   if ((select_id == -1) && (boneflag & BONE_NO_DEFORM) == 0 &&
@@ -1553,11 +1601,13 @@ static void bone_draw_wire(const Armatures::DrawContext *ctx,
    * This would require a deeper refactor. */
   Span<Mat4> bbone_matrices;
   if (bone.is_posebone()) {
-    bbone_matrices = {(Mat4 *)bone.as_posebone()->draw_data->bbone_matrix,
-                      bone.as_posebone()->bone->segments};
+    bbone_matrices = {reinterpret_cast<Mat4 *>(bone.as_posebone()->draw_data->bbone_matrix),
+                      bone.posebone_bone()->segments};
   }
   else {
-    bbone_matrices = {(Mat4 *)bone.as_editbone()->disp_bbone_mat, bone.as_editbone()->segments};
+    bbone_matrices = {
+        reinterpret_cast<Mat4 *>(const_cast<float (*)[4][4]>(bone.as_editbone()->disp_bbone_mat)),
+        bone.as_editbone()->segments};
   }
 
   for (const Mat4 &in_bone_mat : bbone_matrices) {
@@ -1636,9 +1686,10 @@ static void draw_bone_degrees_of_freedom(const Armatures::DrawContext *ctx,
     mul_m4_m4m4(posetrans, posetrans, tmp);
   }
   /* ... but its own rest-space. */
-  mul_m4_m4m3(posetrans, posetrans, pchan->bone->bone_mat);
+  const Bone *bone = pchan->bone_get(*ctx->armature);
+  mul_m4_m4m3(posetrans, posetrans, bone->bone_mat);
 
-  float scale = pchan->bone->length * pchan->scale[1];
+  const float scale = bone->length * pchan->scale[1];
   scale_m4_fl(tmp, scale);
   tmp[1][1] = -tmp[1][1];
   mul_m4_m4m4(posetrans, posetrans, tmp);
@@ -1711,14 +1762,14 @@ static void pchan_draw_ik_lines(const Armatures::DrawContext *ctx,
   const float *line_start = nullptr, *line_end = nullptr;
   const ePchan_ConstFlag constflag = ePchan_ConstFlag(pchan->constflag);
 
-  LISTBASE_FOREACH (bConstraint *, con, &pchan->constraints) {
-    if (con->enforce == 0.0f) {
+  for (bConstraint &con : pchan->constraints) {
+    if (con.enforce == 0.0f) {
       continue;
     }
 
-    switch (con->type) {
+    switch (con.type) {
       case CONSTRAINT_TYPE_KINEMATIC: {
-        bKinematicConstraint *data = (bKinematicConstraint *)con->data;
+        bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con.data);
         int segcount = 0;
 
         /* if only_temp, only draw if it is a temporary ik-chain */
@@ -1752,7 +1803,7 @@ static void pchan_draw_ik_lines(const Armatures::DrawContext *ctx,
         break;
       }
       case CONSTRAINT_TYPE_SPLINEIK: {
-        bSplineIKConstraint *data = (bSplineIKConstraint *)con->data;
+        bSplineIKConstraint *data = static_cast<bSplineIKConstraint *>(con.data);
         int segcount = 0;
 
         /* don't draw if only_temp, as Spline IK chains cannot be temporary */
@@ -1766,9 +1817,9 @@ static void pchan_draw_ik_lines(const Armatures::DrawContext *ctx,
         /* Find the chain's root */
         while (parchan->parent) {
           segcount++;
-          /* FIXME: revise the breaking conditions */
-          if (segcount == data->chainlen || segcount > 255) {
-            break; /* 255 is weak */
+
+          if (segcount == data->chainlen) {
+            break;
           }
           parchan = parchan->parent;
         }
@@ -1779,6 +1830,8 @@ static void pchan_draw_ik_lines(const Armatures::DrawContext *ctx,
         }
         break;
       }
+      default:
+        break;
     }
   }
 }
@@ -1871,13 +1924,14 @@ static void draw_bone_name(const Armatures::DrawContext *ctx, const UnifiedBoneP
 
 static void bone_draw_update_display_matrix(const eArmature_Drawtype drawtype,
                                             const bool use_custom_shape,
-                                            UnifiedBonePtr bone)
+                                            UnifiedBonePtr bone,
+                                            bArmature &armature)
 {
   if (use_custom_shape) {
     draw_bone_update_disp_matrix_custom_shape(bone);
   }
   else if (ELEM(drawtype, ARM_DRAW_TYPE_B_BONE, ARM_DRAW_TYPE_WIRE)) {
-    draw_bone_update_disp_matrix_bbone(bone);
+    draw_bone_update_disp_matrix_bbone(bone, armature);
   }
   else {
     draw_bone_update_disp_matrix_default(bone);
@@ -1903,13 +1957,13 @@ void Armatures::draw_armature_edit(Armatures::DrawContext *ctx)
 
   const eArmature_Drawtype arm_drawtype = eArmature_Drawtype(arm.drawtype);
 
-  for (eBone = static_cast<EditBone *>(arm.edbo->first),
+  for (eBone = arm.edbo->first(),
       /* Note: Selection Next handles the object id merging later. */
        index = ctx->bone_buf ? 0x0 : ob_orig->runtime->select_id;
        eBone;
        eBone = eBone->next, index += 0x10000)
   {
-    if (!blender::animrig::bone_is_visible(&arm, eBone)) {
+    if (!animrig::bone_is_visible(&arm, eBone)) {
       continue;
     }
 
@@ -1917,7 +1971,7 @@ void Armatures::draw_armature_edit(Armatures::DrawContext *ctx)
 
     /* catch exception for bone with hidden parent */
     eBone_Flag boneflag = eBone_Flag(eBone->flag);
-    if ((eBone->parent) && !blender::animrig::bone_is_visible(&arm, eBone->parent)) {
+    if ((eBone->parent) && !animrig::bone_is_visible(&arm, eBone->parent)) {
       boneflag &= ~BONE_CONNECTED;
     }
 
@@ -1940,7 +1994,7 @@ void Armatures::draw_armature_edit(Armatures::DrawContext *ctx)
     const eArmature_Drawtype drawtype = eBone->drawtype == ARM_DRAW_TYPE_ARMATURE_DEFINED ?
                                             arm_drawtype :
                                             eArmature_Drawtype(eBone->drawtype);
-    bone_draw_update_display_matrix(drawtype, false, bone);
+    bone_draw_update_display_matrix(drawtype, false, bone, arm);
     bone_draw(drawtype, false, ctx, bone, boneflag, select_id);
 
     if (!is_select) {
@@ -2009,12 +2063,12 @@ void Armatures::draw_armature_pose(Armatures::DrawContext *ctx)
     draw_locked_weights = true;
 
     for (bPoseChannel *pchan : ListBaseWrapper<bPoseChannel>(ob->pose->chanbase)) {
-      pchan->bone->flag &= ~BONE_DRAW_LOCKED_WEIGHT;
+      pchan->bone_get(arm)->flag &= ~BONE_DRAW_LOCKED_WEIGHT;
     }
 
     const Object *obact_orig = DEG_get_original(draw_ctx->obact);
 
-    const ListBase *defbase = BKE_object_defgroup_list(obact_orig);
+    const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(obact_orig);
     for (const bDeformGroup *dg : ConstListBaseWrapper<bDeformGroup>(defbase)) {
       if ((dg->flag & DG_LOCK_WEIGHT) == 0) {
         continue;
@@ -2025,36 +2079,38 @@ void Armatures::draw_armature_pose(Armatures::DrawContext *ctx)
         continue;
       }
 
-      pchan->bone->flag |= BONE_DRAW_LOCKED_WEIGHT;
+      pchan->bone_get(arm)->flag |= BONE_DRAW_LOCKED_WEIGHT;
     }
   }
 
   const eArmature_Drawtype arm_drawtype = eArmature_Drawtype(arm.drawtype);
 
-  for (bPoseChannel *pchan = static_cast<bPoseChannel *>(ob->pose->chanbase.first); pchan;
+  for (bPoseChannel *pchan = ob->pose->chanbase.first(); pchan;
        pchan = pchan->next, index += 0x10000)
   {
-    if (!blender::animrig::bone_is_visible(&arm, pchan)) {
+    if (!animrig::bone_is_visible(&arm, {pchan, pchan->bone_get(*ob)})) {
       continue;
     }
 
-    Bone *bone = pchan->bone;
-    const bool draw_dofs = !is_pose_select && ctx->show_relations &&
+    Bone *bone = pchan->bone_get(arm);
+    const bool draw_dofs = !is_pose_select && ctx->do_relations &&
                            (ctx->draw_mode == ARM_DRAW_MODE_POSE) &&
                            (pchan->flag & POSE_SELECTED) &&
                            ((ob->base_flag & BASE_FROM_DUPLI) == 0) &&
                            (pchan->ikflag & (BONE_IK_XLIMIT | BONE_IK_ZLIMIT));
     const int select_id = is_pose_select ? index : uint(-1);
 
-    pchan_draw_data_init(pchan);
+    pchan_draw_data_init(pchan, *bone);
 
-    UnifiedBonePtr bone_ptr = pchan;
+    UnifiedBonePtr bone_ptr(pchan, bone);
     if (!ctx->const_color) {
       set_ctx_bcolor(ctx, bone_ptr);
     }
 
     eBone_Flag boneflag = bone_ptr.flag();
-    if (pchan->parent && !blender::animrig::bone_is_visible(&arm, pchan->parent)) {
+    if (pchan->parent &&
+        !animrig::bone_is_visible(&arm, {pchan->parent, pchan->parent->bone_get(*ob)}))
+    {
       /* Avoid drawing connection line to hidden parent. */
       boneflag &= ~BONE_CONNECTED;
     }
@@ -2074,7 +2130,7 @@ void Armatures::draw_armature_pose(Armatures::DrawContext *ctx)
     const eArmature_Drawtype drawtype = bone->drawtype == ARM_DRAW_TYPE_ARMATURE_DEFINED ?
                                             arm_drawtype :
                                             eArmature_Drawtype(bone->drawtype);
-    bone_draw_update_display_matrix(drawtype, use_custom_shape, bone_ptr);
+    bone_draw_update_display_matrix(drawtype, use_custom_shape, bone_ptr, arm);
     bone_draw(drawtype, use_custom_shape, ctx, bone_ptr, boneflag, select_id);
 
     /* Below this point nothing is used for selection queries. */
@@ -2095,3 +2151,5 @@ void Armatures::draw_armature_pose(Armatures::DrawContext *ctx)
 }
 
 /** \} */
+
+}  // namespace blender

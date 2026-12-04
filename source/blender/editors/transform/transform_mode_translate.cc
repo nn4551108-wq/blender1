@@ -10,11 +10,12 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_matrix.h"
 #include "BLI_math_matrix.hh"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_string_utils.hh"
 #include "BLI_task.hh"
 
 #include "BKE_image.hh"
@@ -29,6 +30,7 @@
 #include "UI_view2d.hh"
 
 #include "transform.hh"
+#include "transform_constraints.hh"
 #include "transform_convert.hh"
 #include "transform_mode.hh"
 #include "transform_snap.hh"
@@ -158,19 +160,13 @@ static void transdata_elem_translate(const TransInfo *t,
 /** \name Transform (Translation) Header
  * \{ */
 
-static void translate_dist_to_str(char *r_str,
-                                  const int r_str_maxncpy,
+static void translate_dist_to_str(MutableCStr r_str,
                                   const float val,
-                                  const UnitSettings *unit)
+                                  const UnitSettings &unit,
+                                  const bool high_precision)
 {
-  if (unit && (unit->system != USER_UNIT_NONE)) {
-    BKE_unit_value_as_string_scaled(r_str, r_str_maxncpy, val, -4, B_UNIT_LENGTH, *unit, false);
-  }
-  else {
-    /* Check range to prevent string buffer overflow. */
-    BLI_snprintf_utf8(
-        r_str, r_str_maxncpy, IN_RANGE_INCL(val, -1e10f, 1e10f) ? "%.4f" : "%.4e", val);
-  }
+  const int precision = high_precision ? 6 : 4;
+  BKE_unit_value_as_string_scaled(r_str, val, precision * -1, B_UNIT_LENGTH, unit, false, true);
 }
 
 static void headerTranslation(TransInfo *t, const float vec[3], char str[UI_MAX_DRAW_STR])
@@ -180,9 +176,9 @@ static void headerTranslation(TransInfo *t, const float vec[3], char str[UI_MAX_
   char dist_str[NUM_STR_REP_LEN];
   float dist;
 
-  const UnitSettings *unit = nullptr;
-  if (!(t->flag & T_2D_EDIT)) {
-    unit = &t->scene->unit;
+  UnitSettings unit = t->scene->unit;
+  if ((t->flag & T_2D_EDIT)) {
+    unit.system = USER_UNIT_NONE;
   }
 
   if (hasNumInput(&t->num)) {
@@ -226,15 +222,18 @@ static void headerTranslation(TransInfo *t, const float vec[3], char str[UI_MAX_
     dist = len_v3(dvec);
 
     for (int i = 0; i < 3; i++) {
-      translate_dist_to_str(dvec_str[i], sizeof(dvec_str[i]), dvec[i], unit);
+      char temp_vec_str[NUM_STR_REP_LEN];
+
+      translate_dist_to_str(temp_vec_str, dvec[i], unit, t->modifiers & MOD_PRECISION);
+      STRNCPY_UTF8(dvec_str[i], BLI_string_pad_number_sign(temp_vec_str).c_str());
     }
   }
 
-  translate_dist_to_str(dist_str, sizeof(dist_str), dist, unit);
+  translate_dist_to_str(dist_str, dist, unit, t->modifiers & MOD_PRECISION);
 
   if (t->flag & T_PROP_EDIT_ALL) {
     char prop_str[NUM_STR_REP_LEN];
-    translate_dist_to_str(prop_str, sizeof(prop_str), t->prop_size, unit);
+    translate_dist_to_str(prop_str, t->prop_size, unit, t->modifiers & MOD_PRECISION);
 
     ofs += BLI_snprintf_utf8_rlen(str + ofs,
                                   UI_MAX_DRAW_STR - ofs,
@@ -282,7 +281,7 @@ static void headerTranslation(TransInfo *t, const float vec[3], char str[UI_MAX_
   }
   else {
     if (t->spacetype == SPACE_NODE) {
-      SpaceNode *snode = (SpaceNode *)t->area->spacedata.first;
+      SpaceNode *snode = t->area->spacedata.first_as<SpaceNode>();
       if (U.uiflag & USER_NODE_AUTO_OFFSET) {
         const char *str_dir = (snode->insert_ofs_dir == SNODE_INSERTOFS_DIR_RIGHT) ?
                                   IFACE_("right") :
@@ -457,7 +456,7 @@ static bool clip_uv_transform_translation(TransInfo *t, float vec[2])
   float base_offset[2] = {0.0f, 0.0f};
 
   /* If tiled image then constrain to correct/closest UDIM tile, else 0-1 UV space. */
-  const SpaceImage *sima = static_cast<const SpaceImage *>(t->area->spacedata.first);
+  const SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
   BKE_image_find_nearest_tile_with_offset(sima->image, t->center_global, base_offset);
 
   float min[2], max[2];
@@ -502,17 +501,7 @@ static void applyTranslation(TransInfo *t)
   }
   else if (applyNumInput(&t->num, global_dir)) {
     if (t->con.mode & CON_APPLY) {
-      if (t->con.mode & CON_AXIS0) {
-        mul_v3_v3fl(global_dir, t->spacemtx[0], global_dir[0]);
-      }
-      else if (t->con.mode & CON_AXIS1) {
-        mul_v3_v3fl(global_dir, t->spacemtx[1], global_dir[0]);
-      }
-      else if (t->con.mode & CON_AXIS2) {
-        mul_v3_v3fl(global_dir, t->spacemtx[2], global_dir[0]);
-      }
-    }
-    else {
+      constraintNumInput(t, global_dir);
       mul_v3_m3v3(global_dir, t->spacemtx, global_dir);
     }
     if (t->flag & T_2D_EDIT) {
@@ -597,10 +586,13 @@ static void initTranslation(TransInfo *t, wmOperator * /*op*/)
 
   float3 aspect = t->aspect;
   /* Custom aspect for fcurve. */
-  if (t->spacetype == SPACE_GRAPH) {
+  if ((t->spacetype == SPACE_GRAPH) && (t->region != nullptr)) {
     View2D *v2d = &t->region->v2d;
     Scene *scene = t->scene;
-    aspect[0] = ui::view2d_grid_resolution_x__frames_or_seconds(v2d, scene);
+    SpaceGraph *sipo = t->area->spacedata.first_as<SpaceGraph>();
+    const bool display_seconds = (sipo->mode == SIPO_MODE_ANIMATION) &&
+                                 (sipo->flag & SIPO_DRAWTIME);
+    aspect[0] = ui::view2d_grid_resolution_x(v2d, scene, display_seconds);
     aspect[1] = ui::view2d_grid_resolution_y__values(v2d, 10);
   }
 
@@ -625,8 +617,7 @@ static void initTranslation(TransInfo *t, wmOperator * /*op*/)
   transform_mode_default_modal_orientation_set(
       t, (t->options & CTX_CAMERA) ? V3D_ORIENT_VIEW : V3D_ORIENT_GLOBAL);
 
-  TranslateCustomData *custom_data = static_cast<TranslateCustomData *>(
-      MEM_callocN(sizeof(*custom_data), __func__));
+  TranslateCustomData *custom_data = MEM_new_zeroed<TranslateCustomData>(__func__);
   custom_data->prev.rotate_mode = TRANSLATE_ROTATE_OFF;
   t->custom.mode.data = custom_data;
   t->custom.mode.use_free = true;
@@ -645,6 +636,7 @@ TransModeInfo TransMode_translate = {
     /*snap_distance_fn*/ transform_snap_distance_len_squared_fn,
     /*snap_apply_fn*/ ApplySnapTranslation,
     /*draw_fn*/ nullptr,
+    /*status_fn*/ nullptr,
 };
 
 }  // namespace blender::ed::transform

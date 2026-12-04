@@ -11,9 +11,9 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "BLI_linklist.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_linklist.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "MEM_guardedalloc.h"
 
@@ -49,7 +49,7 @@
 
 #include "bmesh_tools.hh"
 
-using blender::Vector;
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Path Select Struct & Properties
@@ -164,8 +164,7 @@ static int mouse_mesh_uv_shortest_path_vert(Scene *scene,
                                             const float aspect_y,
                                             const BMUVOffsets &offsets)
 {
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  BMesh *bm = em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   int flush = 0;
 
   UserData_UV user_data = {};
@@ -185,8 +184,8 @@ static int mouse_mesh_uv_shortest_path_vert(Scene *scene,
   if (l_src != l_dst) {
     if (op_params->use_fill) {
       path = BM_mesh_calc_path_uv_region_vert(bm,
-                                              (BMElem *)l_src,
-                                              (BMElem *)l_dst,
+                                              reinterpret_cast<BMElem *>(l_src),
+                                              reinterpret_cast<BMElem *>(l_dst),
                                               params.cd_loop_uv_offset,
                                               verttag_filter_cb,
                                               &user_data);
@@ -204,7 +203,7 @@ static int mouse_mesh_uv_shortest_path_vert(Scene *scene,
     bool all_set = true;
     LinkNode *node = path;
     do {
-      if (!verttag_test_cb((BMLoop *)node->link, &user_data)) {
+      if (!verttag_test_cb(static_cast<BMLoop *>(node->link), &user_data)) {
         all_set = false;
         break;
       }
@@ -216,7 +215,7 @@ static int mouse_mesh_uv_shortest_path_vert(Scene *scene,
       if ((is_path_ordered == false) ||
           WM_operator_properties_checker_interval_test(&op_params->interval_params, depth))
       {
-        verttag_set_cb((BMLoop *)node->link, !all_set, &user_data);
+        verttag_set_cb(static_cast<BMLoop *>(node->link), !all_set, &user_data);
         if (is_path_ordered) {
           l_dst_last = static_cast<BMLoop *>(node->link);
         }
@@ -283,8 +282,7 @@ static int mouse_mesh_uv_shortest_path_edge(Scene *scene,
                                             const float aspect_y,
                                             const BMUVOffsets &offsets)
 {
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  BMesh *bm = em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   int flush = 0;
 
   UserData_UV user_data = {};
@@ -304,8 +302,8 @@ static int mouse_mesh_uv_shortest_path_edge(Scene *scene,
   if (l_src != l_dst) {
     if (op_params->use_fill) {
       path = BM_mesh_calc_path_uv_region_edge(bm,
-                                              (BMElem *)l_src,
-                                              (BMElem *)l_dst,
+                                              reinterpret_cast<BMElem *>(l_src),
+                                              reinterpret_cast<BMElem *>(l_dst),
                                               params.cd_loop_uv_offset,
                                               edgetag_filter_cb,
                                               &user_data);
@@ -323,7 +321,7 @@ static int mouse_mesh_uv_shortest_path_edge(Scene *scene,
     bool all_set = true;
     LinkNode *node = path;
     do {
-      if (!edgetag_test_cb((BMLoop *)node->link, &user_data)) {
+      if (!edgetag_test_cb(static_cast<BMLoop *>(node->link), &user_data)) {
         all_set = false;
         break;
       }
@@ -335,7 +333,7 @@ static int mouse_mesh_uv_shortest_path_edge(Scene *scene,
       if ((is_path_ordered == false) ||
           WM_operator_properties_checker_interval_test(&op_params->interval_params, depth))
       {
-        edgetag_set_cb((BMLoop *)node->link, !all_set, &user_data);
+        edgetag_set_cb(static_cast<BMLoop *>(node->link), !all_set, &user_data);
         if (is_path_ordered) {
           l_dst_last = static_cast<BMLoop *>(node->link);
         }
@@ -398,8 +396,7 @@ static int mouse_mesh_uv_shortest_path_face(Scene *scene,
                                             const float aspect_y,
                                             const BMUVOffsets &offsets)
 {
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  BMesh *bm = em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   int flush = 0;
 
   UserData_UV user_data = {};
@@ -419,8 +416,8 @@ static int mouse_mesh_uv_shortest_path_face(Scene *scene,
   if (f_src != f_dst) {
     if (op_params->use_fill) {
       path = BM_mesh_calc_path_uv_region_face(bm,
-                                              (BMElem *)f_src,
-                                              (BMElem *)f_dst,
+                                              reinterpret_cast<BMElem *>(f_src),
+                                              reinterpret_cast<BMElem *>(f_dst),
                                               params.cd_loop_uv_offset,
                                               facetag_filter_cb,
                                               &user_data);
@@ -438,7 +435,7 @@ static int mouse_mesh_uv_shortest_path_face(Scene *scene,
     bool all_set = true;
     LinkNode *node = path;
     do {
-      if (!facetag_test_cb((BMFace *)node->link, &user_data)) {
+      if (!facetag_test_cb(static_cast<BMFace *>(node->link), &user_data)) {
         all_set = false;
         break;
       }
@@ -450,7 +447,7 @@ static int mouse_mesh_uv_shortest_path_face(Scene *scene,
       if ((is_path_ordered == false) ||
           WM_operator_properties_checker_interval_test(&op_params->interval_params, depth))
       {
-        facetag_set_cb((BMFace *)node->link, !all_set, &user_data);
+        facetag_set_cb(static_cast<BMFace *>(node->link), !all_set, &user_data);
         if (is_path_ordered) {
           f_dst_last = static_cast<BMFace *>(node->link);
         }
@@ -498,18 +495,33 @@ static bool uv_shortest_path_pick_ex(Scene *scene,
     /* pass */
   }
   else if (ele_src->head.htype == BM_FACE) {
-    flush = mouse_mesh_uv_shortest_path_face(
-        scene, obedit, op_params, (BMFace *)ele_src, (BMFace *)ele_dst, aspect_y, offsets);
+    flush = mouse_mesh_uv_shortest_path_face(scene,
+                                             obedit,
+                                             op_params,
+                                             reinterpret_cast<BMFace *>(ele_src),
+                                             reinterpret_cast<BMFace *>(ele_dst),
+                                             aspect_y,
+                                             offsets);
     ok = true;
   }
   else if (ele_src->head.htype == BM_LOOP) {
     if (uv_selectmode & UV_SELECT_EDGE) {
-      flush = mouse_mesh_uv_shortest_path_edge(
-          scene, obedit, op_params, (BMLoop *)ele_src, (BMLoop *)ele_dst, aspect_y, offsets);
+      flush = mouse_mesh_uv_shortest_path_edge(scene,
+                                               obedit,
+                                               op_params,
+                                               reinterpret_cast<BMLoop *>(ele_src),
+                                               reinterpret_cast<BMLoop *>(ele_dst),
+                                               aspect_y,
+                                               offsets);
     }
     else {
-      flush = mouse_mesh_uv_shortest_path_vert(
-          scene, obedit, op_params, (BMLoop *)ele_src, (BMLoop *)ele_dst, aspect_y, offsets);
+      flush = mouse_mesh_uv_shortest_path_vert(scene,
+                                               obedit,
+                                               op_params,
+                                               reinterpret_cast<BMLoop *>(ele_src),
+                                               reinterpret_cast<BMLoop *>(ele_dst),
+                                               aspect_y,
+                                               offsets);
     }
     ok = true;
   }
@@ -517,7 +529,7 @@ static bool uv_shortest_path_pick_ex(Scene *scene,
   if (ok) {
     if (flush != 0) {
       const bool select = (flush == 1);
-      BMesh *bm = BKE_editmesh_from_object(obedit)->bm;
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
       if (ts->uv_flag & UV_FLAG_SELECT_SYNC) {
         ED_uvedit_select_sync_flush(scene->toolsettings, bm, select);
       }
@@ -527,11 +539,11 @@ static bool uv_shortest_path_pick_ex(Scene *scene,
     }
 
     if (ts->uv_flag & UV_FLAG_SELECT_SYNC) {
-      DEG_id_tag_update(static_cast<ID *>(obedit->data), ID_RECALC_SELECT);
+      DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
     }
     else {
       Object *obedit_eval = DEG_get_evaluated(depsgraph, obedit);
-      BKE_mesh_batch_cache_dirty_tag(static_cast<Mesh *>(obedit_eval->data),
+      BKE_mesh_batch_cache_dirty_tag(id_cast<Mesh *>(obedit_eval->data),
                                      BKE_MESH_BATCH_DIRTY_UVEDIT_SELECT);
     }
     /* Only for region redraw. */
@@ -545,6 +557,7 @@ static wmOperatorStatus uv_shortest_path_pick_invoke(bContext *C,
                                                      wmOperator *op,
                                                      const wmEvent *event)
 {
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   const ToolSettings *ts = scene->toolsettings;
   const char uv_selectmode = ED_uvedit_select_mode_get(scene);
@@ -563,13 +576,13 @@ static wmOperatorStatus uv_shortest_path_pick_invoke(bContext *C,
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
-      scene, view_layer, nullptr);
+      *bmain, scene, view_layer, nullptr);
 
   float co[2];
 
   const ARegion *region = CTX_wm_region(C);
 
-  blender::ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &co[0], &co[1]);
+  ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &co[0], &co[1]);
 
   BMElem *ele_src = nullptr, *ele_dst = nullptr;
 
@@ -596,8 +609,7 @@ static wmOperatorStatus uv_shortest_path_pick_invoke(bContext *C,
   if (hit_found) {
     /* This may not be the active object. */
     Object *obedit = hit.ob;
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
     /* Respond to the hit. */
@@ -605,8 +617,8 @@ static wmOperatorStatus uv_shortest_path_pick_invoke(bContext *C,
       /* Face selection. */
       BMFace *f_src = BM_mesh_active_face_get(bm, false, false);
       /* Check selection? */
-      ele_src = (BMElem *)f_src;
-      ele_dst = (BMElem *)hit.efa;
+      ele_src = reinterpret_cast<BMElem *>(f_src);
+      ele_dst = reinterpret_cast<BMElem *>(hit.efa);
     }
     else if (uv_selectmode & UV_SELECT_EDGE) {
       /* Edge selection. */
@@ -625,11 +637,11 @@ static wmOperatorStatus uv_shortest_path_pick_invoke(bContext *C,
           {
             l_src = nullptr;
           }
-          ele_src = (BMElem *)l_src;
+          ele_src = reinterpret_cast<BMElem *>(l_src);
         }
       }
-      ele_src = (BMElem *)l_src;
-      ele_dst = (BMElem *)hit.l;
+      ele_src = reinterpret_cast<BMElem *>(l_src);
+      ele_dst = reinterpret_cast<BMElem *>(hit.l);
     }
     else {
       /* Vertex selection. */
@@ -648,8 +660,8 @@ static wmOperatorStatus uv_shortest_path_pick_invoke(bContext *C,
           }
         }
       }
-      ele_src = (BMElem *)l_src;
-      ele_dst = (BMElem *)hit.l;
+      ele_src = reinterpret_cast<BMElem *>(l_src);
+      ele_dst = reinterpret_cast<BMElem *>(hit.l);
     }
 
     if (ele_src && ele_dst) {
@@ -673,8 +685,8 @@ static wmOperatorStatus uv_shortest_path_pick_invoke(bContext *C,
         index = BM_elem_index_get(ele_dst);
       }
 
-      const int object_index = blender::ed::object::object_in_mode_to_index(
-          scene, view_layer, OB_MODE_EDIT, obedit);
+      const int object_index = ed::object::object_in_mode_to_index(
+          *bmain, scene, view_layer, OB_MODE_EDIT, obedit);
       BLI_assert(object_index != -1);
       RNA_int_set(op->ptr, "object_index", object_index);
       RNA_int_set(op->ptr, "index", index);
@@ -688,6 +700,7 @@ static wmOperatorStatus uv_shortest_path_pick_invoke(bContext *C,
 static wmOperatorStatus uv_shortest_path_pick_exec(bContext *C, wmOperator *op)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   const ToolSettings *ts = scene->toolsettings;
   ViewLayer *view_layer = CTX_data_view_layer(C);
@@ -699,14 +712,13 @@ static wmOperatorStatus uv_shortest_path_pick_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Object *obedit = blender::ed::object::object_in_mode_from_index(
-      scene, view_layer, OB_MODE_EDIT, object_index);
+  Object *obedit = ed::object::object_in_mode_from_index(
+      *bmain, scene, view_layer, OB_MODE_EDIT, object_index);
   if (obedit == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  BMesh *bm = em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
   BMElem *ele_src, *ele_dst;
@@ -716,8 +728,8 @@ static wmOperatorStatus uv_shortest_path_pick_exec(bContext *C, wmOperator *op)
     if (index < 0 || index >= bm->totface) {
       return OPERATOR_CANCELLED;
     }
-    if (!(ele_src = (BMElem *)BM_mesh_active_face_get(bm, false, false)) ||
-        !(ele_dst = (BMElem *)BM_face_at_index_find_or_table(bm, index)))
+    if (!(ele_src = reinterpret_cast<BMElem *>(BM_mesh_active_face_get(bm, false, false))) ||
+        !(ele_dst = reinterpret_cast<BMElem *>(BM_face_at_index_find_or_table(bm, index))))
     {
       return OPERATOR_CANCELLED;
     }
@@ -726,8 +738,8 @@ static wmOperatorStatus uv_shortest_path_pick_exec(bContext *C, wmOperator *op)
     if (index < 0 || index >= bm->totloop) {
       return OPERATOR_CANCELLED;
     }
-    if (!(ele_src = (BMElem *)ED_uvedit_active_edge_loop_get(ts, bm)) ||
-        !(ele_dst = (BMElem *)BM_loop_at_index_find(bm, index)))
+    if (!(ele_src = reinterpret_cast<BMElem *>(ED_uvedit_active_edge_loop_get(ts, bm))) ||
+        !(ele_dst = reinterpret_cast<BMElem *>(BM_loop_at_index_find(bm, index))))
     {
       return OPERATOR_CANCELLED;
     }
@@ -736,8 +748,8 @@ static wmOperatorStatus uv_shortest_path_pick_exec(bContext *C, wmOperator *op)
     if (index < 0 || index >= bm->totloop) {
       return OPERATOR_CANCELLED;
     }
-    if (!(ele_src = (BMElem *)ED_uvedit_active_vert_loop_get(ts, bm)) ||
-        !(ele_dst = (BMElem *)BM_loop_at_index_find(bm, index)))
+    if (!(ele_src = reinterpret_cast<BMElem *>(ED_uvedit_active_vert_loop_get(ts, bm))) ||
+        !(ele_dst = reinterpret_cast<BMElem *>(BM_loop_at_index_find(bm, index))))
     {
       return OPERATOR_CANCELLED;
     }
@@ -796,6 +808,7 @@ void UV_OT_shortest_path_pick(wmOperatorType *ot)
 static wmOperatorStatus uv_shortest_path_select_exec(bContext *C, wmOperator *op)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   const char uv_selectmode = ED_uvedit_select_mode_get(scene);
   bool found_valid_elements = false;
@@ -804,9 +817,9 @@ static wmOperatorStatus uv_shortest_path_select_exec(bContext *C, wmOperator *op
 
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
-      scene, view_layer, nullptr);
+      *bmain, scene, view_layer, nullptr);
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_from_object(obedit)->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
@@ -814,23 +827,21 @@ static wmOperatorStatus uv_shortest_path_select_exec(bContext *C, wmOperator *op
 
     /* Find 2x elements. */
     {
-      BMElem **ele_array = nullptr;
-      int ele_array_len = 0;
+      Vector<BMElem *> ele_array;
       if (uv_selectmode & UV_SELECT_FACE) {
-        ele_array = (BMElem **)ED_uvedit_selected_faces(scene, bm, 3, &ele_array_len);
+        ele_array = ED_uvedit_selected_faces(scene, bm, 3).as_span().cast<BMElem *>();
       }
       else if (uv_selectmode & UV_SELECT_EDGE) {
-        ele_array = (BMElem **)ED_uvedit_selected_edges(scene, bm, 3, &ele_array_len);
+        ele_array = ED_uvedit_selected_edges(scene, bm, 3).as_span().cast<BMElem *>();
       }
       else {
-        ele_array = (BMElem **)ED_uvedit_selected_verts(scene, bm, 3, &ele_array_len);
+        ele_array = ED_uvedit_selected_verts(scene, bm, 3).as_span().cast<BMElem *>();
       }
 
-      if (ele_array_len == 2) {
+      if (ele_array.size() == 2) {
         ele_src = ele_array[0];
         ele_dst = ele_array[1];
       }
-      MEM_freeN(ele_array);
     }
 
     if (ele_src && ele_dst) {
@@ -858,7 +869,7 @@ void UV_OT_shortest_path_select(wmOperatorType *ot)
   /* identifiers */
   ot->name = "Select Shortest Path";
   ot->idname = "UV_OT_shortest_path_select";
-  ot->description = "Selected shortest path between two vertices/edges/faces";
+  ot->description = "Select shortest path between two vertices/edges/faces";
 
   /* API callbacks. */
   ot->exec = uv_shortest_path_select_exec;
@@ -872,3 +883,5 @@ void UV_OT_shortest_path_select(wmOperatorType *ot)
 }
 
 /** \} */
+
+}  // namespace blender

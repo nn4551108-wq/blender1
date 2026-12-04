@@ -2,12 +2,6 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/** \file
- * \ingroup cmpnodes
- */
-
-#include "BLI_string_utf8.h"
-
 #include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
@@ -25,33 +19,38 @@ namespace blender::nodes::node_composite_convert_color_space_cc {
 
 NODE_STORAGE_FUNCS(NodeConvertColorSpace)
 
-static void CMP_NODE_CONVERT_COLOR_SPACE_declare(NodeDeclarationBuilder &b)
+static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Color>("Image")
+  b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .structure_type(StructureType::Dynamic);
 
-  b.add_output<decl::Color>("Image").structure_type(StructureType::Dynamic);
+  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
 }
 
-static void node_composit_init_convert_colorspace(bNodeTree * /*ntree*/, bNode *node)
+static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeConvertColorSpace *ncs = MEM_callocN<NodeConvertColorSpace>("node colorspace");
-  STRNCPY_UTF8(ncs->from_color_space, "scene_linear");
-  STRNCPY_UTF8(ncs->to_color_space, "scene_linear");
+  NodeConvertColorSpace *ncs = MEM_new<NodeConvertColorSpace>("node colorspace");
+  IMB_colormanagement_colorspace_name_set(
+      ncs->from_color_space, ncs->from_interop_id, "scene_linear");
+  IMB_colormanagement_colorspace_name_set(ncs->to_color_space, ncs->to_interop_id, "scene_linear");
   node->storage = ncs;
 }
 
-static void node_composit_buts_convert_colorspace(ui::Layout &layout,
-                                                  bContext * /*C*/,
-                                                  PointerRNA *ptr)
+static void node_draw_buttons(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-#ifndef WITH_OPENCOLORIO
-  layout.label(RPT_("Disabled, built without OpenColorIO"), ICON_ERROR);
-#endif
-
-  layout.prop(ptr, "from_color_space", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "to_color_space", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
+  layout.prop_with_menu(ptr,
+                        "from_color_space",
+                        ui::ITEM_R_SPLIT_EMPTY_NAME,
+                        std::nullopt,
+                        ICON_NONE,
+                        "UI_MT_color_space_select");
+  layout.prop_with_menu(ptr,
+                        "to_color_space",
+                        ui::ITEM_R_SPLIT_EMPTY_NAME,
+                        std::nullopt,
+                        ICON_NONE,
+                        "UI_MT_color_space_select");
 }
 
 using namespace blender::compositor;
@@ -62,6 +61,8 @@ class ConvertColorSpaceOperation : public NodeOperation {
 
   void execute() override
   {
+    BLI_SCOPED_DEFER([&]() { this->populate_meta_data(); });
+
     const Result &input_image = this->get_input("Image");
     if (this->is_identity()) {
       Result &output_image = this->get_result("Image");
@@ -70,21 +71,22 @@ class ConvertColorSpaceOperation : public NodeOperation {
     }
 
     if (input_image.is_single_value()) {
-      execute_single();
+      this->execute_single();
       return;
     }
+
     if (this->context().use_gpu()) {
-      execute_gpu();
+      this->execute_gpu();
+      return;
     }
-    else {
-      execute_cpu();
-    }
+
+    this->execute_cpu();
   }
 
   void execute_gpu()
   {
-    const char *source = node_storage(bnode()).from_color_space;
-    const char *target = node_storage(bnode()).to_color_space;
+    const char *source = node_storage(node()).from_color_space;
+    const char *target = node_storage(node()).to_color_space;
 
     OCIOColorSpaceConversionShader &ocio_shader =
         context().cache_manager().ocio_color_space_conversion_shaders.get(
@@ -101,6 +103,8 @@ class ConvertColorSpaceOperation : public NodeOperation {
       return;
     }
 
+    GPU_shader_uniform_1b(shader, "premultiply_output", false);
+
     input_image.bind_as_texture(shader, ocio_shader.input_sampler_name());
 
     const Domain domain = compute_domain();
@@ -116,10 +120,10 @@ class ConvertColorSpaceOperation : public NodeOperation {
 
   void execute_cpu()
   {
-    const char *source = node_storage(bnode()).from_color_space;
-    const char *target = node_storage(bnode()).to_color_space;
-    ColormanageProcessor *color_processor = IMB_colormanagement_colorspace_processor_new(source,
-                                                                                         target);
+    const char *source = node_storage(node()).from_color_space;
+    const char *target = node_storage(node()).to_color_space;
+    ColormanageProcessor color_processor = ColormanageProcessor::colorspace_processor_new(source,
+                                                                                          target);
 
     Result &input_image = get_input("Image");
 
@@ -131,37 +135,42 @@ class ConvertColorSpaceOperation : public NodeOperation {
       output_image.store_pixel(texel, input_image.load_pixel<Color>(texel));
     });
 
-    IMB_colormanagement_processor_apply(color_processor,
-                                        static_cast<float *>(output_image.cpu_data().data()),
-                                        domain.data_size.x,
-                                        domain.data_size.y,
-                                        input_image.channels_count(),
-                                        false);
-    IMB_colormanagement_processor_free(color_processor);
+    color_processor.apply(static_cast<float *>(output_image.cpu_data_for_write().data()),
+                          domain.data_size.x,
+                          domain.data_size.y,
+                          input_image.channels_count(),
+                          false);
   }
 
   void execute_single()
   {
-    const char *source = node_storage(bnode()).from_color_space;
-    const char *target = node_storage(bnode()).to_color_space;
-    ColormanageProcessor *color_processor = IMB_colormanagement_colorspace_processor_new(source,
-                                                                                         target);
+    const char *source = node_storage(node()).from_color_space;
+    const char *target = node_storage(node()).to_color_space;
+    ColormanageProcessor color_processor = ColormanageProcessor::colorspace_processor_new(source,
+                                                                                          target);
 
     Result &input_image = get_input("Image");
     Color color = input_image.get_single_value<Color>();
 
-    IMB_colormanagement_processor_apply_pixel(color_processor, color, 3);
-    IMB_colormanagement_processor_free(color_processor);
+    color_processor.apply_pixel(color, 3);
 
     Result &output_image = get_result("Image");
     output_image.allocate_single_value();
     output_image.set_single_value(color);
   }
 
-  bool is_identity()
+  void populate_meta_data()
   {
-    const char *source = node_storage(bnode()).from_color_space;
-    const char *target = node_storage(bnode()).to_color_space;
+    Result &output_image = this->get_result("Image");
+    if (IMB_colormanagement_space_name_is_data(node_storage(this->node()).to_color_space)) {
+      output_image.meta_data.is_non_color_data = true;
+    }
+  }
+
+  bool is_identity() const
+  {
+    const char *source = node_storage(node()).from_color_space;
+    const char *target = node_storage(node()).to_color_space;
 
     if (STREQ(source, target)) {
       return true;
@@ -174,34 +183,41 @@ class ConvertColorSpaceOperation : public NodeOperation {
 
     return false;
   }
+
+  bool uses_asynchronous_execution() const override
+  {
+    const Result &input_image = this->get_input("Image");
+    return !this->is_identity() && !input_image.is_single_value();
+  }
 };
 
-static NodeOperation *get_compositor_operation(Context &context, DNode node)
+static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
 {
   return new ConvertColorSpaceOperation(context, node);
 }
 
-}  // namespace blender::nodes::node_composite_convert_color_space_cc
-
-static void register_node_type_cmp_convert_color_space()
+static void node_register()
 {
-  namespace file_ns = blender::nodes::node_composite_convert_color_space_cc;
-  static blender::bke::bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeConvertColorSpace", CMP_NODE_CONVERT_COLOR_SPACE);
+  cmp_node_type_base(&ntype, "CompositorNodeConvertColorSpace"_ustr, CMP_NODE_CONVERT_COLOR_SPACE);
   ntype.ui_name = "Convert Colorspace";
   ntype.ui_description = "Convert between color spaces";
   ntype.enum_name_legacy = "CONVERT_COLORSPACE";
   ntype.nclass = NODE_CLASS_CONVERTER;
-  ntype.declare = file_ns::CMP_NODE_CONVERT_COLOR_SPACE_declare;
-  ntype.draw_buttons = file_ns::node_composit_buts_convert_colorspace;
-  blender::bke::node_type_size_preset(ntype, blender::bke::eNodeSizePreset::Middle);
-  ntype.initfunc = file_ns::node_composit_init_convert_colorspace;
-  blender::bke::node_type_storage(
-      ntype, "NodeConvertColorSpace", node_free_standard_storage, node_copy_standard_storage);
-  ntype.get_compositor_operation = file_ns::get_compositor_operation;
-  blender::bke::node_type_size(ntype, 160, 150, NODE_DEFAULT_MAX_WIDTH);
+  ntype.declare = node_declare;
+  ntype.draw_buttons = node_draw_buttons;
+  ntype.default_width = bke::NodeWidth::_160;
+  ntype.initfunc = node_init;
+  bke::node_type_storage(ntype,
+                         "NodeConvertColorSpace",
+                         node_free_standard_storage<NodeConvertColorSpace>,
+                         node_copy_standard_storage<NodeConvertColorSpace>);
+  ntype.get_compositor_operation = get_compositor_operation;
+  ntype.default_width = bke::NodeWidth::_160;
 
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 }
-NOD_REGISTER_NODE(register_node_type_cmp_convert_color_space)
+NOD_REGISTER_NODE(node_register)
+
+}  // namespace blender::nodes::node_composite_convert_color_space_cc

@@ -20,7 +20,9 @@
 #include <deque>
 #include <string>
 
-namespace blender::gpu {
+namespace blender {
+
+namespace gpu {
 
 class GPULogParser;
 class Context;
@@ -61,6 +63,11 @@ class Shader {
   /* WORKAROUND: True if this shader is a polyline shader and needs an appropriate setup to render.
    * Eventually, in the future, we should modify the user code instead of relying on such hacks. */
   bool is_polyline = false;
+  /* WORKAROUND: Skip preprocessor for shader that we can't ensure the content.
+   * This avoid crashes until we make the preprocessor robust to errors.
+   * Also the preprocessor doesn't support forward declaration at the moment and needs manual
+   * tweaking. */
+  bool skip_preprocessor = false;
 
  protected:
   /** For debugging purpose. */
@@ -142,6 +149,8 @@ class Shader {
                                   StringRef extension,
                                   StringRef source);
 
+  static std::string run_preprocessor(StringRef source, bool no_dead_code_elimination);
+
  protected:
   void print_log(Span<StringRefNull> sources,
                  const char *log,
@@ -219,7 +228,7 @@ class ShaderCompiler {
 
   AsyncCompilationHandle async_compilation(const shader::ShaderCreateInfo *info,
                                            CompilationPriority priority);
-  void asyc_compilation_cancel(AsyncCompilationHandle &handle);
+  void async_compilation_cancel(AsyncCompilationHandle &handle);
   bool async_compilation_is_ready(AsyncCompilationHandle handle);
   Shader *async_compilation_finalize(AsyncCompilationHandle &handle);
 
@@ -280,7 +289,9 @@ class GPULogParser {
 void printf_begin(Context *ctx);
 void printf_end(Context *ctx);
 
-}  // namespace blender::gpu
+}  // namespace gpu
 
 /* XXX do not use it. Special hack to use OCIO with batch API. */
-blender::gpu::Shader *immGetShader();
+gpu::Shader *immGetShader();
+
+}  // namespace blender

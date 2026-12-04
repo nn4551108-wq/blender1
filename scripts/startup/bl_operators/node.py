@@ -39,8 +39,14 @@ math_nodes = {
 }
 
 switch_nodes = {
+    "GeometryNodeSwitch",
     "GeometryNodeMenuSwitch",
     "GeometryNodeIndexSwitch",
+}
+
+has_child_sockets = {
+    "NodeCombineBundle",
+    "NodeSeparateBundle",
 }
 
 
@@ -48,7 +54,10 @@ def cast_value(source, target):
     source_type = source.type
     target_type = target.type
 
-    value = source.default_value
+    if hasattr(source, "default_value"):
+        value = source.default_value
+    else:
+        return None
 
     def to_bool(value):
         return value > 0
@@ -117,23 +126,6 @@ class NodeOperator:
         type=NodeSetting,
         options={'SKIP_SAVE'},
     )
-
-    @classmethod
-    def description(cls, _context, properties):
-        from nodeitems_builtins import node_tree_group_type
-
-        nodetype = properties["type"]
-        if nodetype in node_tree_group_type.values():
-            for setting in properties.settings:
-                if setting.name == "node_tree":
-                    node_group = eval(setting.value)
-                    if node_group.description:
-                        return node_group.description
-        bl_rna = bpy.types.Node.bl_rna_get_subclass(nodetype)
-        if bl_rna is not None:
-            return tip_(bl_rna.description)
-        else:
-            return ""
 
     # Deselect all nodes in the tree.
     @staticmethod
@@ -245,11 +237,36 @@ class NodeSwapOperator(NodeOperator):
         "operation",
         "domain",
         "data_type",
+        "image",
+        "interpolation",
+    )
+
+    image_user_settings = (
+        'frame_current',
+        'frame_duration',
+        'frame_offset',
+        'frame_start',
+        'tile',
+        'use_auto_refresh',
+        'use_cyclic',
+    )
+
+    id_prop_names = (
+        'collection',
+        'image',
+        'material',
+        'object',
     )
 
     @classmethod
     def poll(cls, context):
         if (context.area is None) or (context.area.type != "NODE_EDITOR"):
+            return False
+
+        if context.space_data.edit_tree is None:
+            return False
+
+        if context.space_data.edit_tree.library is not None:
             return False
 
         if len(context.selected_nodes) <= 0:
@@ -269,15 +286,58 @@ class NodeSwapOperator(NodeOperator):
                 except (TypeError, ValueError):
                     pass
 
+    def transfer_datablock_properties(self, old_node, new_node):
+        for prop_name in self.id_prop_names:
+            socket_name = prop_name.title()
+
+            if hasattr(old_node, prop_name):
+                prop = getattr(old_node, prop_name)
+            else:
+                socket = old_node.inputs.get(socket_name)
+                if socket is not None:
+                    prop = socket.default_value
+                else:
+                    continue
+
+            try:
+                if hasattr(new_node, prop_name):
+                    setattr(new_node, prop_name, prop)
+                else:
+                    socket = new_node.inputs.get(socket_name)
+                    if socket is not None:
+                        socket.default_value = prop
+            except (TypeError, ValueError):
+                continue
+
+    # NOTE: Node.image_user is read-only, so its properties are copied over one-by-one.
+    def transfer_image_user_settings(self, old_node, new_node):
+        image_user_attr = "image_user"
+
+        if not (hasattr(old_node, image_user_attr) and hasattr(new_node, image_user_attr)):
+            return
+
+        old_image_user = getattr(old_node, image_user_attr)
+        new_image_user = getattr(new_node, image_user_attr)
+
+        for attr in self.image_user_settings:
+            try:
+                setattr(new_image_user, attr, getattr(old_image_user, attr))
+            except (AttributeError, KeyError, TypeError):
+                pass
+
     def transfer_input_values(self, old_node, new_node):
-        if (old_node.bl_idname in math_nodes) and (new_node.bl_idname in math_nodes):
+        both_math_nodes = (old_node.bl_idname in math_nodes) and (new_node.bl_idname in math_nodes)
+        both_switch_nodes = (old_node.bl_idname in switch_nodes) and (new_node.bl_idname in switch_nodes)
+
+        transfer_by_index = both_math_nodes or both_switch_nodes
+
+        if transfer_by_index:
             for source_input, target_input in zip(old_node.inputs, new_node.inputs):
 
                 new_value = cast_value(source=source_input, target=target_input)
 
                 if new_value is not None:
                     target_input.default_value = new_value
-
         else:
             for input in old_node.inputs:
                 try:
@@ -295,54 +355,106 @@ class NodeSwapOperator(NodeOperator):
 
     @staticmethod
     def transfer_links(tree, old_node, new_node, is_input):
+        is_reroute = old_node.bl_idname == "NodeReroute"
+
         both_math_nodes = (old_node.bl_idname in math_nodes) and (new_node.bl_idname in math_nodes)
+        both_switch_nodes = (old_node.bl_idname in switch_nodes) and (new_node.bl_idname in switch_nodes)
+
+        transfer_by_index = both_math_nodes or both_switch_nodes
 
         if is_input:
-            if both_math_nodes:
+            if transfer_by_index:
                 for i, input in enumerate(old_node.inputs):
                     for link in input.links[:]:
                         try:
+                            is_muted = link.is_muted
+                            old_socket = link.from_socket
                             new_socket = new_node.inputs[i]
 
                             if new_socket.hide or not new_socket.enabled:
                                 continue
 
-                            tree.links.new(link.from_socket, new_socket)
+                            new_link = tree.links.new(old_socket, new_socket)
+                            new_link.is_muted = is_muted
+
+                            if not new_link.is_valid:
+                                tree.links.remove(new_link)
+
                         except IndexError:
                             pass
+            elif is_reroute:
+                # Transfer reroute input to the first compatible socket.
+                input = old_node.inputs[0]
+                new_socket = None
+                for s in new_node.inputs:
+                    if s.hide or not s.enabled:
+                        continue
+                    if s.type == input.type or cast_value(input, s) is not None:
+                        new_socket = s
+                        break
+                if new_socket:
+                    for link in input.links[:]:
+                        is_muted = link.is_muted
+                        new_link = tree.links.new(link.from_socket, new_socket)
+                        new_link.is_muted = is_muted
             else:
                 for input in old_node.inputs:
                     links = sorted(input.links, key=lambda link: link.multi_input_sort_id)
 
                     for link in links:
                         try:
+                            is_muted = link.is_muted
                             new_socket = new_node.inputs[input.name]
 
                             if new_socket.hide or not new_socket.enabled:
                                 continue
 
-                            tree.links.new(link.from_socket, new_socket)
+                            new_link = tree.links.new(link.from_socket, new_socket)
+                            new_link.is_muted = is_muted
                         except KeyError:
                             pass
 
         else:
-            if both_math_nodes:
+            if transfer_by_index:
                 for i, output in enumerate(old_node.outputs):
                     for link in output.links[:]:
                         try:
+                            is_muted = link.is_muted
                             new_socket = new_node.outputs[i]
 
                             if new_socket.hide or not new_socket.enabled:
                                 continue
 
                             new_link = tree.links.new(new_socket, link.to_socket)
+                            new_link.is_muted = is_muted
                         except IndexError:
                             pass
+            elif is_reroute:
+                # Find first compatible output socket.
+                output = old_node.outputs[0]
+                new_socket = None
+                for s in new_node.outputs:
+                    if s.hide or not s.enabled:
+                        continue
+                    if s.type == output.type or cast_value(s, output) is not None:
+                        new_socket = s
+                        break
+                if new_socket:
+                    # Transfer reroute outputs to chosen socket.
+                    for link in output.links[:]:
+                        is_muted = link.is_muted
+                        is_multi_input = link.to_socket.is_multi_input
 
+                        new_link = tree.links.new(new_socket, link.to_socket)
+                        new_link.is_muted = is_muted
+
+                        if is_multi_input:
+                            new_link.swap_multi_input_sort_id(link)
             else:
                 for output in old_node.outputs:
                     for link in output.links[:]:
                         try:
+                            is_muted = link.is_muted
                             new_socket = new_node.outputs[output.name]
 
                             if new_socket.hide or not new_socket.enabled:
@@ -351,6 +463,7 @@ class NodeSwapOperator(NodeOperator):
                             is_multi_input = link.to_socket.is_multi_input
 
                             new_link = tree.links.new(new_socket, link.to_socket)
+                            new_link.is_muted = is_muted
 
                             if is_multi_input:
                                 new_link.swap_multi_input_sort_id(link)
@@ -362,45 +475,79 @@ class NodeSwapOperator(NodeOperator):
     def get_switch_items(node):
         switch_type = node.bl_idname
 
+        if switch_type == "GeometryNodeSwitch":
+            return [node.inputs["False"], node.inputs["True"]]
         if switch_type == "GeometryNodeMenuSwitch":
             return node.enum_definition.enum_items
         if switch_type == "GeometryNodeIndexSwitch":
             return node.index_switch_items
+
         return None
 
     def transfer_switch_data(self, old_node, new_node):
         old_switch_items = self.get_switch_items(old_node)
         new_switch_items = self.get_switch_items(new_node)
 
-        new_switch_items.clear()
+        old_selector_value = old_node.inputs[0].default_value
+        if old_node.bl_idname == "GeometryNodeMenuSwitch":
+            if old_selector_value == '':
+                old_selector_value = 0
+            else:
+                old_selector_value = next(i for i, item in enumerate(
+                    old_switch_items) if item.name == old_selector_value)
 
-        if new_node.bl_idname == "GeometryNodeMenuSwitch":
-            for i, old_item in enumerate(old_switch_items[:]):
-                # Change the menu item names to numerical indices.
-                # This makes it so that later functions that match by socket name work on the switches.
-                if hasattr(old_item, "name"):
-                    old_item.name = str(i)
+        if new_node.bl_idname in {"GeometryNodeMenuSwitch", "GeometryNodeIndexSwitch"}:
+            new_switch_items.clear()
 
-                new_switch_items.new(str(i))
+            if old_node.bl_idname == "GeometryNodeSwitch":
+                new_node.data_type = old_node.input_type
 
-            if (old_switch_value := old_node.inputs[0].default_value) != '':
-                new_node.inputs[0].default_value = str(old_switch_value)
+            if new_node.bl_idname == "GeometryNodeMenuSwitch":
+                for i, old_item in enumerate(old_switch_items[:]):
+                    if old_node.bl_idname == "GeometryNodeSwitch":
+                        name = old_item.name
+                    elif old_node.bl_idname in {"GeometryNodeMenuSwitch", "GeometryNodeIndexSwitch"}:
+                        name = str(i)
 
+                    new_switch_items.new(name)
+
+            elif new_node.bl_idname == "GeometryNodeIndexSwitch":
+                for old_item in old_switch_items[:]:
+                    new_switch_items.new()
+
+        elif new_node.bl_idname == "GeometryNodeSwitch":
+            if old_node.bl_idname != "GeometryNodeSwitch":
+                new_node.input_type = old_node.data_type
+
+        if new_node.bl_idname == "GeometryNodeSwitch":
+            new_node.inputs[0].default_value = bool(old_selector_value)
+        elif new_node.bl_idname == "GeometryNodeMenuSwitch":
+            new_node.inputs[0].default_value = str(old_selector_value)
         elif new_node.bl_idname == "GeometryNodeIndexSwitch":
-            for i, old_item in enumerate(old_switch_items[:]):
-                # Change the menu item names to numerical indices.
-                # This makes it so that later functions that match by socket name work on the switches.
-                if hasattr(old_item, "name"):
-                    old_item.name = str(i)
+            new_node.inputs[0].default_value = int(old_selector_value)
 
-                new_switch_items.new()
 
-            if (old_switch_value := old_node.inputs[0].default_value) != '':
-                new_node.inputs[0].default_value = int(old_switch_value)
+class SingleNodeOperator:
+    @classmethod
+    def description(cls, _context, properties):
+        from nodeitems_builtins import node_tree_group_type
+
+        nodetype = properties.type
+        if nodetype in node_tree_group_type.values():
+            for setting in properties.settings:
+                if setting.name == "node_tree":
+                    node_group = eval(setting.value)
+                    if node_group.description:
+                        return node_group.description
+        bl_rna = bpy.types.Node.bl_rna_get_subclass(nodetype)
+        if bl_rna is not None:
+            return tip_(bl_rna.description)
+        else:
+            return ""
 
 
 # Simple basic operator for adding a node.
-class NODE_OT_add_node(NodeAddOperator, Operator):
+class NODE_OT_add_node(NodeAddOperator, SingleNodeOperator, Operator):
     """Add a node to the active tree"""
     bl_idname = "node.add_node"
     bl_label = "Add Node"
@@ -432,7 +579,7 @@ class NODE_OT_add_node(NodeAddOperator, Operator):
             return {'CANCELLED'}
 
 
-class NODE_OT_swap_node(NodeSwapOperator, Operator):
+class NODE_OT_swap_node(NodeSwapOperator, SingleNodeOperator, Operator):
     """Replace the selected nodes with the specified type"""
     bl_idname = "node.swap_node"
     bl_label = "Swap Node"
@@ -463,6 +610,40 @@ class NODE_OT_swap_node(NodeSwapOperator, Operator):
 
         return None
 
+    @staticmethod
+    def get_node_sockets(node):
+        if node.bl_idname in {"NodeCombineBundle", "NodeSeparateBundle"}:
+            return node.bundle_items
+        return None
+
+    def transfer_node_sockets(self, old_node, new_node):
+        old_items = self.get_node_sockets(old_node)
+        new_items = self.get_node_sockets(new_node)
+
+        for old_item in old_items:
+            try:
+                new_item = new_items.new(old_item.socket_type, old_item.name)
+
+                if hasattr(old_item, "structure_type") and hasattr(new_item, "structure_type"):
+                    new_item.structure_type = old_item.structure_type
+
+            except RuntimeError:
+                pass
+
+    @staticmethod
+    def swap_visible_output(tree, node, output_name):
+        target_output = node.outputs[output_name]
+        target_output.hide = False
+
+        for socket in node.outputs:
+            if socket.name != output_name:
+                for link in socket.links[:]:
+                    new_link = tree.links.new(target_output, link.to_socket)
+                    if not new_link.is_valid:
+                        tree.links.remove(new_link)
+
+                socket.hide = True
+
     def execute(self, context):
         tree = context.space_data.edit_tree
         nodes_to_delete = set()
@@ -473,6 +654,10 @@ class NODE_OT_swap_node(NodeSwapOperator, Operator):
 
             if (old_node.bl_idname == self.type) and (not hasattr(old_node, "node_tree")):
                 self.apply_node_settings(old_node)
+
+                if self.visible_output:
+                    self.swap_visible_output(tree, old_node, output_name=self.visible_output)
+
                 continue
 
             new_node = self.create_node(context, self.type)
@@ -484,6 +669,12 @@ class NODE_OT_swap_node(NodeSwapOperator, Operator):
                         socket.hide = True
 
             new_node.location_absolute = old_node.location_absolute
+            if old_node.bl_idname == "NodeReroute":
+                # The `new_node.dimensions` have not been computed yet, but `new_node.width` should be correct.
+                # Instead of centering the node vertically, we use an offset that makes it appear vertically
+                # centered if it were collapsed. Besides, `new_node.height` is not yet computed at this point.
+                new_node.location_absolute.x -= new_node.width / 2
+                new_node.location_absolute.y += 10
             new_node.select = True
 
             zone_pair = self.get_zone_pair(tree, old_node)
@@ -504,9 +695,14 @@ class NODE_OT_swap_node(NodeSwapOperator, Operator):
                     nodes_to_delete.add(node)
             else:
                 self.transfer_node_properties(old_node, new_node)
+                self.transfer_datablock_properties(old_node, new_node)
+                self.transfer_image_user_settings(old_node, new_node)
 
                 if (old_node.bl_idname in switch_nodes) and (new_node.bl_idname in switch_nodes):
                     self.transfer_switch_data(old_node, new_node)
+
+                if (old_node.bl_idname in has_child_sockets) and (new_node.bl_idname in has_child_sockets):
+                    self.transfer_node_sockets(old_node, new_node)
 
                 self.transfer_input_values(old_node, new_node)
 
@@ -595,6 +791,34 @@ class NODE_OT_swap_empty_group(NodeSwapOperator, bpy.types.Operator):
         return group
 
 
+class NODE_OT_add_typed_bundle(NodeAddOperator, bpy.types.Operator):
+    bl_idname = "node.add_typed_bundle"
+    bl_label = "Add Typed Bundle"
+    bl_description = "Add a Combine Bundle node with a type input"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        self.deselect_nodes(context)
+        node = self.create_node(context, "NodeCombineBundle")
+        node.bundle_items.new("STRING", "Type")
+        return {"FINISHED"}
+
+
+class NODE_OT_swap_typed_bundle(NodeSwapOperator, bpy.types.Operator):
+    bl_idname = "node.swap_typed_bundle"
+    bl_label = "Swap Typed Bundle"
+    bl_description = "Swap existing node with a Combine Bundle node with a type input"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        bpy.ops.node.swap_node('INVOKE_DEFAULT', type="NodeCombineBundle")
+
+        for node in context.selected_nodes:
+            node.bundle_items.new("STRING", "Type")
+
+        return {"FINISHED"}
+
+
 class ZoneOperator:
     offset: FloatVectorProperty(
         name="Offset",
@@ -626,7 +850,7 @@ class ZoneOperator:
         if input_node_type is None:
             input_node_type = cls.input_node_type
 
-        return cls._zone_tooltips.get(input_node_type, None)
+        return tip_(cls._zone_tooltips.get(input_node_type, None))
 
 
 class NodeAddZoneOperator(ZoneOperator, NodeAddOperator):
@@ -719,6 +943,37 @@ class NODE_OT_swap_zone(ZoneOperator, NodeSwapOperator, Operator):
 
         return None
 
+    @staticmethod
+    def get_child_items(node):
+        if hasattr(node, "paired_output"):
+            output_node = node.paired_output
+        else:
+            output_node = node
+
+        if node.bl_idname.startswith("GeometryNodeSimulation"):
+            return output_node.state_items
+        if node.bl_idname.startswith("GeometryNodeRepeat"):
+            return output_node.repeat_items
+        if node.bl_idname == "NodeClosureInput":
+            return output_node.input_items
+        if node.bl_idname == "NodeClosureOutput":
+            return output_node.output_items
+        return None
+
+    def transfer_zone_sockets(self, old_node, new_node):
+        old_children = self.get_child_items(old_node)
+        new_children = self.get_child_items(new_node)
+
+        if (old_children is None) or (new_children is None):
+            return
+
+        for item in old_children:
+            if item.name not in new_children:
+                try:
+                    new_children.new(item.socket_type, item.name)
+                except RuntimeError:
+                    pass
+
     def execute(self, context):
         tree = context.space_data.edit_tree
         nodes_to_delete = set()
@@ -757,6 +1012,18 @@ class NODE_OT_swap_zone(ZoneOperator, NodeSwapOperator, Operator):
                 input_node.location_absolute = old_input_node.location_absolute
                 output_node.location_absolute = old_output_node.location_absolute
 
+                if input_node.bl_idname in {"GeometryNodeSimulationInput", "GeometryNodeRepeatInput"}:
+                    new_zone_children = self.get_child_items(output_node)
+                    new_zone_children.clear()
+
+                    for node in zone_pair:
+                        if node.select:
+                            self.transfer_zone_sockets(node, output_node)
+
+                elif input_node.bl_idname.startswith("NodeClosure"):
+                    self.transfer_zone_sockets(old_input_node, input_node)
+                    self.transfer_zone_sockets(old_output_node, output_node)
+
                 self.transfer_node_properties(old_input_node, input_node)
                 self.transfer_node_properties(old_output_node, output_node)
 
@@ -785,14 +1052,14 @@ class NODE_OT_swap_zone(ZoneOperator, NodeSwapOperator, Operator):
 
                 nodes_to_delete.add(old_node)
 
-            if tree.type == "GEOMETRY" and self.add_default_geometry_link:
-                # Connect geometry sockets by default if available.
-                # Get the sockets by their types, because the name is not guaranteed due to i18n.
-                from_socket = next(s for s in input_node.outputs if s.type == 'GEOMETRY')
-                to_socket = next(s for s in output_node.inputs if s.type == 'GEOMETRY')
+                if tree.type == "GEOMETRY" and self.add_default_geometry_link:
+                    # Connect geometry sockets by default if available.
+                    # Get the sockets by their types, because the name is not guaranteed due to i18n.
+                    from_socket = next(s for s in input_node.outputs if s.type == 'GEOMETRY')
+                    to_socket = next(s for s in output_node.inputs if s.type == 'GEOMETRY')
 
-                if not (from_socket.is_linked or to_socket.is_linked):
-                    tree.links.new(to_socket, from_socket)
+                    if not (from_socket.is_linked or to_socket.is_linked):
+                        tree.links.new(to_socket, from_socket)
 
         for node in nodes_to_delete:
             tree.nodes.remove(node)
@@ -911,6 +1178,18 @@ class NodeInterfaceOperator():
             return False
         return True
 
+    @staticmethod
+    def clear_interface_selection(interface, keep_active=False):
+        for item in interface.items_tree:
+            item.select = False
+
+        if keep_active:
+            if active := interface.active:
+                active.select = True
+        else:
+            # Have no active item if `keep_active` is False.
+            interface.active_index = -1
+
 
 class NODE_OT_interface_item_new(NodeInterfaceOperator, Operator):
     """Add a new item to the interface"""
@@ -971,12 +1250,14 @@ class NODE_OT_interface_item_new(NodeInterfaceOperator, Operator):
                 interface.move_to_parent(item, active_item, len(active_item.interface_items))
             else:
                 interface.move_to_parent(item, active_item.parent, active_pos + 1)
+
+        self.clear_interface_selection(interface, keep_active=True)
         interface.active = item
 
         return {'FINISHED'}
 
 
-class NODE_OT_interface_item_new_panel_toggle(Operator):
+class NODE_OT_interface_item_new_panel_toggle(NodeInterfaceOperator, Operator):
     '''Add a checkbox to the currently selected panel'''
     bl_idname = "node.interface_item_new_panel_toggle"
     bl_label = "New Panel Toggle"
@@ -1020,8 +1301,12 @@ class NODE_OT_interface_item_new_panel_toggle(Operator):
         active_panel = interface.active
 
         item = interface.new_socket(active_panel.name, socket_type='NodeSocketBool', in_out='INPUT')
-        item.is_panel_toggle = True
+
+        # Set is_panel_toggle after moving into parent
         interface.move_to_parent(item, active_panel, 0)
+        item.is_panel_toggle = True
+
+        self.clear_interface_selection(interface, keep_active=True)
         return {'FINISHED'}
 
 
@@ -1051,22 +1336,26 @@ class NODE_OT_interface_item_duplicate(NodeInterfaceOperator, Operator):
             item_copy = interface.copy(item)
             interface.active = item_copy
 
+        self.clear_interface_selection(interface, keep_active=True)
         return {'FINISHED'}
 
 
 class NODE_OT_interface_item_remove(NodeInterfaceOperator, Operator):
-    """Remove active item from the interface"""
+    """Remove selected items from the interface"""
     bl_idname = "node.interface_item_remove"
-    bl_label = "Remove Item"
+    bl_label = "Remove Selected Items"
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
         snode = context.space_data
         tree = snode.edit_tree
         interface = tree.interface
-        item = interface.active
+        active_item = interface.active
+        selected_items = [item for item in interface.items_tree if item.select or item == active_item]
+        if len(selected_items) == 0:
+            return {'CANCELLED'}
 
-        if item:
+        for item in reversed(selected_items):
             if item.item_type == 'PANEL':
                 children = item.interface_items
                 if len(children) > 0:
@@ -1074,12 +1363,12 @@ class NODE_OT_interface_item_remove(NodeInterfaceOperator, Operator):
                     if isinstance(first_child, bpy.types.NodeTreeInterfaceSocket) and first_child.is_panel_toggle:
                         interface.remove(first_child)
             interface.remove(item)
-            interface.active_index = min(interface.active_index, len(interface.items_tree) - 1)
+        interface.active_index = min(interface.active_index, len(interface.items_tree) - 1)
 
-            # If the active selection lands on internal toggle socket, move selection to parent instead.
-            new_active = interface.active
-            if isinstance(new_active, bpy.types.NodeTreeInterfaceSocket) and new_active.is_panel_toggle:
-                interface.active_index = new_active.parent.index
+        # If the active selection lands on internal toggle socket, move selection to parent instead.
+        new_active = interface.active
+        if isinstance(new_active, bpy.types.NodeTreeInterfaceSocket) and new_active.is_panel_toggle:
+            interface.active_index = new_active.parent.index
 
         return {'FINISHED'}
 
@@ -1134,11 +1423,10 @@ class NODE_OT_interface_item_make_panel_toggle(NodeInterfaceOperator, Operator):
         # Use the same name as the panel in the UI for clarity.
         active_item.name = parent_panel.name
 
-        # Move the socket to the first position.
-        interface.move_to_parent(active_item, parent_panel, 0)
         # Make the panel active.
         interface.active = parent_panel
 
+        self.clear_interface_selection(interface, keep_active=True)
         return {'FINISHED'}
 
 
@@ -1187,6 +1475,7 @@ class NODE_OT_interface_item_unlink_panel_toggle(NodeInterfaceOperator, Operator
         # Make the socket active.
         interface.active = first_item
 
+        self.clear_interface_selection(interface, keep_active=True)
         return {'FINISHED'}
 
 
@@ -1329,6 +1618,8 @@ classes = (
     NODE_OT_add_repeat_zone,
     NODE_OT_add_foreach_geometry_element_zone,
     NODE_OT_add_closure_zone,
+    NODE_OT_add_typed_bundle,
+    NODE_OT_swap_typed_bundle,
     NODE_OT_collapse_hide_unused_toggle,
     NODE_OT_interface_item_new,
     NODE_OT_interface_item_new_panel_toggle,

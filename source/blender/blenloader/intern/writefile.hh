@@ -14,36 +14,53 @@
 #include "DNA_sdna_pointers.hh"
 #include "DNA_sdna_types.h"
 
+#include "BLI_array.hh"
 #include "BLI_map.hh"
 #include "BLI_set.hh"
 
 #include "BLO_undofile.hh"
 
+namespace blender {
+
 class WriteWrap;
+struct IDNameLib_Map;
 
 struct WriteDataStableAddressIDs {
   /**
    * Knows which DNA members are pointers. Those members are overridden when serializing the
    * .blend file to get more stable pointer identifiers.
    */
-  std::shared_ptr<blender::dna::pointers::PointersInDNA> sdna_pointers;
+  std::shared_ptr<dna::pointers::PointersInDNA> sdna_pointers;
   /**
    * Maps each runtime-pointer to a unique identifier that's written in the .blend file.
    *
-   * Currently, no pointers are ever removed from this map during writing of a single file.
+   * Currently, for regular blendfile writing, no pointers are ever removed from this map during
+   * writing of a single file.
    * Correctness wise, this is fine. However, when some data-blocks write temporary addresses,
    * those may be reused across IDs while actually pointing to different data. This can break
    * address id stability in some situations. In the future this could be improved by clearing
    * such temporary pointers before writing the next data-block.
+   *
+   * In undo case, only a very small sub-set of 'generated' addresses (temp data generated for
+   * writefile only) is added to this mapping, most pointers are written as-is (since their
+   * addresses are always stable in undo context: if unchanged, address remains the same).
+   * The mapping is also cleared after every ID writing, to allow temp allocated data to re-use the
+   * same source address across different IDs. The generated address ids will always be unique
+   * though (see also #used_ids description below).
    */
-  blender::Map<const void *, uint64_t> pointer_map;
+  Map<const void *, uint64_t> pointer_map;
   /**
-   * Contains all the #pointer_map.values(). This is used to make sure that the same id is never
-   * reused for a different pointer. While this is technically allowed in .blend files (when the
-   * pointers are local data of different objects), we currently don't always know what type a
-   * pointer points to when writing it. So we can't determine if a pointer is local or not.
+   * Contains all the #pointer_map.values() ever generated during a writefile operation.
+   *
+   * This is used to make sure that the same id is never reused for a different pointer. While this
+   * is technically allowed in .blend files (when the pointers are local data of different
+   * objects), we currently don't always know what type a pointer points to when writing it. So we
+   * can't determine if a pointer is local or not.
+   *
+   * Note that in undo (memfile) case, this set is _not_ reset after every ID writing, to ensure
+   * that all generated address ids remain unique across a whole blend-file writing operation.
    */
-  blender::Set<uint64_t> used_ids;
+  Set<uint64_t> used_ids;
   /**
    * The next stable address id is derived from this. This is modified in
    * two cases:
@@ -63,6 +80,16 @@ struct WriteDataStableAddressIDs {
 
 struct WriteData {
   const SDNA *sdna;
+  /** A boolean for each struct to write. Indexed by #sdna_struct_id_get. */
+  Array<bool> sdna_structs_to_write;
+
+  /* This bmain should only be used for getting pointers, for example to translate session_uid to
+   * an ID* for writing a pointer value to a blend file. Do not actually use ID pointers obtained
+   * this way for accessing actual data. */
+  Main *bmain;
+  /** Lazily created by #BlendWriter::idmap, shared by all writers of this #WriteData. */
+  IDNameLib_Map *idmap = nullptr;
+
   std::ostream *debug_dst = nullptr;
 
   struct {
@@ -96,7 +123,7 @@ struct WriteData {
      * A set of all 'old' addresses used as UID of written blocks for the current ID. Allows
      * detecting invalid re-uses of the same address multiple times.
      */
-    blender::Set<const void *> per_id_addresses_set;
+    Set<const void *> per_id_addresses_set;
   } validation_data;
 
   /**
@@ -112,7 +139,7 @@ struct WriteData {
    * Keeps track of which shared data has been written for the current ID. This is necessary to
    * avoid writing the same data more than once.
    */
-  blender::Set<const void *> per_id_written_shared_addresses;
+  Set<const void *> per_id_written_shared_addresses;
 
   /** #MemFile writing (used for undo). */
   MemFileWriteData mem;
@@ -126,8 +153,13 @@ struct WriteData {
    */
   WriteWrap *ww;
 
+  /** Filepath being written to, may be the empty string. */
+  std::string filepath;
+
   /**
    * Timestamp info defined when creating the new WriteData. Used for performance logging.
    */
   double timestamp_init;
 };
+
+}  // namespace blender

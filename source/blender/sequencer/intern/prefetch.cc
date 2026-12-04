@@ -18,35 +18,47 @@
 #include "DNA_sequence_types.h"
 #include "DNA_space_types.h"
 
-#include "BLI_listbase.h"
-#include "BLI_threads.h"
-#include "BLI_vector_set.hh"
+#include "BLI_task_c.hh"
+#include "BLI_threads.hh"
 
 #include "IMB_imbuf.hh"
 
 #include "BKE_anim_data.hh"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
 #include "BKE_layer.hh"
 #include "BKE_main.hh"
+#include "BKE_scene.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_debug.hh"
 #include "DEG_depsgraph_query.hh"
 
+#include "GPU_context.hh"
+
 #include "SEQ_channels.hh"
+#include "SEQ_iterator.hh"
 #include "SEQ_prefetch.hh"
 #include "SEQ_relations.hh"
 #include "SEQ_render.hh"
+#include "SEQ_scene_strip.hh"
 #include "SEQ_sequencer.hh"
-
 #include "SEQ_time.hh"
+
 #include "prefetch.hh"
 #include "render.hh"
 
-namespace blender::seq {
+namespace blender {
+
+struct RenderResult;
+struct Scene;
+
+namespace seq {
+
+/* Prefetch several frames before the playhead, so that it is fast to move it a bit backwards. */
+static constexpr int before_playhead_frames = 5;
 
 struct PrefetchJob {
   PrefetchJob *next = nullptr;
@@ -61,7 +73,7 @@ struct PrefetchJob {
   ThreadMutex prefetch_suspend_mutex = {};
   ThreadCondition prefetch_suspend_cond = {};
 
-  ListBase threads = {};
+  TaskPool *task_pool = nullptr;
 
   /* context */
   RenderData context = {};
@@ -82,12 +94,19 @@ struct PrefetchJob {
   bool stop = false;
   /* Set from outside. */
   bool is_scrubbing = false;
+
+ public:
+  void init_depsgraph();
+  void free_depsgraph();
+
+  void init_gpu();
+  void free_gpu();
 };
 
 static PrefetchJob *seq_prefetch_job_get(Scene *scene)
 {
   if (scene && scene->ed) {
-    return scene->ed->prefetch_job;
+    return scene->ed->runtime->prefetch_job;
   }
   return nullptr;
 }
@@ -125,15 +144,15 @@ static bool seq_prefetch_job_is_waiting(Scene *scene)
   return pfjob->waiting;
 }
 
-static Strip *original_strip_get(const Strip *strip, ListBase *seqbase)
+static Strip *original_strip_get(const Strip *strip, ListBaseT<Strip> *seqbase)
 {
-  LISTBASE_FOREACH (Strip *, strip_orig, seqbase) {
-    if (STREQ(strip->name, strip_orig->name)) {
-      return strip_orig;
+  for (Strip &strip_orig : *seqbase) {
+    if (STREQ(strip->name, strip_orig.name)) {
+      return &strip_orig;
     }
 
-    if (strip_orig->type == STRIP_TYPE_META) {
-      Strip *match = original_strip_get(strip, &strip_orig->seqbase);
+    if (strip_orig.type == STRIP_TYPE_META) {
+      Strip *match = original_strip_get(strip, &strip_orig.seqbase);
       if (match != nullptr) {
         return match;
       }
@@ -185,15 +204,18 @@ static bool seq_prefetch_is_cache_full(Scene *scene)
   return evict_caches_if_full(scene);
 }
 
+static ScenePlaybackRange prefetch_playback_range_get(const PrefetchJob *pfjob)
+{
+  return scene_playback_range_get(pfjob->scene);
+}
+
 static int seq_prefetch_cfra(PrefetchJob *pfjob)
 {
   int new_frame = pfjob->cfra + pfjob->num_frames_prefetched;
-  Scene *scene = pfjob->scene; /* For the start/end frame macros. */
-  int timeline_start = PSFRA;
-  int timeline_end = PEFRA;
-  if (new_frame >= timeline_end) {
+  const ScenePlaybackRange playback_range = prefetch_playback_range_get(pfjob);
+  if (new_frame >= playback_range.end_frame) {
     /* Wrap around to where we will jump when we reach the end frame. */
-    new_frame = timeline_start + new_frame - timeline_end;
+    new_frame = playback_range.start_frame + new_frame - playback_range.end_frame;
   }
   return new_frame;
 }
@@ -221,13 +243,13 @@ void seq_prefetch_get_time_range(Scene *scene, int *r_start, int *r_end)
   *r_end = seq_prefetch_cfra(pfjob);
 }
 
-static void seq_prefetch_free_depsgraph(PrefetchJob *pfjob)
+void PrefetchJob::free_depsgraph()
 {
-  if (pfjob->depsgraph != nullptr) {
-    DEG_graph_free(pfjob->depsgraph);
+  if (this->depsgraph != nullptr) {
+    DEG_graph_free(this->depsgraph);
   }
-  pfjob->depsgraph = nullptr;
-  pfjob->scene_eval = nullptr;
+  this->depsgraph = nullptr;
+  this->scene_eval = nullptr;
 }
 
 static void seq_prefetch_update_depsgraph(PrefetchJob *pfjob)
@@ -237,28 +259,39 @@ static void seq_prefetch_update_depsgraph(PrefetchJob *pfjob)
   DEG_ids_clear_recalc(pfjob->depsgraph, false);
 }
 
-static void seq_prefetch_init_depsgraph(PrefetchJob *pfjob)
+void PrefetchJob::init_depsgraph()
 {
-  Main *bmain = pfjob->bmain_eval;
-  Scene *scene = pfjob->scene;
-  ViewLayer *view_layer = BKE_view_layer_default_render(scene);
+  ViewLayer *view_layer = BKE_view_layer_default_render(this->scene);
 
-  pfjob->depsgraph = DEG_graph_new(bmain, scene, view_layer, DAG_EVAL_RENDER);
-  DEG_debug_name_set(pfjob->depsgraph, "SEQUENCER PREFETCH");
+  this->depsgraph = DEG_graph_new(this->bmain_eval, this->scene, view_layer, DAG_EVAL_RENDER);
+  DEG_debug_name_set(this->depsgraph, "SEQUENCER PREFETCH");
 
   /* Make sure there is a correct evaluated scene pointer. */
-  DEG_graph_build_for_render_pipeline(pfjob->depsgraph);
+  DEG_graph_build_for_render_pipeline(this->depsgraph);
 
   /* Update immediately so we have proper evaluated scene. */
-  seq_prefetch_update_depsgraph(pfjob);
+  seq_prefetch_update_depsgraph(this);
 
-  pfjob->scene_eval = DEG_get_evaluated_scene(pfjob->depsgraph);
-  pfjob->scene_eval->ed->cache_flag = 0;
+  this->scene_eval = DEG_get_evaluated_scene(this->depsgraph);
+  this->scene_eval->ed->cache_flag = SEQ_CACHE_NONE;
+}
+
+void PrefetchJob::init_gpu()
+{
+  this->context_cpy.gpu_context = gpu::GPU_create_secondary_context();
+}
+
+void PrefetchJob::free_gpu()
+{
+  if (this->context_cpy.gpu_context.ghost_context != nullptr) {
+    gpu::GPU_destroy_secondary_context(this->context_cpy.gpu_context);
+    this->context_cpy.gpu_context = {};
+  }
 }
 
 static void seq_prefetch_update_area(PrefetchJob *pfjob)
 {
-  int cfra = pfjob->scene->r.cfra;
+  int cfra = math::max(pfjob->scene->r.cfra - before_playhead_frames, pfjob->timeline_start);
 
   /* rebase */
   if (cfra > pfjob->cfra) {
@@ -266,39 +299,41 @@ static void seq_prefetch_update_area(PrefetchJob *pfjob)
     pfjob->cfra = cfra;
     pfjob->num_frames_prefetched -= delta;
 
-    pfjob->num_frames_prefetched = std::max(pfjob->num_frames_prefetched, 1);
+    pfjob->num_frames_prefetched = std::max(pfjob->num_frames_prefetched, 0);
   }
 
   /* reset */
   if (cfra < pfjob->cfra) {
     pfjob->cfra = cfra;
-    pfjob->num_frames_prefetched = 1;
+    pfjob->num_frames_prefetched = 0;
   }
 
   /* timeline span changes */
-  Scene *scene = pfjob->scene; /* For the start/end frame macros. */
-  if (pfjob->timeline_start != PSFRA || pfjob->timeline_end != PEFRA) {
-    pfjob->timeline_start = PSFRA;
-    pfjob->timeline_end = PEFRA;
-    pfjob->timeline_length = PEFRA - PSFRA;
+  const ScenePlaybackRange playback_range = prefetch_playback_range_get(pfjob);
+  if (pfjob->timeline_start != playback_range.start_frame ||
+      pfjob->timeline_end != playback_range.end_frame)
+  {
+    pfjob->timeline_start = playback_range.start_frame;
+    pfjob->timeline_end = playback_range.end_frame;
+    pfjob->timeline_length = playback_range.end_frame - playback_range.start_frame;
     /* Reset the number of prefetched frames as we need to re-evaluate which
      * frames to keep in the cache.
      */
-    pfjob->num_frames_prefetched = 1;
+    pfjob->num_frames_prefetched = 0;
   }
 
   /* cache flag changes */
+  Scene *scene = pfjob->scene;
   if (pfjob->cache_flags != scene->ed->cache_flag) {
     pfjob->cache_flags = scene->ed->cache_flag;
-    pfjob->num_frames_prefetched = 1;
+    pfjob->num_frames_prefetched = 0;
   }
 }
 
 void prefetch_stop_all()
 {
   /* TODO(Richard): Use wm_jobs for prefetch, or pass main. */
-  for (Scene *scene = static_cast<Scene *>(G.main->scenes.first); scene;
-       scene = static_cast<Scene *>(scene->id.next))
+  for (Scene *scene = G.main->scenes.first(); scene; scene = static_cast<Scene *>(scene->id.next))
   {
     prefetch_stop(scene);
   }
@@ -332,7 +367,6 @@ static void seq_prefetch_update_context(const RenderData *context)
                          nullptr,
                          &pfjob->context_cpy);
   pfjob->context_cpy.is_prefetch_render = true;
-  pfjob->context_cpy.task_id = SEQ_TASK_PREFETCH_RENDER;
 
   render_new_render_data(pfjob->bmain,
                          pfjob->depsgraph,
@@ -343,12 +377,6 @@ static void seq_prefetch_update_context(const RenderData *context)
                          nullptr,
                          &pfjob->context);
   pfjob->context.is_prefetch_render = false;
-
-  /* Same ID as prefetch context, because context will be swapped, but we still
-   * want to assign this ID to cache entries created in this thread.
-   * This is to allow "temp cache" work correctly for both threads.
-   */
-  pfjob->context.task_id = SEQ_TASK_PREFETCH_RENDER;
 }
 
 static void seq_prefetch_update_scene(Scene *scene)
@@ -360,8 +388,8 @@ static void seq_prefetch_update_scene(Scene *scene)
   }
 
   pfjob->scene = scene;
-  seq_prefetch_free_depsgraph(pfjob);
-  seq_prefetch_init_depsgraph(pfjob);
+  pfjob->free_depsgraph();
+  pfjob->init_depsgraph();
 }
 
 static void seq_prefetch_update_active_seqbase(PrefetchJob *pfjob)
@@ -396,95 +424,143 @@ void seq_prefetch_free(Scene *scene)
 
   prefetch_stop(scene);
 
-  BLI_threadpool_remove(&pfjob->threads, pfjob);
-  BLI_threadpool_end(&pfjob->threads);
+  BLI_task_pool_free(pfjob->task_pool);
   BLI_mutex_end(&pfjob->prefetch_suspend_mutex);
   BLI_condition_end(&pfjob->prefetch_suspend_cond);
-  seq_prefetch_free_depsgraph(pfjob);
+  pfjob->free_depsgraph();
+  pfjob->free_gpu();
   BKE_main_free(pfjob->bmain_eval);
-  scene->ed->prefetch_job = nullptr;
+  scene->ed->runtime->prefetch_job = nullptr;
   MEM_delete(pfjob);
 }
 
-static VectorSet<Strip *> query_scene_strips(Editing *ed)
+static bool strip_renders_scene_strip(const Scene *scene,
+                                      ListBaseT<SeqTimelineChannel> *channels,
+                                      ListBaseT<Strip> *seqbase,
+                                      Strip *strip,
+                                      int frame,
+                                      SeqRenderState state);
+
+/* Find whether any strip shown in `seqbase` renders a camera-input or recursive scene strip. */
+static bool seqbase_renders_scene_strip(const Scene *scene,
+                                        ListBaseT<SeqTimelineChannel> *channels,
+                                        ListBaseT<Strip> *seqbase,
+                                        int frame,
+                                        SeqRenderState state)
 {
-  Map<const Scene *, VectorSet<Strip *>> &strips_by_scene = lookup_strips_by_scene_map_get(ed);
-
-  VectorSet<Strip *> scene_strips;
-  for (VectorSet<Strip *> strips : strips_by_scene.values()) {
-    scene_strips.add_multiple(strips);
-  }
-  return scene_strips;
-}
-
-static bool seq_prefetch_scene_strip_is_rendered(const Scene *scene,
-                                                 ListBase *channels,
-                                                 ListBase *seqbase,
-                                                 Span<Strip *> scene_strips,
-                                                 int timeline_frame,
-                                                 SeqRenderState state)
-{
-  Vector<Strip *> rendered_strips = seq_shown_strips_get(
-      scene, channels, seqbase, timeline_frame, 0);
-
-  /* Iterate over rendered strips. */
-  for (Strip *strip : rendered_strips) {
-    if (strip->type == STRIP_TYPE_META &&
-        seq_prefetch_scene_strip_is_rendered(
-            scene, &strip->channels, &strip->seqbase, scene_strips, timeline_frame, state))
-    {
+  for (Strip *strip : query_rendered_strips_sorted(scene, channels, seqbase, frame, 0)) {
+    if (strip_renders_scene_strip(scene, channels, seqbase, strip, frame, state)) {
       return true;
-    }
-
-    /* Recursive "sequencer-type" scene strip detected, no point in attempting to render it. */
-    if (state.strips_rendering_seqbase.contains(strip)) {
-      return true;
-    }
-
-    if (strip->type == STRIP_TYPE_SCENE && (strip->flag & SEQ_SCENE_STRIPS) != 0 &&
-        strip->scene != nullptr && editing_get(strip->scene))
-    {
-      state.strips_rendering_seqbase.add(strip);
-
-      const Scene *target_scene = strip->scene;
-      Editing *target_ed = editing_get(target_scene);
-      if (target_ed == nullptr) {
-        continue;
-      }
-
-      VectorSet<Strip *> target_scene_strips = query_scene_strips(target_ed);
-      int target_timeline_frame = give_frame_index(scene, strip, timeline_frame) +
-                                  target_scene->r.sfra;
-
-      return seq_prefetch_scene_strip_is_rendered(target_scene,
-                                                  target_ed->current_channels(),
-                                                  target_ed->current_strips(),
-                                                  target_scene_strips,
-                                                  target_timeline_frame,
-                                                  state);
-    }
-
-    /* Check if strip is effect of scene strip or uses it as modifier.
-     * This also checks if `strip == seq_scene`. */
-    for (Strip *seq_scene : scene_strips) {
-      if (relations_render_loop_check(strip, seq_scene)) {
-        return true;
-      }
     }
   }
   return false;
 }
 
-/* Prefetch must avoid rendering scene strips, because rendering in background locks UI and can
- * make it unresponsive for long time periods. */
-static bool seq_prefetch_must_skip_frame(PrefetchJob *pfjob, ListBase *channels, ListBase *seqbase)
+/* Find whether rendering `strip` directly or indirectly renders a camera-input or recursive scene
+ * strip. */
+static bool strip_renders_scene_strip(const Scene *scene,
+                                      ListBaseT<SeqTimelineChannel> *channels,
+                                      ListBaseT<Strip> *seqbase,
+                                      Strip *strip,
+                                      int frame,
+                                      SeqRenderState state)
 {
+  /* Recursive sequencer-input scene strip detected, no point in attempting to render it. */
+  if (state.strips_in_progress.contains(strip)) {
+    return true;
+  }
+
+  /* Camera-input scene strip detected. */
+  if (strip->type == STRIP_TYPE_SCENE && (strip->flag & SEQ_SCENE_STRIPS) == 0 &&
+      strip->scene != nullptr)
+  {
+    return true;
+  }
+
+  /* Recurse on effect input strips. */
+  if ((strip->input1 &&
+       strip_renders_scene_strip(scene, channels, seqbase, strip->input1, frame, state)) ||
+      (strip->input2 &&
+       strip_renders_scene_strip(scene, channels, seqbase, strip->input2, frame, state)))
+  {
+    return true;
+  }
+
+  /* Recurse on mask modifier strips. */
+  for (StripModifierData &smd : strip->modifiers) {
+    if (smd.mask_strip &&
+        strip_renders_scene_strip(scene, channels, seqbase, smd.mask_strip, frame, state))
+    {
+      return true;
+    }
+  }
+
+  /* Adjustment strips with 'replace' blending indirectly render all strips in channels below them.
+   * See #151629. */
+  if (strip->type == STRIP_TYPE_ADJUSTMENT && strip->blend_mode == STRIP_BLEND_REPLACE &&
+      strip->channel > 1)
+  {
+    for (Strip *below :
+         query_rendered_strips_sorted(scene, channels, seqbase, frame, strip->channel - 1))
+    {
+      if (strip_renders_scene_strip(scene, channels, seqbase, below, frame, state)) {
+        return true;
+      }
+    }
+  }
+
+  /* Recurse on all strips in the meta strip `seqbase`. */
+  if (strip->type == STRIP_TYPE_META) {
+    int meta_frame = give_frame_index(scene, strip, frame) + strip->content_start();
+    if (seqbase_renders_scene_strip(scene, &strip->channels, &strip->seqbase, meta_frame, state)) {
+      return true;
+    }
+  }
+
+  /* Recurse on all strips in the sequencer-input scene strip `seqbase`. */
+  if (strip->type == STRIP_TYPE_SCENE && (strip->flag & SEQ_SCENE_STRIPS) != 0 &&
+      strip->scene != nullptr && editing_get(strip->scene))
+  {
+    state.strips_in_progress.add(strip);
+
+    const Scene *target_scene = strip->scene;
+    Editing *target_ed = editing_get(target_scene);
+    int target_timeline_frame = give_frame_index(scene, strip, frame) + target_scene->r.sfra;
+
+    if (seqbase_renders_scene_strip(target_scene,
+                                    target_ed->current_channels(),
+                                    target_ed->current_strips(),
+                                    target_timeline_frame,
+                                    state))
+    {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+static bool seq_prefetch_must_skip_frame(PrefetchJob *pfjob)
+{
+  const Scene *scene = pfjob->scene_eval;
+  const Editing *ed = editing_get(pfjob->scene_eval);
+  ListBaseT<Strip> *seqbase = active_seqbase_get(ed);
+  ListBaseT<SeqTimelineChannel> *channels = channels_displayed_get(ed);
+  int timeline_frame = seq_prefetch_cfra(pfjob);
+
+  /* Do not render the current frame from the prefetch: a user might be interactively
+   * editing some animated property, and the scene copy inside prefetch would not get
+   * that temporary edited value. */
+  if (timeline_frame == pfjob->scene->r.cfra) {
+    return true;
+  }
+
   /* Pass in state to check for infinite recursion of "sequencer-type" scene strips. */
   SeqRenderState state = {};
 
-  VectorSet<Strip *> scene_strips = query_scene_strips(editing_get(pfjob->scene_eval));
-  return seq_prefetch_scene_strip_is_rendered(
-      pfjob->scene_eval, channels, seqbase, scene_strips, seq_prefetch_cfra(pfjob), state);
+  /* Camera-input scene strips are not supported, nor are recursive sequencer-input scene
+   * strips. */
+  return seqbase_renders_scene_strip(scene, channels, seqbase, timeline_frame, state);
 }
 
 static bool seq_prefetch_need_suspend(PrefetchJob *pfjob)
@@ -507,16 +583,16 @@ static void seq_prefetch_do_suspend(PrefetchJob *pfjob)
   BLI_mutex_unlock(&pfjob->prefetch_suspend_mutex);
 }
 
-static void *seq_prefetch_frames(void *job)
+static void seq_prefetch_frames(TaskPool *__restrict /*task_pool*/, void *job)
 {
-  PrefetchJob *pfjob = (PrefetchJob *)job;
+  PrefetchJob *pfjob = static_cast<PrefetchJob *>(job);
 
   while (true) {
     if (pfjob->cfra < pfjob->timeline_start || pfjob->cfra > pfjob->timeline_end) {
       /* Don't try to prefetch anything when we are outside of the timeline range. */
       break;
     }
-    pfjob->scene_eval->ed->prefetch_job = nullptr;
+    pfjob->scene_eval->ed->runtime->prefetch_job = nullptr;
 
     seq_prefetch_update_depsgraph(pfjob);
     AnimData *adt = BKE_animdata_from_id(&pfjob->context_cpy.scene->id);
@@ -530,11 +606,9 @@ static void *seq_prefetch_frames(void *job)
      * Scene copy don't reference original scene. Perhaps, this could be done by depsgraph.
      * Set to nullptr before return!
      */
-    pfjob->scene_eval->ed->prefetch_job = pfjob;
+    pfjob->scene_eval->ed->runtime->prefetch_job = pfjob;
 
-    ListBase *seqbase = active_seqbase_get(editing_get(pfjob->scene_eval));
-    ListBase *channels = channels_displayed_get(editing_get(pfjob->scene_eval));
-    if (seq_prefetch_must_skip_frame(pfjob, channels, seqbase)) {
+    if (seq_prefetch_must_skip_frame(pfjob)) {
       pfjob->num_frames_prefetched++;
       /* Break instead of keep looping if the job should be terminated. */
       if (!(pfjob->scene->ed->cache_flag & SEQ_CACHE_PREFETCH_ENABLE) ||
@@ -562,9 +636,7 @@ static void *seq_prefetch_frames(void *job)
   }
 
   pfjob->running = false;
-  pfjob->scene_eval->ed->prefetch_job = nullptr;
-
-  return nullptr;
+  pfjob->scene_eval->ed->runtime->prefetch_job = nullptr;
 }
 
 static PrefetchJob *seq_prefetch_start_ex(const RenderData *context, float cfra)
@@ -576,24 +648,28 @@ static PrefetchJob *seq_prefetch_start_ex(const RenderData *context, float cfra)
       return nullptr;
     }
     pfjob = MEM_new<PrefetchJob>("PrefetchJob");
-    context->scene->ed->prefetch_job = pfjob;
+    context->scene->ed->runtime->prefetch_job = pfjob;
 
-    BLI_threadpool_init(&pfjob->threads, seq_prefetch_frames, 1);
+    pfjob->task_pool = BLI_task_pool_create_background_serial(nullptr, TASK_PRIORITY_LOW);
     BLI_mutex_init(&pfjob->prefetch_suspend_mutex);
     BLI_condition_init(&pfjob->prefetch_suspend_cond);
 
     pfjob->bmain_eval = BKE_main_new();
     pfjob->scene = context->scene;
-    seq_prefetch_init_depsgraph(pfjob);
+    pfjob->init_depsgraph();
+    pfjob->init_gpu();
   }
   pfjob->bmain = context->bmain;
 
-  Scene *scene = pfjob->scene; /* For the start/end frame macros. */
-  pfjob->cfra = cfra;
-  pfjob->timeline_start = PSFRA;
-  pfjob->timeline_end = PEFRA;
-  pfjob->timeline_length = PEFRA - PSFRA;
-  pfjob->num_frames_prefetched = 1;
+  Scene *scene = pfjob->scene;
+  const ScenePlaybackRange playback_range = prefetch_playback_range_get(pfjob);
+  pfjob->timeline_start = playback_range.start_frame;
+  pfjob->timeline_end = playback_range.end_frame;
+  pfjob->timeline_length = playback_range.end_frame - playback_range.start_frame;
+
+  pfjob->cfra = math::max(int(cfra - before_playhead_frames), pfjob->timeline_start);
+
+  pfjob->num_frames_prefetched = 0;
   pfjob->cache_flags = scene->ed->cache_flag;
 
   pfjob->waiting = false;
@@ -604,8 +680,8 @@ static PrefetchJob *seq_prefetch_start_ex(const RenderData *context, float cfra)
   seq_prefetch_update_context(context);
   seq_prefetch_update_active_seqbase(pfjob);
 
-  BLI_threadpool_remove(&pfjob->threads, pfjob);
-  BLI_threadpool_insert(&pfjob->threads, pfjob);
+  BLI_task_pool_work_and_wait(pfjob->task_pool);
+  BLI_task_pool_push(pfjob->task_pool, seq_prefetch_frames, pfjob, false, nullptr);
 
   return pfjob;
 }
@@ -614,9 +690,9 @@ void seq_prefetch_start(const RenderData *context, float timeline_frame)
 {
   Scene *scene = context->scene;
   Editing *ed = scene->ed;
-  bool has_strips = bool(ed->current_strips()->first);
+  bool has_strips = bool(ed->current_strips()->first());
 
-  if (!context->is_prefetch_render && !context->is_proxy_render) {
+  if (!context->is_prefetch_render) {
     bool playing = context->is_playing;
     bool scrubbing = context->is_scrubbing;
     bool running = seq_prefetch_job_is_running(scene);
@@ -658,4 +734,5 @@ bool prefetch_need_redraw(const bContext *C, Scene *scene)
   return false;
 }
 
-}  // namespace blender::seq
+}  // namespace seq
+}  // namespace blender

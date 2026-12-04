@@ -5,6 +5,12 @@
 #include <limits>
 #include <memory>
 
+#define FMT_USE_RTTI 1
+#include <fmt/format.h>
+#include <fmt/std.h>
+
+#include "PRF_profile.hh"
+
 #include "BLI_map.hh"
 #include "BLI_string_ref.hh"
 
@@ -25,18 +31,26 @@ Operation::~Operation() = default;
 
 void Operation::evaluate()
 {
-  evaluate_input_processors();
+  PRF_scope_with_name("compositor::Operation", ProfileCategory::Default);
+  PRF_scope_set_dynamic_name("%s", fmt::format("{}", typeid(*this)).c_str());
 
-  execute();
+  this->evaluate_input_processors();
+  this->execute();
+  this->log_data();
+  this->release_inputs();
+}
 
-  compute_preview();
-
-  release_inputs();
-
-  context().evaluate_operation_post();
+Result &Operation::get_input(StringRef identifier) const
+{
+  return *results_mapped_to_inputs_.lookup(identifier);
 }
 
 Result &Operation::get_result(StringRef identifier)
+{
+  return results_.lookup(identifier);
+}
+
+const Result &Operation::get_result(StringRef identifier) const
 {
   return results_.lookup(identifier);
 }
@@ -51,6 +65,11 @@ void Operation::free_results()
   for (Result &result : results_.values()) {
     result.free();
   }
+}
+
+Context &Operation::context() const
+{
+  return context_;
 }
 
 Domain Operation::compute_domain()
@@ -87,7 +106,7 @@ Domain Operation::compute_domain()
   return operation_domain;
 }
 
-void Operation::add_and_evaluate_input_processors()
+void Operation::evaluate_input_processors()
 {
   /* Each input processor type is added to all inputs entirely before the next type. This is done
    * because the construction of the input processors may depend on the result of previous input
@@ -95,59 +114,27 @@ void Operation::add_and_evaluate_input_processors()
    * value of all inputs, so previous input processors for all inputs needs to be added and
    * evaluated first. */
 
-  for (const StringRef &identifier : results_mapped_to_inputs_.keys()) {
+  for (const std::string &identifier : results_mapped_to_inputs_.keys()) {
     SimpleOperation *conversion = ConversionOperation::construct_if_needed(
-        context(), get_input(identifier), get_input_descriptor(identifier));
-    add_and_evaluate_input_processor(identifier, conversion);
+        this->context(), this->get_input(identifier), this->get_input_descriptor(identifier));
+    this->add_and_evaluate_input_processor(identifier, conversion);
   }
 
-  for (const StringRef &identifier : results_mapped_to_inputs_.keys()) {
+  for (const std::string &identifier : results_mapped_to_inputs_.keys()) {
     SimpleOperation *realize_on_domain = RealizeOnDomainOperation::construct_if_needed(
-        context(), get_input(identifier), get_input_descriptor(identifier), compute_domain());
-    add_and_evaluate_input_processor(identifier, realize_on_domain);
+        this->context(),
+        this->get_input(identifier),
+        this->get_input_descriptor(identifier),
+        this->compute_domain());
+    this->add_and_evaluate_input_processor(identifier, realize_on_domain);
   }
 }
 
-void Operation::add_and_evaluate_input_processor(StringRef identifier, SimpleOperation *processor)
+void Operation::log_data() {};
+
+void Operation::populate_result(StringRef identifier, const ResultType type)
 {
-  /* Allow null inputs to facilitate construct_if_needed pattern of addition. For instance, see the
-   * implementation of the add_and_evaluate_input_processors method. */
-  if (!processor) {
-    return;
-  }
-
-  ProcessorsVector &processors = input_processors_.lookup_or_add_default(identifier);
-
-  /* Get the result that should serve as the input for the processor. This is either the result
-   * mapped to the input or the result of the last processor depending on whether this is the first
-   * processor or not. */
-  Result &result = processors.is_empty() ? get_input(identifier) : processors.last()->get_result();
-
-  /* Map the input result of the processor and add it to the processors vector. */
-  processor->map_input_to_result(&result);
-  processors.append(std::unique_ptr<SimpleOperation>(processor));
-
-  /* Switch the result mapped to the input to be the output result of the processor. */
-  switch_result_mapped_to_input(identifier, &processor->get_result());
-
-  processor->evaluate();
-}
-
-void Operation::compute_preview() {};
-
-Result &Operation::get_input(StringRef identifier) const
-{
-  return *results_mapped_to_inputs_.lookup(identifier);
-}
-
-void Operation::switch_result_mapped_to_input(StringRef identifier, Result *result)
-{
-  results_mapped_to_inputs_.lookup(identifier) = result;
-}
-
-void Operation::populate_result(StringRef identifier, Result result)
-{
-  results_.add_new(identifier, result);
+  results_.add_new(identifier, this->context().create_result(type));
 }
 
 void Operation::declare_input_descriptor(StringRef identifier, InputDescriptor descriptor)
@@ -160,24 +147,39 @@ InputDescriptor &Operation::get_input_descriptor(StringRef identifier)
   return input_descriptors_.lookup(identifier);
 }
 
-Context &Operation::context() const
+void Operation::allocate_default_remaining_outputs()
 {
-  return context_;
+  for (Result &result : results_.values()) {
+    if (result.should_compute() && !result.is_allocated()) {
+      result.allocate_invalid();
+    }
+  }
 }
 
-void Operation::evaluate_input_processors()
+void Operation::add_and_evaluate_input_processor(StringRef identifier, SimpleOperation *processor)
 {
-  if (!input_processors_added_) {
-    add_and_evaluate_input_processors();
-    input_processors_added_ = true;
+  /* Allow null inputs to facilitate construct_if_needed pattern of addition. For instance, see the
+   * implementation of the evaluate_input_processors method. */
+  if (!processor) {
     return;
   }
 
-  for (const ProcessorsVector &processors : input_processors_.values()) {
-    for (const std::unique_ptr<SimpleOperation> &processor : processors) {
-      processor->evaluate();
-    }
-  }
+  ProcessorsVector &processors = input_processors_.lookup_or_add_default(identifier);
+
+  /* Get the result that should serve as the input for the processor. This is either the result
+   * mapped to the input or the result of the last processor depending on whether this is the first
+   * processor or not. */
+  Result &result = processors.is_empty() ? this->get_input(identifier) :
+                                           processors.last()->get_result();
+
+  /* Map the input result of the processor and add it to the processors vector. */
+  processor->map_input_to_result(&result);
+  processors.append(std::unique_ptr<SimpleOperation>(processor));
+
+  /* Switch the result mapped to the input to be the output result of the processor. */
+  results_mapped_to_inputs_.lookup(identifier) = &processor->get_result();
+
+  processor->evaluate();
 }
 
 void Operation::release_inputs()

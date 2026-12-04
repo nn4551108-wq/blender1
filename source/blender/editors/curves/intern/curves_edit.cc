@@ -187,6 +187,9 @@ void duplicate_points(bke::CurvesGeometry &curves, const IndexMask &mask)
 
   /* Transfer curve and point attributes. */
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
+    if (iter.storage_type == bke::GList::StorageType::Single) {
+      return;
+    }
     bke::GSpanAttributeWriter attribute = attributes.lookup_for_write_span(iter.name);
     if (!attribute) {
       return;
@@ -198,14 +201,13 @@ void duplicate_points(bke::CurvesGeometry &curves, const IndexMask &mask)
           attribute.finish();
           return;
         }
-        bke::attribute_math::gather(
-            attribute.span,
-            dst_to_src_curve,
-            attribute.span.slice(IndexRange(old_curves_num, num_curves_to_add)));
+        array_utils::gather(attribute.span,
+                            dst_to_src_curve,
+                            attribute.span.slice(IndexRange(old_curves_num, num_curves_to_add)));
         break;
       }
       case bke::AttrDomain::Point: {
-        bke::attribute_math::gather_ranges_to_groups(
+        array_utils::gather_ranges_to_groups(
             src_ranges.as_span(),
             dst_offsets.as_span(),
             attribute.span,
@@ -234,10 +236,12 @@ void duplicate_points(bke::CurvesGeometry &curves, const IndexMask &mask)
   }
 
   for (const StringRef selection_name : get_curves_selection_attribute_names(curves)) {
-    bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
-        selection_name, bke::AttrDomain::Point);
-    selection.span.take_back(num_points_to_add).fill(true);
-    selection.finish();
+    if (bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
+            selection_name, bke::AttrDomain::Point))
+    {
+      selection.span.take_back(num_points_to_add).fill(true);
+      selection.finish();
+    }
   }
 }
 
@@ -274,14 +278,17 @@ void duplicate_curves(bke::CurvesGeometry &curves, const IndexMask &mask)
   curves.resize(points_by_curve.total_size(), curves.curves_num());
 
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
+    if (iter.storage_type == bke::GList::StorageType::Single) {
+      return;
+    }
     bke::GSpanAttributeWriter attribute = attributes.lookup_for_write_span(iter.name);
     switch (iter.domain) {
       case bke::AttrDomain::Point:
-        bke::attribute_math::gather_group_to_group(points_by_curve.slice(orig_curves_range),
-                                                   points_by_curve.slice(new_curves_range),
-                                                   mask,
-                                                   attribute.span,
-                                                   attribute.span);
+        array_utils::gather_group_to_group(points_by_curve.slice(orig_curves_range),
+                                           points_by_curve.slice(new_curves_range),
+                                           mask,
+                                           attribute.span,
+                                           attribute.span);
         break;
       case bke::AttrDomain::Curve:
         array_utils::gather(attribute.span, mask, attribute.span.take_back(mask.size()));
@@ -301,10 +308,12 @@ void duplicate_curves(bke::CurvesGeometry &curves, const IndexMask &mask)
   }
 
   for (const StringRef selection_name : get_curves_selection_attribute_names(curves)) {
-    bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
-        selection_name, bke::AttrDomain::Curve);
-    selection.span.take_back(mask.size()).fill(true);
-    selection.finish();
+    if (bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
+            selection_name, bke::AttrDomain::Curve))
+    {
+      selection.span.take_back(mask.size()).fill(true);
+      selection.finish();
+    }
   }
 }
 
@@ -402,7 +411,7 @@ static bke::CurvesGeometry copy_data_to_geometry(const bke::CurvesGeometry &src_
            bke::attribute_filter_from_skip_ref(
                ed::curves::get_curves_selection_attribute_names(src_curves))))
   {
-    bke::attribute_math::gather_ranges_to_groups(
+    array_utils::gather_ranges_to_groups(
         src_ranges, dst_offsets, attribute.src, attribute.dst.span);
     attribute.dst.finish();
   };
@@ -665,38 +674,46 @@ void resize_curves(bke::CurvesGeometry &curves,
   dst_curves.resize(dst_curves.offsets().last(), dst_curves.curves_num());
 
   /* Copy point attributes and default initialize newly added point ranges. */
-  const bke::AttrDomain domain(bke::AttrDomain::Point);
   const OffsetIndices<int> src_offsets = curves.points_by_curve();
   const OffsetIndices<int> dst_offsets = dst_curves.points_by_curve();
   const bke::AttributeAccessor src_attributes = curves.attributes();
   bke::MutableAttributeAccessor dst_attributes = dst_curves.attributes_for_write();
   src_attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
-    if (iter.domain != domain || bke::attribute_name_is_anonymous(iter.name)) {
+    if (iter.domain != bke::AttrDomain::Point) {
       return;
     }
-    const GVArraySpan src = *iter.get(domain);
+    const GVArray src = *iter.get();
     const CPPType &type = src.type();
+    const CommonVArrayInfo info = src.common_info();
+    if (info.type == CommonVArrayInfo::Type::Single) {
+      const bke::AttributeInitValue init(GPointer(type, info.data));
+      if (dst_attributes.add(iter.name, iter.domain, iter.data_type, init)) {
+        return;
+      }
+    }
     bke::GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_only_span(
-        iter.name, domain, iter.data_type);
+        iter.name, iter.domain, iter.data_type);
     if (!dst) {
       return;
     }
-
-    curves_to_resize.foreach_index(GrainSize(512), [&](const int curve_i) {
-      const IndexRange src_points = src_offsets[curve_i];
-      const IndexRange dst_points = dst_offsets[curve_i];
-      if (dst_points.size() < src_points.size()) {
-        const int src_excees = src_points.size() - dst_points.size();
-        dst.span.slice(dst_points).copy_from(src.slice(src_points.drop_back(src_excees)));
-      }
-      else {
-        const int dst_excees = dst_points.size() - src_points.size();
-        dst.span.slice(dst_points.drop_back(dst_excees)).copy_from(src.slice(src_points));
-        GMutableSpan dst_end_slice = dst.span.slice(dst_points.take_back(dst_excees));
-        type.value_initialize_n(dst_end_slice.data(), dst_end_slice.size());
-      }
-    });
-    array_utils::copy_group_to_group(src_offsets, dst_offsets, curves_to_copy, src, dst.span);
+    const GVArraySpan src_span(src);
+    curves_to_resize.foreach_index(
+        [&](const int curve_i) {
+          const IndexRange src_points = src_offsets[curve_i];
+          const IndexRange dst_points = dst_offsets[curve_i];
+          if (dst_points.size() < src_points.size()) {
+            const int src_excees = src_points.size() - dst_points.size();
+            dst.span.slice(dst_points).copy_from(src_span.slice(src_points.drop_back(src_excees)));
+          }
+          else {
+            const int dst_excees = dst_points.size() - src_points.size();
+            dst.span.slice(dst_points.drop_back(dst_excees)).copy_from(src_span.slice(src_points));
+            GMutableSpan dst_end_slice = dst.span.slice(dst_points.take_back(dst_excees));
+            type.value_initialize_n(dst_end_slice.data(), dst_end_slice.size());
+          }
+        },
+        exec_mode::grain_size(512));
+    array_utils::copy_group_to_group(src_offsets, dst_offsets, curves_to_copy, src_span, dst.span);
     dst.finish();
   });
 
@@ -713,7 +730,7 @@ void resize_curves(bke::CurvesGeometry &curves,
 
 void reorder_curves(bke::CurvesGeometry &curves, const Span<int> old_by_new_indices_map)
 {
-  curves = geometry::reorder_curves_geometry(curves, old_by_new_indices_map, {});
+  curves = blender::geometry::reorder_curves_geometry(curves, old_by_new_indices_map, {});
 }
 
 }  // namespace blender::ed::curves

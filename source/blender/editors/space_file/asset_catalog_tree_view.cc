@@ -13,14 +13,19 @@
 #include "AS_asset_library.hh"
 
 #include "BKE_asset.hh"
+#include "BKE_asset_edit.hh"
+#include "BKE_context.hh"
+#include "BKE_report.hh"
 
-#include "BLI_listbase.h"
+#include "BLI_assert.hh"
+#include "BLI_listbase.hh"
 #include "BLI_string_ref.hh"
 
 #include "BLT_translation.hh"
 
 #include "ED_asset.hh"
 #include "ED_asset_catalog.hh"
+#include "ED_asset_list.hh"
 #include "ED_fileselect.hh"
 #include "ED_undo.hh"
 
@@ -38,20 +43,23 @@
 
 #include <fmt/format.h>
 
+namespace blender {
+
 using namespace blender::asset_system;
 
-namespace blender::ed::asset_browser {
+namespace ed::asset_browser {
 
 class AssetCatalogTreeViewAllItem;
 
 class AssetCatalogTreeView : public ui::AbstractTreeView {
   asset_system::AssetLibrary *asset_library_;
   /** The asset catalog tree this tree-view represents. */
-  const asset_system::AssetCatalogTree *catalog_tree_;
+  std::shared_ptr<const asset_system::AssetCatalogTree> catalog_tree_;
   FileAssetSelectParams *params_;
   SpaceFile &space_file_;
 
   friend class AssetCatalogTreeViewItem;
+  friend class AssetCatalogDragController;
   friend class AssetCatalogDropTarget;
   friend class AssetCatalogTreeViewAllItem;
 
@@ -106,7 +114,7 @@ class AssetCatalogDragController : public ui::AbstractViewItemDragController {
 
   std::optional<eWM_DragDataType> get_drag_type() const override;
   void *create_drag_data() const override;
-  void on_drag_start(bContext &C) override;
+  void on_drag_start(bContext &C, ui::AbstractViewItem &item) override;
 };
 
 class AssetCatalogDropTarget : public ui::TreeViewItemDropTarget {
@@ -186,7 +194,11 @@ AssetCatalogTreeView::AssetCatalogTreeView(asset_system::AssetLibrary *library,
     : asset_library_(library), params_(params), space_file_(space_file)
 {
   if (library) {
-    catalog_tree_ = &library->catalog_service().catalog_tree();
+    /* Take shared ownership of the catalog service so it can't be freed by a concurrent catalog
+     * reload job (running on a separate thread) while we're reading the catalog tree from it. */
+    std::shared_ptr<asset_system::AssetCatalogService> catalog_service =
+        library->catalog_service_ptr();
+    catalog_tree_ = catalog_service ? catalog_service->catalog_tree() : nullptr;
   }
   else {
     catalog_tree_ = nullptr;
@@ -205,7 +217,14 @@ void AssetCatalogTreeView::build_tree()
     });
   }
 
-  add_unassigned_item();
+  /* Hide the unassigned catalog for the Essentials library, it should be empty in releases. Still
+   * show it when "Unassigned" _is_ active. */
+  const bool is_essentials = params_->asset_library_ref.type == ASSET_LIBRARY_ESSENTIALS;
+  const bool shows_unassigned_item = params_->asset_catalog_visibility ==
+                                     FILE_SHOW_ASSETS_WITHOUT_CATALOG;
+  if (!is_essentials || shows_unassigned_item) {
+    add_unassigned_item();
+  }
 }
 
 ui::BasicTreeViewItem &AssetCatalogTreeView::build_catalog_items_recursive(
@@ -291,7 +310,7 @@ void AssetCatalogTreeViewItem::build_row(ui::Layout &row)
   ui::ButtonViewItem *view_item_but = view_item_button();
   PointerRNA *props;
 
-  props = button_extra_operator_icon_add((ui::Button *)view_item_but,
+  props = button_extra_operator_icon_add(reinterpret_cast<ui::Button *>(view_item_but),
                                          "ASSET_OT_catalog_new",
                                          wm::OpCallContext::InvokeDefault,
                                          ICON_ADD);
@@ -381,6 +400,10 @@ bool AssetCatalogDropTarget::can_drop(const wmDrag &drag, const char **r_disable
     }
 
     const AssetCatalog *drag_catalog = get_drag_catalog(drag, library);
+    if (!drag_catalog) {
+      *r_disabled_hint = RPT_("Catalogs cannot be moved between asset libraries");
+      return false;
+    }
     /* NOTE: Technically it's not an issue to allow this (the catalog will just receive a new
      * path and the catalog system will generate missing parents from the path). But it does
      * appear broken to users, so disabling entirely. */
@@ -423,8 +446,8 @@ std::string AssetCatalogDropTarget::drop_tooltip_asset_list(const wmDrag &drag) 
 {
   BLI_assert(drag.type == WM_DRAG_ASSET_LIST);
 
-  const ListBase *asset_drags = WM_drag_asset_list_get(&drag);
-  const bool is_multiple_assets = !BLI_listbase_is_single(asset_drags);
+  const ListBaseT<wmDragAssetListItem> *asset_drags = WM_drag_asset_list_get(&drag);
+  const bool is_multiple_assets = !asset_drags->is_single();
 
   /* Don't try to be smart by dynamically adding the 's' for the plural. Just makes translation
    * harder, so use full literals. */
@@ -477,30 +500,74 @@ bool AssetCatalogDropTarget::drop_assets_into_catalog(bContext *C,
                                                       StringRefNull simple_name)
 {
   BLI_assert(drag.type == WM_DRAG_ASSET_LIST);
-  const ListBase *asset_drags = WM_drag_asset_list_get(&drag);
+  Main *bmain = CTX_data_main(C);
+  ReportList *reports = CTX_wm_reports(C);
+  BLI_assert(CTX_wm_reports(C));
+
+  const ListBaseT<wmDragAssetListItem> *asset_drags = WM_drag_asset_list_get(&drag);
   if (!asset_drags) {
     return false;
   }
 
-  bool did_update = false;
-  LISTBASE_FOREACH (wmDragAssetListItem *, asset_item, asset_drags) {
-    if (asset_item->is_external) {
-      /* Only internal assets can be modified! */
-      continue;
+  bool is_local_id_modified = false;
+  for (wmDragAssetListItem &asset_item : *asset_drags) {
+    ID *asset_id = nullptr;
+
+    if (asset_item.is_external) {
+      /* Load the external asset. Note that asset_edit_id_from_weak_reference() can still return a
+       * local datablock (if it was already used in the local file), which is why the remainder of
+       * this loop iteration just uses `ID_IS_LINKED()` and not `asset_item.is_external`. */
+      const asset_system::AssetRepresentation *asset = asset_item.asset_data.external_info->asset;
+      const AssetWeakReference asset_reference = asset->make_weak_reference();
+      asset_id = bke::asset_edit_id_from_weak_reference(
+          *bmain, asset->get_id_type(), asset_reference);
+      if (asset_id == nullptr) {
+        continue;
+      }
+
+      if (ID_IS_LINKED(asset_id) && (!bke::asset_edit_id_is_editable(*asset_id) ||
+                                     !bke::asset_edit_id_is_writable(*asset_id)))
+      {
+        continue;
+      }
+    }
+    else {
+      asset_id = asset_item.asset_data.local_id;
+      BLI_assert_msg(!ID_IS_LINKED(asset_id), "Local assets are not expected to be linked");
     }
 
-    did_update = true;
-    BKE_asset_metadata_catalog_id_set(
-        asset_item->asset_data.local_id->asset_data, catalog_id, simple_name.c_str());
+    /* Set the catalog. */
+    BLI_assert(asset_id != nullptr);
+    BKE_asset_metadata_catalog_id_set(asset_id->asset_data, catalog_id, simple_name.c_str());
 
-    /* Trigger re-run of filtering to update visible assets. */
-    filelist_tag_needs_filtering(tree_view.space_file_.files);
-    file_select_deselect_all(&tree_view.space_file_, FILE_SEL_SELECTED | FILE_SEL_HIGHLIGHTED);
-    WM_main_add_notifier(NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
-    WM_main_add_notifier(NC_ASSET | ND_ASSET_CATALOGS, nullptr);
+    /* Ensure the asset system also sees the new metadata, without having to reload the planet.
+     * It's a little hacky, but when reloading the planet, the asset browser also reloads the
+     * catalogs, which in turn collapses the entire tree except for the active catalog, which means
+     * that after dragging into another catalog, that destination catalog may suddenly be hidden.
+     * And that's nasty. */
+    if (asset_item.is_external) {
+      const asset_system::AssetRepresentation *asset = asset_item.asset_data.external_info->asset;
+      AssetMetaData &cached_metadata = asset->get_metadata();
+      BKE_asset_metadata_catalog_id_set(&cached_metadata, catalog_id, simple_name.c_str());
+    }
+
+    if (ID_IS_LINKED(asset_id)) {
+      /* Saving is not needed for local assets. */
+      bke::asset_edit_id_save(*bmain, *asset_id, *reports);
+    }
+    else {
+      is_local_id_modified = true;
+    }
   }
 
-  if (did_update) {
+  /* Trigger re-run of filtering to update visible assets. */
+  filelist_tag_needs_filtering(tree_view.space_file_.files);
+  file_select_deselect_all(&tree_view.space_file_, FILE_SEL_SELECTED | FILE_SEL_HIGHLIGHTED);
+  WM_main_add_notifier(NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+  WM_main_add_notifier(NC_ASSET | ND_ASSET_CATALOGS, nullptr);
+
+  if (is_local_id_modified) {
+    /* Only create undo-step for local actions. Undoing external files isn't supported. */
     ED_undo_push(C, "Assign Asset Catalog");
   }
   return true;
@@ -512,24 +579,36 @@ AssetCatalog *AssetCatalogDropTarget::get_drag_catalog(
   if (drag.type != WM_DRAG_ASSET_CATALOG) {
     return nullptr;
   }
-  const AssetCatalogService &catalog_service = asset_library.catalog_service();
   const wmDragAssetCatalog *catalog_drag = WM_drag_get_asset_catalog_data(&drag);
+  /* The catalog may come from another asset library, which could even contain a catalog with the
+   * same ID. */
+  if (catalog_drag->drag_library != &asset_library) {
+    return nullptr;
+  }
+  const AssetCatalogService &catalog_service = asset_library.catalog_service();
 
   return catalog_service.find_catalog(catalog_drag->drag_catalog_id);
 }
 
 bool AssetCatalogDropTarget::has_droppable_asset(const wmDrag &drag, const char **r_disabled_hint)
 {
-  const ListBase *asset_drags = WM_drag_asset_list_get(&drag);
+  const ListBaseT<wmDragAssetListItem> *asset_drags = WM_drag_asset_list_get(&drag);
 
   /* There needs to be at least one asset from the current file. */
-  LISTBASE_FOREACH (const wmDragAssetListItem *, asset_item, asset_drags) {
-    if (!asset_item->is_external) {
+  for (const wmDragAssetListItem &asset_item : *asset_drags) {
+    if (!asset_item.is_external) {
+      return true;
+    }
+    BLI_assert(asset_item.asset_data.external_info);
+    BLI_assert(asset_item.asset_data.external_info->asset);
+    if (asset_item.asset_data.external_info->asset->is_potentially_editable_asset_blend()) {
       return true;
     }
   }
 
-  *r_disabled_hint = RPT_("Only assets from this current file can be moved between catalogs");
+  *r_disabled_hint = RPT_(
+      "Only assets from the current file or asset system files (.asset.blend) can be moved "
+      "between catalogs");
   return false;
 }
 
@@ -563,13 +642,13 @@ std::optional<eWM_DragDataType> AssetCatalogDragController::get_drag_type() cons
 
 void *AssetCatalogDragController::create_drag_data() const
 {
-  wmDragAssetCatalog *drag_catalog = (wmDragAssetCatalog *)MEM_callocN(sizeof(*drag_catalog),
-                                                                       __func__);
+  wmDragAssetCatalog *drag_catalog = MEM_new<wmDragAssetCatalog>(__func__);
   drag_catalog->drag_catalog_id = catalog_item_.get_catalog_id();
+  drag_catalog->drag_library = this->get_view<AssetCatalogTreeView>().asset_library_;
   return drag_catalog;
 }
 
-void AssetCatalogDragController::on_drag_start(bContext & /*C*/)
+void AssetCatalogDragController::on_drag_start(bContext & /*C*/, ui::AbstractViewItem & /*item*/)
 {
   AssetCatalogTreeView &tree_view_ = this->get_view<AssetCatalogTreeView>();
   tree_view_.activate_catalog_by_id(catalog_item_.get_catalog_id());
@@ -612,12 +691,21 @@ bool AssetCatalogTreeViewAllItem::DropTarget::can_drop(const wmDrag &drag,
   if (drag.type != WM_DRAG_ASSET_CATALOG) {
     return false;
   }
-  asset_system::AssetLibrary &library = *this->get_view<AssetCatalogTreeView>().asset_library_;
-  if (!AssetCatalogDropTarget::can_modify_catalogs(library, r_disabled_hint)) {
+  const asset_system::AssetLibrary *library =
+      this->get_view<AssetCatalogTreeView>().asset_library_;
+  /* The asset library may still be loading. */
+  if (!library) {
+    return false;
+  }
+  if (!AssetCatalogDropTarget::can_modify_catalogs(*library, r_disabled_hint)) {
     return false;
   }
 
-  const AssetCatalog *drag_catalog = AssetCatalogDropTarget::get_drag_catalog(drag, library);
+  const AssetCatalog *drag_catalog = AssetCatalogDropTarget::get_drag_catalog(drag, *library);
+  if (!drag_catalog) {
+    *r_disabled_hint = RPT_("Catalogs cannot be moved between asset libraries");
+    return false;
+  }
   if (drag_catalog->path.parent() == "") {
     *r_disabled_hint = RPT_("Catalog is already placed at the highest level");
     return false;
@@ -674,8 +762,8 @@ bool AssetCatalogTreeViewUnassignedItem::DropTarget::can_drop(const wmDrag &drag
 std::string AssetCatalogTreeViewUnassignedItem::DropTarget::drop_tooltip(
     const ui::DragInfo &drag_info) const
 {
-  const ListBase *asset_drags = WM_drag_asset_list_get(&drag_info.drag_data);
-  const bool is_multiple_assets = !BLI_listbase_is_single(asset_drags);
+  const ListBaseT<wmDragAssetListItem> *asset_drags = WM_drag_asset_list_get(&drag_info.drag_data);
+  const bool is_multiple_assets = !asset_drags->is_single();
 
   return is_multiple_assets ? TIP_("Move assets out of any catalog") :
                               TIP_("Move asset out of any catalog");
@@ -713,7 +801,7 @@ void file_delete_asset_catalog_filter_settings(AssetCatalogFilterSettings **filt
 bool file_set_asset_catalog_filter_settings(
     AssetCatalogFilterSettings *filter_settings,
     eFileSel_Params_AssetCatalogVisibility catalog_visibility,
-    const ::bUUID &catalog_id)
+    const bUUID &catalog_id)
 {
   bool needs_update = false;
 
@@ -781,4 +869,6 @@ void file_create_asset_catalog_tree_view_in_layout(const bContext *C,
   ui::TreeViewBuilder::build_tree_view(*C, *tree_view, layout);
 }
 
-}  // namespace blender::ed::asset_browser
+}  // namespace ed::asset_browser
+
+}  // namespace blender

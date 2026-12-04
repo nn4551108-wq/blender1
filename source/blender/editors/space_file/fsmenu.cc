@@ -8,16 +8,18 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_fileops.h"
+#include "BLI_fileops.hh"
+#include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
+
+#include "DNA_userdef_types.h"
 
 #include "BLT_translation.hh"
 
@@ -26,10 +28,10 @@
 #include "ED_fileselect.hh"
 
 #include "UI_resources.hh"
-#include "WM_api.hh"
-#include "WM_types.hh"
 
-#include "fsmenu.h" /* include ourselves */
+#include "fsmenu.hh" /* include ourselves */
+
+namespace blender {
 
 /* FSMENU HANDLING */
 
@@ -46,7 +48,7 @@ static FSMenu *g_fsmenu = nullptr;
 FSMenu *ED_fsmenu_get()
 {
   if (!g_fsmenu) {
-    g_fsmenu = MEM_callocN<FSMenu>(__func__);
+    g_fsmenu = MEM_new_zeroed<FSMenu>(__func__);
   }
   return g_fsmenu;
 }
@@ -131,7 +133,7 @@ void ED_fsmenu_entry_set_path(FSMenuEntry *fsentry, const char *path)
   if ((!fsentry->path || !path || !STREQ(path, fsentry->path)) && (fsentry->path != path)) {
     char tmp_name[FILE_MAXFILE];
 
-    MEM_SAFE_FREE(fsentry->path);
+    MEM_SAFE_DELETE(fsentry->path);
 
     fsentry->path = (path && path[0]) ? BLI_strdup(path) : nullptr;
 
@@ -139,7 +141,7 @@ void ED_fsmenu_entry_set_path(FSMenuEntry *fsentry, const char *path)
         BLENDER_USER_CONFIG, nullptr);
 
     if (user_config_dir.has_value()) {
-      BLI_path_join(tmp_name, sizeof(tmp_name), user_config_dir->c_str(), BLENDER_BOOKMARK_FILE);
+      BLI_path_join(tmp_name, user_config_dir->c_str(), BLENDER_BOOKMARK_FILE);
       fsmenu_write_file(ED_fsmenu_get(), tmp_name);
     }
   }
@@ -155,17 +157,17 @@ void ED_fsmenu_entry_set_icon(FSMenuEntry *fsentry, const int icon)
   fsentry->icon = icon;
 }
 
-static void fsmenu_entry_generate_name(FSMenuEntry *fsentry, char *name, size_t name_size)
+static void fsmenu_entry_generate_name(FSMenuEntry *fsentry, MutableCStr name)
 {
   int offset = 0;
-  int len = name_size;
+  int len = name.size();
 
   if (BLI_path_name_at_index(fsentry->path, -1, &offset, &len)) {
     /* use as size */
     len += 1;
   }
 
-  BLI_strncpy(name, &fsentry->path[offset], std::min(size_t(len), name_size));
+  STRNCPY(name.take_front(len), &fsentry->path[offset]);
   if (!name[0]) {
     name[0] = '/';
     name[1] = '\0';
@@ -182,7 +184,7 @@ char *ED_fsmenu_entry_get_name(FSMenuEntry *fsentry)
   char *name = fsentry->name + 1;
   size_t name_size = sizeof(fsentry->name) - 1;
 
-  fsmenu_entry_generate_name(fsentry, name, name_size);
+  fsmenu_entry_generate_name(fsentry, MutableCStr(name, name_size));
   return name;
 }
 
@@ -190,9 +192,8 @@ void ED_fsmenu_entry_set_name(FSMenuEntry *fsentry, const char *name)
 {
   if (!STREQ(name, fsentry->name)) {
     char tmp_name[FILE_MAXFILE];
-    size_t tmp_name_size = sizeof(tmp_name);
 
-    fsmenu_entry_generate_name(fsentry, tmp_name, tmp_name_size);
+    fsmenu_entry_generate_name(fsentry, tmp_name);
     if (!name[0] || STREQ(tmp_name, name)) {
       /* reset name to default behavior. */
       fsentry->name[0] = '\0';
@@ -205,7 +206,7 @@ void ED_fsmenu_entry_set_name(FSMenuEntry *fsentry, const char *name)
         BLENDER_USER_CONFIG, nullptr);
 
     if (user_config_dir.has_value()) {
-      BLI_path_join(tmp_name, sizeof(tmp_name), user_config_dir->c_str(), BLENDER_BOOKMARK_FILE);
+      BLI_path_join(tmp_name, user_config_dir->c_str(), BLENDER_BOOKMARK_FILE);
       fsmenu_write_file(ED_fsmenu_get(), tmp_name);
     }
   }
@@ -224,7 +225,7 @@ short fsmenu_can_save(FSMenu *fsmenu, FSMenuCategory category, int idx)
   return fsm_iter ? fsm_iter->save : 0;
 }
 
-void fsmenu_insert_entry(FSMenu *fsmenu,
+bool fsmenu_insert_entry(FSMenu *fsmenu,
                          FSMenuCategory category,
                          const char *path,
                          const char *name,
@@ -243,7 +244,7 @@ void fsmenu_insert_entry(FSMenu *fsmenu,
   const uint path_len = strlen(path);
   BLI_assert(path_len > 0);
   if (path_len == 0) {
-    return;
+    return false;
   }
   BLI_assert(!BLI_path_is_rel(path));
   const bool has_trailing_slash = (path[path_len - 1] == SEP);
@@ -256,6 +257,9 @@ void fsmenu_insert_entry(FSMenu *fsmenu,
 
   for (fsm_iter = fsm_head; fsm_iter; fsm_prev = fsm_iter, fsm_iter = fsm_iter->next) {
     if (fsm_iter->path) {
+      if (fsm_iter->icon == FSMENU_CURRENT_FILE_ICON) {
+        continue;
+      }
       /* Compare, with/without the trailing slash in 'path'. */
       const int cmp_ret = BLI_path_ncmp(path, fsm_iter->path, path_len);
       if (cmp_ret == 0 && STREQ(fsm_iter->path + path_len, has_trailing_slash ? "" : SEP_STR)) {
@@ -266,7 +270,7 @@ void fsmenu_insert_entry(FSMenu *fsmenu,
             ED_fsmenu_set_category(fsmenu, category, fsm_iter);
           }
         }
-        return;
+        return false;
       }
       if ((flag & FS_INSERT_SORTED) && cmp_ret < 0) {
         break;
@@ -282,7 +286,7 @@ void fsmenu_insert_entry(FSMenu *fsmenu,
     }
   }
 
-  fsm_iter = MEM_mallocN<FSMenuEntry>("fsme");
+  fsm_iter = MEM_new_uninitialized<FSMenuEntry>("fsme");
   fsm_iter->path = has_trailing_slash ? BLI_strdup(path) : BLI_string_joinN(path, SEP_STR);
   fsm_iter->save = (flag & FS_INSERT_SAVE) != 0;
 
@@ -304,6 +308,9 @@ void fsmenu_insert_entry(FSMenu *fsmenu,
     while (i--) {
       FSMenuEntry *tfsm = ED_fsmenu_get_category(fsmenu, cats[i]);
       for (; tfsm; tfsm = tfsm->next) {
+        if (tfsm->icon == FSMENU_CURRENT_FILE_ICON) {
+          continue;
+        }
         if (STREQ(tfsm->path, fsm_iter->path)) {
           icon = tfsm->icon;
           if (tfsm->name[0] && (!name || !name[0])) {
@@ -341,6 +348,8 @@ void fsmenu_insert_entry(FSMenu *fsmenu,
     fsm_iter->next = fsm_head;
     ED_fsmenu_set_category(fsmenu, category, fsm_iter);
   }
+
+  return true;
 }
 
 void fsmenu_remove_entry(FSMenu *fsmenu, FSMenuCategory category, int idx)
@@ -370,8 +379,8 @@ void fsmenu_remove_entry(FSMenu *fsmenu, FSMenuCategory category, int idx)
         ED_fsmenu_set_category(fsmenu, category, fsm_head);
       }
       /* free entry */
-      MEM_freeN(fsm_iter->path);
-      MEM_freeN(fsm_iter);
+      MEM_delete(fsm_iter->path);
+      MEM_delete(fsm_iter);
     }
   }
 }
@@ -393,7 +402,7 @@ bool fsmenu_write_file(FSMenu *fsmenu, const char *filepath)
        fsm_iter = fsm_iter->next)
   {
     if (fsm_iter->path && fsm_iter->save) {
-      fsmenu_entry_generate_name(fsm_iter, fsm_name, sizeof(fsm_name));
+      fsmenu_entry_generate_name(fsm_iter, fsm_name);
       if (fsm_iter->name[0] && !STREQ(fsm_iter->name, fsm_name)) {
         has_error |= (fprintf(fp, "!%s\n", fsm_iter->name) < 0);
       }
@@ -406,7 +415,7 @@ bool fsmenu_write_file(FSMenu *fsmenu, const char *filepath)
        fsm_iter = fsm_iter->next, nwritten++)
   {
     if (fsm_iter->path && fsm_iter->save) {
-      fsmenu_entry_generate_name(fsm_iter, fsm_name, sizeof(fsm_name));
+      fsmenu_entry_generate_name(fsm_iter, fsm_name);
       if (fsm_iter->name[0] && !STREQ(fsm_iter->name, fsm_name)) {
         has_error |= (fprintf(fp, "!%s\n", fsm_iter->name) < 0);
       }
@@ -474,9 +483,9 @@ static void fsmenu_free_category(FSMenu *fsmenu, FSMenuCategory category)
     FSMenuEntry *fsm_next = fsm_iter->next;
 
     if (fsm_iter->path) {
-      MEM_freeN(fsm_iter->path);
+      MEM_delete(fsm_iter->path);
     }
-    MEM_freeN(fsm_iter);
+    MEM_delete(fsm_iter);
 
     fsm_iter = fsm_next;
   }
@@ -502,7 +511,7 @@ static void fsmenu_free_ex(FSMenu **fsmenu)
     fsmenu_free_category(*fsmenu, FS_CATEGORY_BOOKMARKS);
     fsmenu_free_category(*fsmenu, FS_CATEGORY_RECENT);
     fsmenu_free_category(*fsmenu, FS_CATEGORY_OTHER);
-    MEM_freeN(*fsmenu);
+    MEM_delete(*fsmenu);
   }
 
   *fsmenu = nullptr;
@@ -526,3 +535,39 @@ int fsmenu_get_active_indices(FSMenu *fsmenu, enum FSMenuCategory category, cons
 
   return -1;
 }
+
+void fsmenu_add_common_platform_directories(FSMenu *fsmenu)
+{
+  /* For all platforms, we add some directories from User Preferences to
+   * the FS_CATEGORY_OTHER category so that these directories
+   * have the appropriate icons when they are added to the Bookmarks.
+   *
+   * NOTE: of the preferences support as `//` prefix.
+   * Skip them since they depend on the current loaded blend file. */
+
+  auto add_user_dir = [fsmenu](const char *dir, int icon) {
+    if (dir[0] && !BLI_path_is_rel(dir)) {
+      fsmenu_insert_entry(fsmenu, FS_CATEGORY_OTHER, dir, nullptr, icon, FS_INSERT_LAST);
+    }
+  };
+
+  add_user_dir(U.fontdir, ICON_FILE_FONT);
+  add_user_dir(U.textudir, ICON_FILE_IMAGE);
+
+  for (bUserScriptDirectory &script_dir : U.script_directories) {
+    if (script_dir.dir_path[0] == '\0') [[unlikely]] {
+      continue;
+    }
+    fsmenu_insert_entry(fsmenu,
+                        FS_CATEGORY_OTHER,
+                        script_dir.dir_path,
+                        script_dir.name,
+                        ICON_FILE_SCRIPT,
+                        FS_INSERT_LAST);
+  }
+
+  add_user_dir(U.sounddir, ICON_FILE_SOUND);
+  add_user_dir(U.tempdir, ICON_TEMP);
+}
+
+}  // namespace blender

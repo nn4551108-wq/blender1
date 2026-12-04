@@ -6,11 +6,11 @@
  * \ingroup edmesh
  */
 
-#include "BLI_listbase.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "BKE_context.hh"
 #include "BKE_scene.hh"
@@ -39,6 +39,8 @@
 
 #include "ED_gizmo_library.hh"
 #include "ED_undo.hh"
+
+namespace blender {
 
 /**
  * Orient the handles towards the selection (can be slow with high-poly mesh!).
@@ -107,7 +109,7 @@ static void gizmo_mesh_spin_init_setup(const bContext * /*C*/, wmGizmoGroup *gzg
   const float scale_base = INIT_SCALE_BASE;
   const float scale_button = INIT_SCALE_BUTTON;
 
-  GizmoGroupData_SpinInit *ggd = MEM_callocN<GizmoGroupData_SpinInit>(__func__);
+  GizmoGroupData_SpinInit *ggd = MEM_new_zeroed<GizmoGroupData_SpinInit>(__func__);
   gzgroup->customdata = ggd;
   const wmGizmoType *gzt_dial = WM_gizmotype_find("GIZMO_GT_dial_3d", true);
   const wmGizmoType *gzt_button = WM_gizmotype_find("GIZMO_GT_button_2d", true);
@@ -117,12 +119,12 @@ static void gizmo_mesh_spin_init_setup(const bContext * /*C*/, wmGizmoGroup *gzg
       wmGizmo *gz = WM_gizmo_new_ptr(gzt_button, gzgroup, nullptr);
       PropertyRNA *prop = RNA_struct_find_property(gz->ptr, "shape");
       RNA_property_string_set_bytes(
-          gz->ptr, prop, (const char *)shape_plus, ARRAY_SIZE(shape_plus));
+          gz->ptr, prop, reinterpret_cast<const char *>(shape_plus), ARRAY_SIZE(shape_plus));
 
       RNA_enum_set(gz->ptr, "draw_options", ED_GIZMO_BUTTON_SHOW_BACKDROP);
 
       float color[4];
-      blender::ui::theme::get_color_3fv(TH_AXIS_X + i, color);
+      ui::theme::get_color_3fv(TH_AXIS_X + i, color);
       color[3] = alpha;
       WM_gizmo_set_color(gz, color);
 
@@ -137,7 +139,7 @@ static void gizmo_mesh_spin_init_setup(const bContext * /*C*/, wmGizmoGroup *gzg
 
   for (int i = 0; i < ARRAY_SIZE(ggd->gizmos.xyz_view); i++) {
     wmGizmo *gz = WM_gizmo_new_ptr(gzt_dial, gzgroup, nullptr);
-    blender::ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, gz->color);
+    ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, gz->color);
     WM_gizmo_set_flag(gz, WM_GIZMO_DRAW_VALUE | WM_GIZMO_HIDDEN_SELECT, true);
     ggd->gizmos.xyz_view[i] = gz;
   }
@@ -149,7 +151,7 @@ static void gizmo_mesh_spin_init_setup(const bContext * /*C*/, wmGizmoGroup *gzg
 #endif
     WM_gizmo_set_line_width(gz, 2.0f);
     float color[4];
-    blender::ui::theme::get_color_3fv(TH_AXIS_X + i, color);
+    ui::theme::get_color_3fv(TH_AXIS_X + i, color);
     color[3] = alpha;
     WM_gizmo_set_color(gz, color);
     color[3] = alpha_hi;
@@ -255,7 +257,7 @@ static void gizmo_mesh_spin_init_draw_prepare(const bContext *C, wmGizmoGroup *g
 #ifdef USE_DIAL_HOVER
   {
     PointerRNA ptr;
-    bToolRef *tref = WM_toolsystem_ref_from_context((bContext *)C);
+    bToolRef *tref = WM_toolsystem_ref_from_context(const_cast<bContext *>(C));
     WM_toolsystem_ref_properties_ensure_from_gizmo_group(tref, gzgroup->type, &ptr);
     const int axis_flag = RNA_property_enum_get(&ptr, ggd->data.gzgt_axis_prop);
     for (int i = 0; i < 4; i++) {
@@ -303,7 +305,7 @@ static void gizmo_mesh_spin_init_invoke_prepare(const bContext * /*C*/,
 static void gizmo_mesh_spin_init_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
   GizmoGroupData_SpinInit *ggd = static_cast<GizmoGroupData_SpinInit *>(gzgroup->customdata);
-  RegionView3D *rv3d = ED_view3d_context_rv3d((bContext *)C);
+  RegionView3D *rv3d = ED_view3d_context_rv3d(const_cast<bContext *>(C));
   const float *gizmo_center = nullptr;
   {
     Scene *scene = CTX_data_scene(C);
@@ -323,7 +325,7 @@ static void gizmo_mesh_spin_init_refresh(const bContext *C, wmGizmoGroup *gzgrou
     }
   }
 
-  blender::ed::transform::calc_orientation_from_type(C, ggd->data.orient_mat);
+  ed::transform::calc_orientation_from_type(C, ggd->data.orient_mat);
   for (int i = 0; i < 3; i++) {
     const int axis_ortho = (i + ORTHO_AXIS_OFFSET) % 3;
     const float *axis_ortho_vec = ggd->data.orient_mat[axis_ortho];
@@ -349,11 +351,10 @@ static void gizmo_mesh_spin_init_refresh(const bContext *C, wmGizmoGroup *gzgrou
 #ifdef USE_SELECT_CENTER
   {
     Object *obedit = CTX_data_edit_object(C);
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     float select_center[3] = {0};
     int totsel = 0;
 
-    BMesh *bm = em->bm;
     BMVert *eve;
     BMIter iter;
 
@@ -400,7 +401,7 @@ static void gizmo_mesh_spin_init_refresh(const bContext *C, wmGizmoGroup *gzgrou
 
   {
     PointerRNA ptr;
-    bToolRef *tref = WM_toolsystem_ref_from_context((bContext *)C);
+    bToolRef *tref = WM_toolsystem_ref_from_context(const_cast<bContext *>(C));
     WM_toolsystem_ref_properties_ensure_from_gizmo_group(tref, gzgroup->type, &ptr);
     const int axis_flag = RNA_property_enum_get(&ptr, ggd->data.gzgt_axis_prop);
     for (int i = 0; i < ARRAY_SIZE(ggd->gizmos.icon_button); i++) {
@@ -430,7 +431,7 @@ static void gizmo_mesh_spin_init_message_subscribe(const bContext *C,
   msg_sub_value_gz_tag_refresh.notify = WM_gizmo_do_msg_notify_tag_refresh;
 
   PointerRNA cursor_ptr = RNA_pointer_create_discrete(
-      &scene->id, &RNA_View3DCursor, &scene->cursor);
+      &scene->id, RNA_View3DCursor, &scene->cursor);
   /* All cursor properties. */
   WM_msg_subscribe_rna(mbus, &cursor_ptr, nullptr, &msg_sub_value_gz_tag_refresh, __func__);
 
@@ -560,7 +561,7 @@ static void gizmo_mesh_spin_redo_update_from_op(GizmoGroupData_SpinRedo *ggd)
   float plane_co[3], plane_no[3];
   RNA_property_float_get_array(op->ptr, ggd->data.prop_axis_co, plane_co);
   RNA_property_float_get_array(op->ptr, ggd->data.prop_axis_no, plane_no);
-  if (UNLIKELY(normalize_v3(plane_no) == 0.0f)) {
+  if (normalize_v3(plane_no) == 0.0f) [[unlikely]] {
     return;
   }
   const bool is_plane_co_eq = equals_v3v3(plane_co, ggd->prev.plane_co);
@@ -578,6 +579,7 @@ static void gizmo_mesh_spin_redo_update_from_op(GizmoGroupData_SpinRedo *ggd)
   for (int i = 0; i < 2; i++) {
     WM_gizmo_set_matrix_location(ggd->rotate_xy[i], plane_co);
     WM_gizmo_set_matrix_location(ggd->translate_xy[i], plane_co);
+    ED_gizmo_arrow3d_reset_offset(ggd->translate_xy[i]);
   }
   WM_gizmo_set_matrix_location(ggd->angle_z, plane_co);
   WM_gizmo_set_matrix_location(ggd->rotate_view, plane_co);
@@ -801,7 +803,7 @@ static void gizmo_mesh_spin_redo_modal_from_setup(const bContext *C, wmGizmoGrou
 
   ggd->is_init = true;
 
-  WM_gizmo_modal_set_from_setup(gzmap, (bContext *)C, gz, 0, win->runtime->eventstate);
+  WM_gizmo_modal_set_from_setup(gzmap, const_cast<bContext *>(C), gz, 0, win->runtime->eventstate);
 }
 
 static void gizmo_mesh_spin_redo_setup(const bContext *C, wmGizmoGroup *gzgroup)
@@ -813,7 +815,7 @@ static void gizmo_mesh_spin_redo_setup(const bContext *C, wmGizmoGroup *gzgroup)
     return;
   }
 
-  GizmoGroupData_SpinRedo *ggd = MEM_callocN<GizmoGroupData_SpinRedo>(__func__);
+  GizmoGroupData_SpinRedo *ggd = MEM_new_zeroed<GizmoGroupData_SpinRedo>(__func__);
   gzgroup->customdata = ggd;
 
   const wmGizmoType *gzt_arrow = WM_gizmotype_find("GIZMO_GT_arrow_3d", true);
@@ -823,7 +825,7 @@ static void gizmo_mesh_spin_redo_setup(const bContext *C, wmGizmoGroup *gzgroup)
   /* Rotate View Axis (rotate_view) */
   {
     wmGizmo *gz = WM_gizmo_new_ptr(gzt_dial, gzgroup, nullptr);
-    blender::ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, gz->color);
+    ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, gz->color);
     zero_v4(gz->color);
     copy_v3_fl(gz->color_hi, 1.0f);
     gz->color_hi[3] = 0.1f;
@@ -838,7 +840,7 @@ static void gizmo_mesh_spin_redo_setup(const bContext *C, wmGizmoGroup *gzgroup)
   /* Translate Center (translate_c) */
   {
     wmGizmo *gz = WM_gizmo_new_ptr(gzt_move, gzgroup, nullptr);
-    blender::ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, gz->color);
+    ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, gz->color);
     gz->color[3] = 0.6f;
     RNA_enum_set(gz->ptr, "draw_style", ED_GIZMO_MOVE_STYLE_RING_2D);
     WM_gizmo_set_flag(gz, WM_GIZMO_DRAW_VALUE, true);
@@ -865,7 +867,7 @@ static void gizmo_mesh_spin_redo_setup(const bContext *C, wmGizmoGroup *gzgroup)
   /* Translate X/Y Tangents (translate_xy) */
   for (int i = 0; i < 2; i++) {
     wmGizmo *gz = WM_gizmo_new_ptr(gzt_arrow, gzgroup, nullptr);
-    blender::ui::theme::get_color_3fv(TH_AXIS_X + i, gz->color);
+    ui::theme::get_color_3fv(TH_AXIS_X + i, gz->color);
     RNA_enum_set(gz->ptr, "draw_style", ED_GIZMO_ARROW_STYLE_NORMAL);
     RNA_enum_set(gz->ptr, "draw_options", 0);
     WM_gizmo_set_scale(gz, 1.2f);
@@ -875,7 +877,7 @@ static void gizmo_mesh_spin_redo_setup(const bContext *C, wmGizmoGroup *gzgroup)
   /* Rotate X/Y Tangents (rotate_xy) */
   for (int i = 0; i < 2; i++) {
     wmGizmo *gz = WM_gizmo_new_ptr(gzt_dial, gzgroup, nullptr);
-    blender::ui::theme::get_color_3fv(TH_AXIS_X + i, gz->color);
+    ui::theme::get_color_3fv(TH_AXIS_X + i, gz->color);
     gz->color[3] = 0.6f;
     WM_gizmo_set_flag(gz, WM_GIZMO_DRAW_VALUE, true);
     WM_gizmo_set_line_width(gz, 3.0f);
@@ -888,7 +890,7 @@ static void gizmo_mesh_spin_redo_setup(const bContext *C, wmGizmoGroup *gzgroup)
   }
 
   {
-    ggd->data.context = (bContext *)C;
+    ggd->data.context = const_cast<bContext *>(C);
     ggd->data.ot = ot;
     ggd->data.op = op;
     ggd->data.prop_axis_co = RNA_struct_type_find_property(ot->srna, "center");
@@ -942,7 +944,7 @@ static void gizmo_mesh_spin_redo_setup(const bContext *C, wmGizmoGroup *gzgroup)
       const int mval[2] = {event->xy[0] - region->winrct.xmin, event->xy[1] - region->winrct.ymin};
       float plane[4];
       plane_from_point_normal_v3(plane, plane_co, plane_no);
-      if (UNLIKELY(!ED_view3d_win_to_3d_on_plane_int(region, plane, mval, false, cursor_co))) {
+      if (!ED_view3d_win_to_3d_on_plane_int(region, plane, mval, false, cursor_co)) [[unlikely]] {
         ED_view3d_win_to_3d_int(v3d, region, plane, mval, cursor_co);
       }
       sub_v3_v3v3(ggd->data.orient_axis_relative, cursor_co, plane_co);
@@ -1029,8 +1031,8 @@ static void gizmo_mesh_spin_redo_draw_prepare(const bContext * /*C*/, wmGizmoGro
    * could shift because of float precision.
    * Updates in this case are also redundant. */
   bool is_modal = false;
-  LISTBASE_FOREACH (wmGizmo *, gz, &gzgroup->gizmos) {
-    if (gz->state & WM_GIZMO_STATE_MODAL) {
+  for (wmGizmo &gz : gzgroup->gizmos) {
+    if (gz.state & WM_GIZMO_STATE_MODAL) {
       is_modal = true;
       break;
     }
@@ -1069,3 +1071,5 @@ void MESH_GGT_spin_redo(wmGizmoGroupType *gzgt)
 }
 
 /** \} */
+
+}  // namespace blender

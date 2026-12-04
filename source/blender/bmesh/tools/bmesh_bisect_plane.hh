@@ -10,9 +10,13 @@
 
 #include "bmesh_class.hh"
 
+namespace blender {
+
 /**
  * \param use_snap_center: Snap verts onto the plane.
  * \param use_tag: Only bisect tagged edges and faces.
+ * Tagged vertices are also handled (needed for loose vertices),
+ * vertices used by tagged edges are tagged too.
  * \param oflag_center: Operator flag, enabled for geometry on the axis (existing and created)
  */
 void BM_mesh_bisect_plane(BMesh *bm,
@@ -22,3 +26,5 @@ void BM_mesh_bisect_plane(BMesh *bm,
                           short oflag_center,
                           short oflag_new,
                           float eps);
+
+}  // namespace blender

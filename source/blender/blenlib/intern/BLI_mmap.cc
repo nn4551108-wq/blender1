@@ -6,9 +6,9 @@
  * \ingroup bli
  */
 
-#include "BLI_mmap.h"
-#include "BLI_assert.h"
-#include "BLI_fileops.h"
+#include "BLI_mmap.hh"
+#include "BLI_assert.hh"
+#include "BLI_fileops.hh"
 #include "BLI_mutex.hh"
 #include "BLI_string_utils.hh"
 #include "BLI_vector.hh"
@@ -23,9 +23,11 @@
 #  include <sys/mman.h> /* For `mmap`. */
 #  include <unistd.h>   /* For `write`. */
 #else
-#  include "BLI_winstuff.h"
+#  include "BLI_winstuff.hh"
 #  include <io.h> /* For `_get_osfhandle`. */
 #endif
+
+namespace blender {
 
 struct BLI_mmap_file {
   /* The address to which the file was mapped. */
@@ -49,7 +51,7 @@ struct BLI_mmap_file {
 /* General mutex used to protect access to the list of open mapped files, ensure the handler is
  * initialized only once and to prevent multiple threads from trying to remap the same
  * memory-mapped region in parallel. */
-static blender::Mutex mmap_mutex;
+static Mutex mmap_mutex;
 
 /* When using memory-mapped files, any IO errors will result in an EXCEPTION_IN_PAGE_ERROR on
  * Windows and a SIGBUS signal on other platforms. Therefore, we need to catch that signal and
@@ -61,9 +63,9 @@ static blender::Mutex mmap_mutex;
  * error occurred outside of a memory-mapped region or the remapping failed, we call the previous
  * handler if one was initialized and abort the process otherwise on Linux and on Windows let the
  * exception crash the program. */
-static blender::Vector<BLI_mmap_file *> &open_mmaps_vector()
+static Vector<BLI_mmap_file *> &open_mmaps_vector()
 {
-  static blender::Vector<BLI_mmap_file *> open_mmaps;
+  static Vector<BLI_mmap_file *> open_mmaps;
   return open_mmaps;
 }
 
@@ -171,7 +173,7 @@ static VirtualAlloc2Fn mmap_VirtualAlloc2 = nullptr;
 static void print_error(const char *message)
 {
   char buffer[256];
-  size_t length = BLI_string_join(buffer, sizeof(buffer), "BLI_mmap: ", message, "\r\n");
+  size_t length = BLI_string_join(buffer, "BLI_mmap: ", message, "\r\n");
   HANDLE stderr_handle = GetStdHandle(STD_ERROR_HANDLE);
   WriteFile(stderr_handle, buffer, length, nullptr, nullptr);
 }
@@ -274,7 +276,7 @@ static bool ensure_mmap_initialized()
 static void print_error(const char *message)
 {
   char buffer[256];
-  size_t length = BLI_string_join(buffer, sizeof(buffer), "BLI_mmap: ", message, "\n");
+  size_t length = BLI_string_join(buffer, "BLI_mmap: ", message, "\n");
   if (write(STDERR_FILENO, buffer, length) < 0) {
     /* If writing to stderr fails, there is nowhere to write an error about that. */
   }
@@ -369,8 +371,13 @@ BLI_mmap_file *BLI_mmap_open(int fd)
   static std::atomic_size_t id_counter = 0;
 
   void *memory, *handle = nullptr;
-  const size_t length = BLI_lseek(fd, 0, SEEK_END);
-  if (UNLIKELY(length == size_t(-1))) {
+  /* It's important not to use `BLI_lseek` here because in case we fail to use MMAP and returning
+   * nullptr, the calling function is not closing the file using the file descriptor means next
+   * time the file is read the file-pointer is still pointing to the end. This is not an issue for
+   * blender but it throws off the virtual file-system when blender is running on the
+   * render-network. See PR !155823 for details. */
+  const size_t length = BLI_file_descriptor_size(fd);
+  if (length == size_t(-1)) [[unlikely]] {
     return nullptr;
   }
 
@@ -444,7 +451,7 @@ BLI_mmap_file *BLI_mmap_open(int fd)
 #endif /* WIN32 */
 
   /* Now that the mapping was successful, allocate memory and set up the #BLI_mmap_file. */
-  BLI_mmap_file *file = MEM_callocN<BLI_mmap_file>(__func__);
+  BLI_mmap_file *file = MEM_new_zeroed<BLI_mmap_file>(__func__);
   file->memory = static_cast<char *>(memory);
   file->handle = handle;
   file->length = length;
@@ -488,11 +495,13 @@ void BLI_mmap_free(BLI_mmap_file *file)
 {
   error_handler_remove(file);
 #ifndef WIN32
-  munmap((void *)file->memory, file->length);
+  munmap(static_cast<void *>(file->memory), file->length);
 #else
   UnmapViewOfFile(file->memory);
   CloseHandle(file->handle);
 #endif
 
-  MEM_freeN(file);
+  MEM_delete(file);
 }
+
+}  // namespace blender

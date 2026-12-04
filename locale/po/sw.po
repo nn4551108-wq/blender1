@@ -1,10 +1,10 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.1.0 Alpha (b'7d4876cf0c11')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'62e45a516c66')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2025-12-16 11:27+0000\n"
-"PO-Revision-Date: 2025-11-14 10:59+0000\n"
+"POT-Creation-Date: 2026-11-30 08:37+0000\n"
+"PO-Revision-Date: 2026-09-15 16:12+0000\n"
 "Last-Translator: Isaac Gicheha <shwaky3@gmail.com>\n"
 "Language-Team: Swahili <https://translate.blender.org/projects/blender-ui/ui/sw/>\n"
 "Language: sw\n"
@@ -12,11 +12,11 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 5.12.1"
+"X-Generator: Weblate 2026.6.1"
 
 
 msgid "Shader AOV"
-msgstr "Shader AOV"
+msgstr "AOV za Shader"
 
 
 msgid "Valid"
@@ -1446,12 +1446,52 @@ msgid "Armatures active edit bone"
 msgstr "Armatures active hariri mfupa"
 
 
+msgid "Asset Library"
+msgstr "Maktaba ya Mali"
+
+
+msgid "Is Editable"
+msgstr "Inaweza kuhaririwa"
+
+
+msgid "Show assets from all of the listed asset libraries"
+msgstr "Onyesha mali kutoka kwa maktaba zote za mali zilizoorodheshwa"
+
+
+msgid "Current File"
+msgstr "Faili ya Sasa"
+
+
+msgid "Show the assets currently available in this Blender session"
+msgstr "Onyesha mali inayopatikana sasa katika kipindi hiki cha Blender"
+
+
+msgid "Essentials"
+msgstr "Muhimu"
+
+
+msgid "Custom"
+msgstr "Desturi"
+
+
+msgid "Show assets from the asset libraries configured in the Preferences"
+msgstr "Onyesha vipengee kutoka kwa maktaba ya vipengee vilivyosanidiwa katika Mapendeleo"
+
+
+msgid "User Library"
+msgstr "Maktaba ya Mtumiaji"
+
+
 msgid "User Asset Libraries"
 msgstr "Maktaba za Mali ya Mtumiaji"
 
 
 msgid "Collection of user asset libraries"
 msgstr "Mkusanyiko wa maktaba ya mali ya watumiaji"
+
+
+msgid "Active Asset Library"
+msgstr "Maktaba ya Mali Inayotumika"
 
 
 msgid "Asset Library Reference"
@@ -1508,6 +1548,30 @@ msgstr "Maelezo ya kipengee kitakachoonyeshwa kwa mtumiaji"
 
 msgid "License"
 msgstr "Leseni"
+
+
+msgid "Default Import Method"
+msgstr "Njia Chaguomsingi ya Kuingiza"
+
+
+msgid "Link"
+msgstr "Kiungo"
+
+
+msgid "Import the assets as linked data-block"
+msgstr "Ingiza mali kama kizuizi cha data kilichounganishwa"
+
+
+msgid "Append"
+msgstr "Nyongeza"
+
+
+msgid "Import the assets as copied data-block, with no link to the original asset data-block"
+msgstr "Ingiza mali kama kizuizi cha data kilichonakiliwa, bila kiunga cha kizuizi cha data cha mali asili."
+
+
+msgid "Append (Reuse Data)"
+msgstr "Weka (Tumia Tena Data)"
 
 
 msgid "Tags"
@@ -1567,40 +1631,8 @@ msgid "Regions for quick access to assets"
 msgstr "Mikoa kwa ufikiaji wa haraka wa mali"
 
 
-msgid "Asset Library"
-msgstr "Maktaba ya Mali"
-
-
 msgid "Choose the asset library to display assets from"
 msgstr "Chagua maktaba ya mali ili kuonyesha mali kutoka"
-
-
-msgid "Show assets from all of the listed asset libraries"
-msgstr "Onyesha mali kutoka kwa maktaba zote za mali zilizoorodheshwa"
-
-
-msgid "Current File"
-msgstr "Faili ya Sasa"
-
-
-msgid "Show the assets currently available in this Blender session"
-msgstr "Onyesha mali inayopatikana sasa katika kipindi hiki cha Blender"
-
-
-msgid "Essentials"
-msgstr "Muhimu"
-
-
-msgid "Show the basic building blocks and utilities coming with Blender"
-msgstr "Onyesha vizuizi vya msingi vya ujenzi na huduma zinazokuja na Blender"
-
-
-msgid "Custom"
-msgstr "Desturi"
-
-
-msgid "Show assets from the asset libraries configured in the Preferences"
-msgstr "Onyesha vipengee kutoka kwa maktaba ya vipengee vilivyosanidiwa katika Mapendeleo"
 
 
 msgid "ID Name"
@@ -2039,56 +2071,28 @@ msgid "Domain of the Attribute"
 msgstr "Kikoa cha Sifa"
 
 
-msgid "Attribute on point"
-msgstr "Sifa juu ya uhakika"
-
-
 msgid "Edge"
 msgstr "Ukingo"
-
-
-msgid "Attribute on mesh edge"
-msgstr "Sifa kwenye ukingo wa matundu"
 
 
 msgid "Face"
 msgstr "Uso"
 
 
-msgid "Attribute on mesh faces"
-msgstr "Sifa kwenye nyuso za matundu"
-
-
 msgid "Face Corner"
 msgstr "Kona ya Uso"
-
-
-msgid "Attribute on mesh face corner"
-msgstr "Sifa kwenye kona ya uso wa matundu"
 
 
 msgid "Spline"
 msgstr "Mgawanyiko"
 
 
-msgid "Attribute on spline"
-msgstr "Sifa kwenye spline"
-
-
 msgid "Instance"
 msgstr "Mfano"
 
 
-msgid "Attribute on instance"
-msgstr "Sifa kwa mfano"
-
-
 msgid "Layer"
 msgstr "Tabaka"
-
-
-msgid "Attribute on Grease Pencil layer"
-msgstr "Sifa kwenye safu ya Penseli ya Grease"
 
 
 msgid "Is Internal"
@@ -3236,6 +3240,18 @@ msgid "ID Type"
 msgstr "Aina ya Kitambulisho"
 
 
+msgid "Dirty"
+msgstr "Mchafu"
+
+
+msgid "Blender"
+msgstr "Blender"
+
+
+msgid "Path"
+msgstr "Njia"
+
+
 msgid "Blender RNA structure definitions"
 msgstr "Ufafanuzi wa muundo wa Blender RNA"
 
@@ -4202,10 +4218,6 @@ msgid "Index"
 msgstr "Fahirisi"
 
 
-msgid "Is Editable"
-msgstr "Inaweza kuhaririwa"
-
-
 msgid "This collection is owned by a local Armature, or was added via a library override in the current blend file"
 msgstr "Mkusanyiko huu unamilikiwa na Armature wa ndani, au uliongezwa kupitia ubatilishaji wa maktaba katika faili ya sasa ya mchanganyiko."
 
@@ -4635,6 +4647,10 @@ msgid "Flat"
 msgstr "Frofa"
 
 
+msgid "Threshold"
+msgstr "Kizingiti"
+
+
 msgid "Curve used for the jitter effect"
 msgstr "Curve inayotumika kwa athari ya jitter"
 
@@ -4661,6 +4677,11 @@ msgstr "Nguvu ya Curve"
 
 msgid "Curve used for the strength"
 msgstr "Curve inayotumika kwa nguvu"
+
+
+msgctxt "Operator"
+msgid "Poly"
+msgstr "Poli"
 
 
 msgid "Dilate/Contract"
@@ -4828,10 +4849,6 @@ msgid "Number of simplify steps (large values reduce fill accuracy)"
 msgstr "Idadi ya hatua za kurahisisha (thamani kubwa hupunguza usahihi wa kujaza)"
 
 
-msgid "Threshold"
-msgstr "Kizingiti"
-
-
 msgid "Threshold to consider color transparent for filling"
 msgstr "Kizingiti cha kuzingatia rangi kuwa wazi kwa kujaza"
 
@@ -4958,10 +4975,6 @@ msgid "Show Lasso"
 msgstr "Onyesha Lasso"
 
 
-msgid "Do not display fill color while drawing the stroke"
-msgstr "Usionyeshe rangi ya kujaza wakati wa kuchora alama"
-
-
 msgid "Factor of Simplify using adaptive algorithm"
 msgstr "Sababu ya Kurahisisha kwa kutumia algoriti inayobadilika"
 
@@ -4980,6 +4993,10 @@ msgstr "Mgongano wa Viharusi"
 
 msgid "Check if extend lines collide with strokes"
 msgstr "Angalia ikiwa mistari ya kupanua inagongana na viboko"
+
+
+msgid "Cyclic"
+msgstr "Mzunguko wa baiskeli"
 
 
 msgid "Affect Position"
@@ -5126,32 +5143,8 @@ msgid "Factor used to mix vertex color to get final color"
 msgstr "Kipengele kinachotumiwa kuchanganya rangi ya kipeo ili kupata rangi ya mwisho"
 
 
-msgid "Mode Type"
-msgstr "Aina ya Modi"
-
-
 msgid "Defines how vertex color affect to the strokes"
 msgstr "Inafafanua jinsi rangi ya kipeo inavyoathiri kwa mipigo"
-
-
-msgid "Stroke"
-msgstr "Kiharusi"
-
-
-msgid "Vertex Color affects to Stroke only"
-msgstr "Rangi ya Vertex huathiri kwa Kiharusi pekee"
-
-
-msgid "Fill"
-msgstr "Jaza"
-
-
-msgid "Vertex Color affects to Fill only"
-msgstr "Rangi ya Vertex huathiri kwa Kujaza pekee"
-
-
-msgid "Stroke & Fill"
-msgstr "Kiharusi"
 
 
 msgid "Image"
@@ -5998,6 +5991,10 @@ msgid "Light linking settings of the collection object"
 msgstr "Mipangilio nyepesi ya kuunganisha ya kitu cha mkusanyiko"
 
 
+msgid "Sort Index"
+msgstr "Panga Kielezo"
+
+
 msgid "Collection Children"
 msgstr "Mkusanyiko wa Watoto"
 
@@ -6186,10 +6183,6 @@ msgid "Color management specific to display device"
 msgstr "Udhibiti wa rangi maalum wa kuonyesha kifaa"
 
 
-msgid "Display"
-msgstr "Onyesho"
-
-
 msgid "Input color space settings"
 msgstr "Mipangilio ya nafasi ya rangi"
 
@@ -6202,10 +6195,6 @@ msgid "Treat image as non-color data without color management, like normal or di
 msgstr "Chukua picha kama data isiyo ya rangi bila udhibiti wa rangi, kama ramani za kawaida au za kuhamishwa"
 
 
-msgid "Input Color Space"
-msgstr "Nafasi ya Rangi ya Ingizo"
-
-
 msgid "Color space in the image file, to convert to and from when saving and loading the image"
 msgstr "Nafasi ya rangi katika faili ya picha, kubadilisha na kutoka wakati wa kuhifadhi na kupakia picha"
 
@@ -6214,36 +6203,12 @@ msgid "Linear AP0 with ACES white point"
 msgstr "Linear AP0 yenye nukta nyeupe ya ACES"
 
 
-msgid "AgX Base Image Encoding for sRGB Display"
-msgstr "Usimbaji wa Picha wa Msingi wa AgX kwa Onyesho la sRGB"
-
-
-msgid "AgX Log"
-msgstr "Kumbukumbu ya AgX"
-
-
-msgid "Display P3"
-msgstr "Onyesho la P3"
-
-
 msgid "Apple's Display P3 with sRGB compound (piece-wise) encoding transfer function, common on Mac devices"
 msgstr "Apple's Display P3 yenye kiwanja cha sRGB (kipande-busara) kazi ya uhamishaji ya usimbaji, inayojulikana kwenye vifaa vya Mac"
 
 
-msgid "Filmic Log"
-msgstr "Rekodi ya Filamu"
-
-
 msgid "Log based filmic shaper with 16.5 stops of latitude, and 25 stops of dynamic range"
 msgstr "Kiunda cha uundaji wa filamu chenye logi chenye vituo 16.5 vya latitudo, na vituo 25 vya masafa yanayobadilika"
-
-
-msgid "Filmic sRGB"
-msgstr "Filamu sRGB"
-
-
-msgid "sRGB display space with Filmic view transform"
-msgstr "nafasi ya kuonyesha ya sRGB yenye mabadiliko ya mwonekano wa Filamu"
 
 
 msgid "1931 CIE XYZ with adapted illuminant D65 white point"
@@ -6260,10 +6225,6 @@ msgstr "Linear DCI-P3 yenye nukta nyeupe ya D65"
 
 msgid "Linear E-Gamut with illuminant D65 white point"
 msgstr "Line E-Gamut yenye nukta nyeupe ya D65"
-
-
-msgid "Non-Color"
-msgstr "Isiyo na Rangi"
 
 
 msgid "Generic data that is not color, will not apply any color transform (e.g. normal maps)"
@@ -6306,10 +6267,6 @@ msgid "Exposure"
 msgstr "Mfiduo"
 
 
-msgid "Look"
-msgstr "Angalia"
-
-
 msgid "Additional transform applied before view transform for artistic needs"
 msgstr "Mabadiliko ya ziada yanatumika kabla ya mabadiliko ya mwonekano kwa mahitaji ya kisanii"
 
@@ -6324,10 +6281,6 @@ msgstr "Tumia Curve"
 
 msgid "Use RGB curved for pre-display transformation"
 msgstr "Tumia RGB iliyopinda kwa mabadiliko ya onyesho la awali"
-
-
-msgid "View"
-msgstr "Tazama"
 
 
 msgid "View used when converting image to a display space"
@@ -6362,48 +6315,8 @@ msgid "Blend Factor"
 msgstr "Sababu ya Mchanganyiko"
 
 
-msgid "Blend Type"
-msgstr "Aina ya Mchanganyiko"
-
-
 msgid "Mode used to mix with texture output color"
 msgstr "Modi inayotumika kuchanganya na rangi ya matokeo ya unamu"
-
-
-msgid "Mix"
-msgstr "Changanya"
-
-
-msgid "Darken"
-msgstr "Giza"
-
-
-msgid "Lighten"
-msgstr "Nuru"
-
-
-msgid "Screen"
-msgstr "Skrini"
-
-
-msgid "Overlay"
-msgstr "Uwekeleaji"
-
-
-msgid "Soft Light"
-msgstr "Mwanga laini"
-
-
-msgid "Linear Light"
-msgstr "Mwanga wa mstari"
-
-
-msgid "Difference"
-msgstr "Tofauti"
-
-
-msgid "Divide"
-msgstr "Gawanya"
 
 
 msgid "Brightness"
@@ -6532,6 +6445,14 @@ msgstr "Vipengele vya Njia ya Rangi"
 
 msgid "Collection of Color Ramp Elements"
 msgstr "Mkusanyiko wa Vipengele vya Njia ya Rangi"
+
+
+msgid "Identifier"
+msgstr "Kitambulisho"
+
+
+msgid "Consistent identifier used for the item"
+msgstr "Kitambulisho thabiti kinachotumika kwa kipengee"
 
 
 msgid "Console Input"
@@ -7241,10 +7162,6 @@ msgstr "Mhimili mkuu wa harakati"
 
 msgid "Target Object (Curves only)"
 msgstr "Kitu Lengwa (Miviringo pekee)"
-
-
-msgid "Cyclic"
-msgstr "Mzunguko wa baiskeli"
 
 
 msgid "Treat curve as cyclic curve (no clamping to curve bounding box)"
@@ -8998,6 +8915,10 @@ msgstr "Tanji kwa uso"
 
 msgid "Draw in the surface plane"
 msgstr "Chora kwenye bapa ya uso"
+
+
+msgid "View"
+msgstr "Tazama"
 
 
 msgid "Draw in a plane aligned to the viewport"
@@ -10859,10 +10780,6 @@ msgid "Description of the item's purpose"
 msgstr "Maelezo ya madhumuni ya bidhaa"
 
 
-msgid "Identifier"
-msgstr "Kitambulisho"
-
-
 msgid "Unique name used in the code and scripting"
 msgstr "Jina la kipekee linalotumika katika msimbo na uandishi"
 
@@ -11522,7 +11439,7 @@ msgstr "Tengeneza maadili kwa kutumia kitendakazi kilichojengewa ndani"
 
 
 msgid "Amplitude"
-msgstr "Amplitude"
+msgstr "Urefu wa mawimbi"
 
 
 msgid "Scale factor determining the maximum/minimum values"
@@ -11534,7 +11451,7 @@ msgstr "Aina ya kitendakazi kilichojengewa ndani cha kutumia"
 
 
 msgid "Sine"
-msgstr "Sine"
+msgstr "Sini"
 
 
 msgid "Cosine"
@@ -11555,10 +11472,6 @@ msgstr "Sine Iliyosawazishwa"
 
 msgid "sin(x) / x"
 msgstr "dhambi(x) / x"
-
-
-msgid "Phase Multiple"
-msgstr "Awamu Nyingi"
 
 
 msgid "Scale factor determining the 'speed' of the function"
@@ -11598,7 +11511,7 @@ msgstr "Tengeneza maadili kwa uthabiti kwa F-Curve iliyorekebishwa"
 
 
 msgid "Coefficients"
-msgstr "Coefficients"
+msgstr "Vipimo vya uhusiano"
 
 
 msgid "Coefficients for 'x' (starting from lowest power of x^0)"
@@ -11614,7 +11527,7 @@ msgstr "Polynomial Iliyopanuliwa"
 
 
 msgid "Factorized Polynomial"
-msgstr "Factorized Polynomial"
+msgstr "Polinomu iliyogawanywa katika mizizi yake"
 
 
 msgid "Polynomial Order"
@@ -11639,6 +11552,10 @@ msgstr "Kelele F-Modifier"
 
 msgid "Give randomness to the modified F-Curve"
 msgstr "Toa nasibu kwa F-Curve iliyorekebishwa"
+
+
+msgid "Blend Type"
+msgstr "Aina ya Mchanganyiko"
 
 
 msgid "Method of modifying the existing F-Curve"
@@ -11671,6 +11588,10 @@ msgstr "Kuongeza (kwa wakati) kwa kelele"
 
 msgid "Amplitude of the noise - the amount that it modifies the underlying curve"
 msgstr "Amplitude ya kelele - kiasi ambacho inarekebisha curve ya msingi"
+
+
+msgid "Filter Width"
+msgstr "Upana wa Kichujio"
 
 
 msgid "Stepped Interpolation F-Modifier"
@@ -12520,6 +12441,14 @@ msgid "Settings for the file selection in Asset Browser mode"
 msgstr "Mipangilio ya uteuzi wa faili katika hali ya Kivinjari cha Mali"
 
 
+msgid "Catalog"
+msgstr "Katalogi"
+
+
+msgid "Unassigned"
+msgstr "Haijakabidhiwa"
+
+
 msgid "The UUID of the catalog shown in the browser"
 msgstr "UUID ya katalogi iliyoonyeshwa kwenye kivinjari"
 
@@ -12536,28 +12465,8 @@ msgid "Determine how the asset will be imported"
 msgstr "Amua jinsi mali itaingizwa"
 
 
-msgid "Follow Preferences"
-msgstr "Fuata Mapendeleo"
-
-
 msgid "Use the import method set in the Preferences for this asset library, don't override it for this Asset Browser"
 msgstr "Tumia mbinu ya kuingiza iliyowekwa katika Mapendeleo ya maktaba hii ya kipengee, usiifute kwa Kivinjari hiki cha Mali."
-
-
-msgid "Link"
-msgstr "Kiungo"
-
-
-msgid "Import the assets as linked data-block"
-msgstr "Ingiza mali kama kizuizi cha data kilichounganishwa"
-
-
-msgid "Append"
-msgstr "Nyongeza"
-
-
-msgid "Append (Reuse Data)"
-msgstr "Weka (Tumia Tena Data)"
 
 
 msgid "Float2 Attribute Value"
@@ -14093,6 +14002,10 @@ msgid "Sound"
 msgstr "Sauti"
 
 
+msgid "Dynamic"
+msgstr "Nguvu"
+
+
 msgid "Freestyle Line Set"
 msgstr "Seti ya Mstari Huria"
 
@@ -14661,6 +14574,10 @@ msgid "Use curve to define primitive stroke thickness"
 msgstr "Tumia curve kufafanua unene wa kiharusi cha awali"
 
 
+msgid "Single"
+msgstr "Sijaoa"
+
+
 msgid "Items"
 msgstr "Vipengee"
 
@@ -15137,6 +15054,10 @@ msgid "Hard Light"
 msgstr "Mwanga Mgumu"
 
 
+msgid "Divide"
+msgstr "Gawanya"
+
+
 msgid "List of Masking Layers"
 msgstr "Orodha ya Tabaka za Kufunika"
 
@@ -15159,10 +15080,6 @@ msgstr "Mfupa wa Mzazi"
 
 msgid "Pass Index"
 msgstr "Kielezo cha Pasi"
-
-
-msgid "Index number for the \"Layer Index\" pass"
-msgstr "Nambari ya faharasa ya pasi ya \"Kielezo cha Tabaka\"."
 
 
 msgid "Translation"
@@ -15304,10 +15221,6 @@ msgstr "Faili ya maktaba ambayo kizuizi cha data kimeunganishwa kutoka"
 
 msgid "Library Weak Reference"
 msgstr "Marejeleo Dhaifu ya Maktaba"
-
-
-msgid "Weak reference to a data-block in another library .blend file (used to re-use already appended data instead of appending new copies)"
-msgstr "Marejeleo dhaifu ya kizuizi cha data katika faili nyingine ya .mchanganyiko wa maktaba (inayotumika tena kutumia data iliyoongezwa tayari badala ya kuambatisha nakala mpya)"
 
 
 msgid "Unique data-block ID name (within a same type and library)"
@@ -15574,58 +15487,6 @@ msgid "Amount of smoothing to automatically apply to each stroke"
 msgstr "Kiasi cha kulainisha kutumika kiotomatiki kwa kila kiharusi"
 
 
-msgid "Propagation Steps"
-msgstr "Hatua za Uenezi"
-
-
-msgid "Distance where boundary edge automasking is going to protect vertices from the fully masked edge"
-msgstr "Umbali ambapo kuweka kiotomatiki kwenye ukingo wa mpaka kutalinda wima kutoka kwa ukingo uliofunikwa kikamilifu."
-
-
-msgid "Blur Steps"
-msgstr "Hatua za Waa"
-
-
-msgid "The number of times the cavity mask is blurred"
-msgstr "Idadi ya mara ambazo kinyago cha uso hutiwa ukungu"
-
-
-msgid "Cavity Curve"
-msgstr "Mviringo wa Cavity"
-
-
-msgid "Cavity Factor"
-msgstr "Sababu ya Cavity"
-
-
-msgid "The contrast of the cavity mask"
-msgstr "Tofauti ya mask ya cavity"
-
-
-msgid "Extend the angular range with a falloff gradient"
-msgstr "Panua masafa ya angular na upinde wa mvua unaoanguka"
-
-
-msgid "Area Normal Limit"
-msgstr "Kikomo cha Kawaida cha Eneo"
-
-
-msgid "The range of angles that will be affected"
-msgstr "Msururu wa pembe ambazo zitaathirika"
-
-
-msgid "View Normal Falloff"
-msgstr "Tazama Falloff ya Kawaida"
-
-
-msgid "View Normal Limit"
-msgstr "Tazama Kikomo cha Kawaida"
-
-
-msgid "Blending Mode"
-msgstr "Njia ya Kuchanganya"
-
-
 msgid "Brush blending mode"
 msgstr "Modi ya kuchanganya brashi"
 
@@ -15642,10 +15503,6 @@ msgid "Use Multiply blending mode while painting"
 msgstr "Tumia hali ya uchanganyaji ya Kuzidisha unapopaka rangi"
 
 
-msgid "Color Burn"
-msgstr "Kuchoma kwa Rangi"
-
-
 msgid "Use Color Burn blending mode while painting"
 msgstr "Tumia hali ya kuchanganya ya Kuchoma Rangi unapopaka rangi"
 
@@ -15660,10 +15517,6 @@ msgstr "Tumia hali ya uchanganyaji ya Lighten wakati wa uchoraji"
 
 msgid "Use Screen blending mode while painting"
 msgstr "Tumia hali ya kuchanganya Skrini unapopaka rangi"
-
-
-msgid "Color Dodge"
-msgstr "Rangi ya Dodge"
 
 
 msgid "Use Color Dodge blending mode while painting"
@@ -15686,10 +15539,6 @@ msgid "Use Hard Light blending mode while painting"
 msgstr "Tumia hali ya uchanganyaji wa Mwanga Mgumu unapopaka rangi"
 
 
-msgid "Vivid Light"
-msgstr "Mwangaza Wazi"
-
-
 msgid "Use Vivid Light blending mode while painting"
 msgstr "Tumia hali ya uchanganyaji wa Mwangaza Wazi unapopaka rangi"
 
@@ -15698,20 +15547,12 @@ msgid "Use Linear Light blending mode while painting"
 msgstr "Tumia hali ya kuchanganya Mwangaza wa Linear unapopaka rangi"
 
 
-msgid "Pin Light"
-msgstr "Nuru ya Pin"
-
-
 msgid "Use Pin Light blending mode while painting"
 msgstr "Tumia modi ya kuchanganya Mwanga wa Pin unapopaka rangi"
 
 
 msgid "Use Difference blending mode while painting"
 msgstr "Tumia hali ya kuchanganya Tofauti wakati wa uchoraji"
-
-
-msgid "Exclusion"
-msgstr "Kutengwa"
 
 
 msgid "Use Exclusion blending mode while painting"
@@ -15738,16 +15579,8 @@ msgid "Use Value blending mode while painting"
 msgstr "Tumia hali ya kuchanganya Thamani unapopaka rangi"
 
 
-msgid "Erase Alpha"
-msgstr "Futa Alfa"
-
-
 msgid "Erase alpha while painting"
 msgstr "Futa alfa wakati wa uchoraji"
-
-
-msgid "Add Alpha"
-msgstr "Ongeza Alfa"
 
 
 msgid "Add alpha while painting"
@@ -15910,10 +15743,6 @@ msgstr "Ulimwenguni"
 
 msgid "Simulates the entire mesh"
 msgstr "Huiga matundu yote"
-
-
-msgid "Dynamic"
-msgstr "Nguvu"
 
 
 msgid "The active simulation area moves with the brush"
@@ -16581,6 +16410,14 @@ msgid "Smooth iterations applied after calculating the pose factor of each verte
 msgstr "Marudio laini yanatumika baada ya kukokotoa kipengele cha mkao cha kila kipeo"
 
 
+msgid "View Normal"
+msgstr "Tazama Kawaida"
+
+
+msgid "Plane Normal"
+msgstr "Ndege ya Kawaida"
+
+
 msgid "Rake"
 msgstr "Cheka"
 
@@ -16901,76 +16738,12 @@ msgid "Space daubs according to surface orientation instead of screen space"
 msgstr "Daubs za nafasi kulingana na mwelekeo wa uso badala ya nafasi ya skrini"
 
 
-msgid "Airbrush"
-msgstr "Mswaki wa hewa"
-
-
 msgid "Affect Alpha"
 msgstr "Kuathiri Alfa"
 
 
 msgid "When this is disabled, lock alpha while painting"
 msgstr "Hii inapozimwa, funga alfa unapopaka rangi"
-
-
-msgid "Anchored"
-msgstr "Imetia nanga"
-
-
-msgid "Do not affect non manifold boundary edges"
-msgstr "Usiathiri kingo za mipaka zisizo nyingi"
-
-
-msgid "Face Sets Boundary Automasking"
-msgstr "Uso Unaweka Mipaka ya Kuweka Mipaka Kiotomatiki"
-
-
-msgid "Cavity Mask"
-msgstr "Mask ya Cavity"
-
-
-msgid "Do not affect vertices on peaks, based on the surface curvature"
-msgstr "Usiathiri wima kwenye vilele, kulingana na mkunjo wa uso"
-
-
-msgid "Inverted Cavity Mask"
-msgstr "Mask ya Cavity Iliyogeuzwa"
-
-
-msgid "Do not affect vertices within crevices, based on the surface curvature"
-msgstr "Usiathiri wima ndani ya mipasuko, kulingana na mkunjo wa uso"
-
-
-msgid "Custom Cavity Curve"
-msgstr "Njia Maalum ya Cavity"
-
-
-msgid "Use custom curve"
-msgstr "Tumia curve maalum"
-
-
-msgid "Area Normal"
-msgstr "Eneo la Kawaida"
-
-
-msgid "Affect only vertices with a similar normal to where the stroke starts"
-msgstr "Huathiri tu wima zilizo na kawaida sawa na mahali kiharusi kinapoanzia"
-
-
-msgid "Affect only vertices connected to the active vertex under the brush"
-msgstr "Huathiri tu vipeo vilivyounganishwa kwenye kipeo amilifu chini ya brashi"
-
-
-msgid "View Normal"
-msgstr "Tazama Kawaida"
-
-
-msgid "Affect only vertices with a normal that faces the viewer"
-msgstr "Huathiri tu wima zilizo na kawaida inayoelekea mtazamaji"
-
-
-msgid "Occlusion"
-msgstr "Kuziba"
 
 
 msgid "Collide with objects during the simulation"
@@ -17067,14 +16840,6 @@ msgstr "Tumia Shinikizo kwa Ugumu"
 
 msgid "Use pressure to modulate hardness"
 msgstr "Tumia shinikizo kurekebisha ugumu"
-
-
-msgid "Inverse Smooth Pressure"
-msgstr "Shinikizo Laini Inverse"
-
-
-msgid "Lighter pressure causes more smoothing to be applied"
-msgstr "Shinikizo nyepesi husababisha ulainishaji zaidi kutumika"
 
 
 msgid "Measure brush size relative to the view or the scene"
@@ -17261,14 +17026,6 @@ msgid "Show texture in viewport"
 msgstr "Onyesha umbile katika kituo cha kutazama"
 
 
-msgid "Restore Mesh"
-msgstr "Rejesha Mesh"
-
-
-msgid "Allow a single dot to be carefully positioned"
-msgstr "Ruhusu nukta moja iwekwe kwa uangalifu"
-
-
 msgid "Spacing Distance"
 msgstr "Umbali wa Nafasi"
 
@@ -17299,6 +17056,22 @@ msgstr "Rekebisha Nguvu kwa Nafasi"
 
 msgid "Automatically adjust strength to give consistent results for different spacings"
 msgstr "Rekebisha nguvu kiotomatiki ili kutoa matokeo thabiti kwa nafasi tofauti"
+
+
+msgid "Use Unified Color"
+msgstr "Tumia Rangi Iliyounganishwa"
+
+
+msgid "Use Unified Input Samples"
+msgstr "Tumia Sampuli Zilizounganishwa za Kuingiza Data"
+
+
+msgid "Use Unified Strength"
+msgstr "Tumia Nguvu Iliyounganishwa"
+
+
+msgid "Use Unified Weight"
+msgstr "Tumia Uzito Uliounganishwa"
 
 
 msgid "Use Pressure for Wet Mix"
@@ -18268,10 +18041,6 @@ msgid "Map effect of the taper object to the beveled part of the curve"
 msgstr "Madoido ya ramani ya kitu taper kwa sehemu iliyopigwa ya mkunjo"
 
 
-msgid "Path"
-msgstr "Njia"
-
-
 msgid "Enable the curve to become a translation path"
 msgstr "Wezesha curve kuwa njia ya kutafsiri"
 
@@ -18488,10 +18257,6 @@ msgid "Vertical offset from the object origin"
 msgstr "Kukabiliana kwa wima kutoka asili ya kitu"
 
 
-msgid "Textbox Overflow"
-msgstr "Kufurika kwa Kisanduku cha Maandishi"
-
-
 msgid "Overflow"
 msgstr "Kufurika"
 
@@ -18546,10 +18311,6 @@ msgstr "Umbali kati ya mistari ya maandishi"
 
 msgid "Spacing between words"
 msgstr "Nafasi kati ya maneno"
-
-
-msgid "Textboxes"
-msgstr "Visanduku vya maandishi"
 
 
 msgid "Underline Thickness"
@@ -19472,10 +19233,6 @@ msgid "True if the image data is loaded into memory"
 msgstr "Kweli ikiwa data ya picha imepakiwa kwenye kumbukumbu"
 
 
-msgid "Dirty"
-msgstr "Mchafu"
-
-
 msgid "Image has changed and is not saved"
 msgstr "Picha imebadilika na haijahifadhiwa"
 
@@ -19616,10 +19373,6 @@ msgid "Half Float Precision"
 msgstr "Usahihi wa Kuelea Nusu"
 
 
-msgid "Use 16 bits per channel to lower the memory usage during rendering"
-msgstr "Tumia biti 16 kwa kila kituo ili kupunguza matumizi ya kumbukumbu wakati wa utoaji"
-
-
 msgid "Use Multi-View"
 msgstr "Tumia Multi-View"
 
@@ -19734,10 +19487,6 @@ msgstr "Kikundi cha Vertex kutumia ushawishi wa kimiani"
 
 msgid "External .blend file from which data is linked"
 msgstr "Faili ya .mchanganyiko wa nje ambayo data imeunganishwa"
-
-
-msgid "Path to the library .blend file"
-msgstr "Njia ya maktaba .changanya faili"
 
 
 msgid "Library Overrides Need resync"
@@ -20982,14 +20731,6 @@ msgid "Movie File"
 msgstr "Faili ya Filamu"
 
 
-msgid "Use Proxy / Timecode"
-msgstr "Tumia Wakala / Msimbo wa saa"
-
-
-msgid "Use a preview proxy and/or timecode index for this clip"
-msgstr "Tumia onyesho la kukagua proksi na/au faharasa ya msimbo wa saa kwa klipu hii"
-
-
 msgid "Proxy Custom Directory"
 msgstr "Saraka Maalum ya Wakala"
 
@@ -21096,10 +20837,6 @@ msgstr "Mti wa nodi unaojumuisha nodi zilizounganishwa zinazotumika kutunga"
 
 msgid "Viewer Region"
 msgstr "Eneo la Mtazamaji"
-
-
-msgid "Use boundaries for viewer nodes and composite backdrop"
-msgstr "Tumia mipaka kwa nodi za watazamaji na mandhari yenye mchanganyiko"
 
 
 msgid "Geometry Node Tree"
@@ -21563,7 +21300,7 @@ msgstr "Kikundi chepesi ambacho kitu hicho ni cha"
 
 
 msgid "Line Art"
-msgstr "Line Art"
+msgstr "Sanaa ya mistari"
 
 
 msgid "Location of the object"
@@ -22351,6 +22088,10 @@ msgstr "Onyesha data ya ziada ya chembe kama rangi"
 
 msgid "How particles are displayed in viewport"
 msgstr "Jinsi chembe zinavyoonyeshwa kwenye kituo cha kutazama"
+
+
+msgid "Display"
+msgstr "Onyesho"
 
 
 msgid "Percentage of particles to display in 3D view"
@@ -23416,6 +23157,10 @@ msgid "Don't allow frame to be selected with mouse outside of frame range"
 msgstr "Usiruhusu fremu kuchaguliwa kwa kipanya nje ya masafa ya fremu"
 
 
+msgid "Restore Frame"
+msgstr "Rejesha Fremu"
+
+
 msgid "Render Data"
 msgstr "Data ya Toa"
 
@@ -23723,6 +23468,10 @@ msgstr "Sampuli ya faili ya sauti inayotumiwa na kizuizi hiki cha data cha Sauti
 
 msgid "Sample rate of the audio in Hz"
 msgstr "Kiwango cha sampuli ya sauti katika Hz"
+
+
+msgid "Track Index"
+msgstr "Kielezo cha Wimbo"
 
 
 msgid "Caching"
@@ -24806,6 +24555,10 @@ msgid "Name for new preset"
 msgstr "Jina la kuweka upya mapema"
 
 
+msgid "Reports"
+msgstr "Ripoti"
+
+
 msgid "Open windows"
 msgstr "Fungua madirisha"
 
@@ -25628,10 +25381,6 @@ msgstr "Zungusha picha kwenye filamu"
 
 msgid "Index Switch Item"
 msgstr "Kipengee cha Kubadilisha Fahirisi"
-
-
-msgid "Consistent identifier used for the item"
-msgstr "Kitambulisho thabiti kinachotumika kwa kipengee"
 
 
 msgid "2D Integer Vector Attribute Value"
@@ -26573,22 +26322,6 @@ msgid "Type of event"
 msgstr "Aina ya tukio"
 
 
-msgid "Press"
-msgstr "Vyombo vya habari"
-
-
-msgid "Release"
-msgstr "Kutolewa"
-
-
-msgid "Click"
-msgstr "Bofya"
-
-
-msgid "Double Click"
-msgstr "Bonyeza Mara Mbili"
-
-
 msgid "KeyMap Items"
 msgstr "Vipengee vya Ramani muhimu"
 
@@ -27050,6 +26783,10 @@ msgid "Read-only external reference to a linked data-block and its library file"
 msgstr "Marejeleo ya nje ya kusoma tu kwa kizuizi cha data kilichounganishwa na faili yake ya maktaba"
 
 
+msgid "Path to the library .blend file"
+msgstr "Njia ya maktaba .changanya faili"
+
+
 msgid "ID name"
 msgstr "Jina la kitambulisho"
 
@@ -27120,6 +26857,14 @@ msgstr "Badilisha uwazi wa alpha pamoja na mpigo"
 
 msgid "Specify how the modifier value is blended into the base value"
 msgstr "Bainisha jinsi thamani ya kirekebishaji inavyochanganywa katika thamani ya msingi"
+
+
+msgid "Mix"
+msgstr "Changanya"
+
+
+msgid "Difference"
+msgstr "Tofauti"
 
 
 msgid "Curve used for the curve mapping"
@@ -27324,6 +27069,42 @@ msgstr "Aina ya msingi ili kufafanua virekebisha rangi vya mstari"
 
 msgid "Change line color along stroke"
 msgstr "Badilisha rangi ya mstari pamoja na kiharusi"
+
+
+msgid "Darken"
+msgstr "Giza"
+
+
+msgid "Color Burn"
+msgstr "Kuchoma kwa Rangi"
+
+
+msgid "Lighten"
+msgstr "Nuru"
+
+
+msgid "Screen"
+msgstr "Skrini"
+
+
+msgid "Color Dodge"
+msgstr "Rangi ya Dodge"
+
+
+msgid "Overlay"
+msgstr "Uwekeleaji"
+
+
+msgid "Soft Light"
+msgstr "Mwanga laini"
+
+
+msgid "Linear Light"
+msgstr "Mwanga wa mstari"
+
+
+msgid "Exclusion"
+msgstr "Kutengwa"
 
 
 msgid "Color ramp used to change line color"
@@ -27956,10 +27737,6 @@ msgid "Calculate Overlap"
 msgstr "Kokotoa Muingiliano"
 
 
-msgid "Calculate self intersections and overlap before filling"
-msgstr "Kokotoa makutano ya kibinafsi na kuingiliana kabla ya kujaza"
-
-
 msgid "Mask Layers"
 msgstr "Tabaka za Kinyago"
 
@@ -28304,16 +28081,20 @@ msgid "Draw strokes using separated squares"
 msgstr "Chora viboko kwa kutumia miraba iliyotenganishwa"
 
 
-msgid "Index number for the \"Color Index\" pass"
-msgstr "Nambari ya faharasa ya pasi ya \"Kielezo cha Rangi\"."
-
-
 msgid "UV Factor"
 msgstr "Kipengele cha UV"
 
 
 msgid "Texture Pixel Size factor along the stroke"
 msgstr "Kipengele cha Ukubwa wa Pixel ya Muundo pamoja na mpigo"
+
+
+msgid "Placement"
+msgstr "Kuweka"
+
+
+msgid "Scale the noise frequency"
+msgstr "Pima mzunguko wa kelele"
 
 
 msgid "Show stroke fills of this material"
@@ -28417,12 +28198,48 @@ msgid "Editor menu containing buttons"
 msgstr "Menyu ya mhariri iliyo na vitufe"
 
 
-msgid "Mirror"
-msgstr "Kioo"
+msgid "Sample"
+msgstr "Mfano"
+
+
+msgid "Write"
+msgstr "Andika"
+
+
+msgid "Primitives"
+msgstr "Watu wa kwanza"
+
+
+msgid "Import"
+msgstr "Ingiza"
+
+
+msgid "Pivot Point"
+msgstr "Egemeo"
 
 
 msgid "Snap"
 msgstr "Picha"
+
+
+msgid "Utilities"
+msgstr "Huduma"
+
+
+msgid "Deprecated"
+msgstr "Imeacha kutumika"
+
+
+msgid "Math"
+msgstr "Hisabati"
+
+
+msgid "Read"
+msgstr "Soma"
+
+
+msgid "Mirror"
+msgstr "Kioo"
 
 
 msgid "Navigation"
@@ -28433,12 +28250,20 @@ msgid "Select Linked"
 msgstr "Chagua Imeunganishwa"
 
 
-msgid "Metaball"
-msgstr "Mpira wa miguu"
+msgid "Stroke"
+msgstr "Kiharusi"
+
+
+msgid "Linked"
+msgstr "Imeunganishwa"
 
 
 msgid "Layout"
 msgstr "Mpangilio"
+
+
+msgid "Metaball"
+msgstr "Mpira wa miguu"
 
 
 msgid "Light"
@@ -28457,20 +28282,12 @@ msgid "Keying"
 msgstr "Kuweka"
 
 
-msgid "Apply"
-msgstr "Tumia"
-
-
 msgid "Tracking"
 msgstr "Kufuatilia"
 
 
-msgid "Utilities"
-msgstr "Huduma"
-
-
-msgid "Math"
-msgstr "Hisabati"
+msgid "Apply"
+msgstr "Tumia"
 
 
 msgid "Show/Hide"
@@ -28493,36 +28310,8 @@ msgid "Merge"
 msgstr "Unganisha"
 
 
-msgid "Read"
-msgstr "Soma"
-
-
-msgid "Sample"
-msgstr "Mfano"
-
-
-msgid "Write"
-msgstr "Andika"
-
-
-msgid "Primitives"
-msgstr "Watu wa kwanza"
-
-
 msgid "Instances"
 msgstr "Matukio"
-
-
-msgid "Import"
-msgstr "Ingiza"
-
-
-msgid "Deprecated"
-msgstr "Imeacha kutumika"
-
-
-msgid "Pivot Point"
-msgstr "Egemeo"
 
 
 msgid "Keyframe Insert Pie"
@@ -28535,10 +28324,6 @@ msgstr "Msingi"
 
 msgid "Bone Collection Specials"
 msgstr "Maalum ya Kukusanya Mifupa"
-
-
-msgid "Catalog"
-msgstr "Katalogi"
 
 
 msgid "Assets"
@@ -28710,13 +28495,13 @@ msgid "Strip"
 msgstr "Ukanda"
 
 
-msgid "Node"
-msgstr "Njia"
-
-
 msgctxt "NodeTree"
 msgid "Constant"
 msgstr "Mara kwa mara"
+
+
+msgid "Node"
+msgstr "Njia"
 
 
 msgid "Node Color Specials"
@@ -28756,6 +28541,10 @@ msgid "Particle Specials"
 msgstr "Maalum ya Chembe"
 
 
+msgid "Save & Load"
+msgstr "Okoa"
+
+
 msgid "Frame Rate Presets"
 msgstr "Uwekaji Awali wa Kiwango cha Fremu"
 
@@ -28770,10 +28559,6 @@ msgstr "Mpito"
 
 msgid "Change"
 msgstr "Mabadiliko"
-
-
-msgid "Set Color Tag"
-msgstr "Weka Lebo ya Rangi"
 
 
 msgid "Sequencer"
@@ -28805,10 +28590,6 @@ msgid "Lock/Mute"
 msgstr "Funga/Nyamaza"
 
 
-msgid "Movie Strip"
-msgstr "Ukanda wa Sinema"
-
-
 msgid "Retiming"
 msgstr "Kurekebisha wakati"
 
@@ -28831,10 +28612,6 @@ msgstr "Fungua Lugha ya Kivuli"
 
 msgid "Python"
 msgstr "Chatu"
-
-
-msgid "Blender"
-msgstr "Blender"
 
 
 msgid "System"
@@ -28869,32 +28646,8 @@ msgid "Help"
 msgstr "Msaada"
 
 
-msgid ""
-"\n"
-"    UI button context menu definition. Scripts can append/prepend this to\n"
-"    add own operators to the context menu. They must check context though, so\n"
-"    their items only draw in a valid context and for the correct buttons.\n"
-"    "
-msgstr ""
-"\n"
-"    Ufafanuzi wa menyu ya muktadha wa kitufe cha UI.\n"
-"    "
-
-
 msgid "List Item"
 msgstr "Orodha ya Bidhaa"
-
-
-msgid ""
-"\n"
-"    UI List item context menu definition. Scripts can append/prepend this to\n"
-"    add own operators to the context menu. They must check context though, so\n"
-"    their items only draw in a valid context and for the correct UI list.\n"
-"    "
-msgstr ""
-"\n"
-"    UI Ufafanuzi wa menyu ya muktadha wa kipengee cha Orodha.\n"
-"    "
 
 
 msgid "Active Extension Repository"
@@ -28907,10 +28660,6 @@ msgstr "Mipangilio mapema"
 
 msgid "KeyPresets"
 msgstr "Mipangilio ya KeyPresets"
-
-
-msgid "Save & Load"
-msgstr "Okoa"
 
 
 msgctxt "Operator"
@@ -28946,6 +28695,106 @@ msgstr "Kuhusu"
 
 msgid "Quick Setup"
 msgstr "Usanidi wa Haraka"
+
+
+msgid "Propagation Steps"
+msgstr "Hatua za Uenezi"
+
+
+msgid "Distance where boundary edge automasking is going to protect vertices from the fully masked edge"
+msgstr "Umbali ambapo kuweka kiotomatiki kwenye ukingo wa mpaka kutalinda wima kutoka kwa ukingo uliofunikwa kikamilifu."
+
+
+msgid "Blur Steps"
+msgstr "Hatua za Waa"
+
+
+msgid "The number of times the cavity mask is blurred"
+msgstr "Idadi ya mara ambazo kinyago cha uso hutiwa ukungu"
+
+
+msgid "Cavity Curve"
+msgstr "Mviringo wa Cavity"
+
+
+msgid "Cavity Factor"
+msgstr "Sababu ya Cavity"
+
+
+msgid "The contrast of the cavity mask"
+msgstr "Tofauti ya mask ya cavity"
+
+
+msgid "Extend the angular range with a falloff gradient"
+msgstr "Panua masafa ya angular na upinde wa mvua unaoanguka"
+
+
+msgid "Area Normal Limit"
+msgstr "Kikomo cha Kawaida cha Eneo"
+
+
+msgid "The range of angles that will be affected"
+msgstr "Msururu wa pembe ambazo zitaathirika"
+
+
+msgid "Do not affect non manifold boundary edges"
+msgstr "Usiathiri kingo za mipaka zisizo nyingi"
+
+
+msgid "Face Sets Boundary Automasking"
+msgstr "Uso Unaweka Mipaka ya Kuweka Mipaka Kiotomatiki"
+
+
+msgid "Cavity Mask"
+msgstr "Mask ya Cavity"
+
+
+msgid "Do not affect vertices on peaks, based on the surface curvature"
+msgstr "Usiathiri wima kwenye vilele, kulingana na mkunjo wa uso"
+
+
+msgid "Inverted Cavity Mask"
+msgstr "Mask ya Cavity Iliyogeuzwa"
+
+
+msgid "Do not affect vertices within crevices, based on the surface curvature"
+msgstr "Usiathiri wima ndani ya mipasuko, kulingana na mkunjo wa uso"
+
+
+msgid "Custom Cavity Curve"
+msgstr "Njia Maalum ya Cavity"
+
+
+msgid "Use custom curve"
+msgstr "Tumia curve maalum"
+
+
+msgid "Area Normal"
+msgstr "Eneo la Kawaida"
+
+
+msgid "Affect only vertices with a similar normal to where the stroke starts"
+msgstr "Huathiri tu wima zilizo na kawaida sawa na mahali kiharusi kinapoanzia"
+
+
+msgid "Affect only vertices connected to the active vertex under the brush"
+msgstr "Huathiri tu vipeo vilivyounganishwa kwenye kipeo amilifu chini ya brashi"
+
+
+msgid "Affect only vertices with a normal that faces the viewer"
+msgstr "Huathiri tu wima zilizo na kawaida inayoelekea mtazamaji"
+
+
+msgid "Occlusion"
+msgstr "Kuziba"
+
+
+msgid "View Normal Falloff"
+msgstr "Tazama Falloff ya Kawaida"
+
+
+msgid "View Normal Limit"
+msgstr "Tazama Kikomo cha Kawaida"
 
 
 msgid "Edge in a Mesh data-block"
@@ -31831,12 +31680,20 @@ msgid "Attributes to modify"
 msgstr "Sifa za kurekebisha"
 
 
+msgid "Stroke & Fill"
+msgstr "Kiharusi"
+
+
 msgid "Modify fill and stroke colors"
 msgstr "Rekebisha rangi za kujaza na kiharusi"
 
 
 msgid "Modify stroke color only"
 msgstr "Rekebisha rangi ya kiharusi pekee"
+
+
+msgid "Fill"
+msgstr "Jaza"
 
 
 msgid "Modify fill color only"
@@ -32624,10 +32481,6 @@ msgstr "Kupunguza Kelele"
 
 msgid "Offset the noise along the strokes"
 msgstr "Zima kelele kando ya viboko"
-
-
-msgid "Scale the noise frequency"
-msgstr "Pima mzunguko wa kelele"
 
 
 msgid "Where to perform randomization"
@@ -33752,6 +33605,10 @@ msgstr "Saraka ya Kuoka ya Kuiga"
 
 msgid "Location on disk where the bake data is stored"
 msgstr "Mahali kwenye diski ambapo data ya kuoka huhifadhiwa"
+
+
+msgid "Bakes"
+msgstr "Kuoka"
 
 
 msgid "Node Group"
@@ -35083,10 +34940,6 @@ msgid "Use coordinates from a UV layer"
 msgstr "Tumia kuratibu kutoka kwa safu ya UV"
 
 
-msgid "Use Channel"
-msgstr "Tumia Idhaa"
-
-
 msgid "Which texture channel to use for masking"
 msgstr "Ni njia gani ya maandishi ya kutumia kwa kufunika"
 
@@ -35639,10 +35492,6 @@ msgid "Build proxy resolution 75% of the original footage dimension"
 msgstr "Jenga azimio la seva mbadala 75% ya kipimo asili cha picha"
 
 
-msgid "Build record run time code index"
-msgstr "Jenga faharisi ya msimbo wa wakati wa kukimbia"
-
-
 msgid "Build proxy resolution 100% of the original undistorted footage dimension"
 msgstr "Jenga azimio la wakala 100% ya mwelekeo wa picha asilia ambao haujapotoshwa"
 
@@ -35665,18 +35514,6 @@ msgstr "Mahali pa kuhifadhi faili za seva mbadala"
 
 msgid "JPEG quality of proxy images"
 msgstr "Ubora wa JPEG wa picha za seva mbadala"
-
-
-msgid "Timecode"
-msgstr "Msimbo wa saa"
-
-
-msgid "Record Run"
-msgstr "Uendeshaji wa Rekodi"
-
-
-msgid "Record Run No Gaps"
-msgstr "Rekodi Usifanye Mapengo"
 
 
 msgid "Scopes for statistical view of a movie clip"
@@ -36396,16 +36233,8 @@ msgid "Limit speed of tracking to make visual feedback easier (this does not aff
 msgstr "Punguza kasi ya ufuatiliaji ili kurahisisha maoni ya kuona (hii haiathiri ubora wa ufuatiliaji)"
 
 
-msgid "Fastest"
-msgstr "Haraka zaidi"
-
-
 msgid "Track as fast as possible"
 msgstr "Fuatilia haraka iwezekanavyo"
-
-
-msgid "Double"
-msgstr "Mbili"
 
 
 msgid "Track with double speed"
@@ -36418,10 +36247,6 @@ msgstr "Fuatilia kwa kasi ya wakati halisi"
 
 msgid "Track with half of realtime speed"
 msgstr "Wimbo na nusu ya kasi ya muda halisi"
-
-
-msgid "Quarter"
-msgstr "Robo"
 
 
 msgid "Track with quarter of realtime speed"
@@ -37013,14 +36838,6 @@ msgid "Custom color of the node body"
 msgstr "Rangi maalum ya mwili wa nodi"
 
 
-msgid "Absolute bounding box dimensions of the node"
-msgstr "Vipimo vya kisanduku kinachofunga kabisa cha nodi"
-
-
-msgid "Height of the node"
-msgstr "Urefu wa nodi"
-
-
 msgid "Collapse"
 msgstr "Kuanguka"
 
@@ -37043,10 +36860,6 @@ msgstr "Kitambulisho cha nodi za kipekee"
 
 msgid "Outputs"
 msgstr "Matokeo"
-
-
-msgid "Parent this node is attached to"
-msgstr "Mzazi nodi hii imeambatishwa"
 
 
 msgid "Node selection state"
@@ -37149,16 +36962,8 @@ msgid "Convert Colorspace"
 msgstr "Badilisha Nafasi ya Rangi"
 
 
-msgid "From"
-msgstr "Kutoka"
-
-
 msgid "Color space of the input image"
 msgstr "Nafasi ya rangi ya picha ya ingizo"
-
-
-msgid "To"
-msgstr "Kwa"
 
 
 msgid "Color space of the output image"
@@ -38497,6 +38302,10 @@ msgid "Secondary"
 msgstr "Sekondari"
 
 
+msgid "Grease Pencil Opacity"
+msgstr "Uwazi wa Penseli ya Grisi"
+
+
 msgid "Retrieve information about an image"
 msgstr "Rejesha habari kuhusu picha"
 
@@ -39234,6 +39043,10 @@ msgid "Set the tilt angle at each curve control point"
 msgstr "Weka pembe ya kuinamisha katika kila sehemu ya udhibiti wa curve"
 
 
+msgid "Both"
+msgstr "Zote mbili"
+
+
 msgid "Set ID"
 msgstr "Weka Kitambulisho"
 
@@ -39378,16 +39191,41 @@ msgid "Store grid data in a volume geometry with the specified name"
 msgstr "Hifadhi data ya gridi ya taifa katika jiometri ya ujazo yenye jina maalum"
 
 
+msgctxt "Volume"
+msgid "Data Type"
+msgstr "Aina ya Data"
+
+
 msgid "Type of grid data"
 msgstr "Aina ya data ya gridi ya taifa"
+
+
+msgctxt "Volume"
+msgid "Float"
+msgstr "Elea"
 
 
 msgid "Single precision float"
 msgstr "Kuelea kwa usahihi mmoja"
 
 
+msgctxt "Volume"
+msgid "Double"
+msgstr "Mbili"
+
+
 msgid "Double precision"
 msgstr "Usahihi mara mbili"
+
+
+msgctxt "Volume"
+msgid "Integer"
+msgstr "Nambari kamili"
+
+
+msgctxt "Volume"
+msgid "Integer 64-bit"
+msgstr "Nambari kamili ya 64-bit"
 
 
 msgid "64-bit integer"
@@ -39402,18 +39240,34 @@ msgid "3D float vector"
 msgstr "3D vekta ya kuelea"
 
 
+msgctxt "Volume"
+msgid "Double Vector"
+msgstr "Vector Mbili"
+
+
 msgid "3D double vector"
 msgstr "3D vekta mbili"
+
+
+msgctxt "Volume"
+msgid "Integer Vector"
+msgstr "Vector Nambari"
 
 
 msgid "3D integer vector"
 msgstr "3D vekta kamili"
 
 
+msgctxt "Volume"
+msgid "Points (Unsupported)"
+msgstr "Pointi (Hazitumiki)"
+
+
 msgid "Points grid, currently unsupported by volume objects"
 msgstr "Gridi ya pointi, haitumiki kwa sasa na vitu vya sauti"
 
 
+msgctxt "Volume"
 msgid "Unknown"
 msgstr "Haijulikani"
 
@@ -39436,58 +39290,6 @@ msgstr "Kamba kwa Mikunjo"
 
 msgid "Generate a paragraph of text with a specific font, using a curve instance to store each character"
 msgstr "Tengeneza aya ya maandishi kwa fonti maalum, kwa kutumia kielelezo cha curve kuhifadhi kila herufi."
-
-
-msgid "Align text to the center"
-msgstr "Pangilia maandishi katikati"
-
-
-msgid "Align text to the left and the right"
-msgstr "Pangilia maandishi kushoto na kulia"
-
-
-msgid "Align text to the left and the right, with equal character spacing"
-msgstr "Pangilia maandishi kushoto na kulia, kwa nafasi sawa za herufi"
-
-
-msgid "Let the text use more space than the specified height"
-msgstr "Acha maandishi yatumie nafasi zaidi ya urefu uliobainishwa"
-
-
-msgid "Scale To Fit"
-msgstr "Kipimo Ili Kutoshea"
-
-
-msgid "Scale the text size to fit inside the width and height"
-msgstr "Piga ukubwa wa maandishi ili kutoshea ndani ya upana na urefu"
-
-
-msgid "Pivot point position relative to character"
-msgstr "Nafasi ya egemeo inayohusiana na mhusika"
-
-
-msgid "Top Left"
-msgstr "Juu Kushoto"
-
-
-msgid "Top Center"
-msgstr "Kituo cha Juu"
-
-
-msgid "Top Right"
-msgstr "Juu Kulia"
-
-
-msgid "Bottom Left"
-msgstr "Chini Kushoto"
-
-
-msgid "Bottom Center"
-msgstr "Kituo cha Chini"
-
-
-msgid "Bottom Right"
-msgstr "Chini Kulia"
 
 
 msgid "Subdivide Curve"
@@ -39636,6 +39438,10 @@ msgstr "Tengeneza matundu kwenye \"uso\" wa kiasi"
 
 msgid "Warning"
 msgstr "Onyo"
+
+
+msgid "Comment"
+msgstr "Maoni"
 
 
 msgctxt "NodeTree"
@@ -40415,6 +40221,10 @@ msgid "Mix values by a factor"
 msgstr "Changanya thamani kwa kipengele"
 
 
+msgid "Blending Mode"
+msgstr "Njia ya Kuchanganya"
+
+
 msgid "Clamp Factor"
 msgstr "Sababu ya Kubana"
 
@@ -40473,6 +40283,10 @@ msgstr "Tengeneza vekta ya kawaida na bidhaa ya nukta"
 
 msgid "Generate a perturbed normal from an RGB normal map image. Typically used for faking highly detailed surfaces"
 msgstr "Tengeneza hali ya kutatanisha kutoka kwa picha ya kawaida ya ramani ya RGB."
+
+
+msgid "Base"
+msgstr "Msingi"
 
 
 msgid "Space of the input normal"
@@ -41531,10 +41345,6 @@ msgid "Value to Normal"
 msgstr "Thamani kwa Kawaida"
 
 
-msgid "Single"
-msgstr "Sijaoa"
-
-
 msgid "Enum Item"
 msgstr "Kipengee cha Enum"
 
@@ -41545,10 +41355,6 @@ msgstr "Kitu cha Kuoka"
 
 msgid "Attribute Domain"
 msgstr "Kikoa cha Sifa"
-
-
-msgid "Attribute domain where the attribute is stored in the baked data"
-msgstr "Kikoa cha sifa ambapo sifa huhifadhiwa kwenye data iliyooka"
 
 
 msgid "Is Attribute"
@@ -41581,14 +41387,6 @@ msgstr "Ingizo za Nodi"
 
 msgid "Collection of Node Sockets"
 msgstr "Mkusanyiko wa Soketi za Nodi"
-
-
-msgid "Node Instance Hash"
-msgstr "Mfano wa Nodi Hash"
-
-
-msgid "Hash table containing node instance data"
-msgstr "Jedwali la hashi lililo na data ya mfano wa nodi"
 
 
 msgid "Socket Template"
@@ -41745,10 +41543,6 @@ msgstr "Ficha thamani ya kuingiza tundu"
 
 msgid "Unique identifier for mapping sockets"
 msgstr "Kitambulisho cha kipekee cha soketi za kuchora ramani"
-
-
-msgid "Linked"
-msgstr "Imeunganishwa"
 
 
 msgid "True if the socket is connected"
@@ -42267,10 +42061,6 @@ msgid "Collection of data-blocks that can be referenced by baked data"
 msgstr "Mkusanyiko wa vizuizi vya data ambavyo vinaweza kurejelewa na data iliyookwa"
 
 
-msgid "Bakes"
-msgstr "Kuoka"
-
-
 msgid "Bake data for every bake node"
 msgstr "Oka data kwa kila nodi ya kuoka"
 
@@ -42293,18 +42083,6 @@ msgstr "Jina la Maktaba"
 
 msgid "Used when the data block is not local to the current .blend file but is linked from some library"
 msgstr "Hutumika wakati kizuizi cha data si cha ndani kwa faili ya sasa ya .blend lakini kimeunganishwa kutoka kwa baadhi ya maktaba."
-
-
-msgid "Nodes Modifier Panel"
-msgstr "Jopo la Kurekebisha Nodi"
-
-
-msgid "Panels"
-msgstr "Paneli"
-
-
-msgid "State of all panels defined by the node group"
-msgstr "Hali ya paneli zote zilizofafanuliwa na kikundi cha nodi"
 
 
 msgid "Object Base"
@@ -42439,15 +42217,6 @@ msgstr "Hamisha Ufunguo Umewekwa kwa hati ya Python"
 msgctxt "Operator"
 msgid "Export Keying Set..."
 msgstr "Hamisha Ufunguo wa Seti..."
-
-
-msgid "Update f-curves/drivers affecting Transform constraints (use it with files from 2.70 and earlier)"
-msgstr "Sasisha f-curves/viendeshi vinavyoathiri vizuizi vya Kubadilisha (itumie na faili kutoka 2.70 na mapema)"
-
-
-msgctxt "Operator"
-msgid "Update Animated Transform Constraints"
-msgstr "Sasisha Vizuizi vya Mabadiliko ya Uhuishaji"
 
 
 msgid "Remove all bone collections that have neither bones nor children. This is done recursively, so bone collections that only have unused children are also removed"
@@ -42833,11 +42602,6 @@ msgid "Load a SVG file"
 msgstr "Pakia faili ya SVG"
 
 
-msgctxt "Operator"
-msgid "Import SVG"
-msgstr "Leta SVG"
-
-
 msgid "Load a FBX file"
 msgstr "Pakia faili ya FBX"
 
@@ -42946,15 +42710,6 @@ msgid "New Item"
 msgstr "Kipengee Kipya"
 
 
-msgid "Remove active item from the interface"
-msgstr "Ondoa kipengee amilifu kwenye kiolesura"
-
-
-msgctxt "Operator"
-msgid "Remove Item"
-msgstr "Ondoa Kipengee"
-
-
 msgid "Create a new geometry node group and assign it to the active modifier"
 msgstr "Unda kikundi kipya cha nodi za jiometri na uikabidhi kwa kirekebishaji kinachofanya kazi"
 
@@ -42989,11 +42744,6 @@ msgstr "Ongeza au ondoa Uwekaji Awali wa Rangi ya Nodi"
 msgctxt "Operator"
 msgid "Add Node Color Preset"
 msgstr "Ongeza Uwekaji Awali wa Rangi ya Nodi"
-
-
-msgctxt "Operator"
-msgid "Add Attribute"
-msgstr "Ongeza Sifa"
 
 
 msgid "Go to parent node tree"
@@ -44451,15 +44201,6 @@ msgstr "Imetolewa"
 
 
 msgctxt "Operator"
-msgid "Make Markers Local"
-msgstr "Weka Alama za Kieneo"
-
-
-msgid "Move selected scene markers to the active Action as local 'pose' markers"
-msgstr "Sogeza alama za eneo zilizochaguliwa hadi kwa Kitendo amilifu kama vialamisho vya karibu vya 'pozi'"
-
-
-msgctxt "Operator"
 msgid "Mirror Keys"
 msgstr "Funguo za Kioo"
 
@@ -44476,20 +44217,20 @@ msgid "Flip times of selected keyframes using the current frame as the mirror li
 msgstr "Badili nyakati za fremu muhimu zilizochaguliwa kwa kutumia fremu ya sasa kama mstari wa kioo"
 
 
-msgid "By Values Over Zero Value"
-msgstr "Kwa Thamani Zilizozidi Thamani Sifuri"
-
-
-msgid "Flip values of selected keyframes (i.e. negative values become positive, and vice versa)"
-msgstr "Badili thamani za fremu muhimu zilizochaguliwa (yaani, thamani hasi huwa chanya, na kinyume chake)"
-
-
 msgid "By Times Over First Selected Marker"
 msgstr "Kwa Times Over Alama ya Kwanza Iliyochaguliwa"
 
 
 msgid "Flip times of selected keyframes using the first selected marker as the reference point"
 msgstr "Badilisha nyakati za fremu muhimu zilizochaguliwa kwa kutumia alama ya kwanza iliyochaguliwa kama sehemu ya marejeleo"
+
+
+msgid "By Values Over Zero Value"
+msgstr "Kwa Thamani Zilizozidi Thamani Sifuri"
+
+
+msgid "Flip values of selected keyframes (i.e. negative values become positive, and vice versa)"
+msgstr "Badili thamani za fremu muhimu zilizochaguliwa (yaani, thamani hasi huwa chanya, na kinyume chake)"
 
 
 msgctxt "Operator"
@@ -44709,10 +44450,6 @@ msgstr "Lasso Chagua"
 
 msgid "Select keyframe points using lasso selection"
 msgstr "Chagua alama za fremu muhimu kwa kutumia uteuzi wa lasso"
-
-
-msgid "Higher values gives a smoother stroke"
-msgstr "Thamani za juu hutoa kiharusi laini"
 
 
 msgid "Stabilize Stroke"
@@ -45438,18 +45175,6 @@ msgid "Set the current frame as the preview or scene start frame"
 msgstr "Weka fremu ya sasa kama hakikisho au fremu ya kuanza kwa tukio"
 
 
-msgid "Convert to Radians"
-msgstr "Geuza kuwa Radiani"
-
-
-msgid ""
-"Convert f-curves/drivers affecting rotations to radians.\n"
-"Warning: Use this only once"
-msgstr ""
-"Badilisha f-curves/viendeshi vinavyoathiri mizunguko kuwa radiani.\n"
-"Onyo: Tumia hii mara moja pekee"
-
-
 msgctxt "Operator"
 msgid "View In Graph Editor"
 msgstr "Angalia kwenye Kihariri cha Grafu"
@@ -45541,6 +45266,10 @@ msgstr "Ongeza Mfupa"
 
 msgid "Add a new bone located at the 3D cursor"
 msgstr "Ongeza mfupa mpya ulio kwenye kielekezi cha 3D"
+
+
+msgid "Axes"
+msgstr "Mashoka"
 
 
 msgid "Name of the newly created bone"
@@ -46087,6 +45816,18 @@ msgid "+X to -X"
 msgstr "X hadi -X"
 
 
+msgid "Asset Library Identifier"
+msgstr "Kitambulisho cha Maktaba ya Mali"
+
+
+msgid "Asset Library Type"
+msgstr "Aina ya Maktaba ya Mali"
+
+
+msgid "Relative Asset Identifier"
+msgstr "Kitambulisho cha Mali Husika"
+
+
 msgid "Set this pose Action as active Action on the active Object"
 msgstr "Weka Kitendo hiki cha mkao kama Kitendo amilifu kwenye Kitu kinachotumika"
 
@@ -46407,18 +46148,6 @@ msgid "Move boid state up in the list"
 msgstr "Sogeza hali ya uasi juu kwenye orodha"
 
 
-msgid "Asset Library Identifier"
-msgstr "Kitambulisho cha Maktaba ya Mali"
-
-
-msgid "Asset Library Type"
-msgstr "Aina ya Maktaba ya Mali"
-
-
-msgid "Relative Asset Identifier"
-msgstr "Kitambulisho cha Mali Husika"
-
-
 msgid "Enable Multi-View"
 msgstr "Wezesha Mwonekano wa Nyingi"
 
@@ -46506,8 +46235,8 @@ msgstr "Onyesha menyu ya muktadha wa kihariri cha mali"
 
 
 msgctxt "Operator"
-msgid "Accept"
-msgstr "Kubali"
+msgid "Select Directory"
+msgstr "Chagua Saraka"
 
 
 msgid "Open a directory browser, hold Shift to open the file, Alt to browse containing directory"
@@ -46560,10 +46289,6 @@ msgstr "Sogeza safu"
 
 msgid "Move layer in the list, layers further down the list will overwrite data from the layers higher up"
 msgstr "Sogeza safu kwenye orodha, tabaka chini zaidi kwenye orodha zitafuta data kutoka kwa tabaka za juu zaidi."
-
-
-msgid "Direction to move the active vertex group towards"
-msgstr "Mwelekeo wa kusogeza kikundi cha kipeo amilifu kuelekea"
 
 
 msgid "Remove an override layer from the archive"
@@ -46810,10 +46535,6 @@ msgstr "Vipengele vilivyo zaidi ya pikseli za ukingo kutoka kwenye kingo za pich
 
 msgid "Minimal distance accepted between two features"
 msgstr "Umbali mdogo unakubalika kati ya vipengele viwili"
-
-
-msgid "Placement"
-msgstr "Kuweka"
 
 
 msgid "Placement for detected features"
@@ -47127,15 +46848,6 @@ msgstr "Leta fremu kutoka kwa diski kwa uchezaji/kufuatilia kwa haraka"
 
 
 msgctxt "Operator"
-msgid "Rebuild Proxy and Timecode Indices"
-msgstr "Jenga Upya Wakala na Fahirisi za Msimbo wa Muda"
-
-
-msgid "Rebuild all selected proxies and timecode indices in the background"
-msgstr "Unda upya proksi zote zilizochaguliwa na fahirisi za msimbo wa saa nyuma"
-
-
-msgctxt "Operator"
 msgid "Refine Markers"
 msgstr "Safisha Alama"
 
@@ -47261,14 +46973,6 @@ msgstr "Weka mwelekeo wa mhimili wa tukio kwa kuzungusha kamera (au mzazi wake i
 
 msgid "Axis to use to align bundle along"
 msgstr "Mhimili wa kutumia ili kupanga fungu pamoja"
-
-
-msgid "Align bundle align X axis"
-msgstr "Pangilia kifungu pangilia mhimili wa X"
-
-
-msgid "Align bundle align Y axis"
-msgstr "Pangilia kifungu panga mhimili wa Y"
 
 
 msgctxt "Operator"
@@ -47596,6 +47300,10 @@ msgstr "Jina la mkusanyiko mpya"
 msgctxt "Operator"
 msgid "Export"
 msgstr "Hamisha"
+
+
+msgid "Filepath"
+msgstr "Njia ya faili"
 
 
 msgid "The collection to add other selected objects to"
@@ -48309,10 +48017,6 @@ msgid "Select Random"
 msgstr "Chagua Nasibu"
 
 
-msgid "Randomizes existing selection or create new random selection"
-msgstr "Hubadilisha uteuzi uliopo bila mpangilio au kuunda uteuzi mpya bila mpangilio"
-
-
 msgid "Probability"
 msgstr "Uwezekano"
 
@@ -48380,10 +48084,6 @@ msgstr "Tilt wazi"
 
 msgid "Clear the tilt of selected control points"
 msgstr "Futa mwelekeo wa vidhibiti vilivyochaguliwa"
-
-
-msgid "Make active spline closed/opened loop"
-msgstr "Fanya spline amilifu kufungwa/kufungua kitanzi"
 
 
 msgid "Direction to make surface cyclic in"
@@ -48536,20 +48236,12 @@ msgid "Time Extend"
 msgstr "Kuongeza Muda"
 
 
-msgid "Bake Time"
-msgstr "Wakati wa Kuoka"
-
-
 msgid "Edge Slide"
 msgstr "Slaidi ya Ukali"
 
 
 msgid "Sequence Slide"
 msgstr "Slaidi ya Mfuatano"
-
-
-msgid "Grease Pencil Opacity"
-msgstr "Uwazi wa Penseli ya Grisi"
 
 
 msgid "Set type of handles for selected control points"
@@ -49053,10 +48745,6 @@ msgstr "Tendua kitendo kilichotangulia"
 msgctxt "Operator"
 msgid "Undo History"
 msgstr "Tendua Historia"
-
-
-msgid "Redo specific action in history"
-msgstr "Rudia kitendo maalum katika historia"
 
 
 msgid "Item"
@@ -49577,6 +49265,10 @@ msgid "Export visible objects only"
 msgstr "Hamisha vitu vinavyoonekana pekee"
 
 
+msgid "Center of Mass"
+msgstr "Kituo cha Misa"
+
+
 msgid "Filter Actions"
 msgstr "Vitendo vya Kichujio"
 
@@ -49877,14 +49569,6 @@ msgid "Export full hierarchy, including intermediate collections"
 msgstr "Hamisha daraja kamili, ikijumuisha mikusanyiko ya kati"
 
 
-msgid "Create WebP"
-msgstr "Unda WebP"
-
-
-msgid "Creates WebP textures for every texture. For already WebP textures, nothing happens"
-msgstr "Huunda maandishi ya WebP kwa kila unamu."
-
-
 msgid "Output format for images. PNG is lossless and generally preferred, but JPEG might be preferable for web applications due to the smaller file size. Alternatively they can be omitted if they are not needed"
 msgstr "Umbizo la pato la picha."
 
@@ -49915,10 +49599,6 @@ msgstr "Usihamishe picha"
 
 msgid "Quality of image export"
 msgstr "Ubora wa usafirishaji wa picha"
-
-
-msgid "For all WebP textures, create a PNG fallback texture"
-msgstr "Kwa maumbo yote ya WebP, unda muundo mbadala wa PNG"
 
 
 msgid "Lighting Mode"
@@ -49991,10 +49671,6 @@ msgstr "Hamisha nyenzo zote zinazotumiwa na vitu vilivyojumuishwa"
 
 msgid "Do not export materials, but write multiple primitive groups per mesh, keeping material slot information"
 msgstr "Usisafirishe nje nyenzo, lakini andika vikundi vingi vya zamani kwa kila matundu, ukihifadhi habari ya yanayopangwa"
-
-
-msgid "No export"
-msgstr "Hakuna usafirishaji"
 
 
 msgid "Do not export materials, and combine mesh primitive groups, losing material slot information"
@@ -50661,11 +50337,6 @@ msgid "Select or deselect all files"
 msgstr "Chagua au acha kuchagua faili zote"
 
 
-msgctxt "Operator"
-msgid "Select Directory"
-msgstr "Chagua Saraka"
-
-
 msgid "Select a bookmarked directory"
 msgstr "Chagua saraka iliyoalamishwa"
 
@@ -51180,6 +50851,11 @@ msgstr "Tenganisha"
 
 msgid "Unlink active font data-block"
 msgstr "Tenganisha kizuizi cha data cha fonti amilifu"
+
+
+msgctxt "Operator"
+msgid "Add Attribute"
+msgstr "Ongeza Sifa"
 
 
 msgid "Add attribute to geometry"
@@ -51727,10 +51403,6 @@ msgid "Equalize selected keyframes' right handles"
 msgstr "Sawazisha vishikio vya kulia vya fremu kuu zilizochaguliwa"
 
 
-msgid "Both"
-msgstr "Zote mbili"
-
-
 msgid "Equalize both of a keyframe's handles"
 msgstr "Sawazisha vishikio vyote viwili vya fremu muhimu"
 
@@ -51793,10 +51465,6 @@ msgstr "Weka kishale katikati ya fremu muhimu zilizochaguliwa"
 
 msgid "Smooth the curve using a Gaussian filter"
 msgstr "Lainisha mkunjo kwa kutumia kichujio cha Gaussian"
-
-
-msgid "Filter Width"
-msgstr "Upana wa Kichujio"
 
 
 msgid "How far to each side the operator will average the key values"
@@ -51888,6 +51556,11 @@ msgstr "Badilisha chaneli zilizochaguliwa kuwa seti isiyoweza kuhaririwa ya samp
 
 
 msgctxt "Operator"
+msgid "Local View"
+msgstr "Taswira ya Ndani"
+
+
+msgctxt "Operator"
 msgid "Match Slope"
 msgstr "Mteremko wa Mechi"
 
@@ -51900,20 +51573,20 @@ msgid "Defines which keys to use as slope and how much to blend towards them"
 msgstr "Inafafanua funguo zipi za kutumia kama mteremko na ni kiasi gani cha kuchanganya kuelekea kwao"
 
 
-msgid "By Values Over Cursor Value"
-msgstr "Kwa Thamani Juu ya Thamani ya Mshale"
-
-
-msgid "Flip values of selected keyframes using the cursor value (Y/Horizontal component) as the mirror line"
-msgstr "Badili thamani za fremu muhimu zilizochaguliwa kwa kutumia thamani ya kishale (sehemu ya Y/Mlalo) kama mstari wa kioo"
-
-
 msgid "By Times Over Zero Time"
 msgstr "Kwa Nyakati Zaidi ya Muda Sifuri"
 
 
 msgid "Flip times of selected keyframes, effectively reversing the order they appear in"
 msgstr "Badili nyakati za fremu muhimu zilizochaguliwa, kwa kurudisha nyuma mpangilio unaoonekana"
+
+
+msgid "By Values Over Cursor Value"
+msgstr "Kwa Thamani Juu ya Thamani ya Mshale"
+
+
+msgid "Flip values of selected keyframes using the cursor value (Y/Horizontal component) as the mirror line"
+msgstr "Badili thamani za fremu muhimu zilizochaguliwa kwa kutumia thamani ya kishale (sehemu ya Y/Mlalo) kama mstari wa kioo"
 
 
 msgid "Paste keys with a value offset"
@@ -52289,12 +51962,17 @@ msgid "Draw a new stroke in the active Grease Pencil object"
 msgstr "Chora kiharusi kipya katika kitu kinachotumika cha Penseli ya Grisi"
 
 
-msgid "Action taken when a paint stroke is made"
-msgstr "Hatua inayochukuliwa wakati kiharusi cha rangi kinapofanywa"
-
-
 msgid "Apply brush normally"
 msgstr "Weka brashi kawaida"
+
+
+msgctxt "Operator"
+msgid "Erase"
+msgstr "Futa"
+
+
+msgid "Action taken when a paint stroke is made"
+msgstr "Hatua inayochukuliwa wakati kiharusi cha rangi kinapofanywa"
 
 
 msgctxt "Operator"
@@ -52304,15 +51982,6 @@ msgstr "Geuza"
 
 msgid "Invert action of brush for duration of stroke"
 msgstr "Geuza kitendo cha brashi kwa muda wa kiharusi"
-
-
-msgid "Switch brush to smooth mode for duration of stroke"
-msgstr "Badilisha brashi hadi modi laini kwa muda wa kiharusi"
-
-
-msgctxt "Operator"
-msgid "Erase"
-msgstr "Futa"
 
 
 msgctxt "Operator"
@@ -53046,6 +52715,11 @@ msgid "Number of points to select from the start"
 msgstr "Idadi ya alama za kuchagua kutoka mwanzo"
 
 
+msgctxt "Operator"
+msgid "Select Linked Pick"
+msgstr "Chagua Chaguo Iliyounganishwa"
+
+
 msgid "Selects random points from the current strokes selection"
 msgstr "Huchagua pointi nasibu kutoka kwa uteuzi wa sasa wa mipigo"
 
@@ -53406,10 +53080,6 @@ msgid "Vertex Paint Set Color"
 msgstr "Rangi ya Vertex Weka Rangi"
 
 
-msgid "Set active color to all selected vertex"
-msgstr "Weka rangi inayotumika kwa kipeo chote kilichochaguliwa"
-
-
 msgctxt "Operator"
 msgid "Normalize Vertex Group"
 msgstr "Rekebisha Kikundi cha Vertex"
@@ -53614,10 +53284,6 @@ msgstr "Geuza chaneli nyekundu"
 msgctxt "Operator"
 msgid "Match Movie Length"
 msgstr "Urefu wa Filamu ya Mechi"
-
-
-msgid "Set image's user's length to the one of this video"
-msgstr "Weka urefu wa mtumiaji wa picha hadi ule wa video hii"
 
 
 msgctxt "Operator"
@@ -53949,10 +53615,6 @@ msgstr "Tazama picha nzima"
 msgctxt "Operator"
 msgid "Cursor To Center View"
 msgstr "Mtazamo wa Mshale Kwa Kituo"
-
-
-msgid "Set 2D Cursor To Center View location"
-msgstr "Weka Mshale wa 2D hadi Kituo cha Mwonekano wa eneo"
 
 
 msgctxt "Operator"
@@ -54353,10 +54015,6 @@ msgid "Select mirrored lattice points"
 msgstr "Chagua pointi za kimiani zilizoakisiwa"
 
 
-msgid "Select vertex directly linked to already selected ones"
-msgstr "Chagua kipeo kilichounganishwa moja kwa moja na zile ambazo tayari zimechaguliwa"
-
-
 msgid "Randomly select UVW control points"
 msgstr "Teua vidhibiti vya UVW bila mpangilio"
 
@@ -54656,14 +54314,6 @@ msgstr "Bandika mistari kutoka kwa ubao wa kunakili wa ndani"
 
 msgid "Add new circle-shaped spline"
 msgstr "Ongeza mstari mpya wenye umbo la duara"
-
-
-msgid "Location of new circle"
-msgstr "Mahali pa mduara mpya"
-
-
-msgid "Size of new circle"
-msgstr "Ukubwa wa duara mpya"
 
 
 msgctxt "Operator"
@@ -54969,10 +54619,6 @@ msgstr "Sehemu ya Ndege"
 
 msgid "A point on the plane"
 msgstr "Sehemu kwenye ndege"
-
-
-msgid "Plane Normal"
-msgstr "Ndege ya Kawaida"
 
 
 msgid "The direction the plane points"
@@ -55412,14 +55058,6 @@ msgstr "Chagua pete ya ukingo"
 
 msgid "Remove from the selection"
 msgstr "Ondoa kutoka kwa uteuzi"
-
-
-msgid "Select Ring"
-msgstr "Chagua Pete"
-
-
-msgid "Select ring"
-msgstr "Chagua pete"
 
 
 msgid "Toggle Select"
@@ -55887,10 +55525,6 @@ msgid "Only cut the front most geometry"
 msgstr "Kata tu jiometri ya mbele zaidi"
 
 
-msgid "Measurements"
-msgstr "Vipimo"
-
-
 msgid "Visible distance and angle measurements"
 msgstr "Vipimo vya umbali vinavyoonekana na pembe"
 
@@ -55907,25 +55541,17 @@ msgid "Show just distance measurements"
 msgstr "Onyesha vipimo vya umbali tu"
 
 
+msgctxt "Mesh"
+msgid "Angle"
+msgstr "Pembe"
+
+
 msgid "Show just angle measurements"
 msgstr "Onyesha vipimo vya pembe tu"
 
 
 msgid "Show cuts hidden by geometry"
 msgstr "Onyesha mikato iliyofichwa na jiometri"
-
-
-msgctxt "Operator"
-msgid "Multi Select Loops"
-msgstr "Vitanzi vingi vya Chagua"
-
-
-msgid "Select a loop of connected edges by connection type"
-msgstr "Chagua kitanzi cha kingo zilizounganishwa kwa aina ya unganisho"
-
-
-msgid "Ring"
-msgstr "pete"
 
 
 msgctxt "Operator"
@@ -56018,24 +55644,13 @@ msgid "Merge selected vertices"
 msgstr "Unganisha wima zilizochaguliwa"
 
 
+msgctxt "Mesh"
+msgid "Type"
+msgstr "Aina"
+
+
 msgid "Merge method to use"
 msgstr "Unganisha njia ya kutumia"
-
-
-msgid "At Center"
-msgstr "Katikati"
-
-
-msgid "At Cursor"
-msgstr "Kwenye Mshale"
-
-
-msgid "At First"
-msgstr "Mwanzoni"
-
-
-msgid "At Last"
-msgstr "Hatimaye"
 
 
 msgid "Move UVs according to merge"
@@ -56484,10 +56099,6 @@ msgid "Minor Radius"
 msgstr "Radius Ndogo"
 
 
-msgid "Radius of the torus' cross section"
-msgstr "Radius ya sehemu ya msalaba ya torus"
-
-
 msgid "Minor Segments"
 msgstr "Sehemu Ndogo"
 
@@ -56530,11 +56141,6 @@ msgid "Triangulate selected faces"
 msgstr "Tatua nyuso zilizochaguliwa"
 
 
-msgctxt "Operator"
-msgid "Select Boundary Loop"
-msgstr "Chagua Kitanzi cha Mpaka"
-
-
 msgid "Select boundary edges around the selected faces"
 msgstr "Chagua kingo za mipaka karibu na nyuso zilizochaguliwa"
 
@@ -56562,10 +56168,6 @@ msgstr "Onyesha wima zote zilizofichwa, kingo na nyuso"
 msgctxt "Operator"
 msgid "Rip"
 msgstr "Mpasuko"
-
-
-msgid "Disconnect vertex or edges from connected geometry"
-msgstr "Tenganisha kipeo au kingo kutoka kwa jiometri iliyounganishwa"
 
 
 msgctxt "Mesh"
@@ -56846,11 +56448,6 @@ msgstr "Chagua vipeo, kingo au nyuso kulingana na aina za mali"
 
 
 msgctxt "Mesh"
-msgid "Type"
-msgstr "Aina"
-
-
-msgctxt "Mesh"
 msgid "Normal"
 msgstr "Kawaida"
 
@@ -57044,10 +56641,6 @@ msgstr "Tafuta idadi ya chini zaidi ya hatua, ukipuuza umbali wa anga"
 msgctxt "Operator"
 msgid "Select Shortest Path"
 msgstr "Chagua Njia Fupi Zaidi"
-
-
-msgid "Selected shortest path between two vertices/edges/faces"
-msgstr "Njia fupi iliyochaguliwa kati ya wima/kingo/nyuso mbili"
 
 
 msgctxt "Operator"
@@ -57339,10 +56932,6 @@ msgid "Split Concave Faces"
 msgstr "Pasua Nyuso za Concave"
 
 
-msgid "Make all faces convex"
-msgstr "Fanya nyuso zote ziwe laini"
-
-
 msgctxt "Operator"
 msgid "Split Non-Planar Faces"
 msgstr "Pasua Nyuso Zisizo za Mpango"
@@ -57437,10 +57026,6 @@ msgstr "Ondoa nyuso asili"
 
 msgid "Push action down onto the top of the NLA stack as a new strip"
 msgstr "Shinikiza kitendo chini juu ya safu ya NLA kama ukanda mpya"
-
-
-msgid "Track Index"
-msgstr "Kielezo cha Wimbo"
 
 
 msgid "Index of NLA action track to perform pushdown operation on"
@@ -57720,10 +57305,6 @@ msgstr "Geuza Kunyamazisha"
 
 msgid "Mute or un-mute selected strips"
 msgstr "Nyamazisha au acha kunyamazisha vipande vilivyochaguliwa"
-
-
-msgid "Set Preview Range based on extends of selected strips"
-msgstr "Weka Safu ya Onyesho la Kuchungulia kulingana na viendelezi vya vipande vilivyochaguliwa"
 
 
 msgid "Select or deselect all NLA-Strips"
@@ -58034,6 +57615,11 @@ msgstr "Ongeza Kipengee"
 
 
 msgctxt "Operator"
+msgid "Remove Item"
+msgstr "Ondoa Kipengee"
+
+
+msgctxt "Operator"
 msgid "Clear Viewer Region"
 msgstr "Futa Eneo la Watazamaji"
 
@@ -58052,6 +57638,10 @@ msgstr "Bandika nodi kutoka kwa ubao wa kunakili wa ndani hadi kwenye mti wa nod
 
 msgid "The 2D view location for the center of the new nodes, or unchanged if not set"
 msgstr "Eneo la kutazamwa la 2D la katikati ya nodi mpya, au halijabadilishwa ikiwa haijawekwa."
+
+
+msgid "Use Active"
+msgstr "Tumia Inayotumika"
 
 
 msgctxt "Operator"
@@ -58085,13 +57675,13 @@ msgid "Remove selected nodes"
 msgstr "Ondoa nodi zilizochaguliwa"
 
 
+msgid "Remove nodes and reconnect nodes as if deletion was muted"
+msgstr "Ondoa nodi na uunganishe tena nodi kana kwamba ufutaji umezimwa"
+
+
 msgctxt "Operator"
 msgid "Delete with Reconnect"
 msgstr "Futa kwa Unganisha Upya"
-
-
-msgid "Remove nodes and reconnect nodes as if deletion was muted"
-msgstr "Ondoa nodi na uunganishe tena nodi kana kwamba ufutaji umezimwa"
 
 
 msgctxt "Operator"
@@ -58242,10 +57832,6 @@ msgstr "Geuza onyesho la tundu la nodi ambalo halijatumika"
 msgctxt "Operator"
 msgid "Collapse"
 msgstr "Kunja"
-
-
-msgid "Remove an item from the index switch"
-msgstr "Ondoa kipengee kutoka kwa swichi ya faharasa"
 
 
 msgctxt "Operator"
@@ -58427,14 +58013,6 @@ msgid "Copy color to all selected nodes"
 msgstr "Nakili rangi kwa nodi zote zilizochaguliwa"
 
 
-msgid "Overlay Mode"
-msgstr "Njia ya Uwekeleaji"
-
-
-msgid "Current"
-msgstr "Sasa"
-
-
 msgctxt "Operator"
 msgid "Toggle Node Options"
 msgstr "Geuza Chaguo za Nodi"
@@ -58593,10 +58171,6 @@ msgstr "Resize mwonekano ili uweze kuona nodi zilizochaguliwa"
 msgctxt "Operator"
 msgid "Viewer Region"
 msgstr "Eneo la Watazamaji"
-
-
-msgid "Set the boundaries for viewer operations"
-msgstr "Weka mipaka ya shughuli za mtazamaji"
 
 
 msgctxt "Operator"
@@ -59488,15 +59062,6 @@ msgid "Select all objects which block light from this emitter"
 msgstr "Chagua vitu vyote vinavyozuia mwanga kutoka kwa mtoaji huyu"
 
 
-msgctxt "Operator"
-msgid "Link Receivers to Emitter"
-msgstr "Unganisha Wapokeaji kwa Emitter"
-
-
-msgid "Light link selected receivers to the active emitter object"
-msgstr "Kiungo chepesi kilichochaguliwa kwa vipokezi kwa kitu amilifu cha emitter"
-
-
 msgid "State of the light linking"
 msgstr "Hali ya kuunganisha mwanga"
 
@@ -59863,10 +59428,6 @@ msgstr "Funga matundu kwa ngome katika kirekebishaji cha ulemavu wa matundu"
 msgctxt "Operator"
 msgid "Add Metaball"
 msgstr "Ongeza Metaboli"
-
-
-msgid "Add an metaball object to the scene"
-msgstr "Ongeza kitu cha metaboli kwenye tukio"
 
 
 msgid "Primitive"
@@ -60827,10 +60388,6 @@ msgid "From Mix"
 msgstr "Kutoka Mchanganyiko"
 
 
-msgid "Create the new shape key from the existing mix of keys"
-msgstr "Unda kitufe kipya cha umbo kutoka kwa mchanganyiko uliopo wa vitufe"
-
-
 msgctxt "Operator"
 msgid "Clear Shape Keys"
 msgstr "Funguo za Umbo wazi"
@@ -60862,10 +60419,6 @@ msgid "Mirror Shape Key"
 msgstr "Ufunguo wa Umbo la Kioo"
 
 
-msgid "Mirror the current shape key along the local X axis"
-msgstr "Onyesha kitufe cha umbo la sasa kwenye mhimili wa X wa ndani"
-
-
 msgctxt "Operator"
 msgid "Move Shape Key"
 msgstr "Sogeza Ufunguo wa Umbo"
@@ -60874,10 +60427,6 @@ msgstr "Sogeza Ufunguo wa Umbo"
 msgctxt "Operator"
 msgid "Remove Shape Key"
 msgstr "Ondoa Ufunguo wa Umbo"
-
-
-msgid "Remove shape key from the object"
-msgstr "Ondoa kitufe cha umbo kutoka kwa kitu"
 
 
 msgid "Remove all shape keys"
@@ -61129,15 +60678,6 @@ msgstr "Tekeleza Sifa"
 
 msgid "Modify properties such as curve vertex radius, font size and bone envelope"
 msgstr "Rekebisha sifa kama vile radius ya kipeo cha curve, saizi ya fonti na bahasha ya mfupa"
-
-
-msgctxt "Operator"
-msgid "Interactive Light Track to Cursor"
-msgstr "Wimbo wa Mwanga unaoingiliana hadi Mshale"
-
-
-msgid "Interactively point cameras and lights to a location (Ctrl translates)"
-msgstr "Elekeza kamera na taa kwa mwingiliano kwenye eneo (Ctrl hutafsiri)"
 
 
 msgctxt "Operator"
@@ -61416,6 +60956,10 @@ msgstr "Sogeza Kikundi cha Vertex"
 
 msgid "Move the active vertex group up/down in the list"
 msgstr "Sogeza kikundi cha kipeo amilifu juu/chini kwenye orodha"
+
+
+msgid "Direction to move the active vertex group towards"
+msgstr "Mwelekeo wa kusogeza kikundi cha kipeo amilifu kuelekea"
 
 
 msgid "Normalize weights of the active vertex group, so that the highest ones are now 1.0"
@@ -61868,16 +61412,12 @@ msgid "New Collection"
 msgstr "Mkusanyiko Mpya"
 
 
-msgid "Add a new collection inside selected collection"
-msgstr "Ongeza mkusanyiko mpya ndani ya mkusanyiko uliochaguliwa"
-
-
 msgid "Nested"
 msgstr "Kiota"
 
 
-msgid "Add as child of selected collection"
-msgstr "Ongeza kama mtoto wa mkusanyiko uliochaguliwa"
+msgid "Rename"
+msgstr "Badilisha jina"
 
 
 msgctxt "Operator"
@@ -62063,10 +61603,6 @@ msgid "Clear Fake User"
 msgstr "Futa Mtumiaji Bandia"
 
 
-msgid "Rename"
-msgstr "Badilisha jina"
-
-
 msgctxt "Operator"
 msgid "Outliner ID Data Paste"
 msgstr "Bandika Data ya Kitambulisho cha Outliner"
@@ -62085,16 +61621,8 @@ msgid "New ID"
 msgstr "Kitambulisho Kipya"
 
 
-msgid "New ID to remap all selected IDs' users to"
-msgstr "Kitambulisho kipya cha kuwapanga upya watumiaji wote wa vitambulisho vilivyochaguliwa"
-
-
 msgid "Old ID"
 msgstr "Kitambulisho cha Zamani"
-
-
-msgid "Old ID to replace"
-msgstr "Kitambulisho cha Zamani cha kubadilisha"
 
 
 msgid "Extend selection for activation"
@@ -62127,10 +61655,6 @@ msgid "Open/Close"
 msgstr "Fungua/Funga"
 
 
-msgid "Toggle whether item under cursor is enabled or closed"
-msgstr "Geuza ikiwa kipengee kilicho chini ya kishale kimewashwa au kimefungwa"
-
-
 msgid "Close or open all items"
 msgstr "Funga au fungua vitu vyote"
 
@@ -62142,10 +61666,6 @@ msgstr "Badilisha jina"
 
 msgid "Rename the active element"
 msgstr "Ipe jina upya kipengele amilifu"
-
-
-msgid "Use Active"
-msgstr "Tumia Inayotumika"
 
 
 msgid "Rename the active item, rather than the one the mouse is over"
@@ -62613,11 +62133,6 @@ msgid "Select linked faces"
 msgstr "Chagua nyuso zilizounganishwa"
 
 
-msgctxt "Operator"
-msgid "Select Linked Pick"
-msgstr "Chagua Chaguo Iliyounganishwa"
-
-
 msgid "Select linked faces under the cursor"
 msgstr "Chagua nyuso zilizounganishwa chini ya kishale"
 
@@ -62979,10 +62494,6 @@ msgid "Weight from Bones"
 msgstr "Uzito kutoka kwa Mifupa"
 
 
-msgid "Set the weights of the groups matching the attached armature's selected bones, using the distance between the vertices and the bones"
-msgstr "Weka uzani wa vikundi vinavyolingana na mifupa iliyochaguliwa ya silaha, kwa kutumia umbali kati ya vipeo na mifupa."
-
-
 msgid "Method to use for assigning weights"
 msgstr "Njia ya kutumia kugawa uzani"
 
@@ -63332,10 +62843,6 @@ msgstr "Idadi ya Funguo"
 msgctxt "Operator"
 msgid "Remove Doubles"
 msgstr "Ondoa Mawili"
-
-
-msgid "Remove selected particles close enough of others"
-msgstr "Ondoa chembe zilizochaguliwa karibu na zingine"
 
 
 msgid "Threshold distance within which particles are removed"
@@ -63875,10 +63382,6 @@ msgid "Select Constraint Target"
 msgstr "Chagua Lengo la Vikwazo"
 
 
-msgid "Select bones used as targets for the currently selected bones"
-msgstr "Chagua mifupa inayotumika kama shabaha ya mifupa iliyochaguliwa kwa sasa"
-
-
 msgid "Select all visible bones grouped by similar properties"
 msgstr "Chagua mifupa yote inayoonekana iliyopangwa kulingana na sifa zinazofanana"
 
@@ -63902,10 +63405,6 @@ msgstr "Wazazi"
 msgctxt "Operator"
 msgid "Select Connected"
 msgstr "Chagua Imeunganishwa"
-
-
-msgid "Select bones linked by parent/child connections under the mouse cursor"
-msgstr "Chagua mifupa iliyounganishwa na viunganishi vya mzazi/mtoto chini ya kishale cha kipanya"
 
 
 msgctxt "Operator"
@@ -63979,6 +63478,10 @@ msgstr "Ongeza Maktaba ya Mali"
 
 msgid "Add a directory to be used by the Asset Browser as source of assets"
 msgstr "Ongeza saraka itakayotumiwa na Kivinjari cha Mali kama chanzo cha mali"
+
+
+msgid "Identifier (not necessarily unique) for the asset library"
+msgstr "Kitambulisho (si lazima kiwe cha kipekee) cha maktaba ya mali"
 
 
 msgctxt "Operator"
@@ -64144,10 +63647,6 @@ msgid "Bake All Physics"
 msgstr "Oka Fizikia Yote"
 
 
-msgid "Bake all physics"
-msgstr "Oka fizikia yote"
-
-
 msgctxt "Operator"
 msgid "Bake from Cache"
 msgstr "Oka kutoka kwa Akiba"
@@ -64269,10 +63768,6 @@ msgstr "Mzunguko"
 msgctxt "Operator"
 msgid "Cancel Render View"
 msgstr "Ghairi Mtazamo wa Utoaji"
-
-
-msgid "Cancel show render view"
-msgstr "Ghairi onyesho la kutoa mwonekano"
 
 
 msgctxt "Operator"
@@ -64904,10 +64399,6 @@ msgid "Cancel animation, returning to the original frame"
 msgstr "Ghairi uhuishaji, kurudi kwenye fremu asili"
 
 
-msgid "Restore Frame"
-msgstr "Rejesha Fremu"
-
-
 msgid "Restore the frame when animation was initialized"
 msgstr "Rejesha fremu wakati uhuishaji ulipoanzishwa"
 
@@ -64984,11 +64475,6 @@ msgstr "Sogeza kingo za eneo lililochaguliwa"
 
 msgid "Snapping"
 msgstr "Kupiga"
-
-
-msgctxt "Operator"
-msgid "Area Options"
-msgstr "Chaguo za Eneo"
 
 
 msgid "Operations for splitting and merging"
@@ -65100,6 +64586,10 @@ msgstr "Skrini Mpya"
 
 msgid "Add a new screen"
 msgstr "Ongeza skrini mpya"
+
+
+msgid "Active Section"
+msgstr "Sehemu Inayotumika"
 
 
 msgctxt "Operator"
@@ -65351,6 +64841,10 @@ msgstr "Chagua mikunjo ambayo iko karibu na mikunjo ambayo tayari imechaguliwa"
 
 msgid "By how much to grow the selection"
 msgstr "Kwa kiasi gani cha kukuza uteuzi"
+
+
+msgid "Randomizes existing selection or create new random selection"
+msgstr "Hubadilisha uteuzi uliopo bila mpangilio au kuunda uteuzi mpya bila mpangilio"
 
 
 msgid "Constant per Curve"
@@ -66096,10 +65590,6 @@ msgid "Project the geometry onto a plane defined by a line"
 msgstr "Mradi wa jiometri kwenye ndege iliyofafanuliwa kwa mstari"
 
 
-msgid "Sample the vertex color of the active vertex"
-msgstr "Sampuli ya rangi ya kipeo cha kipeo amilifu"
-
-
 msgctxt "Operator"
 msgid "Sample Detail Size"
 msgstr "Ukubwa wa Maelezo ya Mfano"
@@ -66294,12 +65784,12 @@ msgid "Allow Overlap"
 msgstr "Ruhusu Kuingiliana"
 
 
-msgid "Override Overlap Shuffle Behavior"
-msgstr "Batilisha Tabia ya Kuchanganya Mwingiliano"
+msgid "Overlap Mode"
+msgstr "Hali ya Muingiliano"
 
 
-msgid "Use the overlap_mode tool settings to determine how to shuffle overlapping strips"
-msgstr "Tumia mipangilio ya zana_ya_muingiliano ili kubainisha jinsi ya kuchanganya vipande vinavyopishana"
+msgid "Shuffle"
+msgstr "Changanya"
 
 
 msgid "Replace Selection"
@@ -66828,14 +66318,6 @@ msgid "Set speed of retimed segment"
 msgstr "Weka kasi ya sehemu iliyorekebishwa"
 
 
-msgid "Preserve Current Retiming"
-msgstr "Hifadhi Uwekaji Muda wa Sasa"
-
-
-msgid "Keep speed of other segments unchanged, change strip length instead"
-msgstr "Weka kasi ya sehemu zingine bila kubadilika, badilisha urefu wa mstari badala yake"
-
-
 msgid "New speed of retimed segment"
 msgstr "Kasi mpya ya sehemu iliyorekebishwa"
 
@@ -66854,6 +66336,10 @@ msgid "Add Speed Transition"
 msgstr "Ongeza Mpito wa Kasi"
 
 
+msgid "Markers"
+msgstr "Alama"
+
+
 msgid "Use mouse to sample color in current frame"
 msgstr "Tumia kipanya ili sampuli ya rangi katika fremu ya sasa"
 
@@ -66861,10 +66347,6 @@ msgstr "Tumia kipanya ili sampuli ya rangi katika fremu ya sasa"
 msgctxt "Operator"
 msgid "Update Scene Frame Range"
 msgstr "Sasisha Masafa ya Fremu ya Onyesho"
-
-
-msgid "Update frame range of scene strip"
-msgstr "Sasisha safu ya fremu ya ukanda wa tukio"
 
 
 msgctxt "Operator"
@@ -66937,60 +66419,28 @@ msgid "Select the strips and their handles"
 msgstr "Chagua vipande na vishikizo vyake"
 
 
-msgid "Select all strips grouped by various properties"
-msgstr "Chagua vipande vyote vilivyopangwa kulingana na sifa mbalimbali"
+msgid "Movie"
+msgstr "Filamu"
 
 
-msgid "Shared strip type"
-msgstr "Aina ya ukanda ulioshirikiwa"
-
-
-msgid "Global Type"
-msgstr "Aina ya Ulimwenguni"
-
-
-msgid "All strips of same basic type (graphical or sound)"
-msgstr "Mistari yote ya aina moja ya msingi (mchoro au sauti)"
-
-
-msgid "Shared strip effect type (if active strip is not an effect one, select all non-effect strips)"
-msgstr "Aina ya athari ya ukanda ulioshirikiwa (ikiwa ukanda unaotumika sio wa athari, chagua vipande vyote visivyo na athari)"
-
-
-msgid "Shared data (scene, image, sound, etc.)"
-msgstr "Data iliyoshirikiwa (eneo, picha, sauti, n.k.)"
+msgid "Compositor"
+msgstr "Mtunzi"
 
 
 msgid "Effect"
 msgstr "Athari"
 
 
-msgid "Shared effects"
-msgstr "Athari za pamoja"
-
-
-msgid "Effect/Linked"
-msgstr "Athari/Imeunganishwa"
-
-
-msgid "Other strips affected by the active one (sharing some time, and below or effect-assigned)"
-msgstr "Vipande vingine vilivyoathiriwa na ile inayotumika (kushiriki muda fulani, na chini au kukabidhiwa athari)"
-
-
-msgid "Overlap"
-msgstr "Kuingiliana"
-
-
-msgid "Overlapping time"
-msgstr "Muda unaopishana"
+msgid "Visual"
+msgstr "Mwonekano"
 
 
 msgid "Same Channel"
 msgstr "Mkondo huohuo"
 
 
-msgid "Only consider strips on the same channel as the active one"
-msgstr "Zingatia tu vipande kwenye chaneli inayotumika"
+msgid "Select all strips grouped by various properties"
+msgstr "Chagua vipande vyote vilivyopangwa kulingana na sifa mbalimbali"
 
 
 msgctxt "Operator"
@@ -67137,24 +66587,12 @@ msgid "Split the selected strips in two"
 msgstr "Gawanya vipande vilivyochaguliwa viwili"
 
 
-msgid "Channel in which strip will be cut"
-msgstr "Chaneli ambayo ukanda utakatwa"
-
-
 msgid "Frame where selected strips will be split"
 msgstr "Fremu ambapo vipande vilivyochaguliwa vitagawanywa"
 
 
-msgid "Make cut even if strip is not selected preserving selection state after cut"
-msgstr "Fanya kata hata kama strip haijachaguliwa kuhifadhi hali ya uteuzi baada ya kukatwa"
-
-
 msgid "The side that remains selected after splitting"
 msgstr "Upande unaobaki kuchaguliwa baada ya kugawanyika"
-
-
-msgid "Split at position of the cursor instead of current frame"
-msgstr "Gawanya katika nafasi ya kishale badala ya fremu ya sasa"
 
 
 msgid "Set a color tag for the selected strips"
@@ -67168,10 +66606,6 @@ msgstr "Rangi 09"
 msgctxt "Operator"
 msgid "Jump to Strip"
 msgstr "Rukia Ukanda"
-
-
-msgid "Move frame to previous edit point"
-msgstr "Hamisha fremu hadi sehemu ya awali ya kuhariri"
 
 
 msgid "Use Strip Center"
@@ -67217,28 +66651,21 @@ msgid "Redefine equalizer graphs"
 msgstr "Bainisha upya grafu za kusawazisha"
 
 
-msgid "Graphs"
-msgstr "Grafu"
-
-
 msgid "Number of graphs"
 msgstr "Idadi ya grafu"
-
-
-msgid "Unique"
-msgstr "Kipekee"
 
 
 msgid "One unique graphical definition"
 msgstr "Ufafanuzi mmoja wa kipekee wa picha"
 
 
+msgctxt "Sequence"
+msgid "Double"
+msgstr "Mbili"
+
+
 msgid "Graphical definition in 2 sections"
 msgstr "Ufafanuzi wa picha katika sehemu 2"
-
-
-msgid "Triplet"
-msgstr "Utatu"
 
 
 msgid "Graphical definition in 3 sections"
@@ -67339,6 +66766,10 @@ msgstr "Badili Ingizo"
 msgctxt "Operator"
 msgid "Deselect All"
 msgstr "Ondoa Kuchagua Zote"
+
+
+msgid "Add a text strip to the sequencer"
+msgstr "Ongeza kipande cha maandishi kwenye mpangilio"
 
 
 msgctxt "Operator"
@@ -67580,17 +67011,9 @@ msgid "Add Surface Circle"
 msgstr "Ongeza Mduara wa Uso"
 
 
-msgid "Construct a Nurbs surface Circle"
-msgstr "Tengeneza Mduara wa uso wa Nurbs"
-
-
 msgctxt "Operator"
 msgid "Add Surface Curve"
 msgstr "Ongeza Mviringo wa Uso"
-
-
-msgid "Construct a Nurbs surface Curve"
-msgstr "Tengeneza Curve ya uso wa Nurbs"
 
 
 msgctxt "Operator"
@@ -67598,17 +67021,9 @@ msgid "Add Surface Cylinder"
 msgstr "Ongeza Silinda ya Uso"
 
 
-msgid "Construct a Nurbs surface Cylinder"
-msgstr "Tengeneza Silinda ya uso wa Nurbs"
-
-
 msgctxt "Operator"
 msgid "Add Surface Sphere"
 msgstr "Ongeza Tufe ya Uso"
-
-
-msgid "Construct a Nurbs surface Sphere"
-msgstr "Tengeneza Tufe ya uso wa Nurbs"
 
 
 msgctxt "Operator"
@@ -67616,17 +67031,9 @@ msgid "Add Surface Patch"
 msgstr "Ongeza Kiraka cha Uso"
 
 
-msgid "Construct a Nurbs surface Patch"
-msgstr "Tengeneza Kiraka cha uso wa Nurbs"
-
-
 msgctxt "Operator"
 msgid "Add Surface Torus"
 msgstr "Ongeza Surface Torus"
-
-
-msgid "Construct a Nurbs surface Torus"
-msgstr "Jenga uso wa Nurbs Torus"
 
 
 msgctxt "Operator"
@@ -67661,10 +67068,6 @@ msgid "Paste Texture Slot Settings"
 msgstr "Bandika Mipangilio ya Nafasi ya Umbile"
 
 
-msgid "Copy the texture settings and nodes"
-msgstr "Nakili mipangilio ya unamu na nodi"
-
-
 msgctxt "Operator"
 msgid "Text Auto Complete"
 msgstr "Kukamilisha Maandishi Kiotomatiki"
@@ -67685,10 +67088,6 @@ msgstr "Ongeza au ondoa maoni"
 
 msgid "Toggle Comments"
 msgstr "Geuza Maoni"
-
-
-msgid "Comment"
-msgstr "Maoni"
 
 
 msgid "Un-Comment"
@@ -67746,10 +67145,6 @@ msgstr "Tafuta maandishi maalum"
 msgctxt "Operator"
 msgid "Find & Set Selection"
 msgstr "Tafuta"
-
-
-msgid "Filepath"
-msgstr "Njia ya faili"
 
 
 msgctxt "Operator"
@@ -68150,6 +67545,10 @@ msgstr "Chagua mwelekeo wa mabadiliko"
 msgctxt "Operator"
 msgid "Sequence Slide"
 msgstr "Slaidi ya Mfuatano"
+
+
+msgid "How to resolve overlap after transformation"
+msgstr "Jinsi ya kutatua mwingiliano baada ya mabadiliko"
 
 
 msgid "Edge Pan"
@@ -68683,14 +68082,6 @@ msgid "Copy Mirrored UV Coords"
 msgstr "Nakili Misimbo ya UV Iliyoakisiwa"
 
 
-msgid "Copy mirror UV coordinates on the X axis based on a mirrored mesh"
-msgstr "Nakili viwianishi vya UV vya kioo kwenye mhimili wa X kulingana na wavu unaoakisiwa"
-
-
-msgid "Axis Direction"
-msgstr "Mwelekeo wa Mhimili"
-
-
 msgid "Tolerance for finding vertex duplicates"
 msgstr "Uvumilivu wa kutafuta nakala za kipeo"
 
@@ -69216,26 +68607,12 @@ msgid "Reveal all hidden UV vertices"
 msgstr "Onyesha wima zote za UV zilizofichwa"
 
 
-msgctxt "Operator"
-msgid "UV Rip"
-msgstr "Mpasuko wa UV"
-
-
 msgid "Rip selected vertices or a selected region"
 msgstr "Pasua wima zilizochaguliwa au eneo lililochaguliwa"
 
 
-msgctxt "Operator"
-msgid "UV Rip Move"
-msgstr "UV Rip Hoja"
-
-
 msgid "Unstitch UVs and move the result"
 msgstr "Ondoa UV na usogeze matokeo"
-
-
-msgid "UV Rip"
-msgstr "Mpasuko wa UV"
 
 
 msgctxt "Operator"
@@ -69807,11 +69184,6 @@ msgstr "Anza kuweka nafasi ya ukingo"
 
 msgid "Start placing the center position"
 msgstr "Anza kuweka nafasi ya katikati"
-
-
-msgctxt "Operator"
-msgid "Local View"
-msgstr "Taswira ya Ndani"
 
 
 msgid "Toggle display of selected object(s) separately and centered in view"
@@ -70697,14 +70069,6 @@ msgid "Set \"Fake User\" for appended items (except objects and collections)"
 msgstr "Weka \"Mtumiaji Bandia\" kwa vipengee vilivyoongezwa (isipokuwa vitu na mikusanyo)"
 
 
-msgid "Localize All"
-msgstr "Janibisha Zote"
-
-
-msgid "Localize all appended data, including those indirectly linked from other libraries"
-msgstr "Janibisha data yote iliyoambatishwa, ikijumuisha zile zilizounganishwa kwa njia isiyo ya moja kwa moja kutoka kwa maktaba zingine"
-
-
 msgid "Type of data to rename"
 msgstr "Aina ya data ya kubadilisha jina"
 
@@ -70852,6 +70216,14 @@ msgstr "Tazama Mwongozo wa Mtandaoni"
 
 msgid "View a context based online manual in a web browser"
 msgstr "Tazama muktadha kulingana na mwongozo wa mtandaoni katika kivinjari cha wavuti"
+
+
+msgid "Trusted Source"
+msgstr "Chanzo Kinachoaminiwa"
+
+
+msgid "Allow .blend file to execute scripts automatically, default available from system preferences"
+msgstr "Ruhusu faili ya .mchanganyiko itekeleze hati kiotomatiki, chaguomsingi inapatikana kutokana na mapendeleo ya mfumo"
 
 
 msgctxt "Operator"
@@ -71213,14 +70585,6 @@ msgstr "Pakia usanidi wa kiolesura cha mtumiaji katika faili ya .mchanganyiko"
 
 msgid "State"
 msgstr "Jimbo"
-
-
-msgid "Trusted Source"
-msgstr "Chanzo Kinachoaminiwa"
-
-
-msgid "Allow .blend file to execute scripts automatically, default available from system preferences"
-msgstr "Ruhusu faili ya .mchanganyiko itekeleze hati kiotomatiki, chaguomsingi inapatikana kutokana na mapendeleo ya mfumo"
 
 
 msgctxt "Operator"
@@ -72979,6 +72343,22 @@ msgid "Panel containing UI elements"
 msgstr "Paneli iliyo na vipengele vya UI"
 
 
+msgid "View Lock"
+msgstr "Kufuli ya Tazama"
+
+
+msgid "Selectability & Visibility"
+msgstr "Uteuzi"
+
+
+msgid "Shadow Settings"
+msgstr "Mipangilio ya Kivuli"
+
+
+msgid "SSAO Settings"
+msgstr "Mipangilio ya SSAO"
+
+
 msgid "Viewer Node"
 msgstr "Njia ya Mtazamaji"
 
@@ -73033,26 +72413,6 @@ msgstr "Curves Sculpt Parameta Falloff"
 
 msgid "Viewport Debug"
 msgstr "Utatuzi wa kituo cha kutazama"
-
-
-msgid "View Lock"
-msgstr "Kufuli ya Tazama"
-
-
-msgid "Selectability & Visibility"
-msgstr "Uteuzi"
-
-
-msgid "Shadow Settings"
-msgstr "Mipangilio ya Kivuli"
-
-
-msgid "SSAO Settings"
-msgstr "Mipangilio ya SSAO"
-
-
-msgid "Compositor"
-msgstr "Mtunzi"
 
 
 msgid "Motion Blur"
@@ -73324,6 +72684,10 @@ msgid "Softbody & Cloth"
 msgstr "Mtu laini"
 
 
+msgid "Splash Screen"
+msgstr "Skrini ya Splash"
+
+
 msgid "White Balance"
 msgstr "Mizani Nyeupe"
 
@@ -73349,8 +72713,20 @@ msgid "Find & Replace"
 msgstr "Tafuta"
 
 
+msgid "Auto Keying"
+msgstr "Uwekaji Kiotomatiki"
+
+
+msgid "Keyframing"
+msgstr "Uwekaji picha muhimu"
+
+
 msgid "Extensions"
 msgstr "Viendelezi"
+
+
+msgid "Font Style"
+msgstr "Mtindo wa Fonti"
 
 
 msgid "Save Preferences"
@@ -73396,11 +72772,6 @@ msgstr "Sukuma"
 msgctxt "Operator"
 msgid "Roll"
 msgstr "Mviringo"
-
-
-msgctxt "Operator"
-msgid "Bone Size"
-msgstr "Ukubwa wa Mfupa"
 
 
 msgctxt "Operator"
@@ -73632,6 +73003,10 @@ msgstr "Ramani za Vitendo"
 
 msgid "Landmarks"
 msgstr "Alama"
+
+
+msgid "Passepartout"
+msgstr "Pasepartout"
 
 
 msgid "VR Session"
@@ -74774,10 +74149,6 @@ msgid "Global preferences"
 msgstr "Mapendeleo ya kimataifa"
 
 
-msgid "Active Section"
-msgstr "Sehemu Inayotumika"
-
-
 msgid "Application Template"
 msgstr "Kiolezo cha Maombi"
 
@@ -74965,6 +74336,10 @@ msgstr "Kujirekebisha kiotomatiki"
 
 msgid "Automatically offset the following or previous nodes in a chain when inserting a new node"
 msgstr "Fidia kiotomatiki nodi zifuatazo au za awali kwenye mnyororo wakati wa kuingiza nodi mpya"
+
+
+msgid "Noodle Curving"
+msgstr "Kupinda kwa Tambi"
 
 
 msgid "Align Object To"
@@ -75331,14 +74706,6 @@ msgid "Enable additional features for the new curves data block"
 msgstr "Washa vipengele vya ziada kwa kizuizi kipya cha data cha curves"
 
 
-msgid "Sculpt Texture Paint"
-msgstr "Mchoro wa Rangi ya Umbile"
-
-
-msgid "Use texture painting in Sculpt Mode"
-msgstr "Tumia uchoraji wa maandishi katika Hali ya Uchongaji"
-
-
 msgid "Shader Node Previews"
 msgstr "Muhtasari wa Nodi ya Shader"
 
@@ -75365,10 +74732,6 @@ msgstr "Faharasa ya hazina ya viendelezi inayohaririwa katika UI ya Mapendeleo"
 
 msgid "Extension Repositories"
 msgstr "Hazina za Ugani"
-
-
-msgid "Active Asset Library"
-msgstr "Maktaba ya Mali Inayotumika"
 
 
 msgid "Index of the asset library being edited in the Preferences UI"
@@ -75834,10 +75197,6 @@ msgid "Orbit Around Selection"
 msgstr "Obiti Kuzunguka Uchaguzi"
 
 
-msgid "Use selection as the pivot point"
-msgstr "Tumia uteuzi kama sehemu mhimili"
-
-
 msgid "Zoom to Mouse Position"
 msgstr "Kuza hadi Nafasi ya Kipanya"
 
@@ -76136,30 +75495,6 @@ msgstr "Tumia mazingira ya nyuma ya Vulkan"
 
 msgid "Device"
 msgstr "Kifaa"
-
-
-msgid "Image Display Method"
-msgstr "Njia ya Kuonyesha Picha"
-
-
-msgid "Method used for displaying images on the screen"
-msgstr "Njia inayotumika kuonyesha picha kwenye skrini"
-
-
-msgid "Automatically choose method based on GPU and image"
-msgstr "Chagua kiotomatiki mbinu kulingana na GPU na picha"
-
-
-msgid "2D Texture"
-msgstr "2D Muundo"
-
-
-msgid "Use CPU for display transform and display image with 2D texture"
-msgstr "Tumia CPU kwa kubadilisha onyesho na kuonyesha taswira yenye muundo wa 2D"
-
-
-msgid "Use GLSL shaders for display transform and display image with 2D texture"
-msgstr "Tumia vivuli vya GLSL kwa kubadilisha onyesho na kuonyesha picha yenye muundo wa 2D"
 
 
 msgid "Is Microsoft Store Install"
@@ -76994,6 +76329,10 @@ msgid "RNA wrapped string"
 msgstr "Kamba iliyofungwa ya RNA"
 
 
+msgid "Subtype"
+msgstr "Aina ndogo"
+
+
 msgid "Property Definition"
 msgstr "Ufafanuzi wa Mali"
 
@@ -77124,10 +76463,6 @@ msgstr "Ruka Hifadhi"
 
 msgid "True when the property uses ghost values"
 msgstr "Ni kweli mali inapotumia maadili ya roho"
-
-
-msgid "Base"
-msgstr "Msingi"
 
 
 msgid "Struct definition used for properties assigned to this item"
@@ -77408,10 +76743,6 @@ msgid "Multiple Importance"
 msgstr "Umuhimu Nyingi"
 
 
-msgid "Combine distance and equi-angular sampling for volumes where neither method is ideal"
-msgstr "Changanya umbali na sampuli za equi-angular kwa juzuu ambapo hakuna mbinu bora"
-
-
 msgid "AO Distance"
 msgstr "Umbali wa AO"
 
@@ -77552,10 +76883,6 @@ msgid "Filter Glossy"
 msgstr "Kichujio Kinang'aa"
 
 
-msgid "Adaptively blur glossy shaders after blurry bounces, to reduce noise at the cost of accuracy"
-msgstr "Weka ukungu wa vivuli vinavyometa baada ya kuteleza kwa ukungu, ili kupunguza kelele kwa gharama ya usahihi"
-
-
 msgid "Camera Cull Margin"
 msgstr "Kamera Cull Margin"
 
@@ -77658,10 +76985,6 @@ msgstr "Pasi za Kuingiza Data za Kutoa sauti"
 
 msgid "Passes used by the denoiser to distinguish noise from shader and geometry detail"
 msgstr "Pasi zinazotumiwa na kipunguza sauti kutofautisha kelele kutoka kwa maelezo ya shader na jiometri"
-
-
-msgid "Don't use utility passes for denoising"
-msgstr "Usitumie pasi za matumizi kwa kutoa denoising"
 
 
 msgid "Use albedo pass for denoising"
@@ -77992,10 +77315,6 @@ msgid "Pause Preview"
 msgstr "Sitisha Hakiki"
 
 
-msgid "Pause all viewport preview renders"
-msgstr "Sitisha maonyesho yote ya onyesho la kukagua lango la kutazama"
-
-
 msgid "Viewport Samples"
 msgstr "Sampuli za Mtazamo"
 
@@ -78078,58 +77397,6 @@ msgstr "Uwezekano wa Kuongoza kwenye uso"
 
 msgid "The probability of guiding a direction on a surface"
 msgstr "Uwezekano wa kuongoza mwelekeo juu ya uso"
-
-
-msgid "Viewport Texture Limit"
-msgstr "Kikomo cha Umbile la Viewport"
-
-
-msgid "Limit texture size used by viewport rendering"
-msgstr "Punguza saizi ya maandishi inayotumiwa na uonyeshaji wa kituo cha kutazama"
-
-
-msgid "No Limit"
-msgstr "Hakuna Kikomo"
-
-
-msgid "No texture size limit"
-msgstr "Hakuna kikomo cha ukubwa wa unamu"
-
-
-msgid "Limit texture size to 128 pixels"
-msgstr "Punguza ukubwa wa umbile hadi pikseli 128"
-
-
-msgid "Limit texture size to 256 pixels"
-msgstr "Punguza ukubwa wa umbile hadi pikseli 256"
-
-
-msgid "Limit texture size to 512 pixels"
-msgstr "Punguza ukubwa wa umbile hadi pikseli 512"
-
-
-msgid "Limit texture size to 1024 pixels"
-msgstr "Punguza ukubwa wa umbile hadi pikseli 1024"
-
-
-msgid "Limit texture size to 2048 pixels"
-msgstr "Punguza ukubwa wa umbile hadi pikseli 2048"
-
-
-msgid "Limit texture size to 4096 pixels"
-msgstr "Punguza ukubwa wa umbile hadi pikseli 4096"
-
-
-msgid "Limit texture size to 8192 pixels"
-msgstr "Punguza ukubwa wa umbile hadi pikseli 8192"
-
-
-msgid "Render Texture Limit"
-msgstr "Toa Kikomo cha Umbile"
-
-
-msgid "Limit texture size used by final rendering"
-msgstr "Punguza ukubwa wa unamu unaotumiwa na uwasilishaji wa mwisho"
 
 
 msgid "Tile Size"
@@ -78438,10 +77705,6 @@ msgstr "Mbinu ya Sampuli"
 
 msgid "How to sample the background light"
 msgstr "Jinsi ya kuiga mwanga wa mandharinyuma"
-
-
-msgid "Don't sample the background, faster but might cause noise for non-solid backgrounds"
-msgstr "Usichukue sampuli ya mandharinyuma, kwa haraka zaidi lakini inaweza kusababisha kelele kwa mandharinyuma zisizo thabiti"
 
 
 msgid "Automatically try to determine the best setting"
@@ -78798,6 +78061,10 @@ msgstr "Data maalum ya eneo (aina inategemea aina ya mkoa)"
 
 msgid "Region height"
 msgstr "Urefu wa mkoa"
+
+
+msgid "Live search filtering string"
+msgstr "Mfuatano wa kuchuja utafutaji wa moja kwa moja"
 
 
 msgid "Type of this region"
@@ -79578,10 +78845,6 @@ msgstr "Chakata matokeo ya kutoa (na yaliyotungwa) kupitia bomba la uhariri wa m
 
 msgid "Override Scene Settings"
 msgstr "Batilisha Mipangilio ya Mandhari"
-
-
-msgid "Use workbench render settings from the sequencer scene, instead of each individual scene used in the strip"
-msgstr "Tumia mipangilio ya benchi la kufanya kazi kutoka kwa eneo la mpangilio, badala ya kila tukio la mtu binafsi linalotumika kwenye ukanda"
 
 
 msgid "Use Simplify"
@@ -80476,6 +79739,10 @@ msgid "How much the spring has to be stretched/compressed in order to change its
 msgstr "Ni kiasi gani chemchemi inabidi inyooshwe/kubanwa ili kubadilisha urefu wake wa kupumzika"
 
 
+msgid "Use effect during render"
+msgstr "Tumia athari wakati wa kutoa"
+
+
 msgid "Light Direction"
 msgstr "Mwelekeo mwepesi"
 
@@ -81091,14 +80358,6 @@ msgid "Display the strip color tags in the sequencer"
 msgstr "Onyesha vitambulisho vya rangi ya mikanda kwenye mpangilio"
 
 
-msgid "Show Thumbnails"
-msgstr "Onyesha Vijipicha"
-
-
-msgid "Show strip thumbnails"
-msgstr "Onyesha vijipicha vya vipande"
-
-
 msgid "Waveform Style"
 msgstr "Mtindo wa Mawimbi"
 
@@ -81137,30 +80396,6 @@ msgstr "Mipangilio ya Zana ya Sequencer"
 
 msgid "Scale fit method"
 msgstr "Mbinu ya kufaa"
-
-
-msgid "Overlap Mode"
-msgstr "Hali ya Muingiliano"
-
-
-msgid "How to resolve overlap after transformation"
-msgstr "Jinsi ya kutatua mwingiliano baada ya mabadiliko"
-
-
-msgid "Move strips so transformed strips fit"
-msgstr "Sogeza vipande ili vipande vilivyobadilishwa vitoshee"
-
-
-msgid "Trim or split strips to resolve overlap"
-msgstr "Punguza au gawanya vipande ili kutatua mwingiliano"
-
-
-msgid "Shuffle"
-msgstr "Changanya"
-
-
-msgid "Move transformed strips to nearest free space to resolve overlap"
-msgstr "Sogeza vipande vilivyobadilishwa hadi kwenye nafasi iliyo karibu zaidi ili kutatua mwingiliano"
 
 
 msgid "Rotation or scaling pivot point"
@@ -81215,18 +80450,6 @@ msgid "Snap to current frame"
 msgstr "Nenda kwa fremu ya sasa"
 
 
-msgid "Hold Offset"
-msgstr "Shikilia Offset"
-
-
-msgid "Snap to strip hold offsets"
-msgstr "Snap ili kuvua vifaa vya kushikilia"
-
-
-msgid "Markers"
-msgstr "Alama"
-
-
 msgid "Retiming Keys"
 msgstr "Vifunguo vya Kurudisha Muda"
 
@@ -81249,10 +80472,6 @@ msgstr "Weka upanuzi wa athari katika kiolesura cha mtumiaji"
 
 msgid "Display effect in Edit mode"
 msgstr "Onyesha athari katika modi ya Hariri"
-
-
-msgid "Use effect during render"
-msgstr "Tumia athari wakati wa kutoa"
 
 
 msgid "Display effect in viewport"
@@ -81556,10 +80775,6 @@ msgid "Protect the shape key from accidental sculpting and editing"
 msgstr "Linda ufunguo wa umbo dhidi ya uchongaji na uhariri wa bahati mbaya"
 
 
-msgid "Toggle this shape key"
-msgstr "Geuza ufunguo huu wa umbo"
-
-
 msgid "Name of Shape Key"
 msgstr "Jina la Ufunguo wa Umbo"
 
@@ -81576,16 +80791,8 @@ msgid "Slider Max"
 msgstr "Upeo wa Kitelezi"
 
 
-msgid "Maximum for slider"
-msgstr "Kiwango cha juu zaidi kwa kitelezi"
-
-
 msgid "Slider Min"
 msgstr "Kitelezi Dakika"
-
-
-msgid "Minimum for slider"
-msgstr "Kima cha chini kwa kitelezi"
 
 
 msgid "Value of shape key at the current frame"
@@ -81626,10 +80833,6 @@ msgstr "Onyesha kitufe cha umbo"
 
 msgid "Simulation Item"
 msgstr "Kipengee cha Kuiga"
-
-
-msgid "Attribute domain where the attribute is stored in the simulation state"
-msgstr "Kikoa cha sifa ambapo sifa huhifadhiwa katika hali ya kuiga"
 
 
 msgid "Soft body simulation settings for an object"
@@ -81768,10 +80971,6 @@ msgid "Apply gravitation to point movement"
 msgstr "Tumia nguvu ya uvutano kwenye harakati za uhakika"
 
 
-msgid "Center of Mass"
-msgstr "Kituo cha Misa"
-
-
 msgid "Location of center of mass"
 msgstr "Mahali pa katikati ya misa"
 
@@ -81890,6 +81089,10 @@ msgstr "Onyesha kingo nyeusi"
 
 msgid "Display white edges"
 msgstr "Onyesha kingo nyeupe"
+
+
+msgid "Overlay Mode"
+msgstr "Njia ya Uwekeleaji"
 
 
 msgid "Overlay mode of rasterized mask"
@@ -82857,10 +82060,6 @@ msgid "Show only selectable objects"
 msgstr "Onyesha vitu vinavyoweza kuchaguliwa pekee"
 
 
-msgid "Live search filtering string"
-msgstr "Mfuatano wa kuchuja utafutaji wa moja kwa moja"
-
-
 msgid "Library Override View Mode"
 msgstr "Njia ya Kutazama ya Kubatilisha Maktaba"
 
@@ -83013,10 +82212,6 @@ msgid "Show all the view layers"
 msgstr "Onyesha tabaka zote za kutazama"
 
 
-msgid "Sort Alphabetically"
-msgstr "Panga Kialfabeti"
-
-
 msgid "Sync Outliner Selection"
 msgstr "Uteuzi wa Outliner ya Usawazishaji"
 
@@ -83053,6 +82248,14 @@ msgid "Filter based on key bindings"
 msgstr "Chuja kulingana na vifungo muhimu"
 
 
+msgid "Tab Search Results"
+msgstr "Matokeo ya Utafutaji wa Kichupo"
+
+
+msgid "Whether or not each visible tab has a search result"
+msgstr "Iwapo kila kichupo kinachoonekana kina tokeo la utafutaji au la"
+
+
 msgid "Properties Space"
 msgstr "Nafasi ya Mali"
 
@@ -83068,10 +82271,6 @@ msgstr "Zana"
 
 msgid "Active Tool and Workspace settings"
 msgstr "Mipangilio ya Zana Inayotumika na Nafasi ya Kazi"
-
-
-msgid "Scene Properties"
-msgstr "Sifa za Mandhari"
 
 
 msgctxt "ID"
@@ -83090,6 +82289,10 @@ msgstr "Pato"
 
 msgid "Output Properties"
 msgstr "Sifa za Pato"
+
+
+msgid "Scene Properties"
+msgstr "Sifa za Mandhari"
 
 
 msgctxt "ID"
@@ -83213,14 +82416,6 @@ msgid "Strip Modifiers"
 msgstr "Marekebisho ya Mikanda"
 
 
-msgid "Tab Search Results"
-msgstr "Matokeo ya Utafutaji wa Kichupo"
-
-
-msgid "Whether or not each visible tab has a search result"
-msgstr "Iwapo kila kichupo kinachoonekana kina tokeo la utafutaji au la"
-
-
 msgid "Pin ID"
 msgstr "Kitambulisho cha siri"
 
@@ -83263,6 +82458,10 @@ msgstr "Onyesha wekeleo la eneo la mstatili"
 
 msgid "Show reference frame only"
 msgstr "Onyesha fremu ya marejeleo pekee"
+
+
+msgid "Current"
+msgstr "Sasa"
 
 
 msgid "Show current frame only"
@@ -83315,10 +82514,6 @@ msgstr "Onyesha maeneo yaliyo wazi zaidi na mistari ya pundamilia"
 
 msgid "Show Overlays"
 msgstr "Onyesha Viwekeleo"
-
-
-msgid "Transform Preview"
-msgstr "Muhtasari wa Kubadilisha"
 
 
 msgid "Limit View to Contents"
@@ -84062,11 +83257,6 @@ msgid "Type of stretch to display"
 msgstr "Aina ya kunyoosha kuonyesha"
 
 
-msgctxt "Mesh"
-msgid "Angle"
-msgstr "Pembe"
-
-
 msgid "Angular distortion between UV and 3D angles"
 msgstr "Upotoshaji wa angular kati ya pembe za UV na 3D"
 
@@ -84431,10 +83621,6 @@ msgid "String value in geometry attribute"
 msgstr "Thamani ya kamba katika sifa ya jiometri"
 
 
-msgid "Sequence strip in the sequence editor"
-msgstr "Ukanda wa mlolongo katika kihariri cha mlolongo"
-
-
 msgid "Blend Opacity"
 msgstr "Uwazi wa Mchanganyiko"
 
@@ -84445,10 +83631,6 @@ msgstr "Asilimia ya kiasi gani rangi za ukanda huathiri vipande vingine"
 
 msgid "Method for controlling how the strip combines with other strips"
 msgstr "Njia ya kudhibiti jinsi strip inachanganyika na vibanzi vingine"
-
-
-msgid "Y position of the sequence strip"
-msgstr "Y nafasi ya ukanda wa mfuatano"
 
 
 msgid "Strip Color"
@@ -84495,10 +83677,6 @@ msgid "Modifiers affecting this strip"
 msgstr "Marekebisho yanayoathiri ukanda huu"
 
 
-msgid "Disable strip so that it cannot be viewed in the output"
-msgstr "Lemaza strip ili isiweze kutazamwa kwenye pato"
-
-
 msgid "Left Handle Selected"
 msgstr "Nchi ya Kushoto Imechaguliwa"
 
@@ -84538,14 +83716,6 @@ msgstr "Sauti"
 
 msgid "Use Default Fade"
 msgstr "Tumia Fifisha Chaguomsingi"
-
-
-msgid "Use Linear Modifiers"
-msgstr "Tumia Virekebishaji Mistari"
-
-
-msgid "Calculate modifiers in linear space instead of sequencer's space"
-msgstr "Hesabu virekebishaji katika nafasi ya mstari badala ya nafasi ya mfuatano"
 
 
 msgid "Sequence strip applying an effect on the images created by other strips"
@@ -84606,10 +83776,6 @@ msgstr "Badilisha Kuelea"
 
 msgid "Convert input to float data"
 msgstr "Badilisha ingizo ili data ya kuelea"
-
-
-msgid "Use a preview proxy and/or time-code index for this strip"
-msgstr "Tumia proksi ya kukagua na/au faharasa ya msimbo wa saa kwa ukanda huu"
 
 
 msgid "Reverse Frames"
@@ -84824,6 +83990,10 @@ msgid "Outline Width"
 msgstr "Upana wa Muhtasari"
 
 
+msgid "Line Spacing"
+msgstr "Nafasi ya Mstari"
+
+
 msgid "Text that will be displayed"
 msgstr "Maandishi yatakayoonyeshwa"
 
@@ -84898,11 +84068,6 @@ msgstr "Sijaoa"
 
 
 msgctxt "Sequence"
-msgid "Double"
-msgstr "Mbili"
-
-
-msgctxt "Sequence"
 msgid "Clock"
 msgstr "Saa"
 
@@ -84953,6 +84118,10 @@ msgstr "Tumia toleo la 2D la klipu iliyoimarishwa"
 
 msgid "Use the undistorted version of the clip"
 msgstr "Tumia toleo lisilopotoshwa la klipu"
+
+
+msgid "Movie Strip"
+msgstr "Ukanda wa Sinema"
 
 
 msgid "Sequence strip to load a video"
@@ -85219,12 +84388,29 @@ msgid "Mute expanded settings for the modifier"
 msgstr "Komesha mipangilio iliyopanuliwa ya kirekebishaji"
 
 
-msgid "Tone Map"
-msgstr "Ramani ya Toni"
+msgctxt "Sequence"
+msgid "Brightness/Contrast"
+msgstr "Mwangaza/Utofautishaji"
 
 
-msgid "Sound Equalizer"
-msgstr "Kisawazisha Sauti"
+msgctxt "Sequence"
+msgid "Color Balance"
+msgstr "Mizani ya Rangi"
+
+
+msgctxt "Sequence"
+msgid "Curves"
+msgstr "Miviringo"
+
+
+msgctxt "Sequence"
+msgid "Hue Correct"
+msgstr "Hue Sahihi"
+
+
+msgctxt "Sequence"
+msgid "White Balance"
+msgstr "Mizani Nyeupe"
 
 
 msgid "Bright/contrast modifier data for sequence strip"
@@ -85341,10 +84527,6 @@ msgstr "Mahali pa faili maalum ya wakala"
 
 msgid "Quality of proxies to build"
 msgstr "Ubora wa proksi za kujenga"
-
-
-msgid "Method for reading the inputs timecode"
-msgstr "Njia ya kusoma nambari ya saa ya pembejeo"
 
 
 msgid "Overwrite existing proxy files when building"
@@ -85548,22 +84730,6 @@ msgstr "Sanduku la Maandishi"
 
 msgid "Text bounding box for layout"
 msgstr "Sanduku la kufunga maandishi kwa mpangilio"
-
-
-msgid "Textbox Height"
-msgstr "Urefu wa Kisanduku cha maandishi"
-
-
-msgid "Textbox Width"
-msgstr "Upana wa kisanduku cha maandishi"
-
-
-msgid "Textbox X Offset"
-msgstr "Kisanduku cha maandishi X Offset"
-
-
-msgid "Textbox Y Offset"
-msgstr "Kisanduku cha maandishi Y Offset"
 
 
 msgid "Text Character Format"
@@ -86250,14 +85416,6 @@ msgid "Overlay color on every other row"
 msgstr "Wekelea rangi kwenye kila safu mlalo nyingine"
 
 
-msgid "Selected File"
-msgstr "Faili Iliyochaguliwa"
-
-
-msgid "Font Style"
-msgstr "Mtindo wa Fonti"
-
-
 msgid "Theme settings for Font"
 msgstr "Mipangilio ya mandhari ya Fonti"
 
@@ -86268,34 +85426,6 @@ msgstr "Uzito wa Tabia"
 
 msgid "Font size in points"
 msgstr "Ukubwa wa herufi katika nukta"
-
-
-msgid "Shadow Size"
-msgstr "Ukubwa wa Kivuli"
-
-
-msgid "Shadow Alpha"
-msgstr "Kivuli Alfa"
-
-
-msgid "Shadow X Offset"
-msgstr "Kivuli X Kipimo"
-
-
-msgid "Shadow offset in pixels"
-msgstr "Kipimo cha kivuli kwa saizi"
-
-
-msgid "Shadow Y Offset"
-msgstr "Kivuli Y Offset"
-
-
-msgid "Shadow Brightness"
-msgstr "Mwangaza wa Kivuli"
-
-
-msgid "Shadow color in gray value"
-msgstr "Rangi ya kivuli katika thamani ya kijivu"
 
 
 msgid "Theme Background Color"
@@ -86682,14 +85812,6 @@ msgid "Node Selected"
 msgstr "Nodi Imechaguliwa"
 
 
-msgid "Noodle Curving"
-msgstr "Kupinda kwa Tambi"
-
-
-msgid "Curving of the noodle"
-msgstr "Kupinda kwa mie"
-
-
 msgid "Repeat Zone"
 msgstr "Eneo la Rudia"
 
@@ -86750,16 +85872,16 @@ msgid "Theme settings for the Blender Preferences"
 msgstr "Mipangilio ya mandhari ya Mapendeleo ya Blender"
 
 
+msgid "Search Match"
+msgstr "Tafuta Mechi"
+
+
 msgid "Theme Properties"
 msgstr "Sifa za Mandhari"
 
 
 msgid "Theme settings for the Properties"
 msgstr "Mipangilio ya mandhari ya Sifa"
-
-
-msgid "Search Match"
-msgstr "Tafuta Mechi"
 
 
 msgid "Theme settings for asset shelves"
@@ -86810,10 +85932,6 @@ msgid "Window Background"
 msgstr "Mandharinyuma ya Dirisha"
 
 
-msgid "Header Text Highlight"
-msgstr "Angazia Maandishi ya Kichwa"
-
-
 msgid "Text Highlight"
 msgstr "Angazia Maandishi"
 
@@ -86840,10 +85958,6 @@ msgstr "Rangi ya Ukanda wa Mandhari"
 
 msgid "Theme settings for strip colors"
 msgstr "Mipangilio ya mandhari ya rangi za strip"
-
-
-msgid "Theme settings for style sets"
-msgstr "Mipangilio ya mandhari ya seti za mitindo"
 
 
 msgid "Panel Title Font"
@@ -86972,6 +86086,10 @@ msgstr "Mviringo wa pembe za paneli na paneli ndogo"
 
 msgid "Panel Title"
 msgstr "Kichwa cha Jopo"
+
+
+msgid "Shadow offset in pixels"
+msgstr "Kipimo cha kivuli kwa saizi"
 
 
 msgid "Primary Color"
@@ -87652,10 +86770,6 @@ msgid "Cycle-Aware Keying"
 msgstr "Ufunguo wa Kufahamu Mzunguko"
 
 
-msgid "Auto Keying"
-msgstr "Uwekaji Kiotomatiki"
-
-
 msgid "Auto Keyframe Insert Keying Set"
 msgstr "Seti ya Ufunguo Kiotomatiki Ingiza Ufunguo"
 
@@ -88067,32 +87181,16 @@ msgid "Overrides for some of the active brush's settings"
 msgstr "Hubatilisha baadhi ya mipangilio ya burashi inayotumika"
 
 
-msgid "Use Unified Color"
-msgstr "Tumia Rangi Iliyounganishwa"
-
-
 msgid "Instead of per-brush color, the color is shared across brushes"
 msgstr "Badala ya rangi kwa kila brashi, rangi inashirikiwa kwenye brashi"
-
-
-msgid "Use Unified Input Samples"
-msgstr "Tumia Sampuli Zilizounganishwa za Kuingiza Data"
 
 
 msgid "Instead of per-brush input samples, the value is shared across brushes"
 msgstr "Badala ya sampuli za ingizo kwa kila brashi, thamani inashirikiwa kwenye brashi"
 
 
-msgid "Use Unified Strength"
-msgstr "Tumia Nguvu Iliyounganishwa"
-
-
 msgid "Instead of per-brush strength, the strength is shared across brushes"
 msgstr "Badala ya nguvu kwa kila brashi, nguvu inashirikiwa kwenye brashi"
-
-
-msgid "Use Unified Weight"
-msgstr "Tumia Uzito Uliounganishwa"
 
 
 msgid "Instead of per-brush weight, the weight is shared across brushes"
@@ -88179,28 +87277,20 @@ msgid "Settings to define a reusable library for Asset Browsers to use"
 msgstr "Mipangilio ya kufafanua maktaba inayoweza kutumika tena kwa Vivinjari vya Mali ya kutumia"
 
 
-msgid "Default Import Method"
-msgstr "Njia Chaguomsingi ya Kuingiza"
-
-
 msgid "Determine how the asset will be imported, unless overridden by the Asset Browser"
 msgstr "Amua jinsi mali itakavyoletwa, isipokuwa ikiwa imebatilishwa na Kivinjari cha Mali."
 
 
-msgid "Import the assets as copied data-block, with no link to the original asset data-block"
-msgstr "Ingiza mali kama kizuizi cha data kilichonakiliwa, bila kiunga cha kizuizi cha data cha mali asili."
+msgid "Use relative path when linking assets from this asset library"
+msgstr "Tumia njia linganishi unapounganisha mali kutoka kwa maktaba hii ya mali"
 
 
-msgid "Identifier (not necessarily unique) for the asset library"
-msgstr "Kitambulisho (si lazima kiwe cha kipekee) cha maktaba ya mali"
+msgid "Use Remote"
+msgstr "Tumia Kidhibiti cha Mbali"
 
 
 msgid "Path to a directory with .blend files to use as an asset library"
 msgstr "Njia ya saraka iliyo na .changanya faili za kutumia kama maktaba ya kipengee"
-
-
-msgid "Use relative path when linking assets from this asset library"
-msgstr "Tumia njia linganishi unapounganisha mali kutoka kwa maktaba hii ya mali"
 
 
 msgid "Extension Repository"
@@ -88222,10 +87312,6 @@ msgstr "Wezesha hifadhi"
 
 msgid "Unique module identifier"
 msgstr "Kitambulishi cha moduli ya kipekee"
-
-
-msgid "Use Remote"
-msgstr "Tumia Kidhibiti cha Mbali"
 
 
 msgid "User Extension Repositories"
@@ -88338,10 +87424,6 @@ msgstr "Upeo wa juu wa uwazi wa mifupa katika hali ya onyesho la fremu ya waya"
 
 msgid "Display Handles"
 msgstr "Nchi za Maonyesho"
-
-
-msgid "Limit the display of curve handles in edit mode"
-msgstr "Punguza onyesho la vishikizo vya curve katika hali ya kuhariri"
 
 
 msgid "Strength of the fade effect"
@@ -88466,10 +87548,6 @@ msgstr "Onyesha Uwekeleaji wa Mshale wa 3D"
 
 msgid "Draw Normals"
 msgstr "Chora Kawaida"
-
-
-msgid "Display 3D curve normals in editmode"
-msgstr "Onyesha kanuni za curve za 3D katika modi ya kuhariri"
 
 
 msgid "Display Bevel Weights"
@@ -89346,6 +88424,10 @@ msgid "Distance of object that contribute to the ambient occlusion effect"
 msgstr "Umbali wa kitu kinachochangia athari ya kuziba mazingira"
 
 
+msgid "Denoising Data"
+msgstr "Data ya Denoising"
+
+
 msgid "Deliver alpha blended surfaces in a separate pass"
 msgstr "Peana nyuso zilizochanganywa za alfa kwa njia tofauti"
 
@@ -89462,53 +88544,8 @@ msgid "Number of dimensions of the grid data type"
 msgstr "Idadi ya vipimo vya aina ya data ya gridi ya taifa"
 
 
-msgctxt "Volume"
-msgid "Data Type"
-msgstr "Aina ya Data"
-
-
 msgid "Data type of voxel values"
 msgstr "Aina ya data ya thamani za voxel"
-
-
-msgctxt "Volume"
-msgid "Float"
-msgstr "Elea"
-
-
-msgctxt "Volume"
-msgid "Double"
-msgstr "Mbili"
-
-
-msgctxt "Volume"
-msgid "Integer"
-msgstr "Nambari kamili"
-
-
-msgctxt "Volume"
-msgid "Integer 64-bit"
-msgstr "Nambari kamili ya 64-bit"
-
-
-msgctxt "Volume"
-msgid "Double Vector"
-msgstr "Vector Mbili"
-
-
-msgctxt "Volume"
-msgid "Integer Vector"
-msgstr "Vector Nambari"
-
-
-msgctxt "Volume"
-msgid "Points (Unsupported)"
-msgstr "Pointi (Hazitumiki)"
-
-
-msgctxt "Volume"
-msgid "Unknown"
-msgstr "Haijulikani"
 
 
 msgid "Is Loaded"
@@ -89916,8 +88953,16 @@ msgid "Haptic application mode"
 msgstr "Njia ya maombi ya Haptic"
 
 
+msgid "Press"
+msgstr "Vyombo vya habari"
+
+
 msgid "Apply haptics on button press"
 msgstr "Weka haptics kwenye kubonyeza kitufe"
+
+
+msgid "Release"
+msgstr "Kutolewa"
 
 
 msgid "Apply haptics on button release"
@@ -90196,10 +89241,6 @@ msgid "Follow a custom transformation to define the VR view's base pose"
 msgstr "Fuata mabadiliko maalum ili kufafanua mkao msingi wa mwonekano wa Uhalisia Pepe"
 
 
-msgid "Uniform scale to apply to VR view"
-msgstr "Kipimo sawa cha kutumika kwa mwonekano wa Uhalisia Pepe"
-
-
 msgid "VR viewport far clipping distance"
 msgstr "Umbali wa kutazama uhalisia pepe wa mbali"
 
@@ -90329,10 +89370,6 @@ msgid "Navigation Scale"
 msgstr "Kiwango cha Urambazaji"
 
 
-msgid "Additional scale multiplier to apply to base scale when determining viewer scale"
-msgstr "Kizidishi cha mizani ya ziada ili kutumika kwa mizani ya msingi wakati wa kubainisha kiwango cha mtazamaji"
-
-
 msgid "Selected Action Map"
 msgstr "Ramani ya Kitendo Iliyochaguliwa"
 
@@ -90367,6 +89404,10 @@ msgstr "Njia za Mtumiaji za XR"
 
 msgid "Collection of OpenXR user paths"
 msgstr "Mkusanyiko wa njia za watumiaji wa OpenXR"
+
+
+msgid "Cancel"
+msgstr "Ghairi"
 
 
 msgid "Work Space UI Tag"
@@ -90614,46 +89655,6 @@ msgstr "3D Tazama Zana: Badilisha"
 msgctxt "WindowManager"
 msgid "3D View Tool: Transform (fallback)"
 msgstr "3D Tazama Zana: Badilisha (rudi nyuma)"
-
-
-msgctxt "WindowManager"
-msgid "Generic Tool: Annotate"
-msgstr "Zana ya Jenerali: Fafanua"
-
-
-msgctxt "WindowManager"
-msgid "Generic Tool: Annotate (fallback)"
-msgstr "Zana ya Jumla: Fafanua (rudi nyuma)"
-
-
-msgctxt "WindowManager"
-msgid "Generic Tool: Annotate Line"
-msgstr "Zana ya Jenerali: Mstari wa Dokezo"
-
-
-msgctxt "WindowManager"
-msgid "Generic Tool: Annotate Line (fallback)"
-msgstr "Zana ya Jenerali: Mstari wa Maelezo (rudi nyuma)"
-
-
-msgctxt "WindowManager"
-msgid "Generic Tool: Annotate Polygon"
-msgstr "Zana ya Jumla: Pembe mbiu ya Maelezo"
-
-
-msgctxt "WindowManager"
-msgid "Generic Tool: Annotate Polygon (fallback)"
-msgstr "Zana ya Jumla: Pembe ya Ufafanuzi (rudi nyuma)"
-
-
-msgctxt "WindowManager"
-msgid "Generic Tool: Annotate Eraser"
-msgstr "Zana ya Jumla: Kifutio cha Ufafanuzi"
-
-
-msgctxt "WindowManager"
-msgid "Generic Tool: Annotate Eraser (fallback)"
-msgstr "Zana ya Jumla: Kifutio cha Maelezo (rudi nyuma)"
 
 
 msgctxt "WindowManager"
@@ -90947,16 +89948,6 @@ msgstr "3D View Zana: Hariri Armature, Roll (fallback)"
 
 
 msgctxt "WindowManager"
-msgid "3D View Tool: Edit Armature, Bone Size"
-msgstr "3D View Tool: Hariri Armature, Bone size"
-
-
-msgctxt "WindowManager"
-msgid "3D View Tool: Edit Armature, Bone Size (fallback)"
-msgstr "3D View Tool: Hariri Armature, Bone Saizi (fallback)"
-
-
-msgctxt "WindowManager"
 msgid "3D View Tool: Edit Armature, Bone Envelope"
 msgstr "3D View Tool: Hariri Armature, Bone Bahasha"
 
@@ -91019,31 +90010,6 @@ msgstr "Penseli ya Kupaka Grisi"
 msgctxt "WindowManager"
 msgid "Pose"
 msgstr "Pozi"
-
-
-msgctxt "WindowManager"
-msgid "3D View Tool: Pose, Breakdowner"
-msgstr "3D View Tool: Pozi, Breakdowner"
-
-
-msgctxt "WindowManager"
-msgid "3D View Tool: Pose, Breakdowner (fallback)"
-msgstr "3D Tazama Zana: Pozi, Kivunja (kurudi nyuma)"
-
-
-msgctxt "WindowManager"
-msgid "3D View Tool: Pose, Push"
-msgstr "3D View Zana: Poze, Sukuma"
-
-
-msgctxt "WindowManager"
-msgid "3D View Tool: Pose, Push (fallback)"
-msgstr "3D View Zana: Poze, Sukuma (kurudi nyuma)"
-
-
-msgctxt "WindowManager"
-msgid "3D View Tool: Pose, Relax"
-msgstr "3D View Tool: Pose, Tulia"
 
 
 msgctxt "WindowManager"
@@ -92055,16 +91021,6 @@ msgstr "Zana ya Kuhariri Picha: Uv, Mkoa wa Rip (rudi nyuma)"
 
 
 msgctxt "WindowManager"
-msgid "UV Sculpt"
-msgstr "Mchongaji wa UV"
-
-
-msgctxt "WindowManager"
-msgid "Image View"
-msgstr "Mtazamo wa Picha"
-
-
-msgctxt "WindowManager"
 msgid "Image Editor Tool: Sample"
 msgstr "Zana ya Kuhariri Picha: Mfano"
 
@@ -92087,6 +91043,11 @@ msgstr "Muhtasari"
 msgctxt "WindowManager"
 msgid "Node Editor"
 msgstr "Mhariri wa Node"
+
+
+msgctxt "WindowManager"
+msgid "Snap Invert"
+msgstr "Geuza Snap"
 
 
 msgctxt "WindowManager"
@@ -92320,11 +91281,6 @@ msgstr "Weka Snap Base (Zima)"
 
 
 msgctxt "WindowManager"
-msgid "Snap Invert"
-msgstr "Geuza Snap"
-
-
-msgctxt "WindowManager"
 msgid "Snap Invert (Off)"
 msgstr "Geuza Snap (Zima)"
 
@@ -92459,6 +91415,30 @@ msgid "Mesh Filter Modal Map"
 msgstr "Ramani ya Njia ya Kichujio cha Mesh"
 
 
+msgctxt "WindowManager"
+msgid "Generic Tool: Annotate"
+msgstr "Zana ya Jenerali: Fafanua"
+
+
+msgctxt "WindowManager"
+msgid "Generic Tool: Annotate Line"
+msgstr "Zana ya Jenerali: Mstari wa Dokezo"
+
+
+msgctxt "WindowManager"
+msgid "Generic Tool: Annotate Polygon"
+msgstr "Zana ya Jumla: Pembe mbiu ya Maelezo"
+
+
+msgctxt "WindowManager"
+msgid "Generic Tool: Annotate Eraser"
+msgstr "Zana ya Jumla: Kifutio cha Ufafanuzi"
+
+
+msgid "Close"
+msgstr "Funga"
+
+
 msgid "Multiple add-ons with the same name found!"
 msgstr "Nyongeza nyingi zilizo na jina sawa zimepatikana!"
 
@@ -92477,13 +91457,12 @@ msgid "None"
 msgstr "Hapana"
 
 
-msgctxt "Operator"
-msgid "Report a Bug"
-msgstr "Ripoti Mdudu"
-
-
 msgid "OSL support disabled in this build"
 msgstr "Msaada wa OSL umezimwa katika muundo huu"
+
+
+msgid "Object Index"
+msgstr "Kielezo cha Kitu"
 
 
 msgid "Denoising completed"
@@ -92526,18 +91505,6 @@ msgid "and NVIDIA driver version %s or newer"
 msgstr "na toleo la kiendeshi la NVIDIA %s au jipya zaidi"
 
 
-msgid "Requires Intel GPU with Xe-HPG architecture"
-msgstr "Inahitaji Intel GPU yenye usanifu wa Xe-HPG"
-
-
-msgid "and Windows driver version %s or newer"
-msgstr "na toleo la kiendesha Windows %s au jipya zaidi"
-
-
-msgid "Requires Intel GPU with Xe-HPG architecture and"
-msgstr "Inahitaji Intel GPU yenye usanifu wa Xe-HPG na"
-
-
 msgid "  - intel-level-zero-gpu or intel-compute-runtime version"
 msgstr "  - intel-level-zero-gpu au intel-compute-runtime version"
 
@@ -92564,10 +91531,6 @@ msgstr "Anza Sampuli"
 
 msgid "Distribution Type"
 msgstr "Aina ya Usambazaji"
-
-
-msgid "Multiplier"
-msgstr "Kuzidisha"
 
 
 msgid "Dicing Rate Render"
@@ -92602,12 +91565,13 @@ msgid "Roughness Threshold"
 msgstr "Kizingiti cha Ukali"
 
 
+msgctxt "Operator"
+msgid "Clear"
+msgstr "Wazi"
+
+
 msgid "Surfaces"
 msgstr "Nyuso"
-
-
-msgid "Denoising Data"
-msgstr "Data ya Denoising"
 
 
 msgid "Indexes"
@@ -92646,10 +91610,6 @@ msgid "Max Subdivision"
 msgstr "Mgawanyiko wa Juu"
 
 
-msgid "Texture Limit"
-msgstr "Kikomo cha Muundo"
-
-
 msgid "Volume Resolution"
 msgstr "Azimio la Kiasi"
 
@@ -92678,6 +91638,10 @@ msgid "Use GPU"
 msgstr "Tumia GPU"
 
 
+msgid "Multiplier"
+msgstr "Kuzidisha"
+
+
 msgid "Curve Subdivisions"
 msgstr "Vigawanyiko vya Curve"
 
@@ -92688,6 +91652,10 @@ msgstr "Mabomu ya Viewport"
 
 msgid "Render Bounces"
 msgstr "Mpe Bounces"
+
+
+msgid "Motion"
+msgstr "Mwendo"
 
 
 msgid "Incompatible output node"
@@ -93021,6 +91989,11 @@ msgid "Documentation"
 msgstr "Hati"
 
 
+msgctxt "Operator"
+msgid "Report a Bug"
+msgstr "Ripoti Mdudu"
+
+
 msgid "File:"
 msgstr "Faili:"
 
@@ -93047,11 +92020,6 @@ msgstr "Kueneza Pozi:"
 
 msgid "Overwrite Existing:"
 msgstr "Batilisha faili zilizopo:"
-
-
-msgctxt "Operator"
-msgid "Apply"
-msgstr "Tumia"
 
 
 msgid "Options:"
@@ -93397,10 +92365,6 @@ msgid "Could not make new image"
 msgstr "Haikuweza kutengeneza taswira mpya"
 
 
-msgid "Image editor could not be launched, ensure that the path in User Preferences > File is valid, and Blender has rights to launch it"
-msgstr "Kihariri cha picha hakikuweza kuzinduliwa, hakikisha kwamba njia katika Mapendeleo ya Mtumiaji > Faili ni halali, na Blender ana haki ya kuizindua."
-
-
 msgid "Context incorrect, image not found"
 msgstr "Muktadha si sahihi, picha haijapatikana"
 
@@ -93599,6 +92563,11 @@ msgid "Continue"
 msgstr "Endelea"
 
 
+msgctxt "Operator"
+msgid "Close"
+msgstr "Funga"
+
+
 msgid "Getting Started"
 msgstr "Kuanza"
 
@@ -93631,6 +92600,10 @@ msgstr "Duka la Blender"
 msgctxt "Operator"
 msgid "Blender Website"
 msgstr "Tovuti ya Blender"
+
+
+msgid "Trusted Source [Untrusted Path]"
+msgstr "Chanzo Kinachoaminika [Njia Isiyoaminika]"
 
 
 msgctxt "Operator"
@@ -93829,8 +92802,16 @@ msgid "Rotation"
 msgstr "Mzunguko"
 
 
+msgid "Unknown"
+msgstr "Haijulikani"
+
+
 msgid "Calculation Range"
 msgstr "Msururu wa Mahesabu"
+
+
+msgid "Frame Range Start"
+msgstr "Msururu wa Fremu Anza"
 
 
 msgid "Bake to Active Camera"
@@ -93884,12 +92865,13 @@ msgid "Before"
 msgstr "Kabla"
 
 
-msgid "Frame Range Start"
-msgstr "Msururu wa Fremu Anza"
-
-
 msgid "Collection Mask"
 msgstr "Mask ya Mkusanyiko"
+
+
+msgctxt "Operator"
+msgid "Search..."
+msgstr "Tafuta..."
 
 
 msgctxt "Operator"
@@ -93963,10 +92945,6 @@ msgstr "Nafasi ya Uzito"
 
 msgid "Shapes"
 msgstr "Maumbo"
-
-
-msgid "Axes"
-msgstr "Mashoka"
 
 
 msgctxt "Operator"
@@ -94080,10 +93058,6 @@ msgid "Add Image"
 msgstr "Ongeza Picha"
 
 
-msgid "Passepartout"
-msgstr "Pasepartout"
-
-
 msgid "Golden"
 msgstr "Dhahabu"
 
@@ -94150,10 +93124,6 @@ msgstr "Nafasi ya Wahusika"
 
 msgid "Word Spacing"
 msgstr "Nafasi ya Neno"
-
-
-msgid "Line Spacing"
-msgstr "Nafasi ya Mstari"
 
 
 msgctxt "Operator"
@@ -94325,11 +93295,6 @@ msgid "Update on Edit"
 msgstr "Sasisha kwenye Hariri"
 
 
-msgctxt "Operator"
-msgid "Search..."
-msgstr "Tafuta..."
-
-
 msgid "Distance Reference"
 msgstr "Marejeleo ya Umbali"
 
@@ -94419,11 +93384,6 @@ msgid "Cursor to Grid"
 msgstr "Mshale kwa Gridi"
 
 
-msgctxt "Operator"
-msgid "Poly"
-msgstr "Poli"
-
-
 msgid "Display Cursor"
 msgstr "Kishale cha Onyesho"
 
@@ -94506,11 +93466,6 @@ msgid "Parenting:"
 msgstr "Malezi:"
 
 
-msgctxt "Operator"
-msgid "Clear"
-msgstr "Wazi"
-
-
 msgid "Animation:"
 msgstr "Uhuishaji:"
 
@@ -94528,6 +93483,10 @@ msgstr "Ufunguo Wazi"
 msgctxt "Operator"
 msgid "Square"
 msgstr "Mraba"
+
+
+msgid "Overlap"
+msgstr "Kuingiliana"
 
 
 msgid "Holes"
@@ -94581,10 +93540,6 @@ msgstr "Funga Isiyotumika"
 msgctxt "Operator"
 msgid "Copy All Materials to Selected"
 msgstr "Nakili Nyenzo Zote kwa Zilizochaguliwa"
-
-
-msgid "Flip Colors"
-msgstr "Badili Rangi"
 
 
 msgid "Clip Image"
@@ -94657,6 +93612,10 @@ msgid "Buffer"
 msgstr "Bafa"
 
 
+msgid "Mesh Boundary"
+msgstr "Mpaka wa Mesh"
+
+
 msgid "Mask Mapping"
 msgstr "Ramani ya Mask"
 
@@ -94665,8 +93624,9 @@ msgid "Pressure Masking"
 msgstr "Kufunika kwa Shinikizo"
 
 
-msgid "Mesh Boundary"
-msgstr "Mpaka wa Mesh"
+msgctxt "Operator"
+msgid "Create Mask"
+msgstr "Unda Mask"
 
 
 msgid "Face Sets Boundary"
@@ -94687,11 +93647,6 @@ msgstr "Uwazi wa Muundo"
 
 msgid "Mask Texture Opacity"
 msgstr "Uwazi wa Muundo wa Mask"
-
-
-msgctxt "Operator"
-msgid "Create Mask"
-msgstr "Unda Mask"
 
 
 msgid "Caps Type"
@@ -95035,11 +93990,6 @@ msgstr "Oka (Lazima Cache ya Diski)"
 msgctxt "Operator"
 msgid "Calculate to Frame"
 msgstr "Hesabu kwa Fremu"
-
-
-msgctxt "Operator"
-msgid "Bake All Dynamics"
-msgstr "Oka Mienendo Yote"
 
 
 msgctxt "Operator"
@@ -95458,10 +94408,6 @@ msgid "Needed"
 msgstr "Inahitajika"
 
 
-msgid "Visual"
-msgstr "Mwonekano"
-
-
 msgid "Active Set Override"
 msgstr "Ubatizo wa Seti Inayotumika"
 
@@ -95494,14 +94440,6 @@ msgstr "Geuza hadi Kuelea"
 
 msgid "Default Fade"
 msgstr "Fifisha Chaguomsingi"
-
-
-msgid "Strip Offset Start"
-msgstr "Kuanza Kuweka Kupunguza"
-
-
-msgid "Hold Offset Start"
-msgstr "Shikilia Kuanza Kuweka"
 
 
 msgid "Second Basis"
@@ -95646,11 +94584,6 @@ msgstr "Jenga Isiyopotoshwa:"
 
 
 msgctxt "Operator"
-msgid "Build Proxy / Timecode"
-msgstr "Jenga Wakala / Msimbo wa saa"
-
-
-msgctxt "Operator"
 msgid "Build Proxy"
 msgstr "Jenga Wakala"
 
@@ -95774,10 +94707,6 @@ msgstr "Nyimbo za Kuimarisha"
 
 msgid "Tracks for Location"
 msgstr "Nyimbo za Mahali"
-
-
-msgid "Timecode Index"
-msgstr "Kielezo cha Msimbo wa Muda"
 
 
 msgctxt "Operator"
@@ -95929,6 +94858,11 @@ msgstr "Picha"
 
 
 msgctxt "Operator"
+msgid "Jump to Selected"
+msgstr "Rukia Iliyochaguliwa"
+
+
+msgctxt "Operator"
 msgid "Keyframe Type"
 msgstr "Aina ya Muhimu"
 
@@ -95944,8 +94878,8 @@ msgstr "Njia ya Ukalimani"
 
 
 msgctxt "Operator"
-msgid "Easing Mode"
-msgstr "Njia ya Urahisishaji"
+msgid "Easing Type"
+msgstr "Aina ya Kurahisisha"
 
 
 msgctxt "Operator"
@@ -96075,11 +95009,6 @@ msgstr "Folda"
 
 
 msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Kusafisha"
-
-
-msgctxt "Operator"
 msgid "Clear Recent Items"
 msgstr "Futa Vipengee vya Hivi Karibuni"
 
@@ -96101,11 +95030,6 @@ msgstr "Mbele"
 msgctxt "Operator"
 msgid "Go to Parent"
 msgstr "Nenda kwa Mzazi"
-
-
-msgctxt "Operator"
-msgid "New Folder"
-msgstr "Folda Mpya"
 
 
 msgid "Asset Details"
@@ -96177,13 +95101,18 @@ msgid "Decrease Number"
 msgstr "Punguza Nambari"
 
 
-msgid "No active asset"
-msgstr "Hakuna mali inayotumika"
+msgctxt "Operator"
+msgid "New Folder"
+msgstr "Folda Mpya"
 
 
 msgctxt "Operator"
 msgid "Clear Asset (Set Fake User)"
 msgstr "Futa Mali (Weka Mtumiaji Bandia)"
+
+
+msgid "No active asset"
+msgstr "Hakuna mali inayotumika"
 
 
 msgid "Asset Catalog:"
@@ -96252,16 +95181,6 @@ msgstr "Laini (Gaussian)"
 msgctxt "Operator"
 msgid "Smooth (Legacy)"
 msgstr "Laini (Urithi)"
-
-
-msgctxt "Operator"
-msgid "Jump to Selected"
-msgstr "Rukia Iliyochaguliwa"
-
-
-msgctxt "Operator"
-msgid "Easing Type"
-msgstr "Aina ya Kurahisisha"
 
 
 msgctxt "Operator"
@@ -96592,18 +95511,8 @@ msgstr "Sogea Chini"
 
 
 msgctxt "Operator"
-msgid "Rename..."
-msgstr "Badilisha jina..."
-
-
-msgctxt "Operator"
 msgid "Add Above Selected"
 msgstr "Ongeza Juu Iliyochaguliwa"
-
-
-msgctxt "Operator"
-msgid "Linked Duplicate"
-msgstr "Nakala Iliyounganishwa"
 
 
 msgctxt "Operator"
@@ -96765,13 +95674,13 @@ msgstr "Mandhari Zoom Out"
 
 
 msgctxt "Operator"
-msgid "Exit Group"
-msgstr "Toka kwenye Kikundi"
+msgid "Clear Viewer"
+msgstr "Mtazamaji Wazi"
 
 
 msgctxt "Operator"
-msgid "Clear Viewer"
-msgstr "Mtazamaji Wazi"
+msgid "Exit Group"
+msgstr "Toka kwenye Kikundi"
 
 
 msgid "Types"
@@ -96828,6 +95737,11 @@ msgid "Disable in Render"
 msgstr "Zima katika Kutoa"
 
 
+msgctxt "Collection"
+msgid "New"
+msgstr "Mpya"
+
+
 msgctxt "Operator"
 msgid "Instance to Scene"
 msgstr "Mfano kwa Onyesho"
@@ -96842,22 +95756,17 @@ msgid "All View Layers"
 msgstr "Tabaka Zote za Mwonekano"
 
 
-msgid "Object Contents"
-msgstr "Yaliyomo ya Kitu"
-
-
 msgid "Empties"
 msgstr "Tupu"
+
+
+msgid "Object Contents"
+msgstr "Yaliyomo ya Kitu"
 
 
 msgctxt "Operator"
 msgid "Hide One Level"
 msgstr "Ficha Ngazi Moja"
-
-
-msgctxt "Collection"
-msgid "New"
-msgstr "Mpya"
 
 
 msgctxt "Operator"
@@ -96942,6 +95851,11 @@ msgstr "Geuza Sequencer/Preview"
 
 
 msgctxt "Operator"
+msgid "Select All by Type"
+msgstr "Chagua Zote kwa Aina"
+
+
+msgctxt "Operator"
 msgid "Path/Files"
 msgstr "Njia/Faili"
 
@@ -96964,6 +95878,11 @@ msgstr "Rukia Ukanda Uliopita (Katikati)"
 msgctxt "Operator"
 msgid "Jump to Next Strip (Center)"
 msgstr "Rukia Ukanda Unaofuata (Katikati)"
+
+
+msgctxt "Operator"
+msgid "Text"
+msgstr "Maandishi"
 
 
 msgctxt "Operator"
@@ -97001,23 +95920,13 @@ msgstr "Kioo Kiingiliano"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "Badilisha Njia/Faili"
-
-
-msgctxt "Operator"
 msgid "Swap Data"
 msgstr "Badilisha Data"
 
 
 msgctxt "Operator"
-msgid "Toggle Retiming Keys"
-msgstr "Geuza Vifunguo vya Kuweka Muda tena"
-
-
-msgctxt "Operator"
-msgid "Slip Strip Contents"
-msgstr "Yaliyomo kwenye Ukanda wa Kuteleza"
+msgid "Rename..."
+msgstr "Badilisha jina..."
 
 
 msgid "Raw"
@@ -97040,10 +95949,6 @@ msgstr "Vipande Vilivyonyamazishwa"
 msgctxt "Operator"
 msgid "Set Preview Range to Strips"
 msgstr "Weka Msururu wa Onyesho la Kuchungulia hadi Vijisehemu"
-
-
-msgid "Preview During Transform"
-msgstr "Hakiki Wakati wa Kubadilisha"
 
 
 msgctxt "Operator"
@@ -97091,23 +95996,8 @@ msgstr "Mshiko"
 
 
 msgctxt "Operator"
-msgid "Clip..."
-msgstr "Klipu..."
-
-
-msgctxt "Operator"
-msgid "Mask..."
-msgstr "Kinyago..."
-
-
-msgctxt "Operator"
 msgid "Color"
 msgstr "Rangi"
-
-
-msgctxt "Operator"
-msgid "Text"
-msgstr "Maandishi"
 
 
 msgctxt "Operator"
@@ -97138,6 +96028,11 @@ msgstr "Mwangaza"
 msgctxt "Operator"
 msgid "Gaussian Blur"
 msgstr "Ukungu wa Gaussian"
+
+
+msgctxt "Operator"
+msgid "Slip Strip Contents"
+msgstr "Yaliyomo kwenye Ukanda wa Kuteleza"
 
 
 msgctxt "Operator"
@@ -97179,14 +96074,13 @@ msgid "Resolutions"
 msgstr "Maazimio"
 
 
+msgid "Workbench"
+msgstr "benchi ya kazi"
+
+
 msgctxt "Operator"
 msgid "Change Scene..."
 msgstr "Badilisha Onyesho..."
-
-
-msgctxt "Operator"
-msgid "Clip"
-msgstr "Klipu"
 
 
 msgctxt "Operator"
@@ -97217,6 +96111,16 @@ msgstr "Tafuta"
 msgctxt "WindowManager"
 msgid "New"
 msgstr "Mpya"
+
+
+msgctxt "Operator"
+msgid "Save Copy..."
+msgstr "Hifadhi Nakala..."
+
+
+msgctxt "Operator"
+msgid "Save Incremental"
+msgstr "Hifadhi ya Kuongezeka"
 
 
 msgctxt "Operator"
@@ -97314,16 +96218,6 @@ msgstr "Rudi kwa Iliyotangulia"
 
 
 msgctxt "Operator"
-msgid "Save Copy..."
-msgstr "Hifadhi Nakala..."
-
-
-msgctxt "Operator"
-msgid "Save Incremental"
-msgstr "Hifadhi ya Kuongezeka"
-
-
-msgctxt "Operator"
 msgid "General"
 msgstr "Jenerali"
 
@@ -97331,16 +96225,6 @@ msgstr "Jenerali"
 msgctxt "Operator"
 msgid "Load Factory Blender Settings"
 msgstr "Mipangilio ya Kiwanda cha Kupakia cha Kupakia"
-
-
-msgctxt "Operator"
-msgid "Universal Scene Description (.usd*)"
-msgstr "Maelezo ya Maeneo ya Jumla (.usd*)"
-
-
-msgctxt "Operator"
-msgid "SVG as Grease Pencil"
-msgstr "SVG kama Penseli ya Grease"
 
 
 msgctxt "Operator"
@@ -97412,10 +96296,6 @@ msgid "Revert to Saved Preferences"
 msgstr "Rejea kwa Mapendeleo Yaliyohifadhiwa"
 
 
-msgid "Splash Screen"
-msgstr "Skrini ya Splash"
-
-
 msgid "User Tooltips"
 msgstr "Vidokezo vya Mtumiaji"
 
@@ -97432,8 +96312,9 @@ msgid "Hinting"
 msgstr "Kudokeza"
 
 
-msgid "Reports"
-msgstr "Ripoti"
+msgctxt "Text"
+msgid "Weight"
+msgstr "Uzito"
 
 
 msgid "New Data"
@@ -97518,10 +96399,6 @@ msgstr "Nafasi ya Chini ya Gridi"
 
 msgid "Only Insert Needed"
 msgstr "Ingizo Pekee Inahitajika"
-
-
-msgid "Keyframing"
-msgstr "Uwekaji picha muhimu"
 
 
 msgid "Auto-Keyframing"
@@ -97619,15 +96496,6 @@ msgstr "Mhimili X"
 
 msgid "View Align"
 msgstr "Tazama Pangilia"
-
-
-msgctxt "Text"
-msgid "Weight"
-msgstr "Uzito"
-
-
-msgid "Shadow Offset X"
-msgstr "Kivuli Kizima X"
 
 
 msgid "Temporary Files"
@@ -97854,18 +96722,8 @@ msgstr "Chagua Kamera Inayotumika"
 
 
 msgctxt "Operator"
-msgid "Select All by Type"
-msgstr "Chagua Zote kwa Aina"
-
-
-msgctxt "Operator"
 msgid "Select Pattern..."
 msgstr "Chagua Mchoro..."
-
-
-msgctxt "Operator"
-msgid "Constraint Target"
-msgstr "Lengo la Vikwazo"
 
 
 msgctxt "Operator"
@@ -97919,6 +96777,16 @@ msgstr "Nyuso za Gorofa Zilizounganishwa"
 
 
 msgctxt "Operator"
+msgid "Edge Loops"
+msgstr "Vitanzi vya Ukali"
+
+
+msgctxt "Operator"
+msgid "Edge Rings"
+msgstr "Pete za Ukali"
+
+
+msgctxt "Operator"
 msgid "Sharp Edges"
 msgstr "Mipaka Mikali"
 
@@ -97941,6 +96809,10 @@ msgstr "Kwanza"
 msgctxt "Operator"
 msgid "Last"
 msgstr "Mwisho"
+
+
+msgid "Scale Thickness"
+msgstr "Unene wa Mizani"
 
 
 msgctxt "Operator"
@@ -98395,11 +97267,6 @@ msgstr "Nyuso za Gorofa"
 
 
 msgctxt "Operator"
-msgid "Edge Loops"
-msgstr "Vitanzi vya Ukali"
-
-
-msgctxt "Operator"
 msgid "Move to Bone Collection"
 msgstr "Hamisha hadi kwenye Ukusanyaji wa Mifupa"
 
@@ -98427,10 +97294,6 @@ msgstr "Panga"
 msgctxt "Operator"
 msgid "Set Caps"
 msgstr "Weka Caps"
-
-
-msgid "Scale Thickness"
-msgstr "Unene wa Mizani"
 
 
 msgctxt "Operator"
@@ -98485,6 +97348,10 @@ msgstr "Uwazi wa Rangi"
 
 msgid "Attribute Text"
 msgstr "Maandishi ya Sifa"
+
+
+msgid "Marker Names"
+msgstr "Alama Majina"
 
 
 msgid "Mesh Edit Mode Overlays"
@@ -98594,11 +97461,6 @@ msgstr "Kishale cha Kituo na Fremu Zote"
 msgctxt "Operator"
 msgid "Non Manifold"
 msgstr "Si nyingi"
-
-
-msgctxt "Operator"
-msgid "Edge Rings"
-msgstr "Pete za Ukali"
 
 
 msgctxt "Operator"
@@ -98854,16 +97716,6 @@ msgstr "Vipeo Vikali"
 
 
 msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "Futa Sehemu"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "Futa Pointi"
-
-
-msgctxt "Operator"
 msgid "Copyright ©"
 msgstr "Hakimiliki ©"
 
@@ -99008,15 +97860,6 @@ msgid "Hide Inactive Layers"
 msgstr "Ficha Tabaka Zisizotumika"
 
 
-msgctxt "Operator"
-msgid "Close"
-msgstr "Funga"
-
-
-msgid "Toggle X-Ray"
-msgstr "Geuza X-Ray"
-
-
 msgid "To 3D Cursor"
 msgstr "Mshale wa 3D"
 
@@ -99025,12 +97868,16 @@ msgid "Specular Lighting"
 msgstr "Taa Maalum"
 
 
+msgid "Valley"
+msgstr "Bonde"
+
+
+msgid "Screen Space"
+msgstr "Nafasi ya Skrini"
+
+
 msgid "Fade Inactive Geometry"
 msgstr "Fifisha Jiometri Isiyotumika"
-
-
-msgid "Marker Names"
-msgstr "Alama Majina"
 
 
 msgid "Fade Geometry"
@@ -99174,11 +98021,6 @@ msgstr "Futa Kingo"
 
 
 msgctxt "Operator"
-msgid "Bridge Faces"
-msgstr "Nyuso za Daraja"
-
-
-msgctxt "Operator"
 msgid "Delete Faces"
 msgstr "Futa Nyuso"
 
@@ -99191,14 +98033,6 @@ msgstr "Futa Ukingo wa Freestyle"
 msgctxt "Operator"
 msgid "Clear Freestyle Face"
 msgstr "Uso Wazi wa Mtindo Huru"
-
-
-msgid "Valley"
-msgstr "Bonde"
-
-
-msgid "Screen Space"
-msgstr "Nafasi ya Skrini"
 
 
 msgid "Include Active"
@@ -99292,11 +98126,6 @@ msgstr "Urefu wa Kuzingatia Kamera: %.1fmm"
 
 msgid "Camera Focal Length: %.1f°"
 msgstr "Urefu wa Kuzingatia Kamera: %.1f°"
-
-
-msgctxt "Operator"
-msgid "DOF Distance (Pick)"
-msgstr "Umbali wa DOF (Chagua)"
 
 
 msgctxt "Operator"
@@ -99452,8 +98281,8 @@ msgstr "Rangi nyingi"
 
 
 msgctxt "Operator"
-msgid "Quick Edit"
-msgstr "Hariri Haraka"
+msgid "Apply"
+msgstr "Tumia"
 
 
 msgctxt "Operator"
@@ -99515,32 +98344,8 @@ msgid "Cannot change action, as it is still being edited in NLA"
 msgstr "Haiwezi kubadilisha kitendo, kwani bado kinahaririwa katika NLA"
 
 
-msgid "<No ID pointer>"
-msgstr "<Hakuna kiashirio cha kitambulisho>"
-
-
-msgid "No F-Curve to add keyframes to"
-msgstr "Hakuna F-Curve ya kuongeza fremu muhimu"
-
-
-msgid "No RNA pointer available to retrieve values for keyframing from"
-msgstr "Hakuna kielekezi cha RNA kinachopatikana ili kuepua thamani za kutunga vitufe kutoka"
-
-
 msgid "No ID block and/or AnimData to delete keyframe from"
 msgstr "Hakuna kizuizi cha kitambulisho na/au AnimData ya kufuta fremu muhimu kutoka"
-
-
-msgid "Could not insert %i keyframe(s) due to zero NLA influence, base value, or value remapping failed: %s.%s for indices [%s]"
-msgstr "Imeshindwa kuingiza %i keyframe(za) kwa sababu ya sufuri ya ushawishi wa NLA, thamani ya msingi, au urekebishaji wa thamani umeshindwa: %s.%s kwa fahirisi [%s]"
-
-
-msgid "Could not insert keyframe, as RNA path is invalid for the given ID (ID = %s, path = %s)"
-msgstr "Imeshindwa kuingiza fremu muhimu, kwani njia ya RNA si sahihi kwa kitambulisho kilichotolewa (ID = %s, njia = %s)"
-
-
-msgid "Failed to insert keys on F-Curve with path '%s[%d]', ensure that it is not locked or sampled, and try removing F-Modifiers"
-msgstr "Imeshindwa kuingiza vitufe kwenye F-Curve yenye njia ya '%s[%d]', hakikisha kuwa haijafungwa au kuchukuliwa sampuli, na ujaribu kuondoa F-Modifiers."
 
 
 msgid "Could not delete keyframe, as RNA path is invalid for the given ID (ID = %s, path = %s)"
@@ -99559,12 +98364,32 @@ msgid "Skipping path in keying set, as it has no ID (KS = '%s', path = '%s[%d]')
 msgstr "Njia ya kuruka katika seti ya vitufe, kwani haina kitambulisho (KS = '%s', path = '%s[%d]')"
 
 
+msgid "<No ID pointer>"
+msgstr "<Hakuna kiashirio cha kitambulisho>"
+
+
+msgid "No F-Curve to add keyframes to"
+msgstr "Hakuna F-Curve ya kuongeza fremu muhimu"
+
+
+msgid "No RNA pointer available to retrieve values for keyframing from"
+msgstr "Hakuna kielekezi cha RNA kinachopatikana ili kuepua thamani za kutunga vitufe kutoka"
+
+
+msgid "Could not insert %i keyframe(s) due to zero NLA influence, base value, or value remapping failed: %s.%s for indices [%s]"
+msgstr "Imeshindwa kuingiza %i keyframe(za) kwa sababu ya sufuri ya ushawishi wa NLA, thamani ya msingi, au urekebishaji wa thamani umeshindwa: %s.%s kwa fahirisi [%s]"
+
+
+msgid "Could not insert keyframe, as RNA path is invalid for the given ID (ID = %s, path = %s)"
+msgstr "Imeshindwa kuingiza fremu muhimu, kwani njia ya RNA si sahihi kwa kitambulisho kilichotolewa (ID = %s, njia = %s)"
+
+
+msgid "Failed to insert keys on F-Curve with path '%s[%d]', ensure that it is not locked or sampled, and try removing F-Modifiers"
+msgstr "Imeshindwa kuingiza vitufe kwenye F-Curve yenye njia ya '%s[%d]', hakikisha kuwa haijafungwa au kuchukuliwa sampuli, na ujaribu kuondoa F-Modifiers."
+
+
 msgid "Named Layer node"
 msgstr "Njia ya Tabaka iliyopewa jina"
-
-
-msgid "User Library"
-msgstr "Maktaba ya Mtumiaji"
 
 
 msgid ", cannot have single-frame paths"
@@ -99573,6 +98398,10 @@ msgstr ", haiwezi kuwa na njia za fremu moja"
 
 msgid "Motion path frame extents invalid for %s (%d to %d)%s"
 msgstr "Vipimo vya fremu ya njia ya mwendo si sahihi kwa %s (%d hadi %d)%s"
+
+
+msgid "GP_Layer"
+msgstr "Tabaka_la_GP"
 
 
 msgid "Documents"
@@ -99601,10 +98430,6 @@ msgstr "Kikoa cha sifa hakitumiki na aina hii ya jiometri"
 
 msgid "The attribute name must not be empty"
 msgstr "Jina la sifa lazima lisiwe tupu"
-
-
-msgid "Layer '%s' could not be created"
-msgstr "Tabaka '%s' haikuweza kuundwa"
 
 
 msgid "This attribute cannot be accessed in a procedural context"
@@ -99771,10 +98596,6 @@ msgid "Col"
 msgstr "Kol"
 
 
-msgid "Recast"
-msgstr "Rudia"
-
-
 msgid "NGon Face"
 msgstr "Uso wa NGOn"
 
@@ -99880,10 +98701,6 @@ msgid "True Normal"
 msgstr "Kweli Kawaida"
 
 
-msgid "GP_Layer"
-msgstr "Tabaka_la_GP"
-
-
 msgid "Slot %d"
 msgstr "Nafasi %d"
 
@@ -99930,6 +98747,11 @@ msgstr "Ufunguo %d"
 
 msgid "shape_keys"
 msgstr "funguo_za_umbo"
+
+
+msgctxt "Key"
+msgid "Key"
+msgstr "Ufunguo"
 
 
 msgid "lattices"
@@ -100110,6 +98932,18 @@ msgstr "Mipangilio ya Particle"
 
 msgid "particles"
 msgstr "chembe"
+
+
+msgid "Object was not yet evaluated"
+msgstr "Kitu kilikuwa bado hakijatathminiwa"
+
+
+msgid "Mesh has no UV data"
+msgstr "Mesh haina data ya UV"
+
+
+msgid "Mesh has no VCol data"
+msgstr "Mesh haina data ya VCol"
 
 
 msgid "%i frames found!"
@@ -100605,10 +99439,6 @@ msgid "Hidden %d"
 msgstr "Imefichwa %d"
 
 
-msgid "Eevee material conversion problem. Error in console"
-msgstr "Tatizo la ubadilishaji wa nyenzo za Eevee."
-
-
 msgid "Proxy lost from object %s lib %s"
 msgstr "Proksi imepotea kutoka kwa kitu %s lib %s"
 
@@ -100713,18 +99543,6 @@ msgid "color_index is invalid"
 msgstr "index_color ni batili"
 
 
-msgid "Compositor node tree has cyclic links!"
-msgstr "Mti wa nodi ya mtunzi una viungo vya mzunguko!"
-
-
-msgid "Compositor node tree has undefined nodes or sockets!"
-msgstr "Mti wa nodi za watunzi una vifundo au soketi zisizobainishwa!"
-
-
-msgid "Workbench"
-msgstr "benchi ya kazi"
-
-
 msgid "Create"
 msgstr "Unda"
 
@@ -100807,10 +99625,6 @@ msgstr "Alama %d kukabiliana %s"
 
 msgid "Marker offset %s"
 msgstr "Kiweka alama %s"
-
-
-msgid "Selecting the camera is only supported in object mode"
-msgstr "Kuteua kamera kunatumika tu katika hali ya kitu"
 
 
 msgid "Scene not found"
@@ -100911,10 +99725,6 @@ msgstr "Ongeza sehemu mpya ya kudhibiti kwenye bahasha kwenye fremu ya sasa"
 
 msgid "Delete envelope control point"
 msgstr "Futa sehemu ya kudhibiti bahasha"
-
-
-msgid "Coefficient"
-msgstr "Mgawo"
 
 
 msgid "No RNA pointer available to retrieve values for this F-curve"
@@ -101183,10 +99993,6 @@ msgstr "Changanya kwa Jirani"
 
 msgid "Sliding-Tool"
 msgstr "Zana ya Kutelezesha"
-
-
-msgid "Cancel"
-msgstr "Ghairi"
 
 
 msgid "No keyframes to slide between"
@@ -101556,10 +100362,6 @@ msgid "Eyes"
 msgstr "Macho"
 
 
-msgid "Pupils"
-msgstr "Wanafunzi"
-
-
 msgid "Material '%s' could not be found"
 msgstr "Nyenzo '%s' haikuweza kupatikana"
 
@@ -101580,12 +100382,12 @@ msgid "No Grease Pencil frame to draw on"
 msgstr "Hakuna fremu ya Penseli ya Grisi ya kuchora"
 
 
+msgid "No active Grease Pencil layer"
+msgstr "Hakuna safu inayotumika ya Penseli ya Grisi"
+
+
 msgid "There is no layer '%s'"
 msgstr "Hakuna safu '%s'"
-
-
-msgid "'%s' Layer is locked"
-msgstr "'%s' Safu imefungwa"
 
 
 msgid "Cannot add active layer as mask"
@@ -101598,10 +100400,6 @@ msgstr "Tabaka tayari limeongezwa"
 
 msgid "Unable to find layer to add"
 msgstr "Haijaweza kupata safu ya kuongeza"
-
-
-msgid "No active Grease Pencil layer"
-msgstr "Hakuna safu inayotumika ya Penseli ya Grisi"
 
 
 msgid "Active layer is locked or hidden"
@@ -101647,10 +100445,6 @@ msgstr "Tafuta"
 
 msgid "Non-Keyboard Shortcut"
 msgstr "Njia ya Mkato Isiyo ya Kibodi"
-
-
-msgid "Pin"
-msgstr "Pini"
 
 
 msgid "Shift Left Mouse"
@@ -101850,10 +100644,6 @@ msgid "%d items"
 msgstr "vipengee%d"
 
 
-msgid "Color Space: "
-msgstr "Nafasi ya Rangi: "
-
-
 msgid "Red:"
 msgstr "Nyekundu:"
 
@@ -101874,12 +100664,12 @@ msgid "Lightness:"
 msgstr "Nuru:"
 
 
-msgid "Value:"
-msgstr "Thamani:"
-
-
 msgid "Alpha:"
 msgstr "Alfa:"
+
+
+msgid "Color Space: "
+msgstr "Nafasi ya Rangi: "
 
 
 msgid "Hue, Saturation, Lightness"
@@ -101894,10 +100684,6 @@ msgid "OK"
 msgstr "sawa"
 
 
-msgid "Movie"
-msgstr "Filamu"
-
-
 msgctxt "Operator"
 msgid "Drag"
 msgstr "Buruta"
@@ -101905,6 +100691,10 @@ msgstr "Buruta"
 
 msgid "Manual Scale"
 msgstr "Kiwango cha Mwongozo"
+
+
+msgid "Look"
+msgstr "Angalia"
 
 
 msgid "Sort By:"
@@ -101973,10 +100763,6 @@ msgstr "Kupanua Extrapolated"
 
 msgid "Reset Curve"
 msgstr "Weka Upya Curve"
-
-
-msgid "H"
-msgstr "H"
 
 
 msgid "Zoom in"
@@ -102151,10 +100937,6 @@ msgid "Browse Workspace to be linked"
 msgstr "Vinjari Nafasi ya Kazi ili kuunganishwa"
 
 
-msgid "Browse LightProbe to be linked"
-msgstr "Vinjari LightProbe ili kuunganishwa"
-
-
 msgid "Browse Curves Data to be linked"
 msgstr "Vinjari Data ya Curves ili kuunganishwa"
 
@@ -102314,20 +101096,12 @@ msgid "Operator cannot redo"
 msgstr "Opereta haiwezi kufanya upya"
 
 
-msgid "File Not Found"
-msgstr "Faili Haikupatikana"
-
-
 msgid "Today"
 msgstr "Leo"
 
 
 msgid "Yesterday"
 msgstr "Jana"
-
-
-msgid "Modified"
-msgstr "Iliyorekebishwa"
 
 
 msgid "Anim Player"
@@ -102534,10 +101308,6 @@ msgid "No intersections found"
 msgstr "Hakuna makutano yaliyopatikana"
 
 
-msgid "Close"
-msgstr "Funga"
-
-
 msgid "Selected faces required"
 msgstr "Nyuso zilizochaguliwa zinahitajika"
 
@@ -102546,16 +101316,20 @@ msgid "No other selected objects have wire or boundary edges to use for projecti
 msgstr "Hakuna vitu vingine vilivyochaguliwa vilivyo na waya au kingo za mpaka za kutumia kwa makadirio"
 
 
+msgid "Select Ring"
+msgstr "Chagua Pete"
+
+
 msgid "Loop cut does not work well on deformed edit mesh display"
 msgstr "Kukata kitanzi haifanyi kazi vizuri kwenye onyesho la wavu lililoharibika"
 
 
-msgid "The geometry cannot be extracted with dyntopo activated"
-msgstr "Jiometri haiwezi kutolewa na dyntopo iliyoamilishwa"
-
-
 msgid "Path selection requires two matching elements to be selected"
 msgstr "Uteuzi wa njia unahitaji vipengele viwili vinavyolingana ili kuchaguliwa"
+
+
+msgid "No edges selected"
+msgstr "Hakuna kingo zilizochaguliwa"
 
 
 msgid "Cannot rip multiple disconnected vertices"
@@ -102654,10 +101428,6 @@ msgid "Selection not supported in object mode"
 msgstr "Uteuzi hautumiki katika modi ya kitu"
 
 
-msgid "No edges selected"
-msgstr "Hakuna kingo zilizochaguliwa"
-
-
 msgid "No faces filled"
 msgstr "Hakuna nyuso zilizojaa"
 
@@ -102750,14 +101520,6 @@ msgid "Cannot add more than %i UV maps"
 msgstr "Haiwezi kuongeza zaidi ya %i ramani za UV"
 
 
-msgid "%d %s mirrored, %d failed"
-msgstr "%d %s iliyoakisiwa, %d imeshindwa"
-
-
-msgid "%d %s mirrored"
-msgstr "%d %s imeakisiwa"
-
-
 msgid "Cannot join while in edit mode"
 msgstr "Haiwezi kujiunga ukiwa katika hali ya kuhariri"
 
@@ -102780,10 +101542,6 @@ msgstr "Hakuna matundu ya ziada yaliyochaguliwa yenye hesabu sawa ya kipeo cha k
 
 msgid "Loading Asset Libraries"
 msgstr "Kupakia Maktaba za Mali"
-
-
-msgid "Unassigned"
-msgstr "Haijakabidhiwa"
 
 
 msgid ""
@@ -103097,20 +101855,8 @@ msgid "Active object contains no collections"
 msgstr "Kitu kinachotumika hakina mikusanyiko"
 
 
-msgid "Could not add the collection because it is overridden"
-msgstr "Haikuweza kuongeza mkusanyiko kwa sababu umebatilishwa"
-
-
-msgid "Could not add the collection because it is linked"
-msgstr "Haikuweza kuongeza mkusanyiko kwa sababu umeunganishwa"
-
-
 msgid "Could not add the collection because of dependency cycle detected"
 msgstr "Haikuweza kuongeza mkusanyiko kwa sababu ya mzunguko wa utegemezi uliogunduliwa"
-
-
-msgid "Cannot remove an object from a linked or library override collection"
-msgstr "Haiwezi kuondoa kitu kutoka kwa mkusanyiko uliounganishwa au ubatilishaji wa maktaba"
 
 
 msgid "Cannot unlink a library override collection which is not the root of its override hierarchy"
@@ -103235,10 +101981,6 @@ msgstr "Hakuna mkusanyiko uliochaguliwa"
 
 msgid "Unexpected error, collection not found"
 msgstr "Hitilafu isiyotarajiwa, mkusanyiko haujapatikana"
-
-
-msgid "Cannot add objects to a library override or linked collection"
-msgstr "Haiwezi kuongeza vitu kwenye ubatilishaji wa maktaba au mkusanyiko uliounganishwa"
 
 
 msgid "%s already in %s"
@@ -103849,24 +102591,12 @@ msgid "Copy particle systems to selected: %d done, %d failed"
 msgstr "Nakili mifumo ya chembe kwenye iliyochaguliwa: %d imekamilika, %d imeshindwa"
 
 
-msgid "Bake failed: no Fluid modifier found"
-msgstr "Kuoka kumeshindwa: hakuna kirekebishaji cha Fluid kilichopatikana"
-
-
-msgid "Bake failed: invalid domain"
-msgstr "Imeshindwa kuoka: kikoa batili"
-
-
 msgid "Bake free failed: no Fluid modifier found"
 msgstr "Kuoka bila malipo kumeshindwa: hakuna kirekebishaji cha Fluid kilichopatikana"
 
 
 msgid "Bake free failed: invalid domain"
 msgstr "Bake free imeshindwa: kikoa batili"
-
-
-msgid "Bake free failed: pending bake jobs found"
-msgstr "Bake free imeshindwa: kazi za kuoka zinazosubiri zimepatikana"
 
 
 msgid "Fluid: Empty cache path, reset to default '%s'"
@@ -103895,10 +102625,6 @@ msgstr "Vizuizi vya data vilivyounganishwa au maktaba haviruhusu kuongeza au kuo
 
 msgid "No Rigid Body World to add Rigid Body Constraint to"
 msgstr "Hakuna Ulimwengu Mgumu wa Mwili wa kuongeza Kizuizi Kigumu cha Mwili kwa"
-
-
-msgid "Object has no Rigid Body Constraint to remove"
-msgstr "Object haina Kikwazo Rigid Mwili kuondoa"
 
 
 msgid "Object '%s' already has a Rigid Body Constraint"
@@ -104309,14 +103035,6 @@ msgid "Only supported in object mode"
 msgstr "Inatumika tu katika hali ya kitu"
 
 
-msgid "expected a view3d region"
-msgstr "inatarajiwa eneo la view3d"
-
-
-msgid "expected a timeline/animation area to be active"
-msgstr "ilitarajia rekodi ya matukio/eneo la uhuishaji kuwa amilifu"
-
-
 msgid "Context missing active object"
 msgstr "Muktadha kukosa kitu amilifu"
 
@@ -104327,10 +103045,6 @@ msgstr "Haiwezi kuhariri maktaba iliyounganishwa au kitu kisichoweza kuhaririwa 
 
 msgid "Cannot edit hidden object"
 msgstr "Haiwezi kuhariri kitu kilichofichwa"
-
-
-msgid "expected a view3d region & editmesh"
-msgstr "inatarajiwa eneo la view3d"
 
 
 msgid "No menu items found"
@@ -104457,14 +103171,6 @@ msgid "Image requires 4 color channels to paint"
 msgstr "Picha inahitaji njia 4 za rangi ili kupaka rangi"
 
 
-msgid "Image requires 4 color channels to paint: %s"
-msgstr "Picha inahitaji njia 4 za rangi ili kupaka rangi: %s"
-
-
-msgid "Packed MultiLayer files cannot be painted: %s"
-msgstr "Faili za Layer MultiPacked haziwezi kupakwa rangi: %s"
-
-
 msgid " UVs,"
 msgstr " UV,"
 
@@ -104503,22 +103209,6 @@ msgstr "Hakuna tovuti ya kutazama ya 3D iliyopatikana kuunda picha kutoka"
 
 msgid "Failed to create OpenGL off-screen buffer: %s"
 msgstr "Imeshindwa kuunda bafa ya OpenGL nje ya skrini: %s"
-
-
-msgid "Palette created"
-msgstr "Palette imeundwa"
-
-
-msgid "Sample color for %s"
-msgstr "Sampuli ya rangi ya %s"
-
-
-msgid "Brush. Use Left Click to sample for palette instead"
-msgstr "Brashi."
-
-
-msgid "Palette. Use Left Click to sample more colors"
-msgstr "Paleti."
 
 
 msgid "The modifier used does not support deformed locations"
@@ -104561,14 +103251,6 @@ msgid "Move the mouse to change the dyntopo detail size. LMB: confirm size, ESC/
 msgstr "Sogeza kipanya ili kubadilisha ukubwa wa maelezo ya dyntopo."
 
 
-msgid "Attribute Data Detected"
-msgstr "Data ya Sifa Imegunduliwa"
-
-
-msgid "Dyntopo will not preserve colors, UVs, or other attributes"
-msgstr "Dyntopo haitahifadhi rangi, UV, au sifa zingine"
-
-
 msgid "Generative Modifiers Detected!"
 msgstr "Virekebishaji Vizalishaji vimegunduliwa!"
 
@@ -104583,6 +103265,10 @@ msgstr "Burashi inayotumika haina maandishi yoyote ya kupotosha mpaka wa kupanua
 
 msgid "Texture mapping not set to 3D, results may be unpredictable"
 msgstr "Mchoro wa ramani haujawekwa kwa 3D, matokeo yanaweza kuwa yasiyotabirika"
+
+
+msgid "The geometry cannot be extracted with dyntopo activated"
+msgstr "Jiometri haiwezi kutolewa na dyntopo iliyoamilishwa"
 
 
 msgid "non-triangle face"
@@ -104611,6 +103297,22 @@ msgstr "Hakuna brashi inayotumika"
 
 msgid "Dynamic Topology found: %s, disabled"
 msgstr "Topolojia Inayobadilika imepatikana: %s, imezimwa"
+
+
+msgid "Sample color for %s"
+msgstr "Sampuli ya rangi ya %s"
+
+
+msgid "Brush. Use Left Click to sample for palette instead"
+msgstr "Brashi."
+
+
+msgid "Palette. Use Left Click to sample more colors"
+msgstr "Paleti."
+
+
+msgid "Palette created"
+msgstr "Palette imeundwa"
 
 
 msgid "Compiled without sound support"
@@ -104917,10 +103619,6 @@ msgid "Catalog is already placed inside this catalog"
 msgstr "Orodha tayari imewekwa ndani ya katalogi hii"
 
 
-msgid "Only assets from this current file can be moved between catalogs"
-msgstr "Vipengee pekee kutoka kwa faili hii ya sasa vinaweza kuhamishwa kati ya katalogi"
-
-
 msgid "Catalogs cannot be edited in this asset library"
 msgstr "Katalogi haziwezi kuhaririwa katika maktaba hii ya mali"
 
@@ -104941,26 +103639,6 @@ msgid "File path"
 msgstr "Njia ya faili"
 
 
-msgid "Path to asset library does not exist:"
-msgstr "Njia ya maktaba ya mali haipo:"
-
-
-msgid ""
-"Asset Libraries are local directories that can contain .blend files with assets inside.\n"
-"Manage Asset Libraries from the File Paths section in Preferences"
-msgstr ""
-"Maktaba ya Vipengee ni saraka za ndani ambazo zinaweza kuwa na .kuchanganya faili zilizo na vipengee ndani.\n"
-"Dhibiti Maktaba za Vipengee kutoka sehemu ya Njia za Faili katika Mapendeleo."
-
-
-msgid "Unreadable Blender library file:"
-msgstr "Faili ya maktaba ya Blender isiyoweza kusomeka:"
-
-
-msgid "Link target"
-msgstr "Lengo la kiungo"
-
-
 msgid "This file is offline"
 msgstr "Faili hii iko nje ya mtandao"
 
@@ -104973,12 +103651,12 @@ msgid "This is a restricted system file"
 msgstr "Hii ni faili ya mfumo iliyozuiliwa"
 
 
-msgid "seconds"
-msgstr "sekunde"
+msgid "Path to asset library does not exist:"
+msgstr "Njia ya maktaba ya mali haipo:"
 
 
-msgid "bytes"
-msgstr "baiti"
+msgid "Unreadable Blender library file:"
+msgstr "Faili ya maktaba ya Blender isiyoweza kusomeka:"
 
 
 msgid "Unable to create configuration directory to write bookmarks"
@@ -105061,10 +103739,6 @@ msgid "Videos"
 msgstr "Video"
 
 
-msgid "Movies"
-msgstr "Sinema"
-
-
 msgid "Cursor X"
 msgstr "Mshale X"
 
@@ -105107,6 +103781,10 @@ msgstr "Maelezo:"
 
 msgid "Add Input Variable"
 msgstr "Ongeza Kibadala cha Kuingiza"
+
+
+msgid "Value:"
+msgstr "Thamani:"
 
 
 msgid "Update Dependencies"
@@ -105478,10 +104156,6 @@ msgid "Bones:%s/%s"
 msgstr "Mifupa:%s/%s"
 
 
-msgid "Duration: %s (Frame %i/%i)"
-msgstr "Muda: %s (Fremu %i/%i)"
-
-
 msgid "Memory: %s"
 msgstr "Kumbukumbu: %s"
 
@@ -105546,10 +104220,6 @@ msgid "Cannot swap selected strips as they will not be able to fit in their new 
 msgstr "Haiwezi kubadilishana vipande vilivyochaguliwa kwani havitaweza kutoshea katika maeneo yao mapya"
 
 
-msgid "Action '%s' does not specify what data-blocks it can be used on (try setting the 'ID Root Type' setting from the data-blocks editor for this action to avoid future problems)"
-msgstr "Kitendo cha '%s' hakibainishi ni vizuizi gani vya data kinaweza kutumika (jaribu kuweka mpangilio wa 'Aina ya Kitambulisho cha Kitambulisho' kutoka kwa kihariri cha vizuizi vya data kwa hatua hii ili kuzuia matatizo yajayo)"
-
-
 msgid "Could not add action '%s' as it cannot be used relative to ID-blocks of type '%s'"
 msgstr "Haikuweza kuongeza kitendo '%s' kwani hakiwezi kutumika kuhusiana na vitalu vya vitambulisho vya aina ya '%s'"
 
@@ -105606,8 +104276,8 @@ msgstr ""
 "Orodha zinaweza kugawiwa katika Kivinjari cha Mali."
 
 
-msgid "The internal clipboard is empty"
-msgstr "Ubao wa kunakili wa ndani hauna kitu"
+msgid "No data to paste"
+msgstr "Hakuna data ya kubandika"
 
 
 msgid "Cannot add node %s into node tree %s: %s"
@@ -105648,10 +104318,6 @@ msgstr "Hitilafu ya Menyu"
 
 msgid "Menu Undefined"
 msgstr "Menyu Haijafafanuliwa"
-
-
-msgid "Subtype"
-msgstr "Aina ndogo"
 
 
 msgid "Could not determine type of group node"
@@ -105706,6 +104372,10 @@ msgid "Adding node groups isn't supported for custom (Python defined) node trees
 msgstr "Kuongeza vikundi vya nodi hakutumiki kwa miti maalum (Python defined) nodi"
 
 
+msgid "Render size too large for GPU, use CPU compositor instead"
+msgstr "Saizi ya Toa ni kubwa sana kwa GPU, tumia mtunzi wa CPU badala yake"
+
+
 msgid "Accessed named attributes:"
 msgstr "Sifa zilizotajwa zilizofikiwa:"
 
@@ -105736,10 +104406,6 @@ msgstr " Sifa Iliyoitwa"
 
 msgid " Named Attributes"
 msgstr " Sifa Zilizotajwa"
-
-
-msgid "Render size too large for GPU, use CPU compositor instead"
-msgstr "Saizi ya Toa ni kubwa sana kwa GPU, tumia mtunzi wa CPU badala yake"
 
 
 msgid "Not inside node group"
@@ -105830,14 +104496,6 @@ msgid "Closed by Default"
 msgstr "Imefungwa na Chaguomsingi"
 
 
-msgid "More than one collection is selected"
-msgstr "Zaidi ya mkusanyiko mmoja umechaguliwa"
-
-
-msgid "No active collection"
-msgstr "Hakuna mkusanyiko unaotumika"
-
-
 msgid "Cannot add a collection to a linked/override collection/scene"
 msgstr "Haiwezi kuongeza mkusanyiko kwenye mkusanyiko/eneo lililounganishwa"
 
@@ -105894,10 +104552,6 @@ msgid "Link inside collection"
 msgstr "Unganisha ndani ya mkusanyiko"
 
 
-msgid "Move inside collection (Ctrl to link, Shift to parent)"
-msgstr "Sogeza ndani ya mkusanyiko (Ctrl ili kuunganisha, Shift kwa mzazi)"
-
-
 msgid "Move inside collection (Ctrl to link)"
 msgstr "Sogeza ndani ya mkusanyiko (Ctrl ili kuunganisha)"
 
@@ -105948,14 +104602,6 @@ msgstr "Njia ya maktaba haiwezi kuhaririwa, tumia operesheni ya Hamisha"
 
 msgid "No active item to rename"
 msgstr "Hakuna kipengee kinachotumika cha kubadilisha jina"
-
-
-msgid "No selected data-blocks to copy"
-msgstr "Hakuna vizuizi vya data vilivyochaguliwa vya kunakili"
-
-
-msgid "No data to paste"
-msgstr "Hakuna data ya kubandika"
 
 
 msgid "Operation requires an active keying set"
@@ -106126,6 +104772,10 @@ msgid "Strip None"
 msgstr "Ondoa Hakuna"
 
 
+msgid "There is no asset library to remove"
+msgstr "Hakuna maktaba ya kipengee ya kuondoa"
+
+
 msgid "Add a color strip to the sequencer"
 msgstr "Ongeza ukanda wa rangi kwenye mpangilio"
 
@@ -106136,10 +104786,6 @@ msgstr "Ongeza ukanda wa madoido wa kiteuzi cha kamera nyingi kwenye mpangilio"
 
 msgid "Add an adjustment layer effect strip to the sequencer"
 msgstr "Ongeza ukanda wa athari ya safu ya urekebishaji kwenye mpangilio"
-
-
-msgid "Add a text strip to the sequencer"
-msgstr "Ongeza kipande cha maandishi kwenye mpangilio"
 
 
 msgid "Add a color mix effect strip to the sequencer"
@@ -106214,12 +104860,12 @@ msgid "Select movie or image strips"
 msgstr "Chagua filamu au vipande vya picha"
 
 
-msgid "Cannot create key inside of speed transition"
-msgstr "Haiwezi kuunda ufunguo ndani ya mpito wa kasi"
-
-
 msgid "Cannot create freeze frame"
 msgstr "Haiwezi kuunda fremu ya kugandisha"
+
+
+msgid "Cannot create key inside of speed transition"
+msgstr "Haiwezi kuunda ufunguo ndani ya mpito wa kasi"
 
 
 msgid "Cannot create transition from first or last key"
@@ -106260,6 +104906,10 @@ msgstr "Seti ya Kiwango"
 
 msgid "Class"
 msgstr "Darasa"
+
+
+msgid "bytes"
+msgstr "baiti"
 
 
 msgid ""
@@ -106426,10 +105076,6 @@ msgid "File association unregistered"
 msgstr "Muungano wa faili haujasajiliwa"
 
 
-msgid "There is no asset library to remove"
-msgstr "Hakuna maktaba ya kipengee ya kuondoa"
-
-
 msgid "There is no extension repository to remove"
 msgstr "Hakuna hazina ya kiendelezi ya kuondoa"
 
@@ -106448,6 +105094,10 @@ msgstr "Pointi:"
 
 msgid "Median:"
 msgstr "Wastani:"
+
+
+msgid "Dimensions:"
+msgstr "Vipimo:"
 
 
 msgid "Vertex Data:"
@@ -106508,10 +105158,6 @@ msgstr "Uzito:"
 
 msgid "Mean Weight:"
 msgstr "Wastani Uzito:"
-
-
-msgid "Dimensions:"
-msgstr "Vipimo:"
 
 
 msgid "No Bone Active"
@@ -106690,20 +105336,12 @@ msgid "Cannot fly when the view offset is locked"
 msgstr "Haiwezi kuruka wakati kipengele cha kutazama kimefungwa"
 
 
-msgid "Cannot fly an object with constraints"
-msgstr "Haiwezi kuruka kitu chenye vikwazo"
-
-
 msgid "Cannot dolly when the view offset is locked"
 msgstr "Haiwezi kufanya doli wakati mwonekano wa kukabiliana umefungwa"
 
 
 msgid "Cannot navigate when the view offset is locked"
 msgstr "Haiwezi kusogeza wakati mwonekano wa kukabiliana umefungwa"
-
-
-msgid "Cannot navigate an object with constraints"
-msgstr "Haiwezi kusogeza kwenye kitu chenye vizuizi"
 
 
 msgid "Depth too large"
@@ -106882,22 +105520,6 @@ msgid "Scale X: %s   Y: %s  Z: %s%s %s"
 msgstr "Kipimo cha X: %s Y: %s Z: %s%s %s"
 
 
-msgid "Time: +%s %s"
-msgstr "Muda: %s %s"
-
-
-msgid "Time: %s %s"
-msgstr "Muda: %s %s"
-
-
-msgid "Time: +%.3f %s"
-msgstr "Muda: %.3f %s"
-
-
-msgid "Time: %.3f %s"
-msgstr "Muda: %.3f %s"
-
-
 msgid "ScaleB: %s%s %s"
 msgstr "MizaniB: %s%s %s"
 
@@ -106940,10 +105562,6 @@ msgstr "Nyinya/Nenepesha: %s"
 
 msgid "Shrink/Fatten: %3f"
 msgstr "Nyinya/Nenepesha: %3f"
-
-
-msgid "Sequence Slide: %s%s"
-msgstr "Mfuatano wa Slaidi: %s%s"
 
 
 msgid "Edge Slide: "
@@ -107193,16 +105811,8 @@ msgid "Skipped %d of %d island(s), geometry was too complicated to detect a matc
 msgstr "Imerukwa %d ya kisiwa/visiwa %d), jiometri ilikuwa ngumu sana kutambua inayolingana."
 
 
-msgid "Rip failed"
-msgstr "Rip imeshindwa"
-
-
 msgid "Pinned vertices can be selected in Vertex Mode only"
 msgstr "Vipeo vilivyobandikwa vinaweza kuchaguliwa katika Hali ya Kipeo pekee"
-
-
-msgid "Could not initialize stitching on any selected object"
-msgstr "Haikuweza kuanzisha kushona kwa kitu chochote kilichochaguliwa"
 
 
 msgid "Press + and -, or scroll wheel to set blending"
@@ -107243,10 +105853,6 @@ msgstr "Freestyle: Tazama uundaji wa ramani"
 
 msgid "Freestyle: Stroke rendering"
 msgstr "Mtindo huru: Utoaji wa kiharusi"
-
-
-msgid "Error writing frame"
-msgstr "Kosa la kuandika fremu"
 
 
 msgid "No valid formats found"
@@ -107553,10 +106159,6 @@ msgid "USD export: could not copy texture from %s to %s"
 msgstr "Uhamishaji wa USD: haikuweza kunakili maandishi kutoka %s hadi %s"
 
 
-msgid "USD export: Simple subdivision not supported, exporting subdivided mesh"
-msgstr "Usafirishaji wa USD: Mgawanyiko rahisi hautumiki, unasafirisha matundu yaliyogawanywa"
-
-
 msgid "USD Export: failed to resolve .vdb file for object: %s"
 msgstr "Usafirishaji wa USD: imeshindwa kutatua faili ya .vdb ya kitu: %s"
 
@@ -107773,6 +106375,10 @@ msgid "Attribute per point/vertex"
 msgstr "Sifa kwa kila nukta/vertex"
 
 
+msgid "Asset Library not found"
+msgstr "Maktaba ya Mali haipatikani"
+
+
 msgid "Layer '%s' not found in object '%s'"
 msgstr "Tabaka '%s' halipatikani katika kitu '%s'"
 
@@ -107789,28 +106395,12 @@ msgid "Collection '%s' is not an original ID"
 msgstr "Mkusanyiko '%s' sio kitambulisho asili"
 
 
-msgid "Could not (un)link the object '%s' because the collection '%s' is overridden"
-msgstr "Haikuweza (un) kuunganisha kitu '%s' kwa sababu mkusanyiko '%s' umebatilishwa."
-
-
-msgid "Could not (un)link the object '%s' because the collection '%s' is linked"
-msgstr "Haikuweza (un) kuunganisha kitu '%s' kwa sababu mkusanyiko '%s' umeunganishwa."
-
-
 msgid "Object '%s' already in collection '%s'"
 msgstr "Kitu '%s' tayari kiko kwenye mkusanyiko '%s'"
 
 
 msgid "Object '%s' not in collection '%s'"
 msgstr "Kitu '%s' hakiko kwenye mkusanyiko '%s'"
-
-
-msgid "Could not (un)link the collection '%s' because the collection '%s' is overridden"
-msgstr "Haikuweza (un) kuunganisha mkusanyiko '%s' kwa sababu mkusanyiko wa '%s' umebatilishwa."
-
-
-msgid "Could not (un)link the collection '%s' because the collection '%s' is linked"
-msgstr "Haikuweza (un) kuunganisha mkusanyiko '%s' kwa sababu mkusanyiko wa '%s' umeunganishwa."
 
 
 msgid "Collection '%s' already in collection '%s'"
@@ -108087,11 +106677,6 @@ msgid "Failed to load image texture '%s'"
 msgstr "Imeshindwa kupakia muundo wa picha '%s'"
 
 
-msgctxt "Key"
-msgid "Key"
-msgstr "Ufunguo"
-
-
 msgid "ViewLayer '%s' does not contain object '%s'"
 msgstr "TazamaLayer '%s' haina kitu '%s'"
 
@@ -108316,14 +106901,6 @@ msgid "Unable to move sockets in built-in node"
 msgstr "Haiwezi kusogeza soketi katika nodi iliyojengewa ndani"
 
 
-msgid "Unable to locate item in node"
-msgstr "Haiwezi kupata kipengee kwenye nodi"
-
-
-msgid "Unable to create item with this socket type"
-msgstr "Haiwezi kuunda kipengee na aina hii ya soketi"
-
-
 msgid "Registering node tree class: '%s' is too long, maximum length is %d"
 msgstr "Kusajili daraja la mti wa nodi: '%s' ni ndefu sana, urefu wa juu zaidi ni %d"
 
@@ -108384,6 +106961,14 @@ msgid "The output node %s is already paired with %s"
 msgstr "Njia ya pato %s tayari imeoanishwa na %s"
 
 
+msgid "Unable to locate item in node"
+msgstr "Haiwezi kupata kipengee kwenye nodi"
+
+
+msgid "Unable to create item with this socket type"
+msgstr "Haiwezi kuunda kipengee na aina hii ya soketi"
+
+
 msgid "Unable to locate item '%s' in node"
 msgstr "Imeshindwa kupata kipengee '%s' kwenye nodi"
 
@@ -108394,10 +106979,6 @@ msgstr "Inaweza tu kugawa data iliyotathminiwa kwa kitu kilichotathminiwa, au da
 
 msgid "Only empty objects support collection instances"
 msgstr "Vipengee tupu pekee vinasaidia matukio ya mkusanyiko"
-
-
-msgid "Cannot set instance-collection as object belongs in collection being instanced, thus causing a cycle"
-msgstr "Haiwezi kuweka mkusanyiko wa mfano kama kitu ni cha mkusanyo kikionyeshwa, na hivyo kusababisha mzunguko"
 
 
 msgid "VertexGroup.add(): cannot be called while object is in edit mode"
@@ -108504,10 +107085,6 @@ msgid "Object '%s' has no evaluated mesh data"
 msgstr "Kitu '%s' hakina data ya wavu iliyotathminiwa"
 
 
-msgid "Object '%s' could not create internal data for finding nearest point"
-msgstr "Kitu '%s' hakikuweza kuunda data ya ndani ya kutafuta sehemu iliyo karibu zaidi"
-
-
 msgid "Palette '%s' does not contain color given"
 msgstr "Palette '%s' haina rangi iliyotolewa"
 
@@ -108518,18 +107095,6 @@ msgstr "Lengo batili!"
 
 msgid "uv_on_emitter() requires a modifier from an evaluated object"
 msgstr "uv_on_emitter() inahitaji kirekebishaji kutoka kwa kitu kilichotathminiwa"
-
-
-msgid "Mesh has no UV data"
-msgstr "Mesh haina data ya UV"
-
-
-msgid "Object was not yet evaluated"
-msgstr "Kitu kilikuwa bado hakijatathminiwa"
-
-
-msgid "Mesh has no VCol data"
-msgstr "Mesh haina data ya VCol"
 
 
 msgid "Cannot edit bone groups for library overrides"
@@ -108670,10 +107235,6 @@ msgstr "Paneli za mpangilio haziwezi kutumika katika muktadha huu"
 
 msgid "Script directory not found"
 msgstr "Saraka ya hati haipatikani"
-
-
-msgid "Asset Library not found"
-msgstr "Maktaba ya Mali haipatikani"
 
 
 msgid "Extension repository not found"
@@ -108914,10 +107475,6 @@ msgstr "Uhamisho wa Data"
 
 msgid "Topology Mapping"
 msgstr "Ramani ya Topolojia"
-
-
-msgid "Face Count: %d"
-msgstr "Idadi ya Nyuso: %d"
 
 
 msgid "Modifier requires more than 3 input faces"
@@ -109218,18 +107775,6 @@ msgid "Cannot load the baked data"
 msgstr "Haiwezi kupakia data iliyookwa"
 
 
-msgid "Missing property for input socket \"%s\""
-msgstr "Sifa inayokosekana kwa soketi ya kuingiza \"%s\""
-
-
-msgid "Property type does not match input socket \"(%s)\""
-msgstr "Aina ya kipengee hailingani na tundu la kuingiza \"(%s)\""
-
-
-msgid "Node group's geometry input must be the first"
-msgstr "Ingizo la jiometri ya kikundi cha nodi lazima liwe la kwanza"
-
-
 msgid "Node group must have an output socket"
 msgstr "Kikundi cha nodi lazima kiwe na tundu la kutoa"
 
@@ -109430,10 +107975,6 @@ msgid "Could not generate mesh from grid"
 msgstr "Haikuweza kutoa matundu kutoka kwa gridi ya taifa"
 
 
-msgid "Motion"
-msgstr "Mwendo"
-
-
 msgid "Along Normals"
 msgstr "Pamoja na Kawaida"
 
@@ -109540,6 +108081,14 @@ msgid "Highlights"
 msgstr "Mambo muhimu"
 
 
+msgid "Cb"
+msgstr "B"
+
+
+msgid "Cr"
+msgstr "Kr"
+
+
 msgid "Upper Left"
 msgstr "Juu Kushoto"
 
@@ -109642,14 +108191,6 @@ msgstr "Mfiduo kwa ukungu wa mwendo kama kipengele cha FPS"
 
 msgid "Offset Y"
 msgstr "Kupunguza Y"
-
-
-msgid "Cb"
-msgstr "B"
-
-
-msgid "Cr"
-msgstr "Kr"
 
 
 msgid "Not a geometry node tree"
@@ -109803,6 +108344,26 @@ msgstr "Weka upya mabadiliko ya kila mfano wa mtoto kwenye matokeo."
 
 msgid "Disabled, Blender was compiled without Bullet"
 msgstr "Imezimwa, Blender iliundwa bila Bullet"
+
+
+msgid "Bounding box volume must be greater than 0"
+msgstr "Kiasi cha kisanduku cha kufunga lazima kiwe kikubwa kuliko 0"
+
+
+msgid "Volume scale is lower than permitted by OpenVDB"
+msgstr "Kiwango cha sauti ni cha chini kuliko inavyoruhusiwa na OpenVDB"
+
+
+msgid "Number of voxels in the X axis"
+msgstr "Idadi ya vokseli katika mhimili wa X"
+
+
+msgid "Number of voxels in the Y axis"
+msgstr "Idadi ya vokseli katika mhimili wa Y"
+
+
+msgid "Number of voxels in the Z axis"
+msgstr "Idadi ya vokseli katika mhimili wa Z"
 
 
 msgid "Start Size"
@@ -110150,10 +108711,6 @@ msgid "Point Index in Curve"
 msgstr "Kielezo cha Pointi katika Mviringo"
 
 
-msgid "Sort Index"
-msgstr "Panga Kielezo"
-
-
 msgid "The curve to retrieve data from. Defaults to the curve from the context"
 msgstr "Curve ya kurejesha data kutoka."
 
@@ -110305,6 +108862,14 @@ msgstr "Kiwango cha Kutoweka"
 msgctxt "NodeTree"
 msgid "Top"
 msgstr "Juu"
+
+
+msgid "Inverted"
+msgstr "Imegeuzwa"
+
+
+msgid "Delta Time"
+msgstr "Muda wa Delta"
 
 
 msgid "Values larger than the threshold are inside the generated mesh"
@@ -111121,10 +109686,6 @@ msgid "Direction in which to scale the element"
 msgstr "Mwelekeo wa kuongeza kipengele"
 
 
-msgid "Inverted"
-msgstr "Imegeuzwa"
-
-
 msgid "The parts of the geometry that go into the first output"
 msgstr "Sehemu za jiometri zinazoingia kwenye pato la kwanza"
 
@@ -111151,10 +109712,6 @@ msgstr "Kivuli Kilaini"
 
 msgid "Skip"
 msgstr "Ruka"
-
-
-msgid "Delta Time"
-msgstr "Muda wa Delta"
 
 
 msgid "Forward the output of the simulation input node directly to the output node and ignore the nodes in the simulation zone"
@@ -111189,6 +109746,14 @@ msgid "Font not specified"
 msgstr "Fonti haijabainishwa"
 
 
+msgid "Top Right"
+msgstr "Juu Kulia"
+
+
+msgid "Bottom Left"
+msgstr "Chini Kushoto"
+
+
 msgid "Text Box Width"
 msgstr "Upana wa Sanduku la Maandishi"
 
@@ -111215,10 +109780,6 @@ msgstr "Mahali pa mshale wa 3D wa eneo la tukio, katika nafasi ya ndani ya kitu 
 
 msgid "The rotation of the scene's 3D cursor, in the local space of the modified object"
 msgstr "Mzunguko wa mshale wa 3D wa eneo la tukio, katika nafasi ya ndani ya kitu kilichorekebishwa."
-
-
-msgid "Volume scale is lower than permitted by OpenVDB"
-msgstr "Kiwango cha sauti ni cha chini kuliko inavyoruhusiwa na OpenVDB"
 
 
 msgid "Faces to consider when packing islands"
@@ -111261,10 +109822,6 @@ msgid "Resolution must be greater than 1"
 msgstr "Azimio lazima liwe kubwa kuliko 1"
 
 
-msgid "Bounding box volume must be greater than 0"
-msgstr "Kiasi cha kisanduku cha kufunga lazima kiwe kikubwa kuliko 0"
-
-
 msgid "Volume density per voxel"
 msgstr "Uzito wa sauti kwa vokseli"
 
@@ -111279,18 +109836,6 @@ msgstr "Kima cha chini cha mpaka cha ujazo"
 
 msgid "Maximum boundary of volume"
 msgstr "Upeo wa juu wa mpaka wa ujazo"
-
-
-msgid "Number of voxels in the X axis"
-msgstr "Idadi ya vokseli katika mhimili wa X"
-
-
-msgid "Number of voxels in the Y axis"
-msgstr "Idadi ya vokseli katika mhimili wa Y"
-
-
-msgid "Number of voxels in the Z axis"
-msgstr "Idadi ya vokseli katika mhimili wa Z"
 
 
 msgid "Bake Path"
@@ -111449,12 +109994,40 @@ msgid "Optional factor for modulating the component which is transmitted into th
 msgstr "Kipengele cha hiari cha kurekebisha kijenzi ambacho hupitishwa kwenye nywele, huakisiwa upande wa nyuma wa nywele na kisha kupitishwa nje ya nywele."
 
 
+msgid "Transmission Weight"
+msgstr "Uzito wa Usambazaji"
+
+
+msgid "Transmission Depth"
+msgstr "Kina cha Usambazaji"
+
+
 msgid "Subsurface Weight"
 msgstr "Uzito wa uso wa chini"
 
 
 msgid "Subsurface Radius"
 msgstr "Upeo wa Sehemu ndogo"
+
+
+msgid "Coat Weight"
+msgstr "Uzito wa Kanzu"
+
+
+msgid "Coat Roughness"
+msgstr "Ukali wa Kanzu"
+
+
+msgid "Coat IOR"
+msgstr "Kanzu IOR"
+
+
+msgid "Emission Color"
+msgstr "Rangi ya Utoaji hewa"
+
+
+msgid "Subsurface"
+msgstr "Uso"
 
 
 msgid "Subsurface Scale"
@@ -111473,22 +110046,6 @@ msgid "Anisotropic Rotation"
 msgstr "Mzunguko wa Anisotropiki"
 
 
-msgid "Transmission Weight"
-msgstr "Uzito wa Usambazaji"
-
-
-msgid "Coat Weight"
-msgstr "Uzito wa Kanzu"
-
-
-msgid "Coat Roughness"
-msgstr "Ukali wa Kanzu"
-
-
-msgid "Coat IOR"
-msgstr "Kanzu IOR"
-
-
 msgid "Coat Normal"
 msgstr "Kanzu ya Kawaida"
 
@@ -111499,10 +110056,6 @@ msgstr "Uzito wa Sheen"
 
 msgid "Sheen Roughness"
 msgstr "Ukali wa Sheen"
-
-
-msgid "Emission Color"
-msgstr "Rangi ya Utoaji hewa"
 
 
 msgctxt "NodeTree"
@@ -111541,10 +110094,6 @@ msgstr "Huongeza tint ya rangi kwenye safu ya koti kwa kuiga unyonyaji kwenye sa
 
 msgid "IOR Level"
 msgstr "Kiwango cha IOR"
-
-
-msgid "Subsurface"
-msgstr "Uso"
 
 
 msgid "View Vector"
@@ -111655,10 +110204,6 @@ msgid "Transparent Depth"
 msgstr "Kina Kina Uwazi"
 
 
-msgid "Transmission Depth"
-msgstr "Kina cha Usambazaji"
-
-
 msgid "From Min"
 msgstr "Kutoka Min"
 
@@ -111691,10 +110236,6 @@ msgid "Dot"
 msgstr "Nukta"
 
 
-msgid "Object Index"
-msgstr "Kielezo cha Kitu"
-
-
 msgid "Color Fac"
 msgstr "Uso wa Rangi"
 
@@ -111725,10 +110266,6 @@ msgstr "Upana wa matofali"
 
 msgid "Row Height"
 msgstr "Urefu wa Safu"
-
-
-msgid "Sun disc not available in EEVEE"
-msgstr "Diski ya jua haipatikani katika EEVEE"
 
 
 msgid "The number of Voronoi layers to sum"
@@ -111799,6 +110336,10 @@ msgid "Coordinate 2"
 msgstr "Kuratibu 2"
 
 
+msgid "H"
+msgstr "H"
+
+
 msgid ""
 "%s: %.*s\n"
 "Location: %s:%d"
@@ -111867,10 +110408,6 @@ msgid "%s: no Combined pass found in the render layer '%s'"
 msgstr "%s: hakuna pasi iliyojumuishwa iliyopatikana katika safu ya utoaji '%s'"
 
 
-msgid "%s: failed to allocate clip buffer '%s'"
-msgstr "%s: imeshindwa kutenga bafa ya klipu '%s'"
-
-
 msgid "%s: incorrect dimensions for partial copy '%s'"
 msgstr "%s: vipimo visivyo sahihi kwa nakala sehemu '%s'"
 
@@ -111883,34 +110420,6 @@ msgid "Reading render result: dimensions don't match, expected %dx%d"
 msgstr "Kusoma kutoa matokeo: vipimo havilingani, inatarajiwa %dx%d"
 
 
-msgid "Reading render result: expected channel \"%s.%s\" or \"%s\" not found"
-msgstr "Kusoma tokeo la kutoa: kituo kinachotarajiwa \"%s.%s\" au \"%s\" hakipatikani"
-
-
-msgid "Reading render result: expected channel \"%s.%s\" not found"
-msgstr "Kusoma tokeo la kutoa: kituo kinachotarajiwa \"%s.%s\" hakijapatikana"
-
-
-msgctxt "Sequence"
-msgid "Brightness/Contrast"
-msgstr "Mwangaza/Utofautishaji"
-
-
-msgctxt "Sequence"
-msgid "Color Balance"
-msgstr "Mizani ya Rangi"
-
-
-msgctxt "Sequence"
-msgid "Curves"
-msgstr "Miviringo"
-
-
-msgctxt "Sequence"
-msgid "Hue Correct"
-msgstr "Hue Sahihi"
-
-
 msgctxt "Sequence"
 msgid "Equalizer"
 msgstr "Msawazishaji"
@@ -111919,11 +110428,6 @@ msgstr "Msawazishaji"
 msgctxt "Sequence"
 msgid "Tonemap"
 msgstr "Ramani ya sauti"
-
-
-msgctxt "Sequence"
-msgid "White Balance"
-msgstr "Mizani Nyeupe"
 
 
 msgid "Strips must be the same length"
@@ -111976,10 +110480,6 @@ msgid "Glow"
 msgstr "Mwangaza"
 
 
-msgid "Blur X"
-msgstr "Waa X"
-
-
 msgid "Object Pivot"
 msgstr "Egemeo la Kitu"
 
@@ -112000,20 +110500,12 @@ msgid "Dragging {} files"
 msgstr "Kuburuta {} faili"
 
 
-msgid "Input pending "
-msgstr "Ingizo linasubiri "
-
-
 msgid "Blender File View"
 msgstr "Mwonekano wa Faili ya Mchanganyiko"
 
 
 msgid "Missing 'window' in context"
 msgstr "'dirisha' halipo katika muktadha"
-
-
-msgid "Trusted Source [Untrusted Path]"
-msgstr "Chanzo Kinachoaminika [Njia Isiyoaminika]"
 
 
 msgid "Allow Execution"
@@ -112028,16 +110520,20 @@ msgid "Don't Save"
 msgstr "Usihifadhi"
 
 
+msgid "File Not Found"
+msgstr "Faili Haikupatikana"
+
+
+msgid "Modified"
+msgstr "Iliyorekebishwa"
+
+
 msgid "Save the current file in the desired location but do not make the saved file active"
 msgstr "Hifadhi faili ya sasa katika eneo unalotaka lakini usifanye faili iliyohifadhiwa kufanya kazi"
 
 
 msgid "Reload file with execution of Python scripts enabled"
 msgstr "Pakia upya faili na utekelezaji wa hati za Python kuwezeshwa"
-
-
-msgid "Enable scripts"
-msgstr "Wezesha hati"
 
 
 msgid "Continue using file without Python scripts"
@@ -112050,14 +110546,6 @@ msgstr "haiwezi kufungua faili"
 
 msgid "For security reasons, automatic execution of Python scripts in this file was disabled:"
 msgstr "Kwa sababu za usalama, utekelezaji wa kiotomatiki wa hati za Python kwenye faili hii ulizimwa:"
-
-
-msgid "This may lead to unexpected behavior"
-msgstr "Hii inaweza kusababisha tabia isiyotarajiwa"
-
-
-msgid "Permanently allow execution of scripts"
-msgstr "Ruhusu kabisa utekelezaji wa hati"
 
 
 msgid "Overwrite file with an older Blender version?"
@@ -112594,6 +111082,138 @@ msgid "Utility"
 msgstr "Huduma"
 
 
+msgid "Curve Info"
+msgstr "Maelezo ya Curve"
+
+
+msgid "Reads information about each curve"
+msgstr "Husoma taarifa kuhusu kila curve"
+
+
+msgid "Curve ID"
+msgstr "Kitambulisho cha Mviringo"
+
+
+msgid "ID of each curve"
+msgstr "Kitambulisho cha kila curve"
+
+
+msgid "Direction from root to tip of each curve"
+msgstr "Mwelekeo kutoka kwa mzizi hadi ncha ya kila curve"
+
+
+msgid "Length of each curve"
+msgstr "Urefu wa kila curve"
+
+
+msgid "Random vector for each curve"
+msgstr "Vekta nasibu kwa kila curve"
+
+
+msgid "Surface UV"
+msgstr "Uso wa UV"
+
+
+msgid "Attachment surface UV coordinates of each curve"
+msgstr "Viwianishi vya UV vya uso wa kiambatisho vya kila mkunjo"
+
+
+msgid "Curve Root"
+msgstr "Mzizi wa Curve"
+
+
+msgid "Reads information about each curve's root point"
+msgstr "Husoma taarifa kuhusu kila sehemu ya msingi ya curve"
+
+
+msgid "Root Direction"
+msgstr "Mwelekeo wa Mizizi"
+
+
+msgid "Direction of the root segment of a curve"
+msgstr "Mwelekeo wa sehemu ya mizizi ya curve"
+
+
+msgid "Root Index"
+msgstr "Kielezo cha Mizizi"
+
+
+msgid "Index of the root point of a curve"
+msgstr "Fahirisi ya sehemu ya mzizi wa mkunjo"
+
+
+msgid "Root Position"
+msgstr "Nafasi ya Mizizi"
+
+
+msgid "Position of the root point of a curve"
+msgstr "Msimamo wa sehemu ya mizizi ya curve"
+
+
+msgid "Root Selection"
+msgstr "Uteuzi wa Mizizi"
+
+
+msgid "Boolean selection of curve root points"
+msgstr "Uteuzi wa Boolean wa sehemu za mizizi ya curve"
+
+
+msgid "Curve Segment"
+msgstr "Sehemu ya Mviringo"
+
+
+msgid "Neighbor Index"
+msgstr "Kielezo cha Jirani"
+
+
+msgid "Segment Direction"
+msgstr "Mwelekeo wa Sehemu"
+
+
+msgid "Segment Length"
+msgstr "Urefu wa Sehemu"
+
+
+msgid "Curve Tip"
+msgstr "Kidokezo cha Mviringo"
+
+
+msgid "Reads information about each curve's tip point"
+msgstr "Husoma habari kuhusu ncha ya kila curve"
+
+
+msgid "Tip Direction"
+msgstr "Mwelekeo wa Kidokezo"
+
+
+msgid "Direction of the tip segment of a curve"
+msgstr "Mwelekeo wa sehemu ya ncha ya curve"
+
+
+msgid "Tip Index"
+msgstr "Kielezo cha Vidokezo"
+
+
+msgid "Index of the tip point of a curve"
+msgstr "Kielezo cha ncha ya mkunjo"
+
+
+msgid "Tip Position"
+msgstr "Nafasi ya Kidokezo"
+
+
+msgid "Position of the tip point of a curve"
+msgstr "Msimamo wa ncha ya curve"
+
+
+msgid "Tip Selection"
+msgstr "Uteuzi wa Kidokezo"
+
+
+msgid "Boolean selection of curve tip points"
+msgstr "Uteuzi wa Boolean wa vidokezo vya curve"
+
+
 msgid "Offset Vector"
 msgstr "Vekta ya Kupunguza"
 
@@ -112634,14 +111254,6 @@ msgid "Blend deformation along each curve from the root"
 msgstr "Ugeuzi wa mchanganyiko kando ya kila curve kutoka kwa mzizi"
 
 
-msgid "Sample Attachment UV"
-msgstr "Mfano wa Kiambatisho UV"
-
-
-msgid "Sample the surface UV map at the attachment point"
-msgstr "Sampuli ya ramani ya UV ya uso kwenye sehemu ya kiambatisho"
-
-
 msgid "Snap to Surface"
 msgstr "Snap kwa uso"
 
@@ -112650,8 +111262,8 @@ msgid "Snap the root of each curve to the closest surface point"
 msgstr "Snap mzizi wa kila curve hadi sehemu ya uso iliyo karibu zaidi"
 
 
-msgid "Surface Object to attach to (needs to have matching transforms)"
-msgstr "Kitu cha Uso cha kushikamana nacho (kinahitaji kuwa na mabadiliko yanayolingana)"
+msgid "Surface Geometry"
+msgstr "Jiometri ya uso"
 
 
 msgid "Surface geometry to attach hair curves to"
@@ -112666,14 +111278,6 @@ msgid "Surface normal at the attachment point"
 msgstr "Uso wa kawaida kwenye sehemu ya kiambatisho"
 
 
-msgid "Surface Rest Position"
-msgstr "Nafasi ya Kupumzika ya Uso"
-
-
-msgid "Set the surface mesh into its rest position before attachment"
-msgstr "Weka matundu ya uso katika nafasi yake ya kupumzika kabla ya kiambatisho"
-
-
 msgid "Surface UV Coordinate"
 msgstr "Uratibu wa UV wa uso"
 
@@ -112684,6 +111288,34 @@ msgstr "Viwianishi vya UV vya uso kwenye sehemu ya kiambatisho"
 
 msgid "Surface UV map used for attachment"
 msgstr "Ramani ya UV ya uso inatumika kwa kiambatisho"
+
+
+msgid "Sample the surface UV map at the attachment point"
+msgstr "Sampuli ya ramani ya UV ya uso kwenye sehemu ya kiambatisho"
+
+
+msgid "Reads attachment information regarding a surface mesh"
+msgstr "Husoma maelezo ya kiambatisho kuhusu matundu ya uso"
+
+
+msgid "Whether the stored attachment UV coordinate is valid"
+msgstr "Iwapo kiratibu cha kiambatisho cha UV kilichohifadhiwa ni halali"
+
+
+msgid "Attachment UV"
+msgstr "Kiambatisho UV"
+
+
+msgid "Surface attachment UV coordinates stored on each curve"
+msgstr "Kiambatisho cha uso Viwianishi vya UV vilivyohifadhiwa kwenye kila curve"
+
+
+msgid "Surface geometry of the curve attachment"
+msgstr "Jiometri ya uso wa kiambatisho cha curve"
+
+
+msgid "Normal direction of the surface mesh at the attachment point"
+msgstr "Mwelekeo wa kawaida wa matundu ya uso kwenye sehemu ya kiambatisho"
 
 
 msgid "Blend Hair Curves"
@@ -112802,10 +111434,6 @@ msgid "Guide index map that was used for the operation"
 msgstr "Mwongozo wa ramani ambayo ilitumika kwa operesheni"
 
 
-msgid "Guide index map to be used. This input has priority"
-msgstr "Mwongozo wa ramani ya faharasa kutumika."
-
-
 msgid "Guide Mask"
 msgstr "Mask ya Mwongozo"
 
@@ -112906,10 +111534,6 @@ msgid "Random seed for the operation"
 msgstr "Mbegu nasibu kwa ajili ya operesheni"
 
 
-msgid "Shape of the influence along curves (0=constant, 0.5=linear)"
-msgstr "Umbo la mvuto kando ya mikondo (0=mara kwa mara, 0.5=mstari)"
-
-
 msgid "Tip Spread"
 msgstr "Kidokezo Kuenea"
 
@@ -112976,162 +111600,6 @@ msgstr "Radi ya jumla ya curls"
 
 msgid "Amount of random offset per curve"
 msgstr "Kiasi cha kukabiliana nasibu kwa kila mkunjo"
-
-
-msgid "Random Seed for the operation"
-msgstr "Mbegu Nasibu kwa ajili ya operesheni"
-
-
-msgid "Curve Info"
-msgstr "Maelezo ya Curve"
-
-
-msgid "Reads information about each curve"
-msgstr "Husoma taarifa kuhusu kila curve"
-
-
-msgid "Curve ID"
-msgstr "Kitambulisho cha Mviringo"
-
-
-msgid "ID of each curve"
-msgstr "Kitambulisho cha kila curve"
-
-
-msgid "Index of each Curve"
-msgstr "Kielezo cha kila Curve"
-
-
-msgid "Direction from root to tip of each curve"
-msgstr "Mwelekeo kutoka kwa mzizi hadi ncha ya kila curve"
-
-
-msgid "Length of each curve"
-msgstr "Urefu wa kila curve"
-
-
-msgid "Random vector for each curve"
-msgstr "Vekta nasibu kwa kila curve"
-
-
-msgid "Surface UV"
-msgstr "Uso wa UV"
-
-
-msgid "Attachment surface UV coordinates of each curve"
-msgstr "Viwianishi vya UV vya uso wa kiambatisho vya kila mkunjo"
-
-
-msgid "Curve Root"
-msgstr "Mzizi wa Curve"
-
-
-msgid "Reads information about each curve's root point"
-msgstr "Husoma taarifa kuhusu kila sehemu ya msingi ya curve"
-
-
-msgid "Root Direction"
-msgstr "Mwelekeo wa Mizizi"
-
-
-msgid "Direction of the root segment of a curve"
-msgstr "Mwelekeo wa sehemu ya mizizi ya curve"
-
-
-msgid "Root Index"
-msgstr "Kielezo cha Mizizi"
-
-
-msgid "Index of the root point of a curve"
-msgstr "Fahirisi ya sehemu ya mzizi wa mkunjo"
-
-
-msgid "Root Position"
-msgstr "Nafasi ya Mizizi"
-
-
-msgid "Position of the root point of a curve"
-msgstr "Msimamo wa sehemu ya mizizi ya curve"
-
-
-msgid "Root Selection"
-msgstr "Uteuzi wa Mizizi"
-
-
-msgid "Boolean selection of curve root points"
-msgstr "Uteuzi wa Boolean wa sehemu za mizizi ya curve"
-
-
-msgid "Curve Segment"
-msgstr "Sehemu ya Mviringo"
-
-
-msgid "Reads information each point's previous curve segment"
-msgstr "Husoma taarifa sehemu ya awali ya kila nukta"
-
-
-msgid "Neighbor Index"
-msgstr "Kielezo cha Jirani"
-
-
-msgid "Index of previous neighboring point on segment"
-msgstr "Faharasa ya sehemu iliyotangulia ya jirani kwenye sehemu"
-
-
-msgid "Segment Direction"
-msgstr "Mwelekeo wa Sehemu"
-
-
-msgid "Direction from previous neighboring point on segment"
-msgstr "Mwelekeo kutoka sehemu ya jirani ya awali kwenye sehemu"
-
-
-msgid "Segment Length"
-msgstr "Urefu wa Sehemu"
-
-
-msgid "Distance to previous point on curve"
-msgstr "Umbali hadi sehemu ya awali kwenye curve"
-
-
-msgid "Curve Tip"
-msgstr "Kidokezo cha Mviringo"
-
-
-msgid "Reads information about each curve's tip point"
-msgstr "Husoma habari kuhusu ncha ya kila curve"
-
-
-msgid "Tip Direction"
-msgstr "Mwelekeo wa Kidokezo"
-
-
-msgid "Direction of the tip segment of a curve"
-msgstr "Mwelekeo wa sehemu ya ncha ya curve"
-
-
-msgid "Tip Index"
-msgstr "Kielezo cha Vidokezo"
-
-
-msgid "Index of the tip point of a curve"
-msgstr "Kielezo cha ncha ya mkunjo"
-
-
-msgid "Tip Position"
-msgstr "Nafasi ya Kidokezo"
-
-
-msgid "Position of the tip point of a curve"
-msgstr "Msimamo wa ncha ya curve"
-
-
-msgid "Tip Selection"
-msgstr "Uteuzi wa Kidokezo"
-
-
-msgid "Boolean selection of curve tip points"
-msgstr "Uteuzi wa Boolean wa vidokezo vya curve"
 
 
 msgid "Displace Hair Curves"
@@ -113278,52 +111746,12 @@ msgid "Discard points based on a mask texture after distribution"
 msgstr "Tupa pointi kulingana na muundo wa barakoa baada ya kusambazwa"
 
 
-msgid "Surface geometry for generation"
-msgstr "Jiometri ya uso kwa kizazi"
-
-
 msgid "Surface object for generation (needs matching transforms)"
 msgstr "Kitu cha uso kwa kizazi (kinahitaji mabadiliko yanayolingana)"
 
 
-msgid "Normal direction of the surface mesh at the attachment point"
-msgstr "Mwelekeo wa kawaida wa matundu ya uso kwenye sehemu ya kiambatisho"
-
-
 msgid "Factor applied on the density for the viewport"
 msgstr "Sababu inatumika kwenye msongamano wa lango la kutazama"
-
-
-msgid "Hair Attachment Info"
-msgstr "Maelezo ya Kiambatisho cha Nywele"
-
-
-msgid "Reads attachment information regarding a surface mesh"
-msgstr "Husoma maelezo ya kiambatisho kuhusu matundu ya uso"
-
-
-msgid "Attachment UV"
-msgstr "Kiambatisho UV"
-
-
-msgid "Surface attachment UV coordinates stored on each curve"
-msgstr "Kiambatisho cha uso Viwianishi vya UV vilivyohifadhiwa kwenye kila curve"
-
-
-msgid "Attachment is Valid"
-msgstr "Kiambatisho ni Halali"
-
-
-msgid "Whether the stored attachment UV coordinate is valid"
-msgstr "Iwapo kiratibu cha kiambatisho cha UV kilichohifadhiwa ni halali"
-
-
-msgid "Surface Geometry"
-msgstr "Jiometri ya uso"
-
-
-msgid "Surface geometry of the curve attachment"
-msgstr "Jiometri ya uso wa kiambatisho cha curve"
 
 
 msgid "Deforms hair curves using a noise texture"
@@ -113360,10 +111788,6 @@ msgstr "Kipimo cha umbile la kelele kwenye kila kingo"
 
 msgid "Seed value for randomization"
 msgstr "Thamani ya mbegu kwa kubahatisha"
-
-
-msgid "Shape of amount along each curve (0=constant, 0.5=linear)"
-msgstr "Umbo la kiasi kwenye kila mshororo (0=mara kwa mara, 0.5=mstari)"
 
 
 msgid "Interpolates existing guide curves on a surface mesh"

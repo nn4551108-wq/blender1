@@ -16,6 +16,8 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "CLG_log.h"
+
 #include "DNA_collection_types.h"
 #include "DNA_freestyle_types.h"
 #include "DNA_material_types.h"
@@ -32,16 +34,18 @@
 
 #include "BLT_translation.hh"
 
-#include "BLI_listbase.h"
-#include "BLI_math_color_blend.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_blend.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BPY_extern.hh"
 
 #include "DEG_depsgraph_query.hh"
 
 #include "IMB_imbuf.hh"
+#include "IMB_partial_update.hh"
 
 #include "pipeline.hh"
 
@@ -50,7 +54,11 @@
 using namespace std;
 using namespace Freestyle;
 
+namespace blender {
+
 FreestyleGlobals g_freestyle;
+
+static CLG_LogRef LOG = {"render.freestyle"};
 
 // Freestyle configuration
 static bool freestyle_is_initialized = false;
@@ -138,7 +146,8 @@ static void init_view(Render *re)
       break;
   }
 
-  g_freestyle.viewport[0] = g_freestyle.viewport[1] = 0;
+  g_freestyle.viewport[0] = 0;
+  g_freestyle.viewport[1] = 0;
   g_freestyle.viewport[2] = width;
   g_freestyle.viewport[3] = height;
 
@@ -161,10 +170,11 @@ static void init_view(Render *re)
 
 static char *escape_quotes(char *name)
 {
-  char *s = MEM_malloc_arrayN<char>(strlen(name) * 2 + 1, "escape_quotes");
+  char *s = MEM_new_array_uninitialized<char>(strlen(name) * 2 + 1, "escape_quotes");
   char *p = s;
   while (*name) {
-    if (*name == '\'') {
+    /* Escape backslashes too, a trailing one would otherwise end the string literal. */
+    if (ELEM(*name, '\'', '\\')) {
       *(p++) = '\\';
     }
     *(p++) = *(name++);
@@ -179,8 +189,8 @@ static char *create_lineset_handler(char *layer_name, char *lineset_name)
   char *s1 = escape_quotes(layer_name);
   char *s2 = escape_quotes(lineset_name);
   char *text = BLI_sprintfN(fmt, s1, s2);
-  MEM_freeN(s1);
-  MEM_freeN(s2);
+  MEM_delete(s1);
+  MEM_delete(s2);
   return text;
 }
 
@@ -297,17 +307,28 @@ static void prepare(Render *re, ViewLayer *view_layer, Depsgraph *depsgraph)
       if (G.debug & G_DEBUG_FREESTYLE) {
         cout << "Modules :" << endl;
       }
-      LISTBASE_FOREACH (FreestyleModuleConfig *, module_conf, &config->modules) {
-        if (module_conf->script && module_conf->is_displayed) {
-          const char *id_name = module_conf->script->id.name + 2;
+      for (FreestyleModuleConfig &module_conf : config->modules) {
+        if (module_conf.script && module_conf.is_displayed) {
+          const char *id_name = module_conf.script->id.name + 2;
+
+          /* Style modules are Python scripts, skip them if auto-run is disabled. */
+          if (!(G.f & G_FLAG_SCRIPT_AUTOEXEC)) {
+            if (!(G.f & G_FLAG_SCRIPT_AUTOEXEC_FAIL_QUIET)) {
+              G.f |= G_FLAG_SCRIPT_AUTOEXEC_FAIL;
+              SNPRINTF_UTF8(G.autoexec_fail, RPT_("Freestyle style module '%s'"), id_name);
+            }
+            CLOG_WARN(&LOG, "Scripts disabled, skipping style module '%s'", id_name);
+            continue;
+          }
+
           if (G.debug & G_DEBUG_FREESTYLE) {
             cout << "  " << layer_count + 1 << ": " << id_name;
-            if (module_conf->script->filepath) {
-              cout << " (" << module_conf->script->filepath << ")";
+            if (module_conf.script->filepath) {
+              cout << " (" << module_conf.script->filepath << ")";
             }
             cout << endl;
           }
-          controller->InsertStyleModule(layer_count, id_name, module_conf->script);
+          controller->InsertStyleModule(layer_count, id_name, module_conf.script);
           controller->toggleLayer(layer_count, true);
           layer_count++;
         }
@@ -341,17 +362,17 @@ static void prepare(Render *re, ViewLayer *view_layer, Depsgraph *depsgraph)
       if (G.debug & G_DEBUG_FREESTYLE) {
         cout << "Linesets:" << endl;
       }
-      LISTBASE_FOREACH (FreestyleLineSet *, lineset, &config->linesets) {
-        if (lineset->flags & FREESTYLE_LINESET_ENABLED) {
+      for (FreestyleLineSet &lineset : config->linesets) {
+        if (lineset.flags & FREESTYLE_LINESET_ENABLED) {
           if (G.debug & G_DEBUG_FREESTYLE) {
-            cout << "  " << layer_count + 1 << ": " << lineset->name << " - "
-                 << (lineset->linestyle ? (lineset->linestyle->id.name + 2) : "<null>") << endl;
+            cout << "  " << layer_count + 1 << ": " << lineset.name << " - "
+                 << (lineset.linestyle ? (lineset.linestyle->id.name + 2) : "<null>") << endl;
           }
-          char *buffer = create_lineset_handler(view_layer->name, lineset->name);
-          controller->InsertStyleModule(layer_count, lineset->name, buffer);
+          char *buffer = create_lineset_handler(view_layer->name, lineset.name);
+          controller->InsertStyleModule(layer_count, lineset.name, buffer);
           controller->toggleLayer(layer_count, true);
-          MEM_freeN(buffer);
-          if (!(lineset->selection & FREESTYLE_SEL_EDGE_TYPES) || !lineset->edge_types) {
+          MEM_delete(buffer);
+          if (!(lineset.selection & FREESTYLE_SEL_EDGE_TYPES) || !lineset.edge_types) {
             ++use_ridges_and_valleys;
             ++use_suggestive_contours;
             ++use_material_boundaries;
@@ -359,10 +380,10 @@ static void prepare(Render *re, ViewLayer *view_layer, Depsgraph *depsgraph)
           else {
             // conditions for feature edge selection by edge types
             for (int i = 0; i < num_edge_types; i++) {
-              if (!(lineset->edge_types & conditions[i].edge_type)) {
+              if (!(lineset.edge_types & conditions[i].edge_type)) {
                 conditions[i].value = 0;  // no condition specified
               }
-              else if (!(lineset->exclude_edge_types & conditions[i].edge_type)) {
+              else if (!(lineset.exclude_edge_types & conditions[i].edge_type)) {
                 conditions[i].value = 1;  // condition: X
               }
               else {
@@ -370,9 +391,9 @@ static void prepare(Render *re, ViewLayer *view_layer, Depsgraph *depsgraph)
               }
             }
             // logical operator for the selection conditions
-            bool logical_and = ((lineset->flags & FREESTYLE_LINESET_FE_AND) != 0);
+            bool logical_and = ((lineset.flags & FREESTYLE_LINESET_FE_AND) != 0);
             // negation operator
-            if (lineset->flags & FREESTYLE_LINESET_FE_NOT) {
+            if (lineset.flags & FREESTYLE_LINESET_FE_NOT) {
               // convert an Exclusive condition into an
               // Inclusive equivalent using De Morgan's laws:
               // - NOT (X OR Y) --> (NOT X) AND (NOT Y)
@@ -438,14 +459,14 @@ static void prepare(Render *re, ViewLayer *view_layer, Depsgraph *depsgraph)
   // set diffuse and z depth passes
   RenderLayer *rl = RE_GetRenderLayer(re->result, view_layer->name);
   bool diffuse = false, z = false;
-  LISTBASE_FOREACH (RenderPass *, rpass, &rl->passes) {
-    float *rpass_buffer_data = rpass->ibuf->float_buffer.data;
-    if (STREQ(rpass->name, RE_PASSNAME_DIFFUSE_COLOR)) {
-      controller->setPassDiffuse(rpass_buffer_data, rpass->rectx, rpass->recty);
+  for (RenderPass &rpass : rl->passes) {
+    float *rpass_buffer_data = rpass.ibuf->float_data_for_write();
+    if (STREQ(rpass.name, RE_PASSNAME_DIFFUSE_COLOR)) {
+      controller->setPassDiffuse(rpass_buffer_data, rpass.rectx, rpass.recty);
       diffuse = true;
     }
-    if (STREQ(rpass->name, RE_PASSNAME_DEPTH)) {
-      controller->setPassZ(rpass_buffer_data, rpass->rectx, rpass->recty);
+    if (STREQ(rpass.name, RE_PASSNAME_DEPTH)) {
+      controller->setPassZ(rpass_buffer_data, rpass.rectx, rpass.recty);
       z = true;
     }
   }
@@ -468,10 +489,6 @@ static void prepare(Render *re, ViewLayer *view_layer, Depsgraph *depsgraph)
 
 void FRS_composite_result(Render *re, ViewLayer *view_layer, Render *freestyle_render)
 {
-  RenderLayer *rl;
-  float *src, *dest, *pixSrc, *pixDest;
-  int x, y, rectx, recty;
-
   if (freestyle_render == nullptr || freestyle_render->result == nullptr) {
     if (view_layer->freestyle_config.flags & FREESTYLE_AS_RENDER_PASS) {
       // Create a blank render pass output.
@@ -481,7 +498,7 @@ void FRS_composite_result(Render *re, ViewLayer *view_layer, Render *freestyle_r
     return;
   }
 
-  rl = render_get_single_layer(freestyle_render, freestyle_render->result);
+  RenderLayer *rl = render_get_single_layer(freestyle_render, freestyle_render->result);
   if (!rl) {
     if (G.debug & G_DEBUG_FREESTYLE) {
       cout << "No source render layer to composite" << endl;
@@ -489,7 +506,7 @@ void FRS_composite_result(Render *re, ViewLayer *view_layer, Render *freestyle_r
     return;
   }
 
-  src = RE_RenderLayerGetPass(rl, RE_PASSNAME_COMBINED, freestyle_render->viewname);
+  const float *src = RE_RenderLayerGetPass(rl, RE_PASSNAME_COMBINED, freestyle_render->viewname);
   if (!src) {
     if (G.debug & G_DEBUG_FREESTYLE) {
       cout << "No source result image to composite" << endl;
@@ -510,14 +527,18 @@ void FRS_composite_result(Render *re, ViewLayer *view_layer, Render *freestyle_r
     return;
   }
 
+  const char *dest_pass;
   if (view_layer->freestyle_config.flags & FREESTYLE_AS_RENDER_PASS) {
     RE_create_render_pass(
         re->result, RE_PASSNAME_FREESTYLE, 4, "RGBA", view_layer->name, re->viewname, true);
-    dest = RE_RenderLayerGetPass(rl, RE_PASSNAME_FREESTYLE, re->viewname);
+    dest_pass = RE_PASSNAME_FREESTYLE;
   }
   else {
-    dest = RE_RenderLayerGetPass(rl, RE_PASSNAME_COMBINED, re->viewname);
+    dest_pass = RE_PASSNAME_COMBINED;
   }
+
+  ImBuf *dest_ibuf = RE_RenderLayerGetPassImBuf(rl, dest_pass, re->viewname);
+  float *dest = (dest_ibuf) ? dest_ibuf->float_data_for_write() : nullptr;
   if (!dest) {
     if (G.debug & G_DEBUG_FREESTYLE) {
       cout << "No destination result image to composite to" << endl;
@@ -530,17 +551,19 @@ void FRS_composite_result(Render *re, ViewLayer *view_layer, Render *freestyle_r
   }
 #endif
 
-  rectx = re->rectx;
-  recty = re->recty;
-  for (y = 0; y < recty; y++) {
-    for (x = 0; x < rectx; x++) {
-      pixSrc = src + 4 * (rectx * y + x);
+  const int rectx = re->rectx;
+  const int recty = re->recty;
+  for (int y = 0; y < recty; y++) {
+    for (int x = 0; x < rectx; x++) {
+      const float *pixSrc = src + 4 * (rectx * y + x);
       if (pixSrc[3] > 0.0) {
-        pixDest = dest + 4 * (rectx * y + x);
+        float *pixDest = dest + 4 * (rectx * y + x);
         blend_color_mix_float(pixDest, pixDest, pixSrc);
       }
     }
   }
+
+  IMB_partial_update_mark_full(dest_ibuf);
 }
 
 static int displayed_layer_count(ViewLayer *view_layer)
@@ -549,15 +572,15 @@ static int displayed_layer_count(ViewLayer *view_layer)
 
   switch (view_layer->freestyle_config.mode) {
     case FREESTYLE_CONTROL_SCRIPT_MODE:
-      LISTBASE_FOREACH (FreestyleModuleConfig *, module, &view_layer->freestyle_config.modules) {
-        if (module->script && module->is_displayed) {
+      for (FreestyleModuleConfig &module : view_layer->freestyle_config.modules) {
+        if (module.script && module.is_displayed) {
           count++;
         }
       }
       break;
     case FREESTYLE_CONTROL_EDITOR_MODE:
-      LISTBASE_FOREACH (FreestyleLineSet *, lineset, &view_layer->freestyle_config.linesets) {
-        if (lineset->flags & FREESTYLE_LINESET_ENABLED) {
+      for (FreestyleLineSet &lineset : view_layer->freestyle_config.linesets) {
+        if (lineset.flags & FREESTYLE_LINESET_ENABLED) {
           count++;
         }
       }
@@ -758,3 +781,5 @@ Material *FRS_create_stroke_material(Main *bmain, FreestyleLineStyle *linestyle)
   ma->id.us = 0;
   return ma;
 }
+
+}  // namespace blender

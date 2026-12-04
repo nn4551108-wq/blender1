@@ -57,6 +57,9 @@ struct Light : public LightData, NonCopyable {
   ShadowDirectional *directional = nullptr;
   ShadowPunctual *punctual = nullptr;
 
+  /** Used by shadow sync. */
+  uint2 shadow_set_membership = uint2(0);
+
   Light()
   {
     /* Avoid valgrind warning. */
@@ -72,6 +75,7 @@ struct Light : public LightData, NonCopyable {
     this->used = other.used;
     this->directional = other.directional;
     this->punctual = other.punctual;
+    this->shadow_set_membership = other.shadow_set_membership;
     other.directional = nullptr;
     other.punctual = nullptr;
   }
@@ -86,8 +90,9 @@ struct Light : public LightData, NonCopyable {
   void sync(ShadowModule &shadows,
             float4x4 object_to_world,
             char visibility_flag,
-            const ::Light *la,
-            const LightLinking *light_linking,
+            const blender::Light *la,
+            uint64_t light_set_membership,
+            uint64_t shadow_set_membership,
             float threshold);
 
   void shadow_ensure(ShadowModule &shadows);
@@ -96,10 +101,10 @@ struct Light : public LightData, NonCopyable {
   void debug_draw();
 
  private:
-  float shadow_lod_min_get(const ::Light *la);
-  float shadow_shape_size_get(const ::Light *la);
-  float attenuation_radius_get(const ::Light *la, float light_threshold, float light_power);
-  void shape_parameters_set(const ::Light *la,
+  float shadow_lod_min_get(const blender::Light *la);
+  float shadow_shape_size_get(const blender::Light *la);
+  float attenuation_radius_get(const blender::Light *la, float light_threshold, float light_power);
+  void shape_parameters_set(const blender::Light *la,
                             const float3 &scale,
                             const float3 &z_axis,
                             float threshold,
@@ -133,7 +138,7 @@ class LightModule {
   /**
    * In order to treat the world sun lights the same way as regular lights,
    * an #ObjectKey needs to be associated to each of them.
-   * */
+   */
   ObjectKey world_sunlight_key_[WORLD_SUN_MAX] = {ObjectKey(WORLD_SUN_DIFFUSE),
                                                   ObjectKey(WORLD_SUN_GLOSSY)};
   /** Flat array sent to GPU, populated from light_map_. Source buffer for light culling. */
@@ -175,6 +180,8 @@ class LightModule {
 
   /** Update light on the GPU after culling. Ran for each sample. */
   PassSimple update_ps_ = {"LightUpdate"};
+  /** Draw camera-visible light shapes. */
+  PassSimple shape_display_ps_ = {"Light.ShapeDisplay"};
 
   /** Debug Culling visualization. */
   PassSimple debug_draw_ps_ = {"LightCulling.Debug"};
@@ -184,7 +191,7 @@ class LightModule {
   ~LightModule();
 
   void begin_sync();
-  void sync_light(const Object *ob, ObjectHandle &handle);
+  void sync_light(const ObjectRef &ob_ref);
   void end_sync();
 
   /**
@@ -192,6 +199,7 @@ class LightModule {
    */
   void set_view(View &view, const int2 extent);
 
+  void shape_display_draw(View &view, gpu::FrameBuffer *view_fb);
   void debug_draw(View &view, gpu::FrameBuffer *view_fb);
 
   template<typename PassType> void bind_resources(PassType &pass)
@@ -205,6 +213,7 @@ class LightModule {
  private:
   void culling_pass_sync();
   void update_pass_sync();
+  void shape_display_pass_sync();
   void debug_pass_sync();
 
   void add_world_sun_light(const ObjectKey &key, bool use_diffuse, bool use_glossy);

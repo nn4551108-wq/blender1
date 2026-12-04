@@ -15,11 +15,11 @@
 #include "DNA_userdef_types.h"
 #include "DNA_windowmanager_types.h"
 
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "RNA_access.hh"
 
@@ -31,6 +31,8 @@
 
 #include "RNA_enum_types.hh"
 
+namespace blender {
+
 /* -------------------------------------------------------------------- */
 /** \name Event Printing
  * \{ */
@@ -40,23 +42,22 @@ struct FlagIdentifierPair {
   uint flag;
 };
 
-static void event_ids_from_flag(char *str,
-                                const int str_maxncpy,
+static void event_ids_from_flag(MutableCStr str,
                                 const FlagIdentifierPair *flag_data,
                                 const int flag_data_len,
                                 const uint flag)
 {
   int ofs = 0;
-  ofs += BLI_strncpy_rlen(str + ofs, "{", str_maxncpy - ofs);
+  ofs += STRNCPY_UTF8_RLEN(str.drop_front(ofs), "{");
   for (int i = 0; i < flag_data_len; i++) {
     if (flag & flag_data[i].flag) {
       if (ofs != 1) {
-        ofs += BLI_strncpy_rlen(str + ofs, "|", str_maxncpy - ofs);
+        ofs += STRNCPY_UTF8_RLEN(str.drop_front(ofs), "|");
       }
-      ofs += BLI_strncpy_rlen(str + ofs, flag_data[i].id, str_maxncpy - ofs);
+      ofs += STRNCPY_UTF8_RLEN(str.drop_front(ofs), flag_data[i].id);
     }
   }
-  ofs += BLI_strncpy_rlen(str + ofs, "}", str_maxncpy - ofs);
+  ofs += STRNCPY_UTF8_RLEN(str.drop_front(ofs), "}");
   UNUSED_VARS(ofs); /* Quiet warning. */
 }
 
@@ -94,8 +95,7 @@ void WM_event_print(const wmEvent *event)
           {"HYPER", KM_HYPER},
 
       };
-      event_ids_from_flag(
-          modifier_id, sizeof(modifier_id), flag_data, ARRAY_SIZE(flag_data), event->modifier);
+      event_ids_from_flag(modifier_id, flag_data, ARRAY_SIZE(flag_data), event->modifier);
     }
 
     char flag_id[128];
@@ -106,7 +106,7 @@ void WM_event_print(const wmEvent *event)
           {"IS_CONSECUTIVE", WM_EVENT_IS_CONSECUTIVE},
           {"FORCE_DRAG_THRESHOLD", WM_EVENT_FORCE_DRAG_THRESHOLD},
       };
-      event_ids_from_flag(flag_id, sizeof(flag_id), flag_data, ARRAY_SIZE(flag_data), event->flag);
+      event_ids_from_flag(flag_id, flag_data, ARRAY_SIZE(flag_data), event->flag);
     }
 
     printf(
@@ -129,7 +129,7 @@ void WM_event_print(const wmEvent *event)
         event->xy[1],
         BLI_str_utf8_size_or_error(event->utf8_buf),
         event->utf8_buf,
-        (const void *)event);
+        static_cast<const void *>(event));
 
 #ifdef WITH_INPUT_NDOF
     if (ISNDOF(event->type)) {
@@ -508,8 +508,7 @@ int WM_userdef_event_type_from_keymap_type(int kmitype)
 
 #ifdef WITH_INPUT_NDOF
 
-static blender::float3 event_ndof_translation_get_with_sign(const wmNDOFMotionData &ndof,
-                                                            const float sign)
+static float3 event_ndof_translation_get_with_sign(const wmNDOFMotionData &ndof, const float sign)
 {
   int ndof_flag = U.ndof_flag;
   int x = 0, y = 1, z = 2;
@@ -525,8 +524,7 @@ static blender::float3 event_ndof_translation_get_with_sign(const wmNDOFMotionDa
   };
 }
 
-static blender::float3 event_ndof_rotation_get_with_sign(const wmNDOFMotionData &ndof,
-                                                         const float sign)
+static float3 event_ndof_rotation_get_with_sign(const wmNDOFMotionData &ndof, const float sign)
 {
   int ndof_flag = U.ndof_flag;
   int x = 0, y = 1, z = 2;
@@ -542,24 +540,24 @@ static blender::float3 event_ndof_rotation_get_with_sign(const wmNDOFMotionData 
   };
 }
 
-blender::float3 WM_event_ndof_translation_get_for_navigation(const wmNDOFMotionData &ndof)
+float3 WM_event_ndof_translation_get_for_navigation(const wmNDOFMotionData &ndof)
 {
   const float sign = (U.ndof_navigation_mode == NDOF_NAVIGATION_MODE_OBJECT) ? -1.0f : 1.0f;
   return event_ndof_translation_get_with_sign(ndof, sign);
 }
 
-blender::float3 WM_event_ndof_rotation_get_for_navigation(const wmNDOFMotionData &ndof)
+float3 WM_event_ndof_rotation_get_for_navigation(const wmNDOFMotionData &ndof)
 {
   const float sign = (U.ndof_navigation_mode == NDOF_NAVIGATION_MODE_OBJECT) ? -1.0f : 1.0f;
   return event_ndof_rotation_get_with_sign(ndof, sign);
 }
 
-blender::float3 WM_event_ndof_translation_get(const wmNDOFMotionData &ndof)
+float3 WM_event_ndof_translation_get(const wmNDOFMotionData &ndof)
 {
   return event_ndof_translation_get_with_sign(ndof, 1.0f);
 }
 
-blender::float3 WM_event_ndof_rotation_get(const wmNDOFMotionData &ndof)
+float3 WM_event_ndof_rotation_get(const wmNDOFMotionData &ndof)
 {
   return event_ndof_rotation_get_with_sign(ndof, 1.0f);
 }
@@ -567,13 +565,13 @@ blender::float3 WM_event_ndof_rotation_get(const wmNDOFMotionData &ndof)
 float WM_event_ndof_rotation_get_axis_angle_for_navigation(const wmNDOFMotionData &ndof,
                                                            float axis[3])
 {
-  const blender::float3 rvec = WM_event_ndof_rotation_get_for_navigation(ndof);
+  const float3 rvec = WM_event_ndof_rotation_get_for_navigation(ndof);
   return normalize_v3_v3(axis, rvec);
 }
 
 float WM_event_ndof_rotation_get_axis_angle(const wmNDOFMotionData &ndof, float axis[3])
 {
-  const blender::float3 rvec = WM_event_ndof_rotation_get(ndof);
+  const float3 rvec = WM_event_ndof_rotation_get(ndof);
   return normalize_v3_v3(axis, rvec);
 }
 
@@ -694,3 +692,5 @@ bool WM_event_is_ime_switch(const wmEvent *event)
 #endif
 
 /** \} */
+
+}  // namespace blender

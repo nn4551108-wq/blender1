@@ -2,8 +2,12 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup editor/io
+ */
+
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BLT_translation.hh"
 
@@ -26,6 +30,8 @@
 #include "io_drop_import_file.hh"
 #include "io_utils.hh"
 
+namespace blender {
+
 static CLG_LogRef LOG = {"io.drop_import_file"};
 
 /**
@@ -33,10 +39,9 @@ static CLG_LogRef LOG = {"io.drop_import_file"};
  * `poll_drop` returns #true. Unlike `bke::file_handlers_poll_file_drop`, it ensures that file
  * handlers have a valid import operator.
  */
-static blender::Vector<blender::bke::FileHandlerType *> drop_import_file_poll_file_handlers(
-    const bContext *C, const blender::Span<std::string> paths, const bool quiet = true)
+static Vector<bke::FileHandlerType *> drop_import_file_poll_file_handlers(
+    const bContext *C, const Span<std::string> paths, const bool quiet = true)
 {
-  using namespace blender;
   auto file_handlers = bke::file_handlers_poll_file_drop(C, paths);
   file_handlers.remove_if([quiet](const bke::FileHandlerType *file_handler) {
     return WM_operatortype_find(file_handler->import_operator, quiet) == nullptr;
@@ -47,10 +52,9 @@ static blender::Vector<blender::bke::FileHandlerType *> drop_import_file_poll_fi
 /**
  * Sets in the RNA pointer all file paths supported by the file handler.
  */
-static void file_handler_import_operator_write_ptr(
-    const blender::bke::FileHandlerType *file_handler,
-    PointerRNA &props,
-    const blender::Span<std::string> paths)
+static void file_handler_import_operator_write_ptr(const bke::FileHandlerType *file_handler,
+                                                   PointerRNA &props,
+                                                   const Span<std::string> paths)
 {
 
   const auto supported_paths = file_handler->filter_supported_paths(paths);
@@ -62,13 +66,13 @@ static void file_handler_import_operator_write_ptr(
 
   PropertyRNA *directory_prop = RNA_struct_find_property_check(props, "directory", PROP_STRING);
   char dir[FILE_MAX];
-  BLI_path_split_dir_part(paths[0].c_str(), dir, sizeof(dir));
+  BLI_path_split_dir_part(paths[0].c_str(), dir);
   if (directory_prop) {
     RNA_property_string_set(&props, directory_prop, dir);
   }
 
   PropertyRNA *files_prop = RNA_struct_find_collection_property_check(
-      props, "files", &RNA_OperatorFileListElement);
+      props, "files", RNA_OperatorFileListElement);
   if (files_prop) {
     RNA_property_collection_clear(&props, files_prop);
     for (const auto &index : supported_paths) {
@@ -108,7 +112,7 @@ static void file_handler_import_operator_write_ptr(
 
 static wmOperatorStatus wm_drop_import_file_exec(bContext *C, wmOperator *op)
 {
-  const auto paths = blender::ed::io::paths_from_operator_properties(op->ptr);
+  const auto paths = ed::io::paths_from_operator_properties(op->ptr);
   if (paths.is_empty()) {
     return OPERATOR_CANCELLED;
   }
@@ -122,8 +126,7 @@ static wmOperatorStatus wm_drop_import_file_exec(bContext *C, wmOperator *op)
   PointerRNA file_props = WM_operator_properties_create_ptr(ot);
   file_handler_import_operator_write_ptr(file_handlers[0], file_props, paths);
 
-  WM_operator_name_call_ptr(
-      C, ot, blender::wm::OpCallContext::InvokeDefault, &file_props, nullptr);
+  WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &file_props, nullptr);
   WM_operator_properties_free(&file_props);
   return OPERATOR_FINISHED;
 }
@@ -132,7 +135,7 @@ static wmOperatorStatus wm_drop_import_file_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent * /*event*/)
 {
-  const auto paths = blender::ed::io::paths_from_operator_properties(op->ptr);
+  const auto paths = ed::io::paths_from_operator_properties(op->ptr);
   if (paths.is_empty()) {
     return OPERATOR_CANCELLED;
   }
@@ -146,16 +149,16 @@ static wmOperatorStatus wm_drop_import_file_invoke(bContext *C,
    * Create a menu with all file handler import operators that can support any files in paths and
    * let user decide which to use.
    */
-  blender::ui::PopupMenu *pup = blender::ui::popup_menu_begin(C, "", ICON_NONE);
-  blender::ui::Layout &layout = *popup_menu_layout(pup);
-  layout.operator_context_set(blender::wm::OpCallContext::InvokeDefault);
+  ui::PopupMenu *pup = ui::popup_menu_begin(C, "", ICON_NONE);
+  ui::Layout &layout = *popup_menu_layout(pup);
+  layout.operator_context_set(wm::OpCallContext::InvokeDefault);
 
   for (auto *file_handler : file_handlers) {
     wmOperatorType *ot = WM_operatortype_find(file_handler->import_operator, false);
     PointerRNA file_props = layout.op(ot,
                                       CTX_TIP_(ot->translation_context, ot->name),
                                       ICON_NONE,
-                                      blender::wm::OpCallContext::InvokeDefault,
+                                      wm::OpCallContext::InvokeDefault,
                                       UI_ITEM_NONE);
     file_handler_import_operator_write_ptr(file_handler, file_props, paths);
   }
@@ -179,13 +182,13 @@ void WM_OT_drop_import_file(wmOperatorType *ot)
       ot->srna, "directory", nullptr, FILE_MAX, "Directory", "Directory of the file");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
-  prop = RNA_def_collection_runtime(ot->srna, "files", &RNA_OperatorFileListElement, "Files", "");
+  prop = RNA_def_collection_runtime(ot->srna, "files", RNA_OperatorFileListElement, "Files", "");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
 
 static void drop_import_file_copy(bContext * /*C*/, wmDrag *drag, wmDropBox *drop)
 {
-  blender::ed::io::paths_to_operator_properties(drop->ptr, WM_drag_get_paths(drag));
+  ed::io::paths_to_operator_properties(drop->ptr, WM_drag_get_paths(drag));
 }
 
 static bool drop_import_file_poll(bContext *C, wmDrag *drag, const wmEvent * /*event*/)
@@ -214,7 +217,7 @@ static std::string drop_import_file_tooltip(bContext *C,
 
 void ED_dropbox_drop_import_file()
 {
-  ListBase *lb = WM_dropboxmap_find("Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  ListBaseT<wmDropBox> *lb = WM_dropboxmap_find("Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
   WM_dropbox_add(lb,
                  "WM_OT_drop_import_file",
                  drop_import_file_poll,
@@ -222,3 +225,5 @@ void ED_dropbox_drop_import_file()
                  nullptr,
                  drop_import_file_tooltip);
 }
+
+}  // namespace blender

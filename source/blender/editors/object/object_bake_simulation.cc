@@ -2,12 +2,17 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup edobj
+ */
+
+#include <fmt/format.h>
 #include <sstream>
 
 #include "BLI_fileops.hh"
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_vector.hh"
 
 #include "BLT_translation.hh"
@@ -33,6 +38,7 @@
 #include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_packedFile.hh"
+#include "BKE_path_templates.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 
@@ -48,13 +54,15 @@
 #include "UI_interface.hh"
 #include "UI_interface_layout.hh"
 
-namespace bake = blender::bke::bake;
+namespace blender {
 
-namespace blender::ed::object::bake_simulation {
+namespace bake = bke::bake;
+
+namespace ed::object::bake_simulation {
 
 static bool simulate_to_frame_poll(bContext *C)
 {
-  if (!ED_operator_object_active(C)) {
+  if (!ED_operator_object_active_editable(C)) {
     return false;
   }
   return true;
@@ -82,11 +90,11 @@ static void simulate_to_frame_startjob(void *customdata, wmJobWorkerStatus *work
     if (!BKE_id_is_editable(job.bmain, &object->id)) {
       continue;
     }
-    LISTBASE_FOREACH (ModifierData *, md, &object->modifiers) {
-      if (md->type != eModifierType_Nodes) {
+    for (ModifierData &md : object->modifiers) {
+      if (md.type != eModifierType_Nodes) {
         continue;
       }
-      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
+      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
       if (!nmd->runtime->cache) {
         continue;
       }
@@ -189,7 +197,8 @@ static wmOperatorStatus simulate_to_frame_modal(bContext *C,
                                                 wmOperator * /*op*/,
                                                 const wmEvent * /*event*/)
 {
-  if (!WM_jobs_test(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_CALCULATE_SIMULATION_NODES))
+  if (!WM_jobs_has_running(
+          CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_CALCULATE_SIMULATION_NODES))
   {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
@@ -198,7 +207,7 @@ static wmOperatorStatus simulate_to_frame_modal(bContext *C,
 
 static bool bake_simulation_poll(bContext *C)
 {
-  if (!ED_operator_object_active(C)) {
+  if (!ED_operator_object_active_editable(C)) {
     return false;
   }
   Object *ob = context_active_object(C);
@@ -231,6 +240,8 @@ struct BakeGeometryNodesJob {
   Vector<NodeBakeRequest> bake_requests;
   wmOperator *op;
   std::string error_message;
+  /** Unlike #error_message, this keeps the frames that have been written already. */
+  std::string write_error_message;
 };
 
 static void try_delete_bake(
@@ -252,6 +263,55 @@ static void clear_requested_bakes_in_modifier_cache(BakeGeometryNodesJob &job)
 {
   for (NodeBakeRequest &request : job.bake_requests) {
     request.nmd->runtime->cache->requested_bakes.clear();
+  }
+}
+
+/**
+ * The existence of a meta data file means that a frame has been baked. Therefore it is written
+ * with a temporary name first, so that it can only be found once it is complete.
+ */
+[[nodiscard]] static bool write_meta_file(const StringRefNull meta_path, const StringRef meta_data)
+{
+  const std::string temp_path = meta_path + ".tmp";
+  fstream meta_file{temp_path, std::ios::out};
+  meta_file.write(meta_data.data(), meta_data.size());
+  meta_file.close();
+  if (meta_file.fail() || BLI_rename_overwrite(temp_path.c_str(), meta_path.c_str()) != 0) {
+    BLI_delete(temp_path.c_str(), false, false);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Remember where the last frame has been written to, so that it can be loaded again lazily. Frames
+ * before #up_to_frame_exclusive that are on disk are freed.
+ */
+static void free_frames_written_to_disk(bake::ModifierCache &modifier_cache,
+                                        bake::NodeBakeCache &bake_cache,
+                                        const bake::BakePath &path,
+                                        std::string meta_path,
+                                        const SubFrame up_to_frame_exclusive)
+{
+  /* Free the values outside of the lock because freeing volume grids is multi-threaded. */
+  Vector<bake::BakeValues> values_to_free;
+  {
+    std::lock_guard lock{modifier_cache.mutex};
+    bake::FrameCache &last_frame = *bake_cache.frames.last();
+    if (!last_frame.values.is_empty()) {
+      last_frame.meta_data_source = std::move(meta_path);
+    }
+    if (!bake_cache.blob_sharing) {
+      bake_cache.blobs_dir = path.blobs_dir;
+      bake_cache.blob_sharing = std::make_unique<bake::BlobReadSharing>();
+    }
+    for (std::unique_ptr<bake::FrameCache> &frame_cache : bake_cache.frames) {
+      if (frame_cache->frame < up_to_frame_exclusive && frame_cache->meta_data_source &&
+          !frame_cache->values.is_empty())
+      {
+        values_to_free.append(std::exchange(frame_cache->values, {}));
+      }
+    }
   }
 }
 
@@ -314,7 +374,7 @@ static void bake_geometry_nodes_startjob(void *customdata, wmJobWorkerStatus *wo
     for (NodeBakeRequest &request : job.bake_requests) {
       NodesModifierData &nmd = *request.nmd;
       bake::ModifierCache &modifier_cache = *nmd.runtime->cache;
-      const bake::NodeBakeCache *bake_cache = modifier_cache.get_node_bake_cache(request.bake_id);
+      bake::NodeBakeCache *bake_cache = modifier_cache.get_node_bake_cache(request.bake_id);
       if (bake_cache == nullptr) {
         continue;
       }
@@ -330,23 +390,41 @@ static void bake_geometry_nodes_startjob(void *customdata, wmJobWorkerStatus *wo
 
       if (request.path.has_value()) {
         char meta_path[FILE_MAX];
-        BLI_path_join(meta_path,
-                      sizeof(meta_path),
-                      request.path->meta_dir.c_str(),
-                      (frame_file_name + ".json").c_str());
+        BLI_path_join(
+            meta_path, request.path->meta_dir.c_str(), (frame_file_name + ".json").c_str());
         BLI_file_ensure_parent_dir_exists(meta_path);
         bake::DiskBlobWriter blob_writer{request.path->blobs_dir, frame_file_name};
-        fstream meta_file{meta_path, std::ios::out};
-        bake::serialize_bake(frame_cache.state, blob_writer, *request.blob_sharing, meta_file);
+        std::ostringstream meta_stream;
+        bake::serialize_bake(frame_cache.values, blob_writer, *request.blob_sharing, meta_stream);
+        const std::string meta_data = meta_stream.str();
+        if (!blob_writer.finish() || !write_meta_file(meta_path, meta_data)) {
+          blob_writer.remove_files();
+          /* The cache should only contain frames that are on disk. Free the frame outside of the
+           * lock because freeing volume grids is multi-threaded. */
+          std::unique_ptr<bake::FrameCache> unwritten_frame;
+          {
+            std::lock_guard lock{modifier_cache.mutex};
+            unwritten_frame = bake_cache->frames.pop_last();
+          }
+          if (job.write_error_message.empty()) {
+            job.write_error_message = fmt::format(
+                fmt::runtime(TIP_("Stopped baking because frame {} could not be written to {}")),
+                frame.frame(),
+                request.path->bake_dir.value_or(request.path->meta_dir));
+          }
+          continue;
+        }
         written_size += blob_writer.written_size();
-        written_size += meta_file.tellp();
+        written_size += meta_data.size();
+        /* Keep the current frame in memory, it is the input of the next simulation step. */
+        free_frames_written_to_disk(modifier_cache, *bake_cache, *request.path, meta_path, frame);
       }
       else {
         PackedBake &packed_data = packed_data_by_bake.lookup_or_add_default(&request);
 
         bake::MemoryBlobWriter blob_writer{frame_file_name};
         std::ostringstream meta_file{std::ios::binary};
-        bake::serialize_bake(frame_cache.state, blob_writer, *request.blob_sharing, meta_file);
+        bake::serialize_bake(frame_cache.values, blob_writer, *request.blob_sharing, meta_file);
 
         packed_data.meta_files.append({frame_file_name + ".json", meta_file.str()});
         const Map<std::string, bake::MemoryBlobWriter::OutputStream> &blob_stream_by_name =
@@ -365,6 +443,10 @@ static void bake_geometry_nodes_startjob(void *customdata, wmJobWorkerStatus *wo
         written_size += blob_writer.written_size();
         written_size += meta_file.tellp();
       }
+    }
+
+    if (!job.write_error_message.empty()) {
+      break;
     }
 
     worker_status->progress += progress_per_frame;
@@ -386,32 +468,32 @@ static void bake_geometry_nodes_startjob(void *customdata, wmJobWorkerStatus *wo
       continue;
     }
 
-    NodesModifierPackedBake *packed_bake = MEM_callocN<NodesModifierPackedBake>(__func__);
+    NodesModifierPackedBake *packed_bake = MEM_new<NodesModifierPackedBake>(__func__);
 
     packed_bake->meta_files_num = packed_data->meta_files.size();
     packed_bake->blob_files_num = packed_data->blob_files.size();
 
-    packed_bake->meta_files = MEM_calloc_arrayN<NodesModifierBakeFile>(packed_bake->meta_files_num,
-                                                                       __func__);
-    packed_bake->blob_files = MEM_calloc_arrayN<NodesModifierBakeFile>(packed_bake->blob_files_num,
-                                                                       __func__);
+    packed_bake->meta_files = MEM_new_array<NodesModifierBakeFile>(packed_bake->meta_files_num,
+                                                                   __func__);
+    packed_bake->blob_files = MEM_new_array<NodesModifierBakeFile>(packed_bake->blob_files_num,
+                                                                   __func__);
 
-    auto transfer_to_bake =
-        [&](NodesModifierBakeFile *bake_files, MemoryBakeFile *memory_bake_files, const int num) {
-          for (const int i : IndexRange(num)) {
-            NodesModifierBakeFile &bake_file = bake_files[i];
-            MemoryBakeFile &memory = memory_bake_files[i];
-            bake_file.name = BLI_strdup_null(memory.name.c_str());
-            const int64_t data_size = memory.data.size();
-            if (data_size == 0) {
-              continue;
-            }
-            const auto *sharing_info = new blender::ImplicitSharedValue<std::string>(
-                std::move(memory.data));
-            const void *data = sharing_info->data.data();
-            bake_file.packed_file = BKE_packedfile_new_from_memory(data, data_size, sharing_info);
-          }
-        };
+    auto transfer_to_bake = [&](NodesModifierBakeFile *bake_files,
+                                MemoryBakeFile *memory_bake_files,
+                                const int num) {
+      for (const int i : IndexRange(num)) {
+        NodesModifierBakeFile &bake_file = bake_files[i];
+        MemoryBakeFile &memory = memory_bake_files[i];
+        bake_file.name = BLI_strdup_null(memory.name.c_str());
+        const int64_t data_size = memory.data.size();
+        if (data_size == 0) {
+          continue;
+        }
+        const auto *sharing_info = new ImplicitSharedValue<std::string>(std::move(memory.data));
+        const void *data = sharing_info->data.data();
+        bake_file.packed_file = BKE_packedfile_new_from_memory(data, data_size, sharing_info);
+      }
+    };
 
     transfer_to_bake(
         packed_bake->meta_files, packed_data->meta_files.data(), packed_bake->meta_files_num);
@@ -462,6 +544,9 @@ static void bake_geometry_nodes_endjob(void *customdata)
       try_delete_bake(job.bmain, *request.object, *request.nmd, request.bake_id, job.op->reports);
     }
     BKE_report(job.op->reports, RPT_ERROR, job.error_message.c_str());
+  }
+  if (!job.write_error_message.empty()) {
+    BKE_report(job.op->reports, RPT_ERROR, job.write_error_message.c_str());
   }
 }
 
@@ -621,15 +706,15 @@ static Vector<NodeBakeRequest> collect_simulations_to_bake(Main &bmain,
     if (!BKE_id_is_editable(&bmain, &object->id)) {
       continue;
     }
-    LISTBASE_FOREACH (ModifierData *, md, &object->modifiers) {
-      if (md->type != eModifierType_Nodes) {
+    for (ModifierData &md : object->modifiers) {
+      if (md.type != eModifierType_Nodes) {
         continue;
       }
-      if (!BKE_modifier_is_enabled(&scene, md, eModifierMode_Realtime)) {
+      if (!BKE_modifier_is_enabled(&scene, &md, eModifierMode_Realtime)) {
         continue;
       }
-      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
-      if (!nmd->node_group) {
+      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
+      if (!nmd->node_group || ID_MISSING(nmd->node_group)) {
         continue;
       }
       if (!nmd->runtime->cache) {
@@ -720,9 +805,9 @@ struct PathStringEquality {
 static bool bake_directory_has_data(const StringRefNull absolute_bake_dir)
 {
   char meta_dir[FILE_MAX];
-  BLI_path_join(meta_dir, sizeof(meta_dir), absolute_bake_dir.c_str(), "meta");
+  BLI_path_join(meta_dir, absolute_bake_dir.c_str(), "meta");
   char blobs_dir[FILE_MAX];
-  BLI_path_join(blobs_dir, sizeof(blobs_dir), absolute_bake_dir.c_str(), "blobs");
+  BLI_path_join(blobs_dir, absolute_bake_dir.c_str(), "blobs");
 
   if (!BLI_is_dir(meta_dir) || !BLI_is_dir(blobs_dir)) {
     return false;
@@ -766,7 +851,8 @@ static void initialize_modifier_bake_directory_if_necessary(bContext *C,
               nmd.modifier.name);
 
   nmd.bake_directory = BLI_strdup(
-      bake::get_default_modifier_bake_directory(*bmain, object, nmd).c_str());
+      BKE_path_template_escape(bake::get_default_modifier_bake_directory(*bmain, object, nmd))
+          .c_str());
 }
 
 static void bake_simulation_validate_paths(bContext *C,
@@ -780,11 +866,11 @@ static void bake_simulation_validate_paths(bContext *C,
       continue;
     }
 
-    LISTBASE_FOREACH (ModifierData *, md, &object->modifiers) {
-      if (md->type != eModifierType_Nodes) {
+    for (ModifierData &md : object->modifiers) {
+      if (md.type != eModifierType_Nodes) {
         continue;
       }
-      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
+      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
       initialize_modifier_bake_directory_if_necessary(C, *object, *nmd, op);
     }
   }
@@ -804,22 +890,41 @@ static PathUsersMap bake_simulation_get_path_users(bContext *C, const Span<Objec
 
   PathUsersMap path_users;
   for (const Object *object : objects) {
-    const char *base_path = ID_BLEND_PATH(bmain, &object->id);
-
-    LISTBASE_FOREACH (const ModifierData *, md, &object->modifiers) {
-      if (md->type != eModifierType_Nodes) {
+    for (const ModifierData &md : object->modifiers) {
+      if (md.type != eModifierType_Nodes) {
         continue;
       }
-      const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(md);
-      if (StringRef(nmd->bake_directory).is_empty()) {
+      const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(&md);
+
+      /* If bakes have a custom directory, report that instead of the modifier data directory. */
+      bool all_bakes_have_custom_dir = true;
+      for (NodesModifierBake &bake : MutableSpan{nmd->bakes, nmd->bakes_num}) {
+        auto bake_path = bke::bake::get_node_bake_path(*bmain, *object, *nmd, bake.id);
+        if (!bake_path || !bake_path.value().bake_dir ||
+            bake_path.value().bake_dir.value().empty())
+        {
+          all_bakes_have_custom_dir = false;
+          continue;
+        }
+        path_users.add_or_modify(
+            bake_path.value().bake_dir.value(),
+            [](int *value) { *value = 1; },
+            [](int *value) { ++(*value); });
+      }
+
+      /* If all bakes have a custom directory, we're done. */
+      if (all_bakes_have_custom_dir) {
         continue;
       }
 
-      char absolute_bake_dir[FILE_MAX];
-      STRNCPY(absolute_bake_dir, nmd->bake_directory);
-      BLI_path_abs(absolute_bake_dir, base_path);
+      const std::optional<std::string> modifier_bake_dir = bake::get_modifier_bake_path(
+          *bmain, *object, *nmd);
+      if (!modifier_bake_dir) {
+        continue;
+      }
+
       path_users.add_or_modify(
-          absolute_bake_dir, [](int *value) { *value = 1; }, [](int *value) { ++(*value); });
+          *modifier_bake_dir, [](int *value) { *value = 1; }, [](int *value) { ++(*value); });
     }
   }
 
@@ -887,7 +992,8 @@ static wmOperatorStatus bake_simulation_modal(bContext *C,
                                               wmOperator * /*op*/,
                                               const wmEvent * /*event*/)
 {
-  if (!WM_jobs_test(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_BAKE_GEOMETRY_NODES)) {
+  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_BAKE_GEOMETRY_NODES))
+  {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
   return OPERATOR_PASS_THROUGH;
@@ -915,9 +1021,9 @@ static wmOperatorStatus delete_baked_simulation_exec(bContext *C, wmOperator *op
   }
 
   for (Object *object : objects) {
-    LISTBASE_FOREACH (ModifierData *, md, &object->modifiers) {
-      if (md->type == eModifierType_Nodes) {
-        NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
+    for (ModifierData &md : object->modifiers) {
+      if (md.type == eModifierType_Nodes) {
+        NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
         for (const NodesModifierBake &bake : Span(nmd->bakes, nmd->bakes_num)) {
           try_delete_bake(bmain, *object, *nmd, bake.id, op->reports);
         }
@@ -947,7 +1053,7 @@ static Vector<NodeBakeRequest> bake_single_node_gather_bake_request(bContext *C,
     return {};
   }
   NodesModifierData &nmd = *reinterpret_cast<NodesModifierData *>(md);
-  if (nmd.node_group == nullptr) {
+  if (!nmd.node_group || ID_MISSING(nmd.node_group)) {
     return {};
   }
   if (!BKE_modifier_is_enabled(scene, md, eModifierMode_Realtime)) {
@@ -991,7 +1097,7 @@ static Vector<NodeBakeRequest> bake_single_node_gather_bake_request(bContext *C,
     request.frame_start = current_frame;
     request.frame_end = current_frame;
     /* Delete old bake because otherwise this wouldn't be a still frame bake. This is not done for
-     * other bakes to avoid loosing data when starting a bake. */
+     * other bakes to avoid losing data when starting a bake. */
     try_delete_bake(bmain, *object, nmd, bake_id, op->reports);
   }
   else {
@@ -1036,7 +1142,8 @@ static wmOperatorStatus bake_single_node_modal(bContext *C,
                                                wmOperator * /*op*/,
                                                const wmEvent * /*event*/)
 {
-  if (!WM_jobs_test(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_BAKE_GEOMETRY_NODES)) {
+  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_BAKE_GEOMETRY_NODES))
+  {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
   return OPERATOR_PASS_THROUGH;
@@ -1138,7 +1245,7 @@ static wmOperatorStatus unpack_single_bake_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const ePF_FileStatus method = ePF_FileStatus(RNA_enum_get(op->ptr, "method"));
+  const ePF_FileStatus method = RNA_enum_get<ePF_FileStatus>(op->ptr, "method");
 
   bake::UnpackGeometryNodesBakeResult result = bake::unpack_geometry_nodes_bake(
       *bmain, op->reports, *object, nmd, *bake, method);
@@ -1190,7 +1297,7 @@ void OBJECT_OT_simulation_nodes_cache_delete(wmOperatorType *ot)
   ot->idname = __func__;
 
   ot->exec = delete_baked_simulation_exec;
-  ot->poll = ED_operator_object_active;
+  ot->poll = ED_operator_object_active_editable;
 
   RNA_def_boolean(ot->srna, "selected", false, "Selected", "Delete cache on all selected objects");
 }
@@ -1218,6 +1325,7 @@ void OBJECT_OT_geometry_node_bake_single(wmOperatorType *ot)
   ot->invoke = bake_single_node_invoke;
   ot->exec = bake_single_node_exec;
   ot->modal = bake_single_node_modal;
+  ot->poll = ED_operator_object_active_editable;
 
   single_bake_operator_props(ot);
 }
@@ -1229,6 +1337,7 @@ void OBJECT_OT_geometry_node_bake_delete_single(wmOperatorType *ot)
   ot->idname = "OBJECT_OT_geometry_node_bake_delete_single";
 
   ot->exec = delete_single_bake_exec;
+  ot->poll = ED_operator_object_active_editable;
 
   single_bake_operator_props(ot);
 }
@@ -1240,6 +1349,7 @@ void OBJECT_OT_geometry_node_bake_pack_single(wmOperatorType *ot)
   ot->idname = "OBJECT_OT_geometry_node_bake_pack_single";
 
   ot->exec = pack_single_bake_exec;
+  ot->poll = ED_operator_object_active_editable;
 
   single_bake_operator_props(ot);
 }
@@ -1252,6 +1362,7 @@ void OBJECT_OT_geometry_node_bake_unpack_single(wmOperatorType *ot)
 
   ot->exec = unpack_single_bake_exec;
   ot->invoke = unpack_single_bake_invoke;
+  ot->poll = ED_operator_object_active_editable;
 
   single_bake_operator_props(ot);
 
@@ -1282,4 +1393,6 @@ void OBJECT_OT_geometry_node_bake_unpack_single(wmOperatorType *ot)
   RNA_def_enum(ot->srna, "method", method_items, PF_USE_LOCAL, "Method", "How to unpack");
 }
 
-}  // namespace blender::ed::object::bake_simulation
+}  // namespace ed::object::bake_simulation
+
+}  // namespace blender

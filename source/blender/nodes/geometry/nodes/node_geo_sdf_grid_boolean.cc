@@ -7,6 +7,7 @@
 #  include <openvdb/tools/Composite.h>
 #endif
 
+#include "BKE_list.hh"
 #include "BKE_volume_grid.hh"
 
 #include "GEO_volume_grid_resample.hh"
@@ -30,8 +31,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   const bNode *node = b.node_or_null();
 
-  auto &first_grid = b.add_input<decl::Float>("Grid 1").hide_value().structure_type(
-      StructureType::Grid);
+  auto &first_grid =
+      b.add_input<decl::Float>("Grid 1"_ustr).hide_value().structure_type(StructureType::Grid);
 
   if (node) {
     static const auto make_available = [](bNode &node) {
@@ -40,14 +41,14 @@ static void node_declare(NodeDeclarationBuilder &b)
     switch (Operation(node->custom1)) {
       case Operation::Intersect:
       case Operation::Union:
-        b.add_input<decl::Float>("Grid", "Grid 2")
+        b.add_input<decl::Float>("Grid"_ustr, "Grid 2"_ustr)
             .hide_value()
             .multi_input()
             .make_available(make_available)
             .structure_type(StructureType::Grid);
         break;
       case Operation::Difference:
-        b.add_input<decl::Float>("Grid 2")
+        b.add_input<decl::Float>("Grid 2"_ustr)
             .hide_value()
             .multi_input()
             .make_available(make_available)
@@ -56,7 +57,7 @@ static void node_declare(NodeDeclarationBuilder &b)
     }
   }
 
-  b.add_output<decl::Float>("Grid").hide_value().structure_type(StructureType::Grid);
+  b.add_output<decl::Float>("Grid"_ustr).hide_value().structure_type(StructureType::Grid);
 
   if (node) {
     switch (Operation(node->custom1)) {
@@ -81,63 +82,107 @@ static void node_init(bNodeTree * /*tree*/, bNode *node)
   node->custom1 = int16_t(Operation::Difference);
 }
 
+#ifdef WITH_OPENVDB
+
+static std::optional<std::string> validate_sdf_grid(const openvdb::FloatGrid &grid)
+{
+  if (grid.background() <= 0.0f) {
+    return "SDF background value must be greater than zero";
+  }
+  return std::nullopt;
+}
+
+/* The first valid operand is used to define the output grid. */
+struct ResultData {
+  bke::VolumeGrid<float> operand;
+  bke::VolumeTreeAccessToken tree_token;
+  openvdb::FloatGrid &grid;
+};
+
+#endif
+
 static void node_geo_exec(GeoNodeExecParams params)
 {
 #ifdef WITH_OPENVDB
   const Operation operation = Operation(params.node().custom1);
 
-  auto grids = params.extract_input<GeoNodesMultiInput<bke::VolumeGrid<float>>>("Grid 2");
-  Vector<bke::VolumeGrid<float>> operands;
-  switch (operation) {
-    case Operation::Intersect:
-    case Operation::Union:
-      operands.extend(grids.values);
-      break;
-    case Operation::Difference:
-      if (auto grid = params.extract_input<bke::VolumeGrid<float>>("Grid 1")) {
-        operands.append(std::move(grid));
-      }
-      operands.extend(grids.values);
-      break;
-  }
-
-  if (operands.is_empty()) {
+  List<bke::VolumeGrid<float>> operands_list = params.extract_input<List<bke::VolumeGrid<float>>>(
+      "Grid 2"_ustr);
+  if (operands_list.is_empty()) {
     params.set_default_remaining_outputs();
     return;
   }
+  MutableSpan<bke::VolumeGrid<float>> operands = operands_list.ensure_span_for_write();
 
-  bke::VolumeTreeAccessToken result_token;
-  openvdb::FloatGrid &result_grid = operands.first().grid_for_write(result_token);
-  const openvdb::math::Transform &transform = result_grid.transform();
-
-  for (bke::VolumeGrid<float> &volume_grid : operands.as_mutable_span().drop_front(1)) {
-    bke::VolumeTreeAccessToken tree_token;
-    std::shared_ptr<openvdb::FloatGrid> resampled_storage;
-    openvdb::FloatGrid &grid = geometry::resample_sdf_grid_if_necessary(
-        volume_grid, tree_token, transform, resampled_storage);
-
-    try {
-      switch (operation) {
-        case Operation::Intersect:
-          openvdb::tools::csgIntersection(result_grid, grid);
-          break;
-        case Operation::Union:
-          openvdb::tools::csgUnion(result_grid, grid);
-          break;
-        case Operation::Difference:
-          openvdb::tools::csgDifference(result_grid, grid);
-          break;
-      }
-    }
-    catch (const openvdb::ValueError & /*ex*/) {
-      /* May happen if a grid is empty. */
+  std::optional<ResultData> result;
+  if (operation == Operation::Difference) {
+    bke::VolumeGrid<float> primary = params.extract_input<bke::VolumeGrid<float>>("Grid 1"_ustr);
+    if (!primary) {
       params.set_default_remaining_outputs();
       return;
     }
-  }
-  operands.first()->tag_tree_modified();
 
-  params.set_output("Grid", std::move(operands.first()));
+    bke::VolumeTreeAccessToken tree_token;
+    openvdb::FloatGrid &grid = primary.grid_for_write(tree_token);
+    if (std::optional error = validate_sdf_grid(grid)) {
+      params.error_message_add(NodeWarningType::Warning, TIP_("Grid: " + (*error)));
+      params.set_default_remaining_outputs();
+      return;
+    }
+
+    result.emplace(ResultData{std::move(primary), std::move(tree_token), grid});
+  }
+
+  for (bke::VolumeGrid<float> &operand : operands) {
+    if (!operand) {
+      continue;
+    }
+
+    bke::VolumeTreeAccessToken tree_token;
+    std::shared_ptr<openvdb::FloatGrid> resampled_storage;
+    openvdb::FloatGrid &grid =
+        result ? geometry::resample_sdf_grid_if_necessary(
+                     operand, tree_token, result->grid.transform(), resampled_storage) :
+                 operand.grid_for_write(tree_token);
+    if (std::optional error = validate_sdf_grid(grid)) {
+      params.error_message_add(NodeWarningType::Warning, TIP_("Grid 2: " + (*error)));
+      continue;
+    }
+
+    if (result) {
+      try {
+        switch (operation) {
+          case Operation::Intersect:
+            openvdb::tools::csgIntersection(result->grid, grid);
+            break;
+          case Operation::Union:
+            openvdb::tools::csgUnion(result->grid, grid);
+            break;
+          case Operation::Difference:
+            openvdb::tools::csgDifference(result->grid, grid);
+            break;
+        }
+      }
+      catch (const openvdb::Exception & /*ex*/) {
+        params.error_message_add(NodeWarningType::Error, TIP_("OpenVDB error"));
+        params.set_default_remaining_outputs();
+        return;
+      }
+      result->operand->tag_tree_modified();
+    }
+    else {
+      /* Resampling only starts with the 2nd valid operand. */
+      BLI_assert(!resampled_storage);
+      result.emplace(ResultData{std::move(operand), std::move(tree_token), grid});
+    }
+  }
+
+  if (result) {
+    params.set_output("Grid"_ustr, std::move(result->operand));
+  }
+  else {
+    params.set_default_remaining_outputs();
+  }
 #else
   node_geo_exec_with_missing_openvdb(params);
 #endif
@@ -171,8 +216,8 @@ static void node_rna(StructRNA *srna)
 
 static void node_register()
 {
-  static blender::bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeSDFGridBoolean", GEO_NODE_SDF_GRID_BOOLEAN);
+  static bke::bNodeType ntype;
+  geo_node_type_base(&ntype, "GeometryNodeSDFGridBoolean"_ustr, GEO_NODE_SDF_GRID_BOOLEAN);
   ntype.ui_name = "SDF Grid Boolean";
   ntype.ui_description = "Cut, subtract, or join multiple SDF volume grid inputs";
   ntype.enum_name_legacy = "SDF_GRID_BOOLEAN";
@@ -181,7 +226,7 @@ static void node_register()
   ntype.initfunc = node_init;
   ntype.draw_buttons = node_layout;
   ntype.geometry_node_execute = node_geo_exec;
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
   node_rna(ntype.rna_ext.srna);
 }
 NOD_REGISTER_NODE(node_register)

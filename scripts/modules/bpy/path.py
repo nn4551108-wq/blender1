@@ -19,11 +19,13 @@ __all__ = (
     "extensions_movie",
     "extensions_audio",
     "is_subdir",
+    "is_autoexec",
     "module_names",
     "native_pathsep",
     "reduce_dirs",
     "relpath",
     "resolve_ncase",
+    "template_escape",
 )
 
 import bpy as _bpy
@@ -33,6 +35,8 @@ from _bpy_path import (
     extensions_audio,
     extensions_movie,
     extensions_image,
+    is_autoexec,
+    template_escape,
 )
 
 
@@ -45,15 +49,19 @@ def abspath(path, *, start=None, library=None):
     Returns the absolute path relative to the current blend file
     using the "//" prefix.
 
-    :arg start: Relative to this path,
+    :param path: The path to convert to absolute.
+    :type path: str | bytes
+    :param start: Relative to this path,
        when not set the current filename is used.
-    :type start: str | bytes
-    :arg library: The library this path is from. This is only included for
+    :type start: str | bytes | None
+    :param library: The library this path is from. This is only included for
        convenience, when the library is not None its path replaces *start*.
-    :type library: :class:`bpy.types.Library`
+    :type library: :class:`bpy.types.Library` | None
     :return: The absolute path.
     :rtype: str
     """
+    # NOTE(@ideasman42): unlike C++ `BLI_path_abs`, the resulting path is not normalized.
+    # We may want to support it or use a shared code-path.
     if isinstance(path, bytes):
         if path.startswith(b"//"):
             if library:
@@ -62,7 +70,7 @@ def abspath(path, *, start=None, library=None):
             return _os.path.join(
                 _os.path.dirname(_getattr_bytes(_bpy.data, "filepath"))
                 if start is None else start,
-                path[2:],
+                path[2:].lstrip(b"/" if _os.sep == "/" else b"/\\"),
             )
     else:
         if path.startswith("//"):
@@ -72,7 +80,7 @@ def abspath(path, *, start=None, library=None):
             return _os.path.join(
                 _os.path.dirname(_bpy.data.filepath)
                 if start is None else start,
-                path[2:],
+                path[2:].lstrip("/" if _os.sep == "/" else "/\\"),
             )
 
     return path
@@ -82,11 +90,11 @@ def relpath(path, *, start=None):
     """
     Returns the path relative to the current blend file using the "//" prefix.
 
-    :arg path: An absolute path.
+    :param path: An absolute path.
     :type path: str | bytes
-    :arg start: Relative to this path,
+    :param start: Relative to this path,
        when not set the current filename is used.
-    :type start: str | bytes
+    :type start: str | bytes | None
     :return: The relative path.
     :rtype: str
     """
@@ -106,11 +114,13 @@ def relpath(path, *, start=None):
 
 def is_subdir(path, directory):
     """
-    Returns true if *path* in a subdirectory of *directory*.
+    Returns true if *path* is in a subdirectory of *directory*.
     Both paths must be absolute.
 
-    :arg path: An absolute path.
+    :param path: An absolute path.
     :type path: str | bytes
+    :param directory: The parent directory to check against.
+    :type directory: str | bytes
     :return: Whether or not the path is a subdirectory.
     :rtype: bool
     """
@@ -133,9 +143,9 @@ def clean_name(name, *, replace="_"):
     All characters besides A-Z/a-z, 0-9 are replaced with "_"
     or the *replace* argument if defined.
 
-    :arg name: The path name.
+    :param name: The path name.
     :type name: str | bytes
-    :arg replace: The replacement for non-valid characters.
+    :param replace: The replacement for non-valid characters.
     :type replace: str
     :return: The cleaned name.
     :rtype: str
@@ -202,14 +212,14 @@ _display_name_literals = {
 
 def display_name(name, *, has_ext=True, title_case=True):
     """
-    Creates a display string from name to be used menus and the user interface.
+    Creates a display string from name to be used in menus and the user interface.
     Intended for use with filenames and module names.
 
-    :arg name: The name to be used for displaying the user interface.
+    :param name: The name to be used for displaying the user interface.
     :type name: str
-    :arg has_ext: Remove file extension from name.
+    :param has_ext: Remove file extension from name.
     :type has_ext: bool
-    :arg title_case: Convert lowercase names to title case.
+    :param title_case: Convert lowercase names to title case.
     :type title_case: bool
     :return: The display string.
     :rtype: str
@@ -238,7 +248,7 @@ def display_name_to_filepath(name):
     Performs the reverse of display_name using literal versions of characters
     which aren't supported in a filepath.
 
-    :arg name: The display name to convert.
+    :param name: The display name to convert.
     :type name: str
     :return: The file path.
     :rtype: str
@@ -251,9 +261,9 @@ def display_name_to_filepath(name):
 def display_name_from_filepath(name):
     """
     Returns the path stripped of directory and extension,
-    ensured to be utf8 compatible.
+    ensured to be UTF-8 compatible.
 
-    :arg name: The file path to convert.
+    :param name: The file path to convert.
     :type name: str
     :return: The display name.
     :rtype: str
@@ -269,7 +279,7 @@ def resolve_ncase(path):
     Resolve a case insensitive path on a case sensitive system,
     returning a string with the path if found else return the original path.
 
-    :arg path: The path name to resolve.
+    :param path: The path name to resolve.
     :type path: str
     :return: The resolved path.
     :rtype: str
@@ -334,12 +344,12 @@ def ensure_ext(filepath, ext, *, case_sensitive=False):
     """
     Return the path with the extension added if it is not already set.
 
-    :arg filepath: The file path.
+    :param filepath: The file path.
     :type filepath: str
-    :arg ext: The extension to check for, can be a compound extension. Should
+    :param ext: The extension to check for, can be a compound extension. Should
               start with a dot, such as ``.blend`` or ``.tar.gz``.
     :type ext: str
-    :arg case_sensitive: Check for matching case when comparing extensions.
+    :param case_sensitive: Check for matching case when comparing extensions.
     :type case_sensitive: bool
     :return: The file path with the given extension.
     :rtype: str
@@ -359,11 +369,11 @@ def module_names(path, *, recursive=False, package=""):
     """
     Return a list of modules which can be imported from *path*.
 
-    :arg path: a directory to scan.
+    :param path: a directory to scan.
     :type path: str
-    :arg recursive: Also return submodule names for packages.
+    :param recursive: Also return submodule names for packages.
     :type recursive: bool
-    :arg package: Optional string, used as the prefix for module names (without the trailing ".").
+    :param package: Optional string, used as the prefix for module names (without the trailing ".").
     :type package: str
     :return: a list of string pairs (module_name, module_file).
     :rtype: list[tuple[str, str]]
@@ -403,6 +413,8 @@ def basename(path):
 
     Use for Windows compatibility.
 
+    :param path: The path to get the base name of.
+    :type path: str | bytes
     :return: The base name of the given path.
     :rtype: str
     """
@@ -411,9 +423,9 @@ def basename(path):
 
 def native_pathsep(path):
     """
-    Replace the path separator with the systems native ``os.sep``.
+    Replace the path separator with the system's native ``os.sep``.
 
-    :arg path: The path to replace.
+    :param path: The path to replace.
     :type path: str
     :return: The path with system native separators.
     :rtype: str
@@ -442,7 +454,7 @@ def reduce_dirs(dirs):
     any directories nested in one of the other paths.
     (Useful for recursive path searching).
 
-    :arg dirs: Sequence of directory paths.
+    :param dirs: Sequence of directory paths.
     :type dirs: Sequence[str]
     :return: A unique list of paths.
     :rtype: list[str]

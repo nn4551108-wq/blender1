@@ -14,9 +14,9 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_color.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
+#include "BLI_math_color_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BLT_translation.hh"
 
@@ -39,13 +39,14 @@
 
 #include <cstring>
 
+namespace blender {
+
 struct StructRNA;
 
 /* ----------------------- Getter functions ----------------------- */
 
 std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
 {
-  using namespace blender;
   /* Could make an argument, it's a documented limit at the moment. */
   constexpr size_t name_maxncpy = 256;
 
@@ -59,12 +60,14 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
     BLI_strncpy_utf8(name, RPT_("<invalid>"), name_maxncpy);
     return {};
   }
-  if (fcu->rna_path == nullptr) {
+  const StringRefNull rna_path = fcu->rna_path();
+  const ParsedRNAPathRef parsed_rna_path = fcu->rna_path_parsed();
+  if (parsed_rna_path.is_empty()) {
     BLI_strncpy_utf8(name, RPT_("<no path>"), name_maxncpy);
     return {};
   }
   if (id == nullptr) {
-    BLI_snprintf_utf8(name, name_maxncpy, "%s[%d]", fcu->rna_path, fcu->array_index);
+    BLI_snprintf_utf8(name, name_maxncpy, "%s[%d]", rna_path.c_str(), fcu->array_index);
     return {};
   }
 
@@ -73,12 +76,9 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
   PointerRNA ptr;
   PropertyRNA *prop;
 
-  if (!RNA_path_resolve_property(&id_ptr, fcu->rna_path, &ptr, &prop)) {
+  if (!RNA_path_resolve_property(&id_ptr, parsed_rna_path, &ptr, &prop)) {
     /* Could not resolve the path, so just use the path itself as 'name'. */
-    BLI_snprintf_utf8(name, name_maxncpy, "\"%s[%d]\"", fcu->rna_path, fcu->array_index);
-
-    /* Tag F-Curve as disabled - as not usable path. */
-    fcu->flag |= FCURVE_DISABLED;
+    BLI_snprintf_utf8(name, name_maxncpy, "\"%s[%d]\"", rna_path.c_str(), fcu->array_index);
     return {};
   }
 
@@ -110,8 +110,8 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
    */
 
   char pchanName[name_maxncpy], constName[name_maxncpy];
-  if (BLI_str_quoted_substr(fcu->rna_path, "bones[", pchanName, sizeof(pchanName)) &&
-      BLI_str_quoted_substr(fcu->rna_path, "constraints[", constName, sizeof(constName)))
+  if (BLI_str_quoted_substr(rna_path.c_str(), "bones[", pchanName) &&
+      BLI_str_quoted_substr(rna_path.c_str(), "constraints[", constName))
   {
     structname = BLI_sprintfN("%s : %s", pchanName, constName);
     free_structname = true;
@@ -119,7 +119,7 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
   else if (ptr.data != ptr.owner_id) {
     PropertyRNA *nameprop = RNA_struct_name_property(ptr.type);
     if (nameprop) {
-      structname = RNA_property_string_get_alloc(&ptr, nameprop, nullptr, 0, nullptr);
+      structname = RNA_property_string_get_alloc(&ptr, nameprop, std::nullopt, nullptr);
       free_structname = true;
     }
     else {
@@ -132,15 +132,13 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
      * So display strip name alongside as well. */
     if (GS(ptr.owner_id->name) == ID_SCE) {
       char stripname[name_maxncpy];
-      if (BLI_str_quoted_substr(
-              fcu->rna_path, "sequence_editor.strips_all[", stripname, sizeof(stripname)))
-      {
-        if (strstr(fcu->rna_path, ".transform.") || strstr(fcu->rna_path, ".crop.") ||
-            strstr(fcu->rna_path, ".modifiers["))
+      if (BLI_str_quoted_substr(rna_path.c_str(), "sequence_editor.strips_all[", stripname)) {
+        if (strstr(rna_path.c_str(), ".transform.") || strstr(rna_path.c_str(), ".crop.") ||
+            strstr(rna_path.c_str(), ".modifiers["))
         {
           const char *structname_all = BLI_sprintfN("%s : %s", stripname, structname);
           if (free_structname) {
-            MEM_freeN(structname);
+            MEM_delete(structname);
           }
           structname = structname_all;
           free_structname = true;
@@ -148,24 +146,24 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
       }
     }
 
-    if (RNA_struct_is_a(ptr.type, &RNA_NodeSocket)) {
+    if (RNA_struct_is_a(ptr.type, RNA_NodeSocket)) {
       /* Display the name/label of a node socket's node to allow distinguishing multiple nodes. */
       BLI_assert(GS(ptr.owner_id->name) == ID_NT);
       const bNodeTree *ntree = reinterpret_cast<const bNodeTree *>(ptr.owner_id);
       const bNodeSocket *socket = static_cast<const bNodeSocket *>(ptr.data);
       const bNode &node = bke::node_find_node(*ntree, *socket);
       if (free_structname) {
-        MEM_freeN(structname);
+        MEM_delete(structname);
       }
       structname = node.label_or_name().c_str();
       free_structname = false;
     }
-    else if (RNA_struct_is_a(ptr.type, &RNA_Node)) {
+    else if (RNA_struct_is_a(ptr.type, RNA_Node)) {
       /* Display the label of the node if available to distinguish nodes like "Value". */
       BLI_assert(GS(ptr.owner_id->name) == ID_NT);
       const bNode *node = static_cast<const bNode *>(ptr.data);
       if (free_structname) {
-        MEM_freeN(structname);
+        MEM_delete(structname);
       }
       structname = node->label_or_name().c_str();
       free_structname = false;
@@ -174,18 +172,18 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
 
   propname = RNA_property_ui_name(prop);
 
-  if (RNA_struct_is_a(ptr.type, &RNA_NodesModifier)) {
+  if (RNA_struct_is_a(ptr.type, RNA_NodesModifier)) {
     /* Display geometry node properties with node-tree socket labels. */
     const NodesModifierData *nmd = static_cast<const NodesModifierData *>(ptr.data);
-    if (const bNodeTree *node_group = nmd->node_group) {
+    if (nmd->node_group && !ID_MISSING(nmd->node_group)) {
       if (const bNodeTreeInterfaceSocket *input = bke::node_find_interface_input_by_identifier(
-              *node_group, propname))
+              *nmd->node_group, propname))
       {
-        propname = input->name;
+        propname = input->name().c_str();
       }
     }
   }
-  else if (RNA_struct_is_a(ptr.type, &RNA_NodeSocket)) {
+  else if (RNA_struct_is_a(ptr.type, RNA_NodeSocket)) {
     /* Use the socket's name rather than the "Default Value" name of the socket's RNA property. */
     const bNodeSocket *socket = static_cast<const bNodeSocket *>(ptr.data);
     propname = socket->name;
@@ -222,16 +220,14 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
 
   /* free temp name if nameprop is set */
   if (free_structname) {
-    MEM_freeN(structname);
+    MEM_delete(structname);
   }
 
   /* Use the property's owner struct icon. */
   return RNA_struct_ui_icon(ptr.type);
 }
 
-std::string getname_anim_fcurve_for_slot(Main &bmain,
-                                         const blender::animrig::Slot &slot,
-                                         FCurve &fcurve)
+std::string getname_anim_fcurve_for_slot(Main &bmain, const animrig::Slot &slot, FCurve &fcurve)
 {
   /* TODO: Refactor to avoid this variable. */
   constexpr size_t name_maxncpy = 256;
@@ -250,37 +246,35 @@ std::string getname_anim_fcurve_for_slot(Main &bmain,
   if (!slot.users(bmain).is_empty()) {
     /* This slot is assigned to at least one ID, and still the property it animates could not be
      * found. There is no use in continuing. */
-    fcurve.flag |= FCURVE_DISABLED;
-    return fmt::format("\"{}[{}]\"", fcurve.rna_path, fcurve.array_index);
+    return fmt::format("\"{}[{}]\"", fcurve.rna_path().c_str(), fcurve.array_index);
   }
 
   /* If this part of the code is hit, the slot is not assigned to anything. The remainder of
-   * this function is all a best-effort attempt. Because of that, it will not set the
-   * FCURVE_DISABLED flag on the F-Curve, as having unassigned animation data is not an error (and
-   * that flag indicates an error). */
+   * this function is all a best-effort attempt. Having unassigned animation data is not an
+   * error. */
 
   /* Fall back to the ID type of the slot for simple properties. */
   if (!slot.has_idtype()) {
     /* The Slot has never been assigned to any ID, so we don't even know what type of ID it is
      * meant for. */
-    return fmt::format("\"{}[{}]\"", fcurve.rna_path, fcurve.array_index);
+    return fmt::format("\"{}[{}]\"", fcurve.rna_path().c_str(), fcurve.array_index);
   }
 
-  if (blender::StringRef(fcurve.rna_path).find(".") != blender::StringRef::not_found) {
+  if (fcurve.rna_path().find(".") != StringRef::not_found) {
     /* Not a simple property, so bail out. This needs path resolution, which needs an ID*. */
-    return fmt::format("\"{}[{}]\"", fcurve.rna_path, fcurve.array_index);
+    return fmt::format("\"{}[{}]\"", fcurve.rna_path().c_str(), fcurve.array_index);
   }
 
   /* Find the StructRNA for this Slot's ID type. */
   StructRNA *srna = ID_code_to_RNA_type(slot.idtype);
   if (!srna) {
-    return fmt::format("\"{}[{}]\"", fcurve.rna_path, fcurve.array_index);
+    return fmt::format("\"{}[{}]\"", fcurve.rna_path().c_str(), fcurve.array_index);
   }
 
   /* Find the property. */
-  PropertyRNA *prop = RNA_struct_type_find_property(srna, fcurve.rna_path);
+  PropertyRNA *prop = RNA_struct_type_find_property(srna, fcurve.rna_path().c_str());
   if (!prop) {
-    return fmt::format("\"{}[{}]\"", fcurve.rna_path, fcurve.array_index);
+    return fmt::format("\"{}[{}]\"", fcurve.rna_path().c_str(), fcurve.array_index);
   }
 
   /* Property Name is straightforward */
@@ -345,3 +339,5 @@ void getcolor_fcurve_rainbow(int cur, int tot, float out[3])
   /* finally, convert this to RGB colors */
   hsv_to_rgb_v(hsv, out);
 }
+
+}  // namespace blender

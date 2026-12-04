@@ -8,15 +8,18 @@
  * \ingroup bke
  */
 
-#include "BLI_ghash.h"
-#include "BLI_iterator.h"
+#include <string>
+
+#include "BLI_iterator.hh"
 #include "BLI_map.hh"
 #include "BLI_set.hh"
-#include "BLI_sys_types.h"
+#include "BLI_sys_types.hh"
 
 #include "DNA_collection_types.h"
 #include "DNA_listBase.h"
 #include "DNA_userdef_enums.h"
+
+namespace blender {
 
 /* Structs */
 
@@ -27,8 +30,9 @@ struct BlendWriter;
 struct Collection;
 struct ID;
 struct CollectionChild;
+struct CollectionImport;
 struct CollectionExport;
-struct GHash;
+struct CollectionObject;
 struct Main;
 struct Object;
 struct Scene;
@@ -51,9 +55,14 @@ enum {
   COLLECTION_TAG_COLLECTION_OBJECT_DIRTY = (1 << 1),
 };
 
-using CollectionObjectMap = blender::Map<const Object *, CollectionObject *>;
+using CollectionObjectMap = Map<const Object *, CollectionObject *>;
 
-namespace blender::bke {
+struct CollectionParent {
+  struct CollectionParent *next, *prev;
+  struct Collection *collection;
+};
+
+namespace bke {
 
 struct CollectionRuntime {
   /**
@@ -61,13 +70,13 @@ struct CollectionRuntime {
    * This is created on demand when e.g. some physics simulation needs it,
    * we don't want to have it for every collections due to memory usage reasons.
    */
-  ListBase object_cache = {};
+  ListBaseT<Base> object_cache = {};
 
   /** Need this for line art sub-collection selections. */
-  ListBase object_cache_instanced = {};
+  ListBaseT<Base> object_cache_instanced = {};
 
   /** List of collections that are a parent of this data-block. */
-  ListBase parents = {};
+  ListBaseT<CollectionParent> parents = {};
 
   /** An optional map for faster lookups on #Collection.gobject */
   CollectionObjectMap *gobject_hash = nullptr;
@@ -75,18 +84,19 @@ struct CollectionRuntime {
   uint8_t tag = 0;
 };
 
-}  // namespace blender::bke
-
-struct CollectionParent {
-  struct CollectionParent *next, *prev;
-  struct Collection *collection;
+struct CollectionImportRuntime {
+  /** The archive library this importer is associated with. Will be null when an import has not
+   * occurred yet or has since been cleared. */
+  Library *archive_library = nullptr;
 };
+
+}  // namespace bke
 
 /* Collections */
 
 /**
- * Add a collection to a collection ListBase and synchronize all render layers
- * The ListBase is NULL when the collection is to be added to the master collection
+ * Add a collection to a collection ListBaseT and synchronize all render layers
+ * The ListBaseT is NULL when the collection is to be added to the master collection
  */
 Collection *BKE_collection_add(Main *bmain,
                                Collection *collection_parent,
@@ -117,6 +127,18 @@ void BKE_collection_add_from_collection(Main *bmain,
 void BKE_collection_free_data(Collection *collection);
 
 /**
+ * Can the collection contents be modified. Returns an optional reason if the content is not
+ * editable.
+ */
+bool BKE_collection_is_content_editable(const Collection *collection,
+                                        std::string *reason = nullptr);
+
+/**
+ * Add a new collection importer to the collection.
+ */
+CollectionImport *BKE_collection_importer_add(Collection *collection, const char *idname);
+
+/**
  * Add a new collection exporter to the collection.
  */
 CollectionExport *BKE_collection_exporter_add(Collection *collection, char *idname, char *label);
@@ -134,13 +156,14 @@ bool BKE_collection_exporter_move(Collection *collection, const int from, const 
 /**
  * Assigns a unique name to the collection exporter.
  */
-void BKE_collection_exporter_name_set(const ListBase *exporters,
+void BKE_collection_exporter_name_set(const ListBaseT<CollectionExport> *exporters,
                                       CollectionExport *data,
                                       const char *newname);
 
 /**
- * Free all data owned by the collection exporter.
+ * Free all data owned by the collection importers/exporters.
  */
+void BKE_collection_importer_free_data(CollectionImport *data);
 void BKE_collection_exporter_free_data(CollectionExport *data);
 
 /**
@@ -152,7 +175,7 @@ bool BKE_collection_delete(Main *bmain, Collection *collection, bool hierarchy);
 /**
  * Make a deep copy (aka duplicate) of the given collection and all of its children, recursively.
  *
- * \param dupflag: Controls which sub-data are also duplicated
+ * \param duplicate_flags: Controls which sub-data are also duplicated
  * (see #eDupli_ID_Flags in DNA_userdef_types.h).
  * \param duplicate_options: Additional context information about current duplicate call (e.g. if
  * it's part of a higher-level duplication or not, etc.). (see #eLibIDDuplicateFlags in
@@ -258,6 +281,27 @@ void BKE_collection_object_move(
     Main *bmain, Scene *scene, Collection *collection_dst, Collection *collection_src, Object *ob);
 
 /**
+ * Find the entry for \a ob inside \a collection.
+ *
+ * \return nullptr if not found.
+ */
+CollectionObject *BKE_collection_object_find_in(const Collection &collection, const Object &ob);
+
+/**
+ *  Unsets the CollectionObject.parented_sort_index for the given \a object.
+ */
+void BKE_collection_object_parented_sort_index_reset(Main &bmain, Object &ob);
+
+/**
+ * Unsets the CollectionObject.parented_sort_index for the given \a object.
+ * Also walks the object's current parent chain to check if the parent is also a member of the same
+ * collection as the given object. If both are in the same collection unset
+ * CollectionObject.sort_index for the given \a object. This should be called when an object is
+ * unparented.
+ */
+void BKE_collection_object_parent_clear_sort_index_reset(Main &bmain, Object &ob);
+
+/**
  * Remove object from all collections of scene
  */
 bool BKE_scene_collections_object_remove(Main *bmain, Scene *scene, Object *ob, bool free_us);
@@ -295,8 +339,8 @@ bool BKE_collection_object_cyclic_check(Main *bmain, Object *object, Collection 
 
 /* Object list cache. */
 
-ListBase BKE_collection_object_cache_get(Collection *collection);
-ListBase BKE_collection_object_cache_instanced_get(Collection *collection);
+ListBaseT<Base> BKE_collection_object_cache_get(Collection *collection);
+ListBaseT<Base> BKE_collection_object_cache_instanced_get(Collection *collection);
 /**
  * Free the object cache of given `collection` and all of its ancestors (recursively).
  *
@@ -315,7 +359,8 @@ void BKE_collection_object_cache_free(const Main *bmain,
  */
 void BKE_main_collections_object_cache_free(const Main *bmain);
 
-Base *BKE_collection_or_layer_objects(const Scene *scene,
+Base *BKE_collection_or_layer_objects(const Main &bmain,
+                                      const Scene *scene,
                                       ViewLayer *view_layer,
                                       Collection *collection);
 
@@ -341,14 +386,6 @@ void BKE_collection_new_name_get(Collection *collection_parent,
  * The name to show in the interface.
  */
 const char *BKE_collection_ui_name_get(Collection *collection);
-/**
- * Select all the objects in this Collection (and its nested collections) for this ViewLayer.
- * Return true if any object was selected.
- */
-bool BKE_collection_objects_select(const Scene *scene,
-                                   ViewLayer *view_layer,
-                                   Collection *collection,
-                                   bool deselect);
 
 /* Collection children */
 
@@ -404,7 +441,8 @@ void BKE_main_collections_parent_relations_rebuild(Main *bmain);
 /**
  * Perform some validation on integrity of the data of this collection.
  *
- * \return `true` if everything is OK, false if some errors are detected. */
+ * \return `true` if everything is OK, false if some errors are detected.
+ */
 bool BKE_collection_validate(Collection *collection);
 
 /* .blend file I/O */
@@ -415,7 +453,6 @@ bool BKE_collection_validate(Collection *collection);
  */
 void BKE_collection_blend_write_prepare_nolib(BlendWriter *writer, Collection *collection);
 void BKE_collection_blend_write_nolib(BlendWriter *writer, Collection *collection);
-void BKE_collection_blend_read_data(BlendDataReader *reader, Collection *collection, ID *owner_id);
 
 /* Iteration callbacks. */
 
@@ -429,14 +466,14 @@ using BKE_scene_collections_Cb = void (*)(Collection *ob, void *data);
     int _base_flag = (_mode == DAG_EVAL_VIEWPORT) ? BASE_ENABLED_VIEWPORT : BASE_ENABLED_RENDER; \
     int _object_visibility_flag = (_mode == DAG_EVAL_VIEWPORT) ? OB_HIDE_VIEWPORT : \
                                                                  OB_HIDE_RENDER; \
-    int _base_id = 0; \
-    for (Base *_base = static_cast<Base *>(BKE_collection_object_cache_get(_collection).first); \
-         _base; \
+    [[maybe_unused]] int _base_id = 0; \
+    for (Base *_base = BKE_collection_object_cache_get(_collection).first(); _base; \
          _base = _base->next, _base_id++) \
     { \
       Object *_object = _base->object; \
       if ((_base->flag & _base_flag) && \
-          (_object->visibility_flag & _object_visibility_flag) == 0) {
+          (_object->visibility_flag & _object_visibility_flag) == 0) \
+      {
 
 #define FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_END \
   } \
@@ -445,8 +482,7 @@ using BKE_scene_collections_Cb = void (*)(Collection *ob, void *data);
   ((void)0)
 
 #define FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN(_collection, _object) \
-  for (Base *_base = static_cast<Base *>(BKE_collection_object_cache_get(_collection).first); \
-       _base; \
+  for (Base *_base = BKE_collection_object_cache_get(_collection).first(); _base; \
        _base = _base->next) \
   { \
     Object *_object = _base->object; \
@@ -476,6 +512,7 @@ void BKE_scene_objects_iterator_end(BLI_Iterator *iter);
  * \note The object->flag is tested against flag.
  */
 struct SceneObjectsIteratorExData {
+  Main *bmain;
   Scene *scene;
   int flag;
   void *iter_data;
@@ -492,8 +529,7 @@ void BKE_scene_objects_iterator_end_ex(BLI_Iterator *iter);
  * \note This will include objects without a base currently
  * (because they would belong to excluded collections only e.g.).
  */
-blender::Set<Object *> *BKE_scene_objects_as_set(Scene *scene,
-                                                 blender::Set<Object *> *objects_set);
+Set<Object *> *BKE_scene_objects_as_set(Scene *scene, Set<Object *> *objects_set);
 
 #define FOREACH_SCENE_COLLECTION_BEGIN(scene, _instance) \
   ITER_BEGIN (BKE_scene_collections_iterator_begin, \
@@ -515,12 +551,12 @@ blender::Set<Object *> *BKE_scene_objects_as_set(Scene *scene,
       _instance_next = (_scene)->master_collection; \
     } \
     else { \
-      _instance_next = static_cast<Collection *>((_bmain)->collections.first); \
+      _instance_next = (_bmain)->collections.first(); \
     } \
 \
     while ((_instance = _instance_next)) { \
       if (is_scene_collection) { \
-        _instance_next = static_cast<Collection *>((_bmain)->collections.first); \
+        _instance_next = (_bmain)->collections.first(); \
         is_scene_collection = false; \
       } \
       else { \
@@ -541,3 +577,5 @@ blender::Set<Object *> *BKE_scene_objects_as_set(Scene *scene,
               _instance)
 
 #define FOREACH_SCENE_OBJECT_END ITER_END
+
+}  // namespace blender

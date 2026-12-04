@@ -12,11 +12,11 @@
 #include <cctype>
 #include <cstring>
 
-#include "BLI_alloca.h"
-#include "BLI_endian_defines.h"
-#include "BLI_fileops.h"
-#include "BLI_filereader.h"
-#include "BLI_string.h"
+#include "BLI_alloca.hh"
+#include "BLI_endian_defines.hh"
+#include "BLI_fileops.hh"
+#include "BLI_filereader.hh"
+#include "BLI_string.hh"
 
 #include "BLO_core_bhead.hh"
 #include "BLO_core_blend_header.hh"
@@ -24,15 +24,17 @@
 
 #include "blendthumb.hh"
 
+namespace blender {
+
 BLI_STATIC_ASSERT(ENDIAN_ORDER == L_ENDIAN, "Blender only builds on little endian systems")
 
 static void thumb_data_vertical_flip(Thumbnail *thumb)
 {
-  uint32_t *rect = (uint32_t *)thumb->data.data();
+  uint32_t *rect = reinterpret_cast<uint32_t *>(thumb->data.data());
   int x = thumb->width, y = thumb->height;
   uint32_t *top = rect;
   uint32_t *bottom = top + ((y - 1) * x);
-  uint32_t *line = (uint32_t *)malloc(x * sizeof(uint32_t));
+  uint32_t *line = static_cast<uint32_t *>(malloc(x * sizeof(uint32_t)));
 
   y >>= 1;
   for (; y > 0; y--) {
@@ -70,7 +72,7 @@ static bool file_seek(FileReader *file, size_t len)
 
   /* File doesn't support seeking (e.g. gzip), so read and discard in chunks. */
   constexpr size_t dummy_data_size = 4096;
-  blender::Array<char> dummy_data(dummy_data_size);
+  Array<char> dummy_data(dummy_data_size);
   while (len > 0) {
     const size_t len_chunk = std::min(len, dummy_data_size);
     if (size_t(file->read(file, dummy_data.data(), len_chunk)) != len_chunk) {
@@ -101,20 +103,25 @@ static eThumbStatus blendthumb_extract_from_file_impl(FileReader *file,
     switch (bhead->code) {
       case MAKE_ID('T', 'E', 'S', 'T'): {
         uint8_t shape[8];
-        if (!file_read(file, shape, sizeof(shape))) {
+        if (bhead->len < int64_t(sizeof(shape)) || !file_read(file, shape, sizeof(shape))) {
           return BT_INVALID_THUMB;
         }
         thumb->width = bytes_to_native_i32(&shape[0]);
         thumb->height = bytes_to_native_i32(&shape[4]);
 
-        /* Verify that image dimensions and data size make sense. */
-        size_t data_size = bhead->len - sizeof(shape);
+        /* Verify that image dimensions and data size make sense, to handle
+         * corrupt files. Max size is rather arbitrary, large enough to fit
+         * any thumbnail and small enough it fits on any system. */
+        constexpr int max_size = 4096;
+        const size_t data_size = size_t(bhead->len) - sizeof(shape);
         const uint64_t expected_size = uint64_t(thumb->width) * uint64_t(thumb->height) * 4;
-        if (thumb->width < 0 || thumb->height < 0 || data_size != expected_size) {
+        if (thumb->width <= 0 || thumb->height <= 0 || thumb->width > max_size ||
+            thumb->height > max_size || data_size != expected_size)
+        {
           return BT_INVALID_THUMB;
         }
 
-        thumb->data = blender::Array<uint8_t>(data_size);
+        thumb->data = Array<uint8_t>(data_size);
         if (!file_read(file, thumb->data.data(), data_size)) {
           return BT_INVALID_THUMB;
         }
@@ -175,3 +182,5 @@ eThumbStatus blendthumb_create_thumb_from_file(FileReader *rawfile, Thumbnail *t
   thumb_data_vertical_flip(thumb);
   return BT_OK;
 }
+
+}  // namespace blender

@@ -6,8 +6,9 @@
  * \ingroup edinterface
  */
 
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
+#include "BLI_string_utf8.hh"
 
 #include "RNA_access.hh"
 
@@ -23,7 +24,7 @@ struct ComponentMenuArgs {
 /* NOTE: this is a block-menu, needs 0 events, otherwise the menu closes */
 static Block *component_menu(bContext *C, ARegion *region, void *args_v)
 {
-  ComponentMenuArgs *args = (ComponentMenuArgs *)args_v;
+  ComponentMenuArgs *args = static_cast<ComponentMenuArgs *>(args_v);
 
   Block *block = block_begin(C, region, __func__, EmbossType::Emboss);
   block_flag_enable(block, BLOCK_KEEP_OPEN);
@@ -54,22 +55,13 @@ void template_component_menu(Layout *layout,
   ComponentMenuArgs *args = MEM_new<ComponentMenuArgs>(__func__);
 
   args->ptr = *ptr;
-  STRNCPY(args->propname, propname.c_str());
+  STRNCPY_UTF8(args->propname, propname.c_str());
 
   Block *block = layout->block();
   block_align_begin(block);
 
-  Button *but = uiDefBlockButN(block,
-                               component_menu,
-                               args,
-                               name,
-                               0,
-                               0,
-                               UI_UNIT_X * 6,
-                               UI_UNIT_Y,
-                               "",
-                               but_func_argN_free<ComponentMenuArgs>,
-                               but_func_argN_copy<ComponentMenuArgs>);
+  Button *but = uiDefBlockButN(
+      block, component_menu, args, name, 0, 0, UI_UNIT_X * 6, UI_UNIT_Y, "");
   /* set rna directly, uiDefBlockButN doesn't do this */
   but->rnapoin = *ptr;
   but->rnaprop = RNA_struct_find_property(ptr, propname.c_str());

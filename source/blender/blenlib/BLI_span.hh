@@ -7,40 +7,43 @@
 /** \file
  * \ingroup bli
  *
- * An `blender::Span<T>` references an array that is owned by someone else. It is just a
+ * An `Span<T>` references an array that is owned by someone else. It is just a
  * pointer and a size. Since the memory is not owned, Span should not be used to transfer
  * ownership. The array cannot be modified through the Span. However, if T is a non-const
  * pointer, the pointed-to elements can be modified.
  *
- * There is also `blender::MutableSpan<T>`. It is mostly the same as Span, but allows the
+ * There is also `MutableSpan<T>`. It is mostly the same as Span, but allows the
  * array to be modified.
  *
  * A (Mutable)Span can refer to data owned by many different data structures including
- * blender::Vector, blender::Array, blender::VectorSet, std::vector, std::array, std::string,
+ * Vector, Array, VectorSet, std::vector, std::array, std::string,
  * std::initializer_list and c-style array.
  *
- * `blender::Span` is very similar to `std::span` (C++20). However, there are a few differences:
- * - `blender::Span` is const by default. This is to avoid making things mutable when they don't
- *   have to be. To get a non-const span, you need to use `blender::MutableSpan`. Below is a list
- *   of const-behavior-equivalent pairs of data structures:
- *   - std::span<int>                <==>  blender::MutableSpan<int>
- *   - std::span<const int>          <==>  blender::Span<int>
- *   - std::span<int *>              <==>  blender::MutableSpan<int *>
- *   - std::span<const int *>        <==>  blender::MutableSpan<const int *>
- *   - std::span<int * const>        <==>  blender::Span<int *>
- *   - std::span<const int * const>  <==>  blender::Span<const int *>
- * - `blender::Span` always has a dynamic extent, while `std::span` can have a size that is
- *   determined at compile time. I did not have a use case for that yet. If we need it, we can
- *   decide to add this functionality to `blender::Span` or introduce a new type like
- *   `blender::FixedSpan<T, N>`.
+ * Only a const C-style array converts to a `Span`, a non-const array converts to a `MutableSpan`.
+ * So an array passed as a `Span<int>` must be declared `const int values[]`.
  *
- * `blender::Span<T>` should be your default choice when you have to pass a read-only array
+ * `Span` is very similar to `std::span` (C++20). However, there are a few differences:
+ * - `Span` is const by default. This is to avoid making things mutable when they don't
+ *   have to be. To get a non-const span, you need to use `MutableSpan`. Below is a list
+ *   of const-behavior-equivalent pairs of data structures:
+ *   - std::span<int>                <==>  MutableSpan<int>
+ *   - std::span<const int>          <==>  Span<int>
+ *   - std::span<int *>              <==>  MutableSpan<int *>
+ *   - std::span<const int *>        <==>  MutableSpan<const int *>
+ *   - std::span<int * const>        <==>  Span<int *>
+ *   - std::span<const int * const>  <==>  Span<const int *>
+ * - `Span` always has a dynamic extent, while `std::span` can have a size that is
+ *   determined at compile time. I did not have a use case for that yet. If we need it, we can
+ *   decide to add this functionality to `Span` or introduce a new type like
+ *   `FixedSpan<T, N>`.
+ *
+ * `Span<T>` should be your default choice when you have to pass a read-only array
  * into a function. It is better than passing a `const Vector &`, because e.g. then the function
  * only works for vectors and not arrays. Using Span as function parameter makes it usable in more
  * contexts, better expresses the intent and does not sacrifice performance. It is also better than
  * passing a raw pointer and size separately, because it is more convenient and safe.
  *
- * `blender::MutableSpan<T>` can be used when a function is supposed to return an array, the
+ * `MutableSpan<T>` can be used when a function is supposed to return an array, the
  * size of which is known before the function is called. One advantage of this approach is that the
  * caller is responsible for allocation and deallocation. Furthermore, the function can focus on
  * its task, without having to worry about memory allocation. Alternatively, a function could
@@ -58,12 +61,13 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <vector>
 
 #include "BLI_hash_fwd.hh"
 #include "BLI_index_range.hh"
 #include "BLI_memory_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 namespace blender {
 
@@ -96,8 +100,10 @@ template<typename T> class Span {
     BLI_assert(size >= 0);
   }
 
-  template<typename U, BLI_ENABLE_IF((is_span_convertible_pointer_v<U, T>))>
-  constexpr Span(const U *start, int64_t size) : data_(static_cast<const T *>(start)), size_(size)
+  template<typename U>
+  constexpr Span(const U *start, int64_t size)
+    requires(is_span_convertible_pointer_v<U, T>)
+      : data_(static_cast<const T *>(start)), size_(size)
   {
     BLI_assert(size >= 0);
   }
@@ -121,12 +127,23 @@ template<typename T> class Span {
 
   template<std::size_t N> constexpr Span(const std::array<T, N> &array) : Span(array.data(), N) {}
 
+  /* Only const arrays bind here, so a non-const array converts to #MutableSpan without ambiguity.
+   * Note that a string literal includes its null terminator. */
+  template<typename U, std::size_t N>
+  constexpr Span(U (&array)[N])
+    requires(std::is_same_v<U, const T>)
+      : Span(array, N)
+  {
+  }
+
   /**
    * Support implicit conversions like the one below:
    *   Span<T *> -> Span<const T *>
    */
-  template<typename U, BLI_ENABLE_IF((is_span_convertible_pointer_v<U, T>))>
-  constexpr Span(Span<U> span) : data_(static_cast<const T *>(span.data())), size_(span.size())
+  template<typename U>
+  constexpr Span(Span<U> span)
+    requires(is_span_convertible_pointer_v<U, T>)
+      : data_(static_cast<const T *>(span.data())), size_(span.size())
   {
   }
 
@@ -467,11 +484,20 @@ template<typename T> class MutableSpan {
   }
 
   /**
+   * Reference a fixed size array.
+   *
+   * \note GCC (16.2) doesn't use this constructor for calls through a function pointer,
+   * so callers wrap the array: `MutableSpan(array)`.
+   */
+  template<std::size_t N> constexpr MutableSpan(T (&array)[N]) : MutableSpan(array, N) {}
+
+  /**
    * Support implicit conversions like the one below:
    *   MutableSpan<T *> -> MutableSpan<const T *>
    */
-  template<typename U, BLI_ENABLE_IF((is_span_convertible_pointer_v<U, T>))>
+  template<typename U>
   constexpr MutableSpan(MutableSpan<U> span)
+    requires(is_span_convertible_pointer_v<U, T>)
       : data_(static_cast<T *>(span.data())), size_(span.size())
   {
   }
@@ -481,8 +507,9 @@ template<typename T> class MutableSpan {
     return Span<T>(data_, size_);
   }
 
-  template<typename U, BLI_ENABLE_IF((is_span_convertible_pointer_v<T, U>))>
+  template<typename U>
   constexpr operator Span<U>() const
+    requires(is_span_convertible_pointer_v<T, U>)
   {
     return Span<U>(static_cast<const U *>(data_), size_);
   }
@@ -754,4 +781,22 @@ template<typename T> class MutableSpan {
   }
 };
 
-} /* namespace blender */
+/** A buffer for a null terminated string. */
+using MutableCStr = MutableSpan<char>;
+
+/**
+ * The size of an array, a span or a container, for functions taking a buffer & its size.
+ * Unlike #ARRAY_SIZE, the result is only a constant when the size is known at compile-time.
+ */
+template<typename T> constexpr size_t SPAN_OR_ARRAY_SIZE(const T &buffer)
+{
+  return size_t(std::size(buffer));
+}
+
+/** The data of an array, a span or a container, to pass along with #SPAN_OR_ARRAY_SIZE. */
+template<typename T> constexpr auto *SPAN_OR_ARRAY_DATA(T &&buffer)
+{
+  return std::data(buffer);
+}
+
+}  // namespace blender

@@ -10,10 +10,12 @@
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 
-#include "BLI_math_matrix.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_string.hh"
+#include "BLI_utildefines.hh"
 
+#include "BKE_attribute.hh"
+#include "BKE_attribute_legacy_convert.hh"
 #include "BKE_context.hh"
 #include "BKE_customdata.hh"
 #include "BKE_data_transfer.h"
@@ -89,7 +91,8 @@ static const EnumPropertyItem DT_layer_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void dt_add_vcol_layers(const CustomData *cdata,
+static void dt_add_vcol_layers(const Mesh &mesh,
+                               const bke::AttrDomain domain,
                                eCustomDataMask mask,
                                EnumPropertyItem **r_item,
                                int *r_totitem)
@@ -103,16 +106,19 @@ static void dt_add_vcol_layers(const CustomData *cdata,
       continue;
     }
 
-    int data_num = CustomData_number_of_layers(cdata, type);
+    const bke::AttrType attr_type = *bke::custom_data_type_to_attr_type(type);
 
     RNA_enum_item_add_separator(r_item, r_totitem);
 
-    for (int j = 0; j < data_num; j++) {
+    mesh.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
+      if (iter.domain != domain || iter.data_type != attr_type) {
+        return;
+      }
       EnumPropertyItem tmp_item = {0};
       tmp_item.value = idx++;
-      tmp_item.identifier = tmp_item.name = CustomData_get_layer_name(cdata, type, j);
+      tmp_item.identifier = tmp_item.name = iter.name.c_str();
       RNA_enum_item_add(r_item, r_totitem, &tmp_item);
-    }
+    });
   }
 }
 /* NOTE: #rna_enum_dt_layers_select_src_items enum is from rna_modifier.cc. */
@@ -161,8 +167,8 @@ static const EnumPropertyItem *dt_layers_select_src_itemf(bContext *C,
 
     RNA_enum_item_add_separator(&item, &totitem);
 
-    const ListBase *defbase = BKE_object_defgroup_list(ob_src);
-    for (i = 0, dg = static_cast<const bDeformGroup *>(defbase->first); dg; i++, dg = dg->next) {
+    const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob_src);
+    for (i = 0, dg = defbase->first(); dg; i++, dg = dg->next) {
       tmp_item.value = i;
       tmp_item.identifier = tmp_item.name = dg->name;
       RNA_enum_item_add(&item, &totitem, &tmp_item);
@@ -212,10 +218,10 @@ static const EnumPropertyItem *dt_layers_select_src_itemf(bContext *C,
     }
 
     if (data_type & (DT_TYPE_MLOOPCOL_VERT | DT_TYPE_MPROPCOL_VERT)) {
-      dt_add_vcol_layers(&mesh_eval->vert_data, cddata_masks.vmask, &item, &totitem);
+      dt_add_vcol_layers(*mesh_eval, bke::AttrDomain::Point, cddata_masks.vmask, &item, &totitem);
     }
     if (data_type & (DT_TYPE_MLOOPCOL_LOOP | DT_TYPE_MPROPCOL_LOOP)) {
-      dt_add_vcol_layers(&mesh_eval->corner_data, cddata_masks.lmask, &item, &totitem);
+      dt_add_vcol_layers(*mesh_eval, bke::AttrDomain::Corner, cddata_masks.lmask, &item, &totitem);
     }
   }
 
@@ -357,7 +363,7 @@ static void data_transfer_exec_preprocess_objects(bContext *C,
       continue;
     }
 
-    mesh = static_cast<Mesh *>(ob->data);
+    mesh = id_cast<Mesh *>(ob->data);
     if (!ID_IS_EDITABLE(mesh) || ID_IS_OVERRIDE_LIBRARY(mesh)) {
       /* Do not transfer to linked/override data, not supported. */
       BKE_reportf(op->reports,
@@ -388,7 +394,7 @@ static bool data_transfer_exec_is_object_valid(wmOperator *op,
     return true;
   }
 
-  mesh = static_cast<Mesh *>(ob_dst->data);
+  mesh = id_cast<Mesh *>(ob_dst->data);
   if (mesh->id.tag & ID_TAG_DOIT) {
     mesh->id.tag &= ~ID_TAG_DOIT;
     return true;
@@ -554,7 +560,7 @@ static bool data_transfer_poll(bContext *C)
    * it cannot check for all possible invalid cases. */
 
   Object *ob = context_active_object(C);
-  ID *data = static_cast<ID *>((ob) ? ob->data : nullptr);
+  ID *data = (ob) ? ob->data : nullptr;
   return (ob != nullptr && ob->type == OB_MESH && data != nullptr);
 }
 
@@ -687,8 +693,13 @@ void OBJECT_OT_data_transfer(wmOperatorType *ot)
                   "handy to change several things at once with heavy geometry");
 
   /* Data type to transfer. */
-  ot->prop = RNA_def_enum(
-      ot->srna, "data_type", DT_layer_items, 0, "Data Type", "Which data to transfer");
+  ot->prop = RNA_def_enum(ot->srna,
+                          "data_type",
+                          DT_layer_items,
+                          /* The default is not significant, just use a valid value. */
+                          DT_TYPE_MDEFORMVERT,
+                          "Data Type",
+                          "Which data to transfer");
   RNA_def_boolean(ot->srna,
                   "use_create",
                   true,
@@ -819,7 +830,7 @@ void OBJECT_OT_data_transfer(wmOperatorType *ot)
 
 static bool datalayout_transfer_poll(bContext *C)
 {
-  return (edit_modifier_poll_generic(C, &RNA_DataTransferModifier, (1 << OB_MESH), true, false) ||
+  return (edit_modifier_poll_generic(C, RNA_DataTransferModifier, (1 << OB_MESH), true, false) ||
           data_transfer_poll(C));
 }
 
@@ -829,8 +840,8 @@ static wmOperatorStatus datalayout_transfer_exec(bContext *C, wmOperator *op)
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   DataTransferModifierData *dtmd;
 
-  dtmd = (DataTransferModifierData *)edit_modifier_property_get(
-      op, ob_act, eModifierType_DataTransfer);
+  dtmd = reinterpret_cast<DataTransferModifierData *>(
+      edit_modifier_property_get(op, ob_act, eModifierType_DataTransfer));
 
   /* If we have a modifier, we transfer data layout from this modifier's source object to
    * active one. Else, we transfer data layout from active object to all selected ones. */

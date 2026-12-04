@@ -2,32 +2,39 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup animrig
+ */
+
 #include "ANIM_evaluation.hh"
 
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_fcurve.hh"
 
 #include "BLI_map.hh"
 #include "BLI_math_base.hh"
 #include "BLI_task.hh"
+#include "BLI_vector.hh"
 
 #include "CLG_log.h"
 
 #include "evaluation_internal.hh"
 
+namespace blender {
+
 static CLG_LogRef LOG = {"anim.evaluation"};
 
-namespace blender::animrig {
+namespace animrig {
 
 using namespace internal;
 
 /**
- * Blend the 'current layer' with the 'last evaluation result', returning the
- * blended result.
+ * Blend the intermediate_result into the final_result based on the layer
+ * weight and mix mode.
  */
-EvaluationResult blend_layer_results(const EvaluationResult &last_result,
-                                     const EvaluationResult &current_result,
-                                     const Layer &current_layer);
+void blend_layer_results(EvaluationResult &final_result,
+                         const EvaluationResult &intermediate_result,
+                         const Layer &current_layer);
 
 /**
  * Apply the result of the animation evaluation to the given data-block.
@@ -42,9 +49,10 @@ void apply_evaluation_result(const EvaluationResult &evaluation_result,
 EvaluationResult evaluate_action(PointerRNA &animated_id_ptr,
                                  Action &action,
                                  const slot_handle_t slot_handle,
-                                 const AnimationEvalContext &anim_eval_context)
+                                 const AnimationEvalContext &anim_eval_context,
+                                 const Set<ParsedRNAPathRef> *rna_path_filter)
 {
-  EvaluationResult last_result;
+  EvaluationResult result;
 
   /* Evaluate each layer in order. */
   for (Layer *layer : action.layers()) {
@@ -54,34 +62,35 @@ EvaluationResult evaluate_action(PointerRNA &animated_id_ptr,
     }
 
     EvaluationResult layer_result = evaluate_layer(
-        animated_id_ptr, action, *layer, slot_handle, anim_eval_context);
+        animated_id_ptr, action, *layer, slot_handle, anim_eval_context, rna_path_filter);
     if (!layer_result) {
       continue;
     }
 
-    if (!last_result) {
+    if (!result) {
       /* Simple case: no results so far, so just use this layer as-is. There is
        * nothing to blend/combine with, so ignore the influence and combination
        * options. */
-      last_result = std::move(layer_result);
+      result = std::move(layer_result);
       continue;
     }
 
-    /* Complex case: blend this layer's result into the previous layer's result. */
-    last_result = blend_layer_results(last_result, layer_result, *layer);
+    /* Complex case: blend this layer's result into combined result. */
+    blend_layer_results(result, layer_result, *layer);
   }
 
-  return last_result;
+  return result;
 }
 
 void evaluate_and_apply_action(PointerRNA &animated_id_ptr,
                                Action &action,
                                const slot_handle_t slot_handle,
                                const AnimationEvalContext &anim_eval_context,
-                               const bool flush_to_original)
+                               const bool flush_to_original,
+                               const Set<ParsedRNAPathRef> *rna_path_filter)
 {
   EvaluationResult evaluation_result = evaluate_action(
-      animated_id_ptr, action, slot_handle, anim_eval_context);
+      animated_id_ptr, action, slot_handle, anim_eval_context, rna_path_filter);
   if (!evaluation_result) {
     return;
   }
@@ -92,13 +101,10 @@ void evaluate_and_apply_action(PointerRNA &animated_id_ptr,
 /* Copy of the same-named function in anim_sys.cc, with the check on action groups removed. */
 static bool is_fcurve_evaluatable(const FCurve *fcu)
 {
-  if (fcu->rna_path == nullptr) {
+  if (fcu->rna_path().is_empty()) {
     return false;
   }
 
-  /* Not checking for FCURVE_DISABLED here, because those FCurves may still be evaluatable for
-   * other users of the same slot. See #135666. This is safe to do since this function isn't called
-   * for drivers. */
   if (fcu->flag & FCURVE_MUTED) {
     return false;
   }
@@ -128,7 +134,7 @@ static void animsys_construct_orig_pointer_rna(const PointerRNA *ptr, PointerRNA
 
 /* Copy of the same-named function in anim_sys.cc. */
 static void animsys_write_orig_anim_rna(PointerRNA *ptr,
-                                        const char *rna_path,
+                                        const ParsedRNAPathRef rna_path,
                                         const int array_index,
                                         const float value)
 {
@@ -142,41 +148,74 @@ static void animsys_write_orig_anim_rna(PointerRNA *ptr,
   }
 }
 
+/**
+ * The F-Curves to evaluate: all of \a fcurves without \a rna_path_filter, otherwise the ones
+ * animating the filtered RNA paths, stored in \a r_filtered_fcurves.
+ */
+static Span<FCurve *> fcurves_to_evaluate(const Span<FCurve *> fcurves,
+                                          const Set<ParsedRNAPathRef> *rna_path_filter,
+                                          Vector<FCurve *> &r_filtered_fcurves)
+{
+  if (!rna_path_filter) {
+    return fcurves;
+  }
+  for (FCurve *fcu : fcurves) {
+    if (rna_path_filter->contains(fcu->rna_path_parsed())) {
+      r_filtered_fcurves.append(fcu);
+    }
+  }
+  return r_filtered_fcurves;
+}
+
 static EvaluationResult evaluate_keyframe_data(PointerRNA &animated_id_ptr,
                                                StripKeyframeData &strip_data,
                                                const slot_handle_t slot_handle,
-                                               const AnimationEvalContext &offset_eval_context)
+                                               const AnimationEvalContext &offset_eval_context,
+                                               const Set<ParsedRNAPathRef> *rna_path_filter)
 {
   Channelbag *channelbag_for_slot = strip_data.channelbag_for_slot(slot_handle);
   if (!channelbag_for_slot) {
     return {};
   }
 
-  Span<FCurve *> fcurves = channelbag_for_slot->fcurves();
-  /* Stores true for FCurves that have been evaluated. Not using BitVector because writing to it
-   * from threads will introduce race conditions.*/
+  /* Select filtered F-Curves up front, so that threads are only used for the evaluated ones.
+   * Skipping F-Curves doesn't affect the other properties as long as Actions are limited to a
+   * single layer and strip. */
+  Vector<FCurve *> filtered_fcurves;
+  const Span<FCurve *> fcurves = fcurves_to_evaluate(
+      channelbag_for_slot->fcurves(), rna_path_filter, filtered_fcurves);
+  /* Stores true for FCurves with successfully resolved RNA paths. */
   Array<bool> valid(fcurves.size(), false);
   Array<float> results(fcurves.size());
   Array<PathResolvedRNA> resolved_rna(fcurves.size());
 
+  /* RNA path resolution may access data for writing and is not safe to parallelize here. */
+  for (const int i : fcurves.index_range()) {
+    FCurve *fcu = fcurves[i];
+    if (!is_fcurve_evaluatable(fcu)) {
+      continue;
+    }
+
+    PathResolvedRNA &anim_rna = resolved_rna[i];
+    if (!BKE_animsys_rna_path_resolve(
+            &animated_id_ptr, fcu->rna_path_parsed(), fcu->array_index, &anim_rna))
+    {
+      continue;
+    }
+
+    valid[i] = true;
+  }
+
   threading::parallel_for(fcurves.index_range(), 512, [&](const IndexRange range) {
     for (const int i : range) {
+      if (!valid[i]) {
+        continue;
+      }
+
       FCurve *fcu = fcurves[i];
-      if (!is_fcurve_evaluatable(fcu)) {
-        continue;
-      }
-      /* Resolve the RNA path to skip unresolvable properties. It's faster to do that in a thread
-       * and store the result for later. */
-      PathResolvedRNA &anim_rna = resolved_rna[i];
-      if (!BKE_animsys_rna_path_resolve(
-              &animated_id_ptr, fcu->rna_path, fcu->array_index, &anim_rna))
-      {
-        continue;
-      }
       BLI_assert(fcu->driver == nullptr);
       /* Not using calculate_fcurve because FCurves of channelbags are not drivers. */
       results[i] = evaluate_fcurve(fcu, offset_eval_context.eval_time);
-      valid[i] = true;
     }
   });
 
@@ -186,10 +225,11 @@ static EvaluationResult evaluate_keyframe_data(PointerRNA &animated_id_ptr,
     if (!valid[i]) {
       continue;
     }
-    FCurve *fcu = fcurves[i];
-    PathResolvedRNA &anim_rna = resolved_rna[i];
     /* This part is not threadsafe. */
-    evaluation_result.store(fcu->rna_path, fcu->array_index, results[i], anim_rna);
+    evaluation_result.store(fcurves[i]->rna_path_parsed(),
+                            fcurves[i]->array_index,
+                            results[i],
+                            std::move(resolved_rna[i]));
   }
 
   return evaluation_result;
@@ -199,7 +239,7 @@ void apply_evaluation_result(const EvaluationResult &evaluation_result,
                              PointerRNA &animated_id_ptr,
                              const bool flush_to_original)
 {
-  for (auto channel_result : evaluation_result.items()) {
+  for (const auto &channel_result : evaluation_result.items()) {
     const PropIdentifier &prop_ident = channel_result.key;
     const AnimatedProperty &anim_prop = channel_result.value;
     const float animated_value = anim_prop.value;
@@ -211,7 +251,7 @@ void apply_evaluation_result(const EvaluationResult &evaluation_result,
       /* Convert the StringRef to a `const char *`, as the rest of the RNA path handling code in
        * BKE still uses `char *` instead of `StringRef`. */
       animsys_write_orig_anim_rna(
-          &animated_id_ptr, prop_ident.rna_path.c_str(), prop_ident.array_index, animated_value);
+          &animated_id_ptr, prop_ident.rna_path, prop_ident.array_index, animated_value);
     }
   }
 }
@@ -220,7 +260,8 @@ static EvaluationResult evaluate_strip(PointerRNA &animated_id_ptr,
                                        Action &owning_action,
                                        Strip &strip,
                                        const slot_handle_t slot_handle,
-                                       const AnimationEvalContext &anim_eval_context)
+                                       const AnimationEvalContext &anim_eval_context,
+                                       const Set<ParsedRNAPathRef> *rna_path_filter)
 {
   AnimationEvalContext offset_eval_context = anim_eval_context;
   /* Positive offset means the entire strip is pushed "to the right", so
@@ -230,34 +271,33 @@ static EvaluationResult evaluate_strip(PointerRNA &animated_id_ptr,
   switch (strip.type()) {
     case Strip::Type::Keyframe: {
       StripKeyframeData &strip_data = strip.data<StripKeyframeData>(owning_action);
-      return evaluate_keyframe_data(animated_id_ptr, strip_data, slot_handle, offset_eval_context);
+      return evaluate_keyframe_data(
+          animated_id_ptr, strip_data, slot_handle, offset_eval_context, rna_path_filter);
     }
   }
 
   return {};
 }
 
-EvaluationResult blend_layer_results(const EvaluationResult &last_result,
-                                     const EvaluationResult &current_result,
-                                     const Layer &current_layer)
+void blend_layer_results(EvaluationResult &final_result,
+                         const EvaluationResult &intermediate_result,
+                         const Layer &current_layer)
 {
   /* TODO?: store the layer results sequentially, so that we can step through
    * them in parallel, instead of iterating over one and doing map lookups on
    * the other. */
 
-  EvaluationResult blend = last_result;
-
-  for (auto channel_result : current_result.items()) {
+  for (const auto &channel_result : intermediate_result.items()) {
     const PropIdentifier &prop_ident = channel_result.key;
-    AnimatedProperty *last_prop = blend.lookup_ptr(prop_ident);
+    AnimatedProperty *last_prop = final_result.lookup_ptr(prop_ident);
     const AnimatedProperty &anim_prop = channel_result.value;
 
     if (!last_prop) {
       /* Nothing to blend with, so just take (influence * value). */
-      blend.store(prop_ident.rna_path,
-                  prop_ident.array_index,
-                  anim_prop.value * current_layer.influence,
-                  anim_prop.prop_rna);
+      final_result.store(prop_ident.rna_path,
+                         prop_ident.array_index,
+                         anim_prop.value * current_layer.influence,
+                         anim_prop.prop_rna);
       continue;
     }
 
@@ -281,8 +321,6 @@ EvaluationResult blend_layer_results(const EvaluationResult &last_result,
         break;
     };
   }
-
-  return blend;
 }
 
 namespace internal {
@@ -291,7 +329,8 @@ EvaluationResult evaluate_layer(PointerRNA &animated_id_ptr,
                                 Action &owning_action,
                                 Layer &layer,
                                 const slot_handle_t slot_handle,
-                                const AnimationEvalContext &anim_eval_context)
+                                const AnimationEvalContext &anim_eval_context,
+                                const Set<ParsedRNAPathRef> *rna_path_filter)
 {
   /* TODO: implement cross-blending between overlapping strips. For now, this is not supported.
    * Instead, the first strong result is taken (see below), and if that is not available, the last
@@ -308,7 +347,7 @@ EvaluationResult evaluate_layer(PointerRNA &animated_id_ptr,
 
     /* Cannot use const here because the std::move would not work otherwise. */
     EvaluationResult strip_result = evaluate_strip(
-        animated_id_ptr, owning_action, *strip, slot_handle, anim_eval_context);
+        animated_id_ptr, owning_action, *strip, slot_handle, anim_eval_context, rna_path_filter);
     if (!strip_result) {
       continue;
     }
@@ -329,4 +368,5 @@ EvaluationResult evaluate_layer(PointerRNA &animated_id_ptr,
 
 }  // namespace internal
 
-}  // namespace blender::animrig
+}  // namespace animrig
+}  // namespace blender

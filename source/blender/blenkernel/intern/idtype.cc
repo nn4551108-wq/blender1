@@ -9,19 +9,17 @@
 #include <array>
 #include <cstring>
 
-#include "BLI_ghash.h"
-#include "BLI_utildefines.h"
+#include "BLI_ghash.hh"
+#include "BLI_utildefines.hh"
+#include "BLI_vector.hh"
 
 #include "BLT_translation.hh"
 
 #include "DNA_ID.h"
-#include "DNA_collection_types.h"
-#include "DNA_node_types.h"
-#include "DNA_scene_types.h"
-
-#include "BKE_node.hh"
 
 #include "BKE_idtype.hh"
+
+namespace blender {
 
 // static CLG_LogRef LOG = {"lib.idtype"};
 
@@ -43,6 +41,92 @@ bool BKE_idtype_cache_key_cmp(const void *key_a_v, const void *key_b_v)
 
 static std::array<IDTypeInfo *, INDEX_ID_MAX> id_types;
 
+#ifndef NDEBUG
+/** Check that no member remains uninitialized. */
+static bool id_type_is_valid(const IDTypeInfo &id_type)
+{
+  if (id_type.id_code == ID_LINK_PLACEHOLDER) {
+    return false;
+  }
+  if (id_type.id_filter == 0) {
+    return false;
+  }
+  if (id_type.main_listbase_index == INDEX_ID_MAX) {
+    return false;
+  }
+  if (id_type.struct_size == 0) {
+    return false;
+  }
+  if (id_type.name == nullptr) {
+    return false;
+  }
+  if (id_type.name_plural == nullptr) {
+    return false;
+  }
+  if (id_type.translation_context == nullptr) {
+    return false;
+  }
+  if (id_type.asset_type_info == id_type.InvalidPointer<AssetTypeInfo *>()) {
+    return false;
+  }
+  if (id_type.init_data == id_type.InvalidPointer<IDTypeInitDataFunction>()) {
+    return false;
+  }
+  if (id_type.copy_data == id_type.InvalidPointer<IDTypeCopyDataFunction>()) {
+    return false;
+  }
+  if (id_type.free_data == id_type.InvalidPointer<IDTypeFreeDataFunction>()) {
+    return false;
+  }
+  if (id_type.make_local == id_type.InvalidPointer<IDTypeMakeLocalFunction>()) {
+    return false;
+  }
+  if (id_type.foreach_id == id_type.InvalidPointer<IDTypeForeachIDFunction>()) {
+    return false;
+  }
+  if (id_type.foreach_cache == id_type.InvalidPointer<IDTypeForeachCacheFunction>()) {
+    return false;
+  }
+  if (id_type.foreach_path == id_type.InvalidPointer<IDTypeForeachPathFunction>()) {
+    return false;
+  }
+  if (id_type.foreach_working_space_color == id_type.InvalidPointer<IDTypeForeachColorFunction>())
+  {
+    return false;
+  }
+  if (id_type.foreach_asset_weak_reference ==
+      id_type.InvalidPointer<IDTypeForeachAssetWeakReferenceFunction>())
+  {
+    return false;
+  }
+  if (id_type.owner_pointer_get == id_type.InvalidPointer<IDTypeEmbeddedOwnerPointerGetFunction>())
+  {
+    return false;
+  }
+  if (id_type.foreach_embedded_id == id_type.InvalidPointer<IDTypeForeachEmbeddedIDFunction>()) {
+    return false;
+  }
+  if (id_type.blend_write == id_type.InvalidPointer<IDTypeBlendWriteFunction>()) {
+    return false;
+  }
+  if (id_type.blend_read_data == id_type.InvalidPointer<IDTypeBlendReadDataFunction>()) {
+    return false;
+  }
+  if (id_type.blend_read_after_liblink ==
+      id_type.InvalidPointer<IDTypeBlendReadAfterLiblinkFunction>())
+  {
+    return false;
+  }
+  if (id_type.blend_read_undo_preserve == id_type.InvalidPointer<IDTypeBlendReadUndoPreserve>()) {
+    return false;
+  }
+  if (id_type.lib_override_apply_post == id_type.InvalidPointer<IDTypeLibOverrideApplyPost>()) {
+    return false;
+  }
+  return true;
+}
+#endif
+
 static void id_type_init()
 {
   int init_types_num = 0;
@@ -50,6 +134,7 @@ static void id_type_init()
 #define INIT_TYPE(_id_code) \
   { \
     BLI_assert(IDType_##_id_code.main_listbase_index == INDEX_##_id_code); \
+    BLI_assert(id_type_is_valid(IDType_##_id_code)); \
     id_types[INDEX_##_id_code] = &IDType_##_id_code; \
     init_types_num++; \
   } \
@@ -159,6 +244,17 @@ static const IDTypeInfo *idtype_get_info_from_name(const char *idtype_name)
   return nullptr;
 }
 
+static const IDTypeInfo *idtype_get_info_from_name_case_insensitive(const char *idtype_name)
+{
+  for (const IDTypeInfo *id_type : id_types) {
+    if (id_type && STRCASEEQ(idtype_name, id_type->name)) {
+      return id_type;
+    }
+  }
+
+  return nullptr;
+}
+
 /* Various helpers/wrappers around #IDTypeInfo structure. */
 
 const char *BKE_idtype_idcode_to_name(const short idcode)
@@ -187,6 +283,19 @@ short BKE_idtype_idcode_from_name(const char *idtype_name)
   const IDTypeInfo *id_type = idtype_get_info_from_name(idtype_name);
   BLI_assert(id_type);
   return id_type != nullptr ? id_type->id_code : 0;
+}
+
+short BKE_idtype_idcode_from_name_case_insensitive(const char *idtype_name)
+{
+  const IDTypeInfo *id_type = idtype_get_info_from_name_case_insensitive(idtype_name);
+  BLI_assert(id_type);
+  return id_type != nullptr ? id_type->id_code : 0;
+}
+
+const char *BKE_idtype_name_normalize(const char *idtype_name)
+{
+  const IDTypeInfo *id_type = idtype_get_info_from_name_case_insensitive(idtype_name);
+  return id_type ? id_type->name : nullptr;
 }
 
 bool BKE_idtype_idcode_is_valid(const short idcode)
@@ -231,7 +340,7 @@ int BKE_idtype_idcode_to_index(const short idcode)
   case ID_##_id: \
     return INDEX_ID_##_id
 
-  switch ((ID_Type)idcode) {
+  switch (ID_Type(idcode)) {
     CASE_IDINDEX(AC);
     CASE_IDINDEX(AR);
     CASE_IDINDEX(BR);
@@ -385,27 +494,72 @@ void BKE_idtype_id_foreach_cache(ID *id,
     type_info->foreach_cache(id, function_callback, user_data);
   }
 
-  /* Handle 'private IDs'. */
-  bNodeTree *nodetree = blender::bke::node_tree_from_id(id);
-  if (nodetree != nullptr) {
-    type_info = BKE_idtype_get_info_from_id(&nodetree->id);
-    if (type_info == nullptr) {
-      /* Very old .blend file seem to have empty names for their embedded node trees, see
-       * `blo_do_versions_250()`. Assume those are node-trees then. */
-      type_info = BKE_idtype_get_info_from_idcode(ID_NT);
-    }
-    if (type_info->foreach_cache != nullptr) {
-      type_info->foreach_cache(&nodetree->id, function_callback, user_data);
-    }
+  /* Handle 'private IDs'. Use the expected type, since very old .blend files seem to have empty
+   * names for their embedded node trees, see `blo_do_versions_250()`. */
+  BKE_idtype_id_foreach_embedded_id_p(
+      id, [&](ID **embedded_id_p, const ID_Type id_type, StringRefNull /*rna_identifier*/) {
+        if (*embedded_id_p == nullptr) {
+          return;
+        }
+        const IDTypeInfo *embedded_type_info = BKE_idtype_get_info_from_idcode(id_type);
+        if (embedded_type_info->foreach_cache != nullptr) {
+          embedded_type_info->foreach_cache(*embedded_id_p, function_callback, user_data);
+        }
+      });
+}
+
+void BKE_idtype_id_foreach_embedded_id_p(ID *id, IDTypeForeachEmbeddedIDFunctionCallback fn)
+{
+  const IDTypeInfo *type_info = BKE_idtype_get_info_from_id(id);
+  if (type_info == nullptr || type_info->foreach_embedded_id == nullptr) {
+    return;
   }
 
-  if (GS(id->name) == ID_SCE) {
-    Scene *scene = (Scene *)id;
-    if (scene->master_collection != nullptr) {
-      type_info = BKE_idtype_get_info_from_id(&scene->master_collection->id);
-      if (type_info->foreach_cache != nullptr) {
-        type_info->foreach_cache(&scene->master_collection->id, function_callback, user_data);
-      }
-    }
-  }
+  /* Skip slots that don't apply to this ID. */
+  type_info->foreach_embedded_id(
+      id, [&](ID **embedded_id_p, const ID_Type id_type, StringRefNull rna_identifier) {
+        if (embedded_id_p != nullptr) {
+          fn(embedded_id_p, id_type, rna_identifier);
+        }
+      });
 }
+
+void BKE_idtype_id_foreach_embedded_id(ID *id, FunctionRef<void(ID &embedded_id)> fn)
+{
+  BKE_idtype_id_foreach_embedded_id_p(
+      id, [&](ID **embedded_id_p, const ID_Type /*id_type*/, StringRefNull /*rna_identifier*/) {
+        if (*embedded_id_p != nullptr) {
+          fn(**embedded_id_p);
+        }
+      });
+}
+
+void BKE_idtype_id_foreach_embedded_id_pair(
+    ID *id_a, ID *id_b, FunctionRef<void(ID **embedded_a_p, ID **embedded_b_p)> fn)
+{
+  BLI_assert(id_a->id_type() == id_b->id_type());
+
+  const IDTypeInfo *type_info = BKE_idtype_get_info_from_id(id_a);
+  if (type_info == nullptr || type_info->foreach_embedded_id == nullptr) {
+    return;
+  }
+
+  /* Slots are in the same order for IDs of the same type, including skipped null slots. */
+  Vector<ID **> embedded_a_ps;
+  type_info->foreach_embedded_id(
+      id_a, [&](ID **embedded_id_p, const ID_Type /*id_type*/, StringRefNull /*rna_identifier*/) {
+        embedded_a_ps.append(embedded_id_p);
+      });
+
+  int64_t index = 0;
+  type_info->foreach_embedded_id(
+      id_b, [&](ID **embedded_id_p, const ID_Type /*id_type*/, StringRefNull /*rna_identifier*/) {
+        ID **embedded_a_p = embedded_a_ps[index++];
+        if (embedded_a_p != nullptr && embedded_id_p != nullptr) {
+          fn(embedded_a_p, embedded_id_p);
+        }
+      });
+  BLI_assert(embedded_a_ps.size() == index);
+}
+
+}  // namespace blender

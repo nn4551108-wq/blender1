@@ -11,15 +11,15 @@
 #include <cstdio>
 #include <cstring>
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 
 #include "DNA_space_types.h"
 #include "DNA_windowmanager_types.h"
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 #include "BLI_vector_set.hh"
 
 #include "BKE_main.hh"
@@ -30,7 +30,7 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
-using blender::StringRef;
+namespace blender {
 
 static auto &get_list_type_map()
 {
@@ -40,7 +40,7 @@ static auto &get_list_type_map()
       return StringRef(value->idname);
     }
   };
-  static blender::CustomIDVectorSet<uiListType *, IDNameGetter> map;
+  static CustomIDVectorSet<uiListType *, IDNameGetter> map;
   return map;
 }
 
@@ -67,22 +67,23 @@ bool WM_uilisttype_add(uiListType *ult)
 
 static void wm_uilisttype_unlink_from_region(const uiListType *ult, ARegion *region)
 {
-  LISTBASE_FOREACH (uiList *, list, &region->ui_lists) {
-    if (list->type == ult) {
+  for (uiList &list : region->ui_lists) {
+    if (list.type == ult) {
       /* Don't delete the list, it's not just runtime data but stored in files. Freeing would make
        * that data get lost. */
-      list->type = nullptr;
+      list.type = nullptr;
     }
   }
 }
 
 static void wm_uilisttype_unlink_from_area(const uiListType *ult, ScrArea *area)
 {
-  LISTBASE_FOREACH (SpaceLink *, space_link, &area->spacedata) {
-    ListBase *regionbase = (space_link == area->spacedata.first) ? &area->regionbase :
-                                                                   &space_link->regionbase;
-    LISTBASE_FOREACH (ARegion *, region, regionbase) {
-      wm_uilisttype_unlink_from_region(ult, region);
+  for (SpaceLink &space_link : area->spacedata) {
+    ListBaseT<ARegion> *regionbase = (&space_link == area->spacedata.first_) ?
+                                         &area->regionbase :
+                                         &space_link.regionbase;
+    for (ARegion &region : *regionbase) {
+      wm_uilisttype_unlink_from_region(ult, &region);
     }
   }
 }
@@ -99,25 +100,25 @@ static void wm_uilisttype_unlink_from_area(const uiListType *ult, ScrArea *area)
  */
 static void wm_uilisttype_unlink(Main *bmain, const uiListType *ult)
 {
-  for (wmWindowManager *wm = static_cast<wmWindowManager *>(bmain->wm.first); wm != nullptr;
+  for (wmWindowManager *wm = bmain->wm.first(); wm != nullptr;
        wm = static_cast<wmWindowManager *>(wm->id.next))
   {
-    LISTBASE_FOREACH (wmWindow *, win, &wm->windows) {
-      LISTBASE_FOREACH (ScrArea *, global_area, &win->global_areas.areabase) {
-        wm_uilisttype_unlink_from_area(ult, global_area);
+    for (wmWindow &win : wm->windows) {
+      for (ScrArea &global_area : win.global_areas.areabase) {
+        wm_uilisttype_unlink_from_area(ult, &global_area);
       }
     }
   }
 
-  for (bScreen *screen = static_cast<bScreen *>(bmain->screens.first); screen != nullptr;
+  for (bScreen *screen = bmain->screens.first(); screen != nullptr;
        screen = static_cast<bScreen *>(screen->id.next))
   {
-    LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-      wm_uilisttype_unlink_from_area(ult, area);
+    for (ScrArea &area : screen->areabase) {
+      wm_uilisttype_unlink_from_area(ult, &area);
     }
 
-    LISTBASE_FOREACH (ARegion *, region, &screen->regionbase) {
-      wm_uilisttype_unlink_from_region(ult, region);
+    for (ARegion &region : screen->regionbase) {
+      wm_uilisttype_unlink_from_region(ult, &region);
     }
   }
 }
@@ -127,7 +128,7 @@ void WM_uilisttype_remove_ptr(Main *bmain, uiListType *ult)
   wm_uilisttype_unlink(bmain, ult);
 
   bool ok = get_list_type_map().remove(ult);
-  MEM_freeN(ult);
+  MEM_delete(ult);
 
   BLI_assert(ok);
   UNUSED_VARS_NDEBUG(ok);
@@ -144,18 +145,25 @@ void WM_uilisttype_free()
     if (ult->rna_ext.free) {
       ult->rna_ext.free(ult->rna_ext.data);
     }
-    MEM_freeN(ult);
+    MEM_delete(ult);
   }
 
   get_list_type_map().clear();
+}
+
+void WM_uilisttype_to_full_list_id(const char *type_idname,
+                                   const char *list_id,
+                                   char r_full_list_id[/*UI_MAX_NAME_STR*/])
+{
+  /* We tag the list id with the list type... */
+  BLI_snprintf_utf8(r_full_list_id, UI_MAX_NAME_STR, "%s_%s", type_idname, list_id ? list_id : "");
 }
 
 void WM_uilisttype_to_full_list_id(const uiListType *ult,
                                    const char *list_id,
                                    char r_full_list_id[/*UI_MAX_NAME_STR*/])
 {
-  /* We tag the list id with the list type... */
-  BLI_snprintf_utf8(r_full_list_id, UI_MAX_NAME_STR, "%s_%s", ult->idname, list_id ? list_id : "");
+  WM_uilisttype_to_full_list_id(ult->idname, list_id, r_full_list_id);
 }
 
 const char *WM_uilisttype_list_id_get(const uiListType *ult, uiList *list)
@@ -165,3 +173,5 @@ const char *WM_uilisttype_list_id_get(const uiListType *ult, uiList *list)
   /* +1 to skip the '_'. */
   return list->list_id + strlen(ult->idname) + 1;
 }
+
+}  // namespace blender

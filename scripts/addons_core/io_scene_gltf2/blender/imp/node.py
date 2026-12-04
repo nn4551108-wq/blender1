@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2018-2021 The glTF-Blender-IO authors
+# SPDX-FileCopyrightText: 2018-2026 The glTF-Blender-IO authors
 #
 # SPDX-License-Identifier: Apache-2.0
 
@@ -34,6 +34,9 @@ class BlenderNode():
             import_user_extensions('gather_import_node_after_hook', gltf, vnode, gltf_node, obj)
             if vnode.is_arma:
                 BlenderNode.create_bones(gltf, vnode_id)
+                # Now that the bones are created, set the visibility of the armature object
+                obj.hide_viewport = not vnode.visibility
+                obj.hide_set(not vnode.visibility)
 
         elif vnode.type == VNode.Bone:
             # These are created with their armature
@@ -93,6 +96,8 @@ class BlenderNode():
         if isinstance(vnode_id, int):
             pynode = gltf.data.nodes[vnode_id]
             set_extras(obj, pynode.extras)
+            if pynode.extras:
+                pynode.extras['blender_object_data'] = obj  # Used in case of for KHR_animation_pointer
 
         # Set transform
         trans, rot, scale = vnode.trs()
@@ -140,6 +145,12 @@ class BlenderNode():
                         else:
                             # Assign to the scene collection of the scene
                             gltf.blender_scenes[c].collection.objects.link(obj)
+
+        # Set visibility of the object based on the vnode visibility (except for camera)
+        # For armature, wait until the bones are created to set the visibility of the armature object
+        if vnode.camera_node_idx is None and vnode.is_arma is False:
+            obj.hide_viewport = not vnode.visibility
+            obj.hide_set(not vnode.visibility)
 
         return obj
 
@@ -219,12 +230,11 @@ class BlenderNode():
                 editbone.length = vnode.bone_length / max(blender_arma.scale)
             else:
                 editbone.length = vnode.bone_length
-            editbone.align_roll(arma_mat @ Vector((0, 0, 1)) - editbone.head)
+            editbone.align_roll((arma_mat @ Vector((0, 0, 1)) - editbone.head).normalized())
 
             if isinstance(id, int):
                 pynode = gltf.data.nodes[id]
                 set_extras(editbone, pynode.extras)
-
         # Set all bone parents
         for id in bone_ids:
             vnode = gltf.vnodes[id]
@@ -253,6 +263,9 @@ class BlenderNode():
             if isinstance(id, int):
                 pynode = gltf.data.nodes[id]
                 set_extras(pose_bone, pynode.extras)
+                if pynode.extras:
+                    pynode.extras['blender_object_data'] = blender_arma  # Used in case of for KHR_animation_pointer
+                    pynode.extras['blender_bone_name'] = pose_bone.name  # Used in case of for KHR_animation_pointer
 
             if gltf.import_settings['bone_heuristic'] == "BLENDER" and gltf.import_settings['disable_bone_shape'] is False:
                 pose_bone.custom_shape = bpy.data.objects[gltf.bone_shape]
@@ -263,6 +276,9 @@ class BlenderNode():
                 pose_bone.custom_shape_scale_xyz = Vector(
                     [armature_min_dim * 0.05] * 3) * gltf.import_settings['bone_shape_scale_factor']
                 pose_bone.use_custom_shape_bone_size = False
+
+            # Manage visibility of bones based on the visibility of the vnode
+            pose_bone.hide = not vnode.visibility
 
     @staticmethod
     def create_mesh_object(gltf, vnode):
@@ -283,6 +299,19 @@ class BlenderNode():
             return bpy.data.objects.new(vnode.name or "Invalid Mesh Index", None)
         pymesh = gltf.data.meshes[pynode.mesh]
 
+        # Detect if the mesh will be a Point Cloud or not
+        is_point_cloud = False
+        if gltf.import_settings.get('import_point_as_pointcloud', False):
+            if all([prim.mode == 0 for prim in pymesh.primitives]):  # All POINTS
+                is_point_cloud = True
+        else:
+            # If all primitives are Gaussian Splatting, we will create a Point Cloud object
+            if all([prim.extensions is not None and 'KHR_gaussian_splatting' in prim.extensions.keys()
+                   for prim in pymesh.primitives]):
+                is_point_cloud = True
+            else:
+                is_point_cloud = False
+
         # Key to cache the Blender mesh by.
         # Same cache key = instances of the same Blender mesh.
         cache_key = None
@@ -298,10 +327,16 @@ class BlenderNode():
                 cache_key = None  # don't use the cache at all
 
         if cache_key is not None and cache_key in pymesh.blender_name:
-            mesh = bpy.data.meshes[pymesh.blender_name[cache_key]]
+            mesh = bpy.data.meshes[pymesh.blender_name[cache_key]
+                                   ] if is_point_cloud is False else bpy.data.pointclouds[pymesh.blender_name[cache_key]]
         else:
-            gltf.log.info("Blender create Mesh node {}".format(pymesh.name or pynode.mesh))
-            mesh = BlenderMesh.create(gltf, pynode.mesh, pynode.skin)
+            if not is_point_cloud:
+                gltf.log.info("Blender create Mesh node {}".format(pymesh.name or pynode.mesh))
+                mesh = BlenderMesh.create(gltf, pynode.mesh, pynode.skin)
+            else:
+                gltf.log.info("Blender create Point Cloud node {}".format(pymesh.name or pynode.mesh))
+                mesh = BlenderMesh.create_pointcloud(gltf, pynode.mesh)
+
             if cache_key is not None:
                 pymesh.blender_name[cache_key] = mesh.name
 

@@ -14,10 +14,11 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_threads.h"
-#include "BLI_time.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_simd.hh"
+#include "BLI_threads.hh"
+#include "BLI_time.hh"
+#include "BLI_utildefines.hh"
 
 /* for checking system threads - BLI_system_thread_count */
 #ifdef WIN32
@@ -35,81 +36,21 @@
 #  include <tbb/spin_mutex.h>
 #endif
 
-#include "atomic_ops.h"
+namespace blender {
 
-/**
- * Basic Thread Control API
- * ========================
- *
- * Many thread cases have an X amount of jobs, and only an Y amount of
- * threads are useful (typically amount of CPU's)
- *
- * This code can be used to start a maximum amount of 'thread slots', which
- * then can be filled in a loop with an idle timer.
- *
- * A sample loop can look like this (pseudo c);
- *
- * \code{.c}
- *
- *   ListBase lb;
- *   int max_threads = 2;
- *   int cont = 1;
- *
- *   BLI_threadpool_init(&lb, do_something_func, max_threads);
- *
- *   while (cont) {
- *     if (BLI_available_threads(&lb) && !(escape loop event)) {
- *       // get new job (data pointer)
- *       // tag job 'processed
- *       BLI_threadpool_insert(&lb, job);
- *     }
- *     else BLI_time_sleep_ms(50);
- *
- *     // Find if a job is ready, this the do_something_func() should write in job somewhere.
- *     cont = 0;
- *     for (go over all jobs)
- *       if (job is ready) {
- *         if (job was not removed) {
- *           BLI_threadpool_remove(&lb, job);
- *         }
- *       }
- *       else cont = 1;
- *     }
- *     // Conditions to exit loop.
- *     if (if escape loop event) {
- *       if (BLI_available_threadslots(&lb) == max_threads) {
- *         break;
- *       }
- *     }
- *   }
- *
- *   BLI_threadpool_end(&lb);
- *
- * \endcode
- */
 static pthread_mutex_t _image_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _image_draw_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _viewer_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _custom1_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _nodes_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _movieclip_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_mutex_t _colormanage_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _fftw_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _view3d_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t mainid;
-static uint thread_levels = 0; /* threads can be invoked inside threads */
 static int threads_override_num = 0;
 
 /* just a max for security reasons */
 #define RE_MAX_THREAD BLENDER_MAX_THREADS
-
-struct ThreadSlot {
-  ThreadSlot *next, *prev;
-  void *(*do_thread)(void *);
-  void *callerdata;
-  pthread_t pthread;
-  int avail;
-};
 
 void BLI_threadapi_init()
 {
@@ -118,134 +59,9 @@ void BLI_threadapi_init()
 
 void BLI_threadapi_exit() {}
 
-void BLI_threadpool_init(ListBase *threadbase, void *(*do_thread)(void *), int tot)
-{
-  int a;
-
-  if (threadbase != nullptr && tot > 0) {
-    BLI_listbase_clear(threadbase);
-
-    if (tot > RE_MAX_THREAD) {
-      tot = RE_MAX_THREAD;
-    }
-    else if (tot < 1) {
-      tot = 1;
-    }
-
-    for (a = 0; a < tot; a++) {
-      ThreadSlot *tslot = MEM_callocN<ThreadSlot>("threadslot");
-      BLI_addtail(threadbase, tslot);
-      tslot->do_thread = do_thread;
-      tslot->avail = 1;
-    }
-  }
-
-  atomic_fetch_and_add_u(&thread_levels, 1);
-}
-
-int BLI_available_threads(ListBase *threadbase)
-{
-  int counter = 0;
-
-  LISTBASE_FOREACH (ThreadSlot *, tslot, threadbase) {
-    if (tslot->avail) {
-      counter++;
-    }
-  }
-
-  return counter;
-}
-
-int BLI_threadpool_available_thread_index(ListBase *threadbase)
-{
-  int counter = 0;
-
-  LISTBASE_FOREACH (ThreadSlot *, tslot, threadbase) {
-    if (tslot->avail) {
-      return counter;
-    }
-    ++counter;
-  }
-
-  return 0;
-}
-
-static void *tslot_thread_start(void *tslot_p)
-{
-  ThreadSlot *tslot = (ThreadSlot *)tslot_p;
-  return tslot->do_thread(tslot->callerdata);
-}
-
 int BLI_thread_is_main()
 {
   return pthread_equal(pthread_self(), mainid);
-}
-
-void BLI_threadpool_insert(ListBase *threadbase, void *callerdata)
-{
-  LISTBASE_FOREACH (ThreadSlot *, tslot, threadbase) {
-    if (tslot->avail) {
-      tslot->avail = 0;
-      tslot->callerdata = callerdata;
-      pthread_create(&tslot->pthread, nullptr, tslot_thread_start, tslot);
-      return;
-    }
-  }
-  printf("ERROR: could not insert thread slot\n");
-}
-
-void BLI_threadpool_remove(ListBase *threadbase, void *callerdata)
-{
-  LISTBASE_FOREACH (ThreadSlot *, tslot, threadbase) {
-    if (tslot->callerdata == callerdata) {
-      pthread_join(tslot->pthread, nullptr);
-      tslot->callerdata = nullptr;
-      tslot->avail = 1;
-    }
-  }
-}
-
-void BLI_threadpool_remove_index(ListBase *threadbase, int index)
-{
-  int counter = 0;
-
-  LISTBASE_FOREACH (ThreadSlot *, tslot, threadbase) {
-    if (counter == index && tslot->avail == 0) {
-      pthread_join(tslot->pthread, nullptr);
-      tslot->callerdata = nullptr;
-      tslot->avail = 1;
-      break;
-    }
-    ++counter;
-  }
-}
-
-void BLI_threadpool_clear(ListBase *threadbase)
-{
-  LISTBASE_FOREACH (ThreadSlot *, tslot, threadbase) {
-    if (tslot->avail == 0) {
-      pthread_join(tslot->pthread, nullptr);
-      tslot->callerdata = nullptr;
-      tslot->avail = 1;
-    }
-  }
-}
-
-void BLI_threadpool_end(ListBase *threadbase)
-{
-
-  /* Only needed if there's actually some stuff to end
-   * this way we don't end up decrementing thread_levels on an empty `threadbase`. */
-  if (threadbase == nullptr || BLI_listbase_is_empty(threadbase)) {
-    return;
-  }
-
-  LISTBASE_FOREACH (ThreadSlot *, tslot, threadbase) {
-    if (tslot->avail == 0) {
-      pthread_join(tslot->pthread, nullptr);
-    }
-  }
-  BLI_freelistN(threadbase);
 }
 
 /* System Information */
@@ -257,7 +73,7 @@ int BLI_system_thread_count()
   if (threads_override_num != 0) {
     return threads_override_num;
   }
-  if (LIKELY(t != -1)) {
+  if (t != -1) [[likely]] {
     return t;
   }
 
@@ -313,8 +129,6 @@ static ThreadMutex *global_mutex_from_type(const int type)
       return &_nodes_lock;
     case LOCK_MOVIECLIP:
       return &_movieclip_lock;
-    case LOCK_COLORMANAGE:
-      return &_colormanage_lock;
     case LOCK_FFTW:
       return &_fftw_lock;
     case LOCK_VIEW3D:
@@ -364,7 +178,7 @@ void BLI_mutex_end(ThreadMutex *mutex)
 
 ThreadMutex *BLI_mutex_alloc()
 {
-  ThreadMutex *mutex = MEM_callocN<ThreadMutex>("ThreadMutex");
+  ThreadMutex *mutex = MEM_new_zeroed<ThreadMutex>("ThreadMutex");
   BLI_mutex_init(mutex);
   return mutex;
 }
@@ -372,7 +186,7 @@ ThreadMutex *BLI_mutex_alloc()
 void BLI_mutex_free(ThreadMutex *mutex)
 {
   BLI_mutex_end(mutex);
-  MEM_freeN(mutex);
+  MEM_delete(mutex);
 }
 
 /* Spin Locks */
@@ -486,7 +300,7 @@ void BLI_rw_mutex_end(ThreadRWMutex *mutex)
 
 ThreadRWMutex *BLI_rw_mutex_alloc()
 {
-  ThreadRWMutex *mutex = MEM_callocN<ThreadRWMutex>("ThreadRWMutex");
+  ThreadRWMutex *mutex = MEM_new_zeroed<ThreadRWMutex>("ThreadRWMutex");
   BLI_rw_mutex_init(mutex);
   return mutex;
 }
@@ -494,7 +308,7 @@ ThreadRWMutex *BLI_rw_mutex_alloc()
 void BLI_rw_mutex_free(ThreadRWMutex *mutex)
 {
   BLI_rw_mutex_end(mutex);
-  MEM_freeN(mutex);
+  MEM_delete(mutex);
 }
 
 /* Ticket Mutex Lock */
@@ -509,7 +323,7 @@ struct TicketMutex {
 
 TicketMutex *BLI_ticket_mutex_alloc()
 {
-  TicketMutex *ticket = MEM_callocN<TicketMutex>("TicketMutex");
+  TicketMutex *ticket = MEM_new_zeroed<TicketMutex>("TicketMutex");
 
   pthread_cond_init(&ticket->cond, nullptr);
   pthread_mutex_init(&ticket->mutex, nullptr);
@@ -521,7 +335,7 @@ void BLI_ticket_mutex_free(TicketMutex *ticket)
 {
   pthread_mutex_destroy(&ticket->mutex);
   pthread_cond_destroy(&ticket->cond);
-  MEM_freeN(ticket);
+  MEM_delete(ticket);
 }
 
 static bool ticket_mutex_lock(TicketMutex *ticket, const bool check_recursive)
@@ -713,7 +527,7 @@ bool BLI_thread_queue_cancel_work(ThreadQueue *queue, uint64_t work_id)
 
 void *BLI_thread_queue_pop(ThreadQueue *queue)
 {
-  ThreadQueueWork work_reference = {0};
+  ThreadQueueWork work_reference = {nullptr};
 
   /* wait until there is work */
   pthread_mutex_lock(&queue->mutex);
@@ -784,7 +598,7 @@ static void wait_timeout(timespec *timeout, int ms)
 void *BLI_thread_queue_pop_timeout(ThreadQueue *queue, int ms)
 {
   double t;
-  ThreadQueueWork work_reference = {0};
+  ThreadQueueWork work_reference = {nullptr};
   timespec timeout;
 
   t = BLI_time_now_seconds();
@@ -874,3 +688,5 @@ void BLI_thread_queue_wait_finish(ThreadQueue *queue)
 
   pthread_mutex_unlock(&queue->mutex);
 }
+
+}  // namespace blender

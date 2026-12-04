@@ -25,6 +25,8 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
+namespace blender {
+
 /* Enum defines exported for `rna_animation.cc`. */
 
 const EnumPropertyItem rna_enum_nla_mode_blend_items[] = {
@@ -69,11 +71,17 @@ const EnumPropertyItem rna_enum_nla_mode_extend_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
+}  // namespace blender
+
 #ifdef RNA_RUNTIME
 
 #  include <fmt/format.h>
 #  include <math.h>
 #  include <stdio.h>
+
+#  include "BLI_listbase.hh"
+#  include "BLI_string.hh"
+#  include "BLI_string_utf8.hh"
 
 /* needed for some of the validation stuff... */
 #  include "BKE_anim_data.hh"
@@ -81,15 +89,20 @@ const EnumPropertyItem rna_enum_nla_mode_extend_items[] = {
 #  include "BKE_nla.hh"
 
 #  include "DNA_object_types.h"
+#  include "DNA_speaker_types.h"
 
 #  include "ED_anim_api.hh"
 
 #  include "DEG_depsgraph.hh"
 #  include "DEG_depsgraph_build.hh"
 
+#  include "rna_action_tools.hh"
+
+namespace blender {
+
 static void rna_NlaStrip_name_set(PointerRNA *ptr, const char *value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   /* copy the name first */
   STRNCPY_UTF8(data->name, value);
@@ -103,7 +116,7 @@ static void rna_NlaStrip_name_set(PointerRNA *ptr, const char *value)
 
 static std::optional<std::string> rna_NlaStrip_path(const PointerRNA *ptr)
 {
-  NlaStrip *strip = (NlaStrip *)ptr->data;
+  NlaStrip *strip = static_cast<NlaStrip *>(ptr->data);
   AnimData *adt = BKE_animdata_from_id(ptr->owner_id);
 
   /* if we're attached to AnimData, try to resolve path back to AnimData */
@@ -111,15 +124,15 @@ static std::optional<std::string> rna_NlaStrip_path(const PointerRNA *ptr)
     NlaTrack *nlt;
     NlaStrip *nls;
 
-    for (nlt = static_cast<NlaTrack *>(adt->nla_tracks.first); nlt; nlt = nlt->next) {
-      for (nls = static_cast<NlaStrip *>(nlt->strips.first); nls; nls = nls->next) {
+    for (nlt = adt->nla_tracks.first(); nlt; nlt = nlt->next) {
+      for (nls = nlt->strips.first(); nls; nls = nls->next) {
         if (nls == strip) {
           /* XXX but if we animate like this, the control will never work... */
           char name_esc_nlt[sizeof(nlt->name) * 2];
           char name_esc_strip[sizeof(strip->name) * 2];
 
-          BLI_str_escape(name_esc_nlt, nlt->name, sizeof(name_esc_nlt));
-          BLI_str_escape(name_esc_strip, strip->name, sizeof(name_esc_strip));
+          BLI_str_escape(name_esc_nlt, nlt->name);
+          BLI_str_escape(name_esc_strip, strip->name);
           return fmt::format(
               "animation_data.nla_tracks[\"{}\"].strips[\"{}\"]", name_esc_nlt, name_esc_strip);
         }
@@ -147,7 +160,7 @@ static void rna_NlaStrip_dependency_update(Main *bmain, Scene *scene, PointerRNA
 
 static void rna_NlaStrip_transform_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  NlaStrip *strip = (NlaStrip *)ptr->data;
+  NlaStrip *strip = static_cast<NlaStrip *>(ptr->data);
 
   BKE_nlameta_flush_transforms(strip);
 
@@ -175,7 +188,7 @@ static void rna_NlaStrip_start_frame_set(PointerRNA *ptr, float value)
    * strips can be 'glued' to one another. If they are however, ensure transitions have a bit of
    * time allotted in order to be performed.
    */
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   const float limit_prev = BKE_nlastrip_compute_frame_from_previous_strip(data);
   const float limit_next = BKE_nlastrip_compute_frame_to_next_strip(data);
@@ -206,7 +219,7 @@ static void rna_NlaStrip_start_frame_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_frame_start_ui_set(PointerRNA *ptr, float value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   /* Changing the NLA strip's start frame is exactly the same as translating it in the NLA editor.
    * When 'translating' the clip, the length of it should stay identical. Se we also need to set
@@ -252,7 +265,7 @@ static void rna_NlaStrip_frame_start_ui_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_end_frame_set(PointerRNA *ptr, float value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   const float limit_prev = BKE_nlastrip_compute_frame_from_previous_strip(data);
   const float limit_next = BKE_nlastrip_compute_frame_to_next_strip(data);
@@ -283,7 +296,7 @@ static void rna_NlaStrip_end_frame_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_frame_end_ui_set(PointerRNA *ptr, float value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   /* Changing the strip's end frame will update its action 'range' (defined by actstart->actend) to
    * accommodate the extra length of the strip. No other parameters of the strip will change. But
@@ -346,7 +359,7 @@ static void rna_NlaStrip_frame_end_ui_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_scale_set(PointerRNA *ptr, float value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   /* set scale value */
   /* NOTE: these need to be synced with the values in the
@@ -360,7 +373,7 @@ static void rna_NlaStrip_scale_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_repeat_set(PointerRNA *ptr, float value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   /* set repeat value */
   /* NOTE: these need to be synced with the values in the
@@ -374,7 +387,7 @@ static void rna_NlaStrip_repeat_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_blend_in_set(PointerRNA *ptr, float value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
   float len;
 
   /* blend-in is limited to the length of the strip, and also cannot overlap with blendout */
@@ -386,7 +399,7 @@ static void rna_NlaStrip_blend_in_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_blend_out_set(PointerRNA *ptr, float value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
   float len;
 
   /* blend-out is limited to the length of the strip */
@@ -403,7 +416,7 @@ static void rna_NlaStrip_blend_out_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_use_auto_blend_set(PointerRNA *ptr, bool value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   if (value) {
     /* set the flag */
@@ -431,9 +444,9 @@ static void rna_NlaStrip_use_auto_blend_set(PointerRNA *ptr, bool value)
 
 static void rna_NlaStrip_action_set(PointerRNA *ptr, PointerRNA value, ReportList *reports)
 {
-  using namespace blender::animrig;
+  using namespace animrig;
   BLI_assert(ptr->owner_id);
-  BLI_assert(ptr->data);
+  BLI_assert(*ptr);
 
   ID &animated_id = *ptr->owner_id;
   NlaStrip &strip = *static_cast<NlaStrip *>(ptr->data);
@@ -455,7 +468,7 @@ static void rna_NlaStrip_action_set(PointerRNA *ptr, PointerRNA value, ReportLis
 
 static int rna_NlaStrip_action_editable(const PointerRNA *ptr, const char ** /*r_info*/)
 {
-  NlaStrip *strip = (NlaStrip *)ptr->data;
+  NlaStrip *strip = static_cast<NlaStrip *>(ptr->data);
 
   /* Strip actions shouldn't be editable if NLA tweak-mode is on. */
   if (ptr->owner_id) {
@@ -478,10 +491,10 @@ static int rna_NlaStrip_action_editable(const PointerRNA *ptr, const char ** /*r
   return PROP_EDITABLE;
 }
 
-static void rna_NlaStrip_action_slot_handle_set(
-    PointerRNA *ptr, const blender::animrig::slot_handle_t new_slot_handle)
+static void rna_NlaStrip_action_slot_handle_set(PointerRNA *ptr,
+                                                const animrig::slot_handle_t new_slot_handle)
 {
-  NlaStrip *strip = (NlaStrip *)ptr->data;
+  NlaStrip *strip = static_cast<NlaStrip *>(ptr->data);
   rna_generic_action_slot_handle_set(new_slot_handle,
                                      *ptr->owner_id,
                                      strip->act,
@@ -505,13 +518,13 @@ static void rna_NlaStrip_action_slot_handle_override_diff(
 
 static PointerRNA rna_NlaStrip_action_slot_get(PointerRNA *ptr)
 {
-  NlaStrip *strip = (NlaStrip *)ptr->data;
+  NlaStrip *strip = static_cast<NlaStrip *>(ptr->data);
   return rna_generic_action_slot_get(strip->act, strip->action_slot_handle);
 }
 
 static void rna_NlaStrip_action_slot_set(PointerRNA *ptr, PointerRNA value, ReportList *reports)
 {
-  NlaStrip *strip = (NlaStrip *)ptr->data;
+  NlaStrip *strip = static_cast<NlaStrip *>(ptr->data);
   rna_generic_action_slot_set(value,
                               *ptr->owner_id,
                               strip->act,
@@ -523,13 +536,13 @@ static void rna_NlaStrip_action_slot_set(PointerRNA *ptr, PointerRNA value, Repo
 static void rna_iterator_nlastrip_action_suitable_slots_begin(CollectionPropertyIterator *iter,
                                                               PointerRNA *ptr)
 {
-  NlaStrip *strip = (NlaStrip *)ptr->data;
+  NlaStrip *strip = static_cast<NlaStrip *>(ptr->data);
   rna_iterator_generic_action_suitable_slots_begin(iter, ptr, strip->act);
 }
 
 static void rna_NlaStrip_action_start_frame_set(PointerRNA *ptr, float value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   /* prevent start frame from occurring after end of action */
   CLAMP(value, MINAFRAME, data->actend);
@@ -542,7 +555,7 @@ static void rna_NlaStrip_action_start_frame_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_action_end_frame_set(PointerRNA *ptr, float value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   /* prevent end frame from starting before start of action */
   CLAMP(value, data->actstart, MAXFRAME);
@@ -554,7 +567,7 @@ static void rna_NlaStrip_action_end_frame_set(PointerRNA *ptr, float value)
 
 static void rna_NlaStrip_animated_influence_set(PointerRNA *ptr, bool value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   if (value) {
     /* set the flag, then make sure a curve for this exists */
@@ -568,7 +581,7 @@ static void rna_NlaStrip_animated_influence_set(PointerRNA *ptr, bool value)
 
 static void rna_NlaStrip_animated_time_set(PointerRNA *ptr, bool value)
 {
-  NlaStrip *data = (NlaStrip *)ptr->data;
+  NlaStrip *data = static_cast<NlaStrip *>(ptr->data);
 
   if (value) {
     /* set the flag, then make sure a curve for this exists */
@@ -594,18 +607,15 @@ static FCurve *rna_NlaStrip_fcurve_find(NlaStrip *strip,
   return BKE_fcurve_find(&strip->fcurves, data_path, index);
 }
 
-static NlaStrip *rna_NlaStrip_new(ID *id,
-                                  NlaTrack *track,
-                                  Main *bmain,
-                                  bContext *C,
-                                  ReportList *reports,
-                                  const char *name,
-                                  int start,
-                                  bAction *action)
+static NlaStrip *generic_NlaStrip_new_post(ID *id,
+                                           NlaTrack *track,
+                                           NlaStrip *strip,
+                                           Main *bmain,
+                                           bContext *C,
+                                           ReportList *reports,
+                                           const char *name,
+                                           const int start)
 {
-  BLI_assert(id);
-  NlaStrip *strip = BKE_nlastrip_new(action, *id);
-
   if (strip == nullptr) {
     BKE_report(reports, RPT_ERROR, "Unable to create new strip");
     return nullptr;
@@ -638,7 +648,7 @@ static NlaStrip *rna_NlaStrip_new(ID *id,
     while ((nlt = nlt->prev) != nullptr) {
       nlt_p = nlt;
     }
-    adt.nla_tracks.first = nlt_p;
+    adt.nla_tracks.first_ = nlt_p;
 
     /* do the same thing to find the last track */
     nlt_p = track;
@@ -646,7 +656,7 @@ static NlaStrip *rna_NlaStrip_new(ID *id,
     while ((nlt = nlt->next) != nullptr) {
       nlt_p = nlt;
     }
-    adt.nla_tracks.last = nlt_p;
+    adt.nla_tracks.last_ = nlt_p;
 
     STRNCPY(strip->name, name);
     BKE_nlastrip_validate_name(&adt, strip);
@@ -658,6 +668,42 @@ static NlaStrip *rna_NlaStrip_new(ID *id,
   DEG_id_tag_update_ex(bmain, id, ID_RECALC_ANIMATION | ID_RECALC_SYNC_TO_EVAL);
 
   return strip;
+}
+
+static NlaStrip *rna_NlaStrip_new_clip(ID *id,
+                                       NlaTrack *track,
+                                       Main *bmain,
+                                       bContext *C,
+                                       ReportList *reports,
+                                       const char *name,
+                                       const int start,
+                                       bAction *action)
+{
+  BLI_assert(id);
+  NlaStrip *strip = BKE_nlastrip_new(action, *id);
+  return generic_NlaStrip_new_post(id, track, strip, bmain, C, reports, name, start);
+}
+
+static NlaStrip *rna_NlaStrip_new_sound(ID *id,
+                                        NlaTrack *track,
+                                        Main *bmain,
+                                        bContext *C,
+                                        ReportList *reports,
+                                        const char *name,
+                                        const int start)
+{
+  BLI_assert(id);
+
+  Object *const ob = blender::id_cast<Object *>(id);
+  if (ob->type != OB_SPEAKER) {
+    BKE_report(reports, RPT_ERROR, "Only Speaker objects support Sound NLA strips");
+    return nullptr;
+  }
+
+  NlaStrip *strip = BKE_nla_add_soundstrip(
+      bmain, CTX_data_scene(C), blender::id_cast<Speaker *>(ob->data));
+
+  return generic_NlaStrip_new_post(id, track, strip, bmain, C, reports, name, start);
 }
 
 static void rna_NlaStrip_remove(
@@ -679,12 +725,26 @@ static void rna_NlaStrip_remove(
   DEG_id_tag_update_ex(bmain, id, ID_RECALC_ANIMATION | ID_RECALC_SYNC_TO_EVAL);
 }
 
+static std::optional<std::string> rna_NlaTrack_path(const PointerRNA *ptr)
+{
+  const NlaTrack *nlt = static_cast<const NlaTrack *>(ptr->data);
+  const AnimData *adt = BKE_animdata_from_id(ptr->owner_id);
+
+  if (!adt) {
+    return "";
+  }
+
+  char name_esc[sizeof(nlt->name) * 2];
+  BLI_str_escape(name_esc, nlt->name);
+  return fmt::format("animation_data.nla_tracks[\"{}\"]", name_esc);
+}
+
 /* Set the 'solo' setting for the given NLA-track, making sure that it is the only one
  * that has this status in its AnimData block.
  */
 static void rna_NlaTrack_solo_set(PointerRNA *ptr, bool value)
 {
-  NlaTrack *data = (NlaTrack *)ptr->data;
+  NlaTrack *data = static_cast<NlaTrack *>(ptr->data);
   AnimData *adt = BKE_animdata_from_id(ptr->owner_id);
   NlaTrack *nt;
 
@@ -716,7 +776,11 @@ static void rna_NlaTrack_solo_set(PointerRNA *ptr, bool value)
   }
 }
 
+}  // namespace blender
+
 #else
+
+namespace blender {
 
 static void rna_def_strip_fcurves(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -861,9 +925,9 @@ static void rna_def_nlastrip(BlenderRNA *brna)
       "property instead.");
   RNA_def_property_update(
       prop, NC_ANIMATION | ND_NLA | NA_EDITED, "rna_NlaStrip_transform_update");
-  /* The `..._ui` properties should NOT be considered for library overrides, as they are meant to
-   * have different behavior than when setting their non-`..._ui` counterparts. */
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  /* The `..._ui` properties should NOT be considered for library overrides. But they should *act*
+   * as if they are a overridable property since from a user perspective they are. */
+  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
 
   prop = RNA_def_property(srna, "frame_end_ui", PROP_FLOAT, PROP_TIME);
   RNA_def_property_float_sdna(prop, nullptr, "end");
@@ -876,9 +940,9 @@ static void rna_def_nlastrip(BlenderRNA *brna)
       "changed, see the \"frame_end\" property instead.");
   RNA_def_property_update(
       prop, NC_ANIMATION | ND_NLA | NA_EDITED, "rna_NlaStrip_transform_update");
-  /* The `..._ui` properties should NOT be considered for library overrides, as they are meant to
-   * have different behavior than when setting their non-`..._ui` counterparts. */
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  /* The `..._ui` properties should NOT be considered for library overrides. But they should *act*
+   * as if they are a overridable property since from a user perspective they are. */
+  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
 
   /* Blending */
   prop = RNA_def_property(srna, "blend_in", PROP_FLOAT, PROP_NONE);
@@ -1129,7 +1193,7 @@ static void rna_api_nlatrack_strips(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_struct_sdna(srna, "NlaTrack");
   RNA_def_struct_ui_text(srna, "NLA Strips", "Collection of NLA Strips");
 
-  func = RNA_def_function(srna, "new", "rna_NlaStrip_new");
+  func = RNA_def_function(srna, "new", "rna_NlaStrip_new_clip");
   RNA_def_function_flag(func,
                         FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_USE_CONTEXT | FUNC_USE_REPORTS);
   RNA_def_function_ui_description(func, "Add a new Action-Clip strip to the track");
@@ -1147,8 +1211,30 @@ static void rna_api_nlatrack_strips(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "action", "Action", "", "Action to assign to this strip");
   RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
-  /* return type */
+  // Return type.
   parm = RNA_def_pointer(func, "strip", "NlaStrip", "", "New NLA Strip");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, parm);
+
+  func = RNA_def_function(srna, "new_sound", "rna_NlaStrip_new_sound");
+  RNA_def_function_flag(func,
+                        FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_USE_CONTEXT | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(func, "Add a new Sound strip to the track");
+  parm = RNA_def_string(func, "name", "NlaStrip", 0, "", "Name for the NLA Strip");
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  parm = RNA_def_int(func,
+                     "start",
+                     0,
+                     INT_MIN,
+                     INT_MAX,
+                     "Start Frame",
+                     "Start frame for this strip",
+                     INT_MIN,
+                     INT_MAX);
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  // Return type.
+  parm = RNA_def_pointer(func, "strip", "NlaStrip", "", "New NLA Strip");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 
   func = RNA_def_function(srna, "remove", "rna_NlaStrip_remove");
@@ -1168,6 +1254,7 @@ static void rna_def_nlatrack(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "NlaTrack", nullptr);
   RNA_def_struct_ui_text(
       srna, "NLA Track", "An animation layer containing Actions referenced as NLA strips");
+  RNA_def_struct_path_func(srna, "rna_NlaTrack_path");
   RNA_def_struct_ui_icon(srna, ICON_NLA);
 
   /* strips collection */
@@ -1240,5 +1327,7 @@ void RNA_def_nla(BlenderRNA *brna)
   rna_def_nlatrack(brna);
   rna_def_nlastrip(brna);
 }
+
+}  // namespace blender
 
 #endif

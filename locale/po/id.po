@@ -1,24 +1,24 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.1.0 Alpha (b'7d4876cf0c11')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'62e45a516c66')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2025-12-16 11:27+0000\n"
-"PO-Revision-Date: 2025-12-01 14:52+0000\n"
-"Last-Translator: \"Adriel Y.\" <mixnblend@users.noreply.translate.blender.org>\n"
+"POT-Creation-Date: 2026-11-30 08:37+0000\n"
+"PO-Revision-Date: 2026-10-15 14:12+0000\n"
+"Last-Translator: Fadhul Rahim <fadhulrahim@gmail.com>\n"
 "Language-Team: Indonesian <https://translate.blender.org/projects/blender-ui/ui/id/>\n"
 "Language: id\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n!=1);\n"
-"X-Generator: Weblate 5.14.3\n"
+"X-Generator: Weblate 2026.6.1\n"
 "X-Poedit-SourceCharset: utf-8\n"
 "X-Poedit-Bookmarks: -1,-1,-1,-1,-1,-1,-1,-1,-1,4"
 
 
 msgid "Shader AOV"
-msgstr "AOV Peneduh"
+msgstr "Shader AOV"
 
 
 msgid "Valid"
@@ -726,6 +726,14 @@ msgid "Make more room for large scenes to fit by distributing memory across inte
 msgstr "Buat spasi lebih banyak untuk adegan besar supaya cukup dengan mendistribusikan memori antar perangkat yang terkoneksi (e.g via NVLink) daripada menduplikasikannya"
 
 
+msgid "HIP RT"
+msgstr "HIP RT"
+
+
+msgid "HIP RT enables AMD hardware ray tracing on RDNA2 and above"
+msgstr "HIP RT mengaktifkan ray tracing berbasis hardware AMD pada GPU RDNA2 ke atas"
+
+
 msgid "Embree on GPU"
 msgstr "Embree di GPU"
 
@@ -768,6 +776,10 @@ msgstr "        Filter berdasarkan Nama"
 
 msgid "Show only hotkeys that have this text in their name"
 msgstr "Hanya menampilkan tombol pintas yang memiliki teks ini di namanya"
+
+
+msgid "Hide Mix Nodes"
+msgstr "Hide Mix Nodes"
 
 
 msgid "When merging nodes with the Ctrl+Numpad0 hotkey (and similar) specify whether to collapse them or show the full node with options expanded"
@@ -820,14 +832,6 @@ msgstr "Bawah"
 
 msgid "Place the Mix node at the same height as the lowest node"
 msgstr "Menaruh simpul Campur di ketinggian yang sama dengan simpul terendah"
-
-
-msgid "Show Hotkey List"
-msgstr "Tampilkan Daftar Tombol Pintas"
-
-
-msgid "Expand this box into a list of all the hotkeys for functions in this addon"
-msgstr "Ekspansi kotak ini menjadi daftar semua tombol pintas untuk fungsi-fungsi dalam addon ini"
 
 
 msgid "Fribidi Library"
@@ -1014,6 +1018,14 @@ msgid "A number that identifies which sub-set of the Action is considered to be 
 msgstr "Angka yang mengindentifikasi sub-set Aksi yang dianggap untuk data-blok ini"
 
 
+msgid "Tweak Mode Action Slot Storage"
+msgstr "Tweak Mode Action Slot Storage"
+
+
+msgid "Storage to temporarily hold the main action slot while in tweak mode"
+msgstr "Penyimpanan untuk menampung sementara action slot utama saat dalam Tweak Mode"
+
+
 msgid "Slots"
 msgstr "Slot-slot"
 
@@ -1024,6 +1036,10 @@ msgstr "Daftar slot-slot di data-blok animasi ini"
 
 msgid "Tweak Mode Action Storage"
 msgstr "Penyimpanan Tindakan Mode Tweak"
+
+
+msgid "Storage to temporarily hold the main action while in tweak mode"
+msgstr "Penyimpanan untuk menampung sementara action utama saat dalam Tweak Mode"
 
 
 msgid "Drivers"
@@ -1215,7 +1231,7 @@ msgstr "Tampilkan nomor frame di Jalur Gerakan"
 
 
 msgid "All Action Keyframes"
-msgstr "Semua Keyframe Aksi"
+msgstr "Semua Bingkai Kunci Aksi"
 
 
 msgid "For bone motion paths, search whole Action for keyframes instead of in group with matching name only (is slower)"
@@ -1263,7 +1279,7 @@ msgstr "Tampilkan Jalur pose dalam rentang tertentu"
 
 
 msgid "Bake to active Camera"
-msgstr "Panggang ke Kamera aktif"
+msgstr "Bake ke Kamera aktif"
 
 
 msgid "Motion path points will be baked into the camera space of the active camera. This means they will only look right when looking through that camera. Switching cameras using markers is not supported."
@@ -1286,20 +1302,48 @@ msgid "The frame on which this sketch appears"
 msgstr "Bingkai yang ada sketsa ini"
 
 
+msgid "Frame is selected for editing in the Dope Sheet"
+msgstr "Frame dipilih untuk diedit di Dope Sheet"
+
+
 msgid "Strokes"
 msgstr "Sapuan-sapuan"
+
+
+msgid "Freehand curves defining the sketch on this frame"
+msgstr "Kurva bebas yang mendefinisikan sketsa pada frame ini"
 
 
 msgid "Annotation Frames"
 msgstr "Bingkai-bingkai Anotasi"
 
 
+msgid "Collection of annotation frames"
+msgstr "Koleksi annotation frames"
+
+
+msgid "Annotation Layer"
+msgstr "Lapisan Anotasi"
+
+
+msgid "Collection of related sketches"
+msgstr "Kumpulan sketsa terkait"
+
+
 msgid "Active Frame"
 msgstr "Frame Aktif"
 
 
+msgid "Frame currently being displayed for this layer"
+msgstr "Frame sedang ditampilkan untuk layer ini"
+
+
 msgid "Hide"
 msgstr "Sembunyikan"
+
+
+msgid "Set annotation Visibility"
+msgstr "Atur visibilitas anotasi"
 
 
 msgid "After Color"
@@ -1330,8 +1374,16 @@ msgid "Frames Before"
 msgstr "Frame Sebelumnya"
 
 
+msgid "Maximum number of frames to show before current frame"
+msgstr "Jumlah maksimum frame yang ditampilkan sebelum frame saat ini"
+
+
 msgid "Custom Onion Skin Colors"
-msgstr "Warna-warna Kulit Bawang Kustom"
+msgstr "Warna kustom onion skin"
+
+
+msgid "Use custom colors for onion skinning instead of the theme"
+msgstr "Menggunakan warna kustom untuk onion skinning, bukan warna tema"
 
 
 msgid "Opacity"
@@ -1343,11 +1395,15 @@ msgstr "Opasitas Lapisan Anotasi"
 
 
 msgid "Color for all strokes in this layer"
-msgstr "Warna untuk semua sapuan di lapisan ini"
+msgstr "Warna untuk semua garis/coretan di lapisan ini"
 
 
 msgid "Frames"
-msgstr "Frame"
+msgstr "Bingkai"
+
+
+msgid "Sketches for this layer on different frames"
+msgstr "Sketsa untuk layer ini pada berbagai bingkai"
 
 
 msgid "Info"
@@ -1362,12 +1418,36 @@ msgid "Ruler"
 msgstr "Penggaris"
 
 
+msgid "This is a special ruler layer"
+msgstr "Ini adalah layer penggaris khusus"
+
+
 msgid "Locked"
 msgstr "Terkunci"
 
 
+msgid "Protect layer from further editing and/or frame changes"
+msgstr "Melindungi layer dari pengeditan lebih lanjut dan/atau perubahan bingkai"
+
+
+msgid "Frame Locked"
+msgstr "Bingkai Terkunci"
+
+
+msgid "Lock current frame displayed by layer"
+msgstr "Kunci bingkai sekarang yang ditampilkan oleh lapisan"
+
+
+msgid "Layer is selected for editing in the Dope Sheet"
+msgstr "Lapisan dipilih untuk penyuntingan pada Dope Sheet"
+
+
 msgid "In Front"
 msgstr "Di Depan"
+
+
+msgid "Make the layer display in front of objects"
+msgstr "Buat lapisan ditampilkan di depan objek"
 
 
 msgid "Thickness"
@@ -1378,16 +1458,80 @@ msgid "Thickness of annotation strokes"
 msgstr "Ketebalan sapuan anotasi"
 
 
+msgid "Onion Skinning"
+msgstr "Onion Skinning"
+
+
+msgid "Display annotation onion skins before and after the current frame"
+msgstr "Menampilkan onion skin anotasi sebelum dan sesudah frame saat ini"
+
+
+msgid "Annotation Layers"
+msgstr "Lapisan-lapisan Anotasi"
+
+
+msgid "Collection of annotation layers"
+msgstr "Kumpulan annotation layer"
+
+
 msgid "Active Layer Index"
 msgstr "Indeks Layer Aktif"
+
+
+msgid "Index of active annotation layer"
+msgstr "Indeks layer anotasi yang aktif"
 
 
 msgid "Active Note"
 msgstr "Catatan Aktif"
 
 
+msgid "Note/Layer to add annotation strokes to"
+msgstr "Note/Layer untuk menambahkan anotasi coretan"
+
+
 msgid "Default"
 msgstr "Default"
+
+
+msgid "Annotation Stroke"
+msgstr "Anotasi Guratan"
+
+
+msgid "Freehand curve defining part of a sketch"
+msgstr "Kurva Freehand menentukan bagian dari sketsa"
+
+
+msgid "Display Mode"
+msgstr "Mode Layar"
+
+
+msgid "Coordinate space that stroke is in"
+msgstr "Ruang koordinat tempat coretan berada"
+
+
+msgid "3D Space"
+msgstr "Ruang 3D"
+
+
+msgid "Stroke is in 3D space"
+msgstr "Coretan berada di Ruang 3D"
+
+
+msgid "2D Space"
+msgstr "Ruang 2D"
+
+
+msgid "Stroke is in 2D space, locked to the camera view"
+msgstr "Coretan berada di Ruang 2D, terkunci pada tampilan kamera"
+
+
+msgid "2D Image"
+msgstr "Gambar 2D"
+
+
+msgid "Stroke is in 2D image/UV space"
+msgstr "Coretan berada di Gambar 2D/Ruang UV"
 
 
 msgid "Stroke Points"
@@ -1402,8 +1546,28 @@ msgid "Annotation Stroke Point"
 msgstr "Anotasi Titik Guratan"
 
 
+msgid "Data point for freehand stroke curve"
+msgstr "Titik data untuk kurva goresan bebas"
+
+
 msgid "Coordinates"
 msgstr "Koordinat"
+
+
+msgid "Annotation Stroke Points"
+msgstr "Anotasi Titik Coretan"
+
+
+msgid "Collection of annotation stroke points"
+msgstr "Kumpulan titik anotasi coretan"
+
+
+msgid "Annotation Strokes"
+msgstr "Anotasi Coretan"
+
+
+msgid "Collection of annotation strokes"
+msgstr "Koleksi anotasi coretan"
 
 
 msgid "Any Type"
@@ -1488,6 +1652,10 @@ msgstr "Editor untuk bayangan berbasis node dan mengomposisi alat"
 
 msgid "Video Sequencer"
 msgstr "Pengurutan Video"
+
+
+msgid "Non-linear editor for arranging and mixing scenes, video, audio, and effects"
+msgstr "Editor non-linear untuk menyusun dan mencampur adegan, video, audio, dan efek"
 
 
 msgid "Movie Clip Editor"
@@ -1598,6 +1766,14 @@ msgid "Edit persistent configuration settings"
 msgstr "Edit pengaturan konfigurasi yang persisten"
 
 
+msgid "Project Settings"
+msgstr "Pengaturan Proyek"
+
+
+msgid "Manage the current Blender project"
+msgstr "Kelola proyek blender saat ini"
+
+
 msgid "Width"
 msgstr "Lebar"
 
@@ -1678,12 +1854,88 @@ msgid "Armatures active edit bone"
 msgstr "Tulang edit armatur aktif"
 
 
+msgid "Asset Library"
+msgstr "Perpustakaan Aset"
+
+
+msgid "Container for asset catalogs and assets"
+msgstr "Wadah untuk katalog aset dan aset"
+
+
+msgid "Is Editable"
+msgstr "Dapat Mengedit"
+
+
+msgid "Assets and catalogs in this library can be edited from the current Blender instance"
+msgstr "Aset dan katalog di pustaka ini dapat disunting dari instansi Blender yang sedang berjalan"
+
+
+msgid "Library Type"
+msgstr "Tipe Pustaka"
+
+
+msgid "All Libraries"
+msgstr "Semua Perpustakaan"
+
+
+msgid "Show assets from all of the listed asset libraries"
+msgstr "Menampilkan aset dari semua perpustakaan aset yang terdaftaar"
+
+
+msgid "Current File"
+msgstr "Berkas Sekarang"
+
+
+msgid "Show the assets currently available in this Blender session"
+msgstr "Menampilkan aset yang sekarang tersedia di sesi Blender ini"
+
+
+msgid "Essentials"
+msgstr "Hal-hal Penting"
+
+
+msgid "Show basic building blocks and utilities coming with Blender"
+msgstr "Menampilkan komponen dasar dan fitur bawaan yang tersedia di Blender"
+
+
+msgid "Online Essentials"
+msgstr "Aset Dasar Daring"
+
+
+msgid "Show additional building blocks and utilities available online"
+msgstr "Tampilkan blok bangunan dan utilitas tambahan yang tersedia secara daring"
+
+
+msgid "Custom"
+msgstr "Kustom"
+
+
+msgid "Show assets from the asset libraries configured in the Preferences"
+msgstr "Menampilkan aset dari perpustakaan aset yang telah diatur di dalam Preferensi"
+
+
+msgid "User Library"
+msgstr "Pustaka Pengguna"
+
+
+msgid "The preferences entry defining this library, if there is one"
+msgstr "Entri preferensi yang mendefinisikan pustaka ini, jika ada"
+
+
 msgid "User Asset Libraries"
 msgstr "Perpustakaan Aset Pengguna"
 
 
 msgid "Collection of user asset libraries"
 msgstr "Koleksi perpusatakaan aset pengguna"
+
+
+msgid "Active Asset Library"
+msgstr "Perpustakaan Aset Aktif"
+
+
+msgid "The asset library being edited in the Preferences UI"
+msgstr "Perpustakaan aset sedang diedit di antarmuka Pengaturan"
 
 
 msgid "Asset Library Reference"
@@ -1758,12 +2010,56 @@ msgid "The type of license this asset is distributed under. An empty license nam
 msgstr "Jenis lisensi yang digunakan untuk mendistribusikan aset ini. Nama lisensi yang kosong tidak selalu menunjukkan bahwa aset ini bebas dari ketentuan lisensi. Hubungi pembuat jika ada klarifikasi yang diperlukan."
 
 
+msgid "Default Import Method"
+msgstr "Metode Impor Default"
+
+
+msgid "Link"
+msgstr "Tautan"
+
+
+msgid "Import the assets as linked data-block"
+msgstr "Impor aset sebagai blok data tertaut"
+
+
+msgid "Append"
+msgstr "Tambahkan (Append)"
+
+
+msgid "Import the assets as copied data-block, with no link to the original asset data-block"
+msgstr "Impor aset sebagai blok data yang disalin, tanpa tautan ke blok data aset aslinya"
+
+
+msgid "Append (Reuse Data)"
+msgstr "Tambahkan (Gunakan Kembali Data)"
+
+
+msgid "Import the assets as copied data-block while avoiding multiple copies of nested, typically heavy data. For example the textures of a material asset, or the mesh of an object asset, don't have to be copied every time this asset is imported. The instances of the asset share the data instead."
+msgstr "Impor aset sebagai blok data yang disalin sambil menghindari duplikasi data bersarang yang umumnya berukuran besar. Misalnya, tekstur dari aset material, atau mesh dari aset objek, tidak perlu disalin setiap kali aset tersebut diimpor. Sebaliknya, setiap instans dari aset tersebut berbagi data yang sama."
+
+
+msgid "Pack"
+msgstr "Paket"
+
+
+msgid "Import the asset as linked data-block, and pack it in the current file (ensures that it remains unchanged in case the library data is modified, is not available anymore, etc.)"
+msgstr "Impor aset tersebut sebagai blok data tertaut, lalu masukkan ke dalam berkas saat ini (agar tetap tidak berubah jika data pustaka dimodifikasi, tidak tersedia lagi, dan lainnya)"
+
+
 msgid "Tags"
 msgstr "Tags"
 
 
 msgid "Custom tags (name tokens) for the asset, used for filtering and general asset management"
 msgstr "Tag kustom (token nama) untuk aset, digunakan untuk pemfilteran dan manajemen aset umum"
+
+
+msgid "Use Preferred Import Method"
+msgstr "Gunakan Metode Impor Pilihan"
+
+
+msgid "When \"Follow Asset or Preferences\" is selected for the import method in the Asset Browser, use the preferred import method of this asset"
+msgstr "Jika opsi “Ikuti Aset atau Preferensi” dipilih sebagai metode impor di Penjelajah Aset, gunakan metode impor yang disarankan untuk aset ini"
 
 
 msgid "Asset Representation"
@@ -1799,6 +2095,14 @@ msgid "The type of the data-block, if the asset represents one ('NONE' otherwise
 msgstr "Tipe data-blok, jika aset merepresentasikan satu ('TIDAK ADA' jika tidak)"
 
 
+msgid "Is Online"
+msgstr "Sedang Online"
+
+
+msgid "True if this asset is accessed via internet, not stored on disk"
+msgstr "Benar jika aset ini di akses melalui internet, tidak disimpan di penyimpanan"
+
+
 msgid "The local data-block this asset represents; only valid if that is a data-block in this file"
 msgstr "Data-blok lokal aset ini merepresentasikan; hanya valid jika itu data-blok di dalam dokumen ini"
 
@@ -1811,6 +2115,14 @@ msgid "Additional information about the asset"
 msgstr "Informasi tambahan tentang aset"
 
 
+msgid "Owner Asset Library"
+msgstr "Pemilik Perpustakaan Aset"
+
+
+msgid "The asset library containing this asset"
+msgstr "Perpustakaan aset yang berisi aset ini"
+
+
 msgid "Asset Shelf"
 msgstr "Rak Aset"
 
@@ -1819,44 +2131,8 @@ msgid "Regions for quick access to assets"
 msgstr "Daerah untuk cepat mengakses aset"
 
 
-msgid "Asset Library"
-msgstr "Perpustakaan Aset"
-
-
 msgid "Choose the asset library to display assets from"
 msgstr "Pilih perpustakaan aset untuk menampilkan aset dari"
-
-
-msgid "All Libraries"
-msgstr "Semua Perpustakaan"
-
-
-msgid "Show assets from all of the listed asset libraries"
-msgstr "Menampilkan aset dari semua perpustakaan aset yang terdaftaar"
-
-
-msgid "Current File"
-msgstr "Berkas Sekarang"
-
-
-msgid "Show the assets currently available in this Blender session"
-msgstr "Menampilkan aset yang sekarang tersedia di sesi Blender ini"
-
-
-msgid "Essentials"
-msgstr "Hal-hal Penting"
-
-
-msgid "Show the basic building blocks and utilities coming with Blender"
-msgstr "Menampilkan blok pembangunan sederhana dan utilitas yang ada bersamaan dengan Blender"
-
-
-msgid "Custom"
-msgstr "Kustom"
-
-
-msgid "Show assets from the asset libraries configured in the Preferences"
-msgstr "Menampilkan aset dari perpustakaan aset yang telah diatur di dalam Preferensi"
 
 
 msgid "Activate Operator"
@@ -1873,6 +2149,14 @@ msgstr "Ukuran Pratinjau Default"
 
 msgid "Default size of the asset preview thumbnails in pixels"
 msgstr "Ukuran default gambar kecil pratinjau aset dalam pixel"
+
+
+msgid "Drag Operator"
+msgstr "Operator Seret"
+
+
+msgid "Operator to call when dragging an item with asset reference properties"
+msgstr "Operator yang akan dipanggil saat menyeret suatu item yang memiliki properti referensi aset"
 
 
 msgid "ID Name"
@@ -1915,8 +2199,16 @@ msgid "Store the shelf's enabled catalogs in the preferences rather than the loc
 msgstr "Menyimpan katalog yang diaktifkan di rak dalam preferensi, bukan pengaturan rak aset lokal"
 
 
+msgid "When spawning a context menu for an asset, activate the asset and call `bl_activate_operator` if present, rather than just highlighting the asset"
+msgstr "Saat menampilkan menu konteks untuk sebuah aset, aktifkan aset tersebut dan panggil `bl_activate_operator` jika tersedia, alih-alih hanya menyorot aset tersebut"
+
+
 msgid "Space Type"
 msgstr "Tipe Spasi"
+
+
+msgid "The space where the asset shelf will show up in. Ignored for popup asset shelves which can be displayed in any space."
+msgstr "Ruang tempat rak aset akan ditampilkan. Opsi ini diabaikan untuk rak aset pop-up yang dapat ditampilkan di ruang mana pun."
 
 
 msgid "Actions"
@@ -1925,6 +2217,14 @@ msgstr "Aksi"
 
 msgid "Show Action data-blocks"
 msgstr "Tampilkan Aksi data-blok"
+
+
+msgid "Annotations"
+msgstr "Anotasi-anotasi"
+
+
+msgid "Show Annotation data-blocks"
+msgstr "Tampilkan Anotasi data-blok"
 
 
 msgid "Armatures"
@@ -1971,6 +2271,10 @@ msgid "Hair Curves"
 msgstr "Kurva Rambut"
 
 
+msgid "Show/hide Curves data-blocks"
+msgstr "Tampilkan/sembunyikan Kurva data-blok"
+
+
 msgid "Fonts"
 msgstr "Font"
 
@@ -2007,6 +2311,10 @@ msgid "Lattices"
 msgstr "Kisi-kisi"
 
 
+msgid "Show Lattice data-blocks"
+msgstr "Tampilkan Kisi data-blok"
+
+
 msgid "Lights"
 msgstr "Cahaya"
 
@@ -2019,8 +2327,24 @@ msgid "Light Probes"
 msgstr "Probe Cahaya"
 
 
+msgid "Show Light Probe data-blocks"
+msgstr "Tampilkan Cahaya Probe data-blok"
+
+
+msgid "Freestyle Linestyles"
+msgstr "Gaya garis Gaya bebas"
+
+
+msgid "Show Freestyle's Line Style data-blocks"
+msgstr "Tampilkan blok-data Gaya Garis Freestyle"
+
+
 msgid "Masks"
 msgstr "Masker"
+
+
+msgid "Show Mask data-blocks"
+msgstr "Tampilkan Masker data-blok"
 
 
 msgid "Materials"
@@ -2323,6 +2647,14 @@ msgid "2D vector with floating-point values"
 msgstr "Vektor 2D dengan nilai floating-point"
 
 
+msgid "4D Vector"
+msgstr "Vektor 4D"
+
+
+msgid "4D vector with floating-point values"
+msgstr "Vektor 4D dengan nilai floating-point"
+
+
 msgid "Byte Color"
 msgstr "Warna Byte"
 
@@ -2343,56 +2675,48 @@ msgid "Point"
 msgstr "Titik"
 
 
-msgid "Attribute on point"
-msgstr "Atribut di titik"
+msgid "Vertex or point"
+msgstr "Titik Sudut atau Titik"
 
 
 msgid "Edge"
 msgstr "Tepi"
 
 
-msgid "Attribute on mesh edge"
-msgstr "Atribut di ujung jaring 3D"
+msgid "Mesh edge"
+msgstr "Tepi Jaring"
 
 
 msgid "Face"
 msgstr "Bidang"
 
 
-msgid "Attribute on mesh faces"
-msgstr "Atribut di bidang-bidang jaring 3D"
+msgid "Mesh face"
+msgstr "Permukaan Jaring"
 
 
 msgid "Face Corner"
 msgstr "Ujung Wajah"
 
 
-msgid "Attribute on mesh face corner"
-msgstr "Atribut di pojok bidang jaring 3D"
+msgid "Mesh face corner"
+msgstr "Sudut Permukaan Jaring"
 
 
 msgid "Spline"
 msgstr "Spline"
 
 
-msgid "Attribute on spline"
-msgstr "Atribut di spline"
-
-
 msgid "Instance"
 msgstr "Contoh"
-
-
-msgid "Attribute on instance"
-msgstr "Atribut di contoh"
 
 
 msgid "Layer"
 msgstr "Lapis"
 
 
-msgid "Attribute on Grease Pencil layer"
-msgstr "Atribut di lapisan Pensil Grease"
+msgid "Grease Pencil layer"
+msgstr "Lapisan Pensil Grease"
 
 
 msgid "Is Internal"
@@ -2413,6 +2737,33 @@ msgstr "Apakah atribut dapat dihapus atau diganti namanya"
 
 msgid "Name of the Attribute"
 msgstr "Nama Atribut"
+
+
+msgctxt "Amount"
+msgid "Storage Type"
+msgstr "Tipe Penyimpanan"
+
+
+msgid "Method used to store the data"
+msgstr "Metode yang digunakan untuk menyimpan data"
+
+
+msgctxt "Amount"
+msgid "Array"
+msgstr "Array"
+
+
+msgid "Store a value for every element"
+msgstr "Simpan nilai untuk setiap elemen"
+
+
+msgctxt "Amount"
+msgid "Single"
+msgstr "Tunggal"
+
+
+msgid "Store a single value for the entire domain"
+msgstr "Simpan satu nilai untuk seluruh domain"
 
 
 msgid "Bool Attribute"
@@ -2445,6 +2796,14 @@ msgstr "Atribut Float2"
 
 msgid "Geometry attribute that stores floating-point 2D vectors"
 msgstr "Atribut geometri yang menyimpan vektor 2D floating-point"
+
+
+msgid "Float4 Attribute"
+msgstr "Atribut Float4"
+
+
+msgid "Geometry attribute that stores floating-point 4D vectors"
+msgstr "Atribut geometri yang menyimpan vektor 4D floating-point"
 
 
 msgid "4x4 Matrix Attribute"
@@ -2603,12 +2962,28 @@ msgid "Object to use as cage instead of calculating the cage from the active obj
 msgstr "Benda digunakan sebagai kandang daripada menghitung kandang dari benda aktif dengan ekstrusi kandang"
 
 
+msgid "Displacement Space"
+msgstr "Ruang Perpindahan"
+
+
+msgid "Choose displacement space for baking"
+msgstr "Pilih ruang perpindahan untuk proses pemanggangan"
+
+
 msgid "Object"
 msgstr "Benda"
 
 
+msgid "Bake the displacement in object space"
+msgstr "Lakukan pemindahan di ruang objek"
+
+
 msgid "Tangent"
 msgstr "Garis Singgung"
+
+
+msgid "Bake the displacement in tangent space"
+msgstr "Lakukan pemodelan perpindahan di ruang tangensial"
 
 
 msgid "File Path"
@@ -2803,12 +3178,32 @@ msgid "Bake Type"
 msgstr "Tipe Bake"
 
 
+msgid "Choose shading information to bake into the image"
+msgstr "Pilih informasi bayangan yang akan diintegrasikan ke dalam gambar"
+
+
 msgid "Normals"
 msgstr "Normal"
 
 
+msgid "Bake normals"
+msgstr "Bake Normal"
+
+
 msgid "Displacement"
 msgstr "Pemindahan"
+
+
+msgid "Bake displacement"
+msgstr "Bake Perpindahan"
+
+
+msgid "Vector Displacement"
+msgstr "Vektor Perpindahan"
+
+
+msgid "Bake vector displacement"
+msgstr "Bake Vektor Perpindahan"
 
 
 msgid "Automatic Name"
@@ -2837,6 +3232,18 @@ msgstr "Kosongkan gambar sebelum pemanggangan (internal saja)"
 
 msgid "Low Resolution Mesh"
 msgstr "Jaring 3D Resolusi Rendah"
+
+
+msgid "Calculate heights against unsubdivided low resolution mesh"
+msgstr "Hitung ketinggian berdasarkan mesh resolusi rendah yang belum dibagi"
+
+
+msgid "Bake from Multires"
+msgstr "Bake dari Multires"
+
+
+msgid "Bake directly from multires object"
+msgstr "Bake langsung dari objek multires"
 
 
 msgid "Color the pass"
@@ -3031,6 +3438,14 @@ msgid "Action data-blocks"
 msgstr "Aksi data-blok"
 
 
+msgid "All Data-Blocks"
+msgstr "Semua Data-Blok"
+
+
+msgid "Read-only list of all IDs listed in Blender data-base. Warning: Order is not guaranteed and should be considered an internal implementation detail"
+msgstr "Daftar yang hanya dapat dibaca dari semua ID yang tercantum dalam basis data Blender. Peringatan: Urutan tidak dijamin dan harus dianggap sebagai detail implementasi internal"
+
+
 msgid "Annotation"
 msgstr "Anotasi"
 
@@ -3061,6 +3476,10 @@ msgstr "Koleksi data-blok"
 
 msgid "Color Space"
 msgstr "Ruang Warna"
+
+
+msgid "Information about the color space used for data-blocks in a blend file"
+msgstr "Informasi mengenai ruang warna yang digunakan untuk blok-data dalam berkas blend"
 
 
 msgid "Curve data-blocks"
@@ -3189,6 +3608,15 @@ msgstr "Partikel data-blok"
 
 msgid "Point cloud data-blocks"
 msgstr "Data-blok awan titik"
+
+
+msgctxt "Preferences"
+msgid "Project"
+msgstr "Proyek"
+
+
+msgid "The currently active Blender project, if any"
+msgstr "Proyek Blender yang saat ini aktif, jika ada"
 
 
 msgid "Scene data-blocks"
@@ -3567,36 +3995,188 @@ msgid "Collection of worlds"
 msgstr "Koleksi dunia"
 
 
+msgid "Blend-File Color Space"
+msgstr "Ruang Warna Berkas-Blend"
+
+
+msgid "Failed OpenColorIO Configuration"
+msgstr "Konfigurasi OpenColorIO Gagal"
+
+
+msgid "The requested OpenColorIO config failed to load"
+msgstr "Konfigurasi OpenColorIO yang diminta gagal dimuat"
+
+
+msgid "Missing OpenColorIO Configuration"
+msgstr "Konfigurasi OpenColorIO Hilang"
+
+
+msgid "A color space, view or display was not found, which likely means the OpenColorIO config used to create this blend file is missing"
+msgstr "Ruang warna, tampilan, atau layar tidak ditemukan, yang kemungkinan berarti konfigurasi OpenColorIO yang digunakan untuk membuat berkas blend ini tidak ada"
+
+
+msgid "OpenColorIO Configuration"
+msgstr "Konfigurasi OpenColorIO"
+
+
+msgid "File path or URI of the OpenColorIO configuration currently in use"
+msgstr "Jalur file atau URI konfigurasi OpenColorIO yang sedang digunakan saat ini"
+
+
+msgid "Where the OpenColorIO configuration came from"
+msgstr "Dimana Konfigurasi OpenColorIO berasal"
+
+
+msgid "The BLENDER_OCIO environment variable"
+msgstr "Variabel lingkungan BLENDER_OCIO"
+
+
+msgid "The OCIO environment variable"
+msgstr "Variabel lingkungan OCIO"
+
+
+msgid "The active project's OpenColorIO configuration setting"
+msgstr "Pengaturan konfigurasi OpenColorIO pada proyek yang sedang aktif"
+
+
+msgid "The OpenColorIO configuration bundled with Blender"
+msgstr "Konfigurasi OpenColorIO yang disertakan dalam Blender"
+
+
+msgid "The built-in fallback configuration, if loading other configurations failed"
+msgstr "Konfigurasi cadangan bawaan, jika pemuatan konfigurasi lain gagal"
+
+
+msgctxt "Color Management"
+msgid "Working Space"
+msgstr "Ruang Kerja"
+
+
+msgid "Color space used for all scene linear colors in this file, and for compositing, shader and geometry nodes processing"
+msgstr "Ruang warna yang digunakan untuk semua warna linier adegan dalam berkas ini, serta untuk pemrosesan komposisi, shader, dan node geometri"
+
+
+msgctxt "Color Management"
+msgid "Linear Rec.709"
+msgstr "Rec.709 Linier"
+
+
+msgid "Linear BT.709 with illuminant D65 white point"
+msgstr "BT.709 linier dengan titik putih D65"
+
+
+msgctxt "Color Management"
+msgid "Linear Rec.2020"
+msgstr "Rec.2020 Linier"
+
+
+msgid "Linear BT.2020 with illuminant D65 white point"
+msgstr "BT.2020 linier dengan titik putih D65"
+
+
+msgctxt "Color Management"
 msgid "ACEScg"
 msgstr "ACEScg"
+
+
+msgid "Linear AP1 with ACES white point"
+msgstr "AP1 Linier dengan titik putih ACES"
+
+
+msgid "Working Space Interop ID"
+msgstr "ID Interoperabilitas Ruang Kerja"
+
+
+msgid "Unique identifier for common color spaces, as defined by the Color Interop Forum. May be empty if there is no interop ID for the working space. Common values are lin_rec709_scene, lin_rec2020_scene and lin_ap1_scene (for ACEScg)"
+msgstr "Pengidentifikasi unik untuk ruang warna umum, sebagaimana didefinisikan oleh Color Interop Forum. Dapat dikosongkan jika tidak ada ID interoperabilitas untuk ruang kerja tersebut. Nilai-nilai yang umum adalah lin_rec709_scene, lin_rec2020_scene, dan lin_ap1_scene (untuk ACEScg)"
 
 
 msgid "Blendfile Import Context"
 msgstr "Konteks Impor Berkasblend"
 
 
+msgid "Contextual data for a blendfile library/linked-data related operation. Currently only exposed as read-only data for the pre/post blendimport handlers"
+msgstr "Data kontekstual untuk pustaka blendfile/operasi terkait pada data kait. Saat ini terbuka sebagai data baca saja untuk pra/paska penangan blendimport"
+
+
+msgid "Options for this blendfile import operation"
+msgstr "Opsi untuk operasi impor blendfile"
+
+
 msgid "Only link data, instead of appending it"
 msgstr "Hanya menghubungkan data, bukan menambahkannya"
+
+
+msgid "Make paths of used library blendfiles relative to current blendfile"
+msgstr "Jadikan jalur blendfiles perpustakaan yang digunakan sebagai jalur relatif terhadap blendfile saat ini"
+
+
+msgid "Generate a placeholder (empty ID) if not found in any library files"
+msgstr "Buat placeholder (ID kosong) jika tidak ditemukan di file pustaka mana pun"
+
+
+msgid "Force loaded ID to be tagged as indirectly linked (used in reload context only)"
+msgstr "Memaksa ID yang dimuat agar ditandai sebagai tertaut secara tidak langsung (hanya digunakan dalam konteks pemuatan ulang)"
 
 
 msgid "Set fake user on appended IDs"
 msgstr "Set pengguna palsu di ID yang ditambahkan"
 
 
+msgid "Append (make local) also indirect dependencies of appended IDs coming from other libraries. NOTE: All IDs (including indirectly linked ones) coming from the same initial library are always made local"
+msgstr "Tambahkan (jadikan lokal) juga ketergantungan tidak langsung dari ID yang ditambahkan yang berasal dari pustaka lain. CATATAN: Semua ID (termasuk yang terhubung secara tidak langsung) yang berasal dari pustaka awal yang sama selalu dijadikan lokal"
+
+
+msgid "Try to re-use previously appended matching IDs when appending them again, instead of creating local duplicates"
+msgstr "Cobalah untuk menggunakan kembali ID yang cocok yang telah ditambahkan sebelumnya saat menambahkannya lagi, alih-alih membuat duplikat lokal"
+
+
 msgid "Clear the asset data on append (it is always kept for linked data)"
-msgstr "Hapus data aset saat menambahkan (data kaitan selalu disimpan)"
+msgstr "Hapus data aset saat menambahkan (data kaitan akan selalu disimpan)"
 
 
 msgid "Automatically select imported objects"
 msgstr "Memilih secara otomatis benda-benda yang terimpor"
 
 
+msgid "Use the active Collection of the current View Layer to instantiate imported collections and objects"
+msgstr "Gunakan Koleksi aktif dari Lapisan Tampilan saat ini untuk membuat instansi dari koleksi dan objek yang diimpor"
+
+
+msgid "Instantiate object data IDs (i.e. create objects for them if needed)"
+msgstr "Buat instansi dari ID data objek (yaitu, buat objek untuk ID tersebut jika diperlukan)"
+
+
+msgid "Instantiate collections as empties, instead of linking them into the current view layer"
+msgstr "Buat objek koleksi sebagai objek kosong, alih-alih menghubungkannya ke lapisan tampilan saat ini"
+
+
 msgid "Current stage of the import process"
 msgstr "Tahap sekarang proses impor"
 
 
+msgid "Blendfile import context has been initialized and filled with a list of items to import, no data has been linked or appended yet"
+msgstr "Konteks impor Blendfile telah diinisialisasi dan diisi dengan daftar item yang akan diimpor, belum ada data yang ditautkan atau ditambahkan"
+
+
+msgid "All data has been imported and is available in the list of \"import_items\""
+msgstr "Semua data telah diimpor dan tersedia dalam daftar “import_items”"
+
+
+msgid "Blendfile Import Context Item"
+msgstr "Item Konteks Impor Blendfile"
+
+
+msgid "An item (representing a data-block) in a BlendImportContext data. Currently only exposed as read-only data for the pre/post linking handlers"
+msgstr "Sebuah item (yang mewakili blok data) dalam data BlendImportContext. Saat ini hanya tersedia sebagai data read-only untuk penangan pra- dan pasca-penghubungan"
+
+
 msgid "Append Action"
 msgstr "Menambah Aksi"
+
+
+msgid "How this item has been handled by the append operation. Only set if the data has been appended"
+msgstr "Bagaimana item ini diproses oleh operasi penambahan. Hanya diatur jika data telah ditambahkan"
 
 
 msgid "Not yet defined"
@@ -3607,12 +4187,24 @@ msgid "ID has been kept linked"
 msgstr "ID telah tetap terhubung"
 
 
+msgid "An existing matching local ID has been re-used"
+msgstr "ID lokal yang sudah ada dan cocok telah digunakan kembali"
+
+
 msgid "The newly linked ID has been made local"
 msgstr "ID baru yang terkait sudah dibuat lokal"
 
 
+msgid "The linked ID had other unrelated usages, so it has been duplicated into a local copy"
+msgstr "ID yang ditautkan tersebut memiliki penggunaan lain yang tidak terkait, sehingga telah disalin menjadi salinan lokal"
+
+
 msgid "Imported ID"
 msgstr "ID yang Diimpor"
+
+
+msgid "The imported ID. None until it has been linked or appended. May be the same as ``reusable_local_id`` when appended"
+msgstr "ID yang diimpor. Belum ada nilai sampai ID tersebut dihubungkan atau ditambahkan. Mungkin sama dengan ``reusable_local_id`` saat ditambahkan"
 
 
 msgctxt "ID"
@@ -3632,16 +4224,168 @@ msgid "Various status info about an item after it has been imported"
 msgstr "Berbagai macam info status tentang sebuah item setelah item tersebut telah terimpor"
 
 
+msgid "That item was added for an indirectly imported ID, as a dependency of another data-block"
+msgstr "Item tersebut ditambahkan untuk ID yang diimpor secara tidak langsung, sebagai dependensi dari blok data lain"
+
+
+msgid "That item represents an ID also used as liboverride dependency (either directly, as a liboverride reference, or indirectly, as data used by a liboverride reference). It should never be directly made local. Mutually exclusive with `LIBOVERRIDE_DEPENDENCY_ONLY`"
+msgstr "Item tersebut mewakili sebuah ID yang juga digunakan sebagai ketergantungan liboverride (baik secara langsung, sebagai referensi liboverride, maupun secara tidak langsung, sebagai data yang digunakan oleh referensi liboverride). Item ini tidak boleh pernah dijadikan lokal secara langsung. Saling eksklusif dengan `LIBOVERRIDE_DEPENDENCY_ONLY`"
+
+
+msgid "That item represents an ID only used as liboverride dependency (either directly or indirectly, see `LIBOVERRIDE_DEPENDENCY` for precisions). It should not be considered during the 'make local' (append) process, and remain purely linked data. Mutually exclusive with `LIBOVERRIDE_DEPENDENCY`"
+msgstr "Item tersebut mewakili sebuah ID yang hanya digunakan sebagai ketergantungan liboverride (baik secara langsung maupun tidak langsung; lihat `LIBOVERRIDE_DEPENDENCY` untuk penjelasan lebih lanjut). Item tersebut tidak boleh diperhitungkan selama proses ‘make local’ (penambahan), dan tetap hanya berupa data yang tertaut. Saling eksklusif dengan `LIBOVERRIDE_DEPENDENCY`"
+
+
+msgid "Library Overridden ID"
+msgstr "ID Perpustakaan yang Diganti"
+
+
+msgid "The library override of the linked ID. None until it has been created"
+msgstr "Penggantian ID yang ditautkan oleh pustaka. Belum ada sampai ID tersebut dibuat"
+
+
+msgid "ID name of the item"
+msgstr "ID nama item"
+
+
 msgid "Reusable Local ID"
 msgstr "ID Lokal yang dapat digunakan lagi"
+
+
+msgid "The already existing local ID that may be reused in append & reuse case. None until it has been found"
+msgstr "ID lokal yang sudah ada dan dapat digunakan kembali dalam skenario penambahan dan penggunaan kembali. Belum ada sampai ID tersebut ditemukan"
 
 
 msgid "Source Libraries"
 msgstr "Sumber Pustaka"
 
 
+msgid "List of libraries to search and import that ID from. The ID will be imported from the first file in that list that contains it"
+msgstr "Daftar pustaka yang akan dicari dan diimpor ID-nya. ID tersebut akan diimpor dari berkas pertama dalam daftar tersebut yang memuat ID tersebut"
+
+
 msgid "Source Library"
 msgstr "Sumber Pustaka"
+
+
+msgid "Library ID representing the blendfile from which the ID was imported. None until the ID has been linked or appended"
+msgstr "ID Perpustakaan yang mewakili berkas blendfile tempat ID tersebut diimpor. Belum ada hingga ID tersebut telah ditautkan atau ditambahkan"
+
+
+msgid "Blendfile Import Context Items"
+msgstr "Item Konteks Impor Blendfile"
+
+
+msgid "Collection of blendfile import context items"
+msgstr "Kumpulan item konteks impor blendfile"
+
+
+msgid "Blendfile Import Context Libraries"
+msgstr "Pustaka Konteks Impor Blendfile"
+
+
+msgid "Collection of source libraries, i.e. blendfile paths"
+msgstr "Kumpulan pustaka sumber, yaitu jalur blendfile"
+
+
+msgid "BlendFile Import Context Library"
+msgstr "Pustaka Konteks Impor BlendFile"
+
+
+msgid "Library (blend-file) reference in a BlendImportContext data. Currently only exposed as read-only data for the pre/post blend-import handlers"
+msgstr "Referensi perpustakaan (blend-file) dalam data BlendImportContext. Saat ini hanya tersedia sebagai data read-only untuk penangan pra/pasca impor blend"
+
+
+msgid "Blender Project"
+msgstr "Proyek Blender"
+
+
+msgid "Index of the asset library being edited in the Project Settings UI"
+msgstr "Indeks pustaka aset yang sedang diedit di antarmuka Pengaturan Proyek"
+
+
+msgid "Active Project Variable"
+msgstr "Variabel Proyek Aktif"
+
+
+msgid "Index of the currently active variable in the UI"
+msgstr "Indeks variabel yang saat ini aktif di antarmuka pengguna"
+
+
+msgid "Project Asset Libraries"
+msgstr "Perpustakaan Aset Proyek"
+
+
+msgid "Dirty"
+msgstr "Kotor"
+
+
+msgid "Whether the project has unsaved changes"
+msgstr "Apakah proyek tersebut memiliki perubahan yang belum disimpan"
+
+
+msgid "The project's name"
+msgstr "Nama proyek"
+
+
+msgid "OpenColorIO configuration to use for this project"
+msgstr "Konfigurasi OpenColorIO yang akan digunakan untuk proyek ini"
+
+
+msgid "Blender"
+msgstr "Blender"
+
+
+msgid "The default Blender OpenColorIO configuration. Works with both ACES workflows and Blender specific views and color spaces"
+msgstr "Konfigurasi OpenColorIO bawaan Blender. Dapat digunakan baik untuk alur kerja ACES maupun tampilan dan ruang warna khusus Blender"
+
+
+msgid "ACES 2.0 Studio"
+msgstr "Studio ACES 2.0"
+
+
+msgid "Academy Color Encoding System 2.0, Studio Config v4.0.0. Less compatible with existing assets and add-ons, but more consistent with other applications using the same configuration"
+msgstr "Sistem Pengkodean Warna Academy 2.0, Studio Config v4.0.0. Kurang kompatibel dengan aset dan add-on yang sudah ada, namun lebih konsisten dengan aplikasi lain yang menggunakan konfigurasi yang sama"
+
+
+msgid "ACES 1.3 Studio"
+msgstr "Studio ACES 1.3"
+
+
+msgid "Academy Color Encoding System 1.3, Studio Config v2.2.0. Less compatible with existing assets and add-ons, but more consistent with other applications using the same configuration"
+msgstr "Sistem Pengkodean Warna Academy 1.3, Konfigurasi Studio v2.2.0. Kurang kompatibel dengan aset dan add-on yang sudah ada, namun lebih konsisten dengan aplikasi lain yang menggunakan konfigurasi yang sama"
+
+
+msgid "Path"
+msgstr "Jalur"
+
+
+msgid "OpenColorIO configuration from a file path or ocio:// URI"
+msgstr "Konfigurasi OpenColorIO dari jalur berkas atau URI ocio://"
+
+
+msgid "OpenColorIO Configuration Path"
+msgstr "Jalur Konfigurasi OpenColorIO"
+
+
+msgid "Path to the OpenColorIO configuration to use for this project. May be an absolute file path, project relative path with {project_root}, or an ocio:// built-in OpenColorIO config"
+msgstr "Jalur ke konfigurasi OpenColorIO yang akan digunakan untuk proyek ini. Dapat berupa jalur file absolut, jalur relatif terhadap proyek dengan {project_root}, atau konfigurasi OpenColorIO bawaan berupa ocio://"
+
+
+msgid "Root Folder"
+msgstr "Berkas Root"
+
+
+msgid "The path to the root folder of the project"
+msgstr "Jalur menuju folder root proyek"
+
+
+msgid "Project Variables"
+msgstr "Variabel Proyek"
+
+
+msgid "The variables in this project"
+msgstr "Variabel-variabel dalam proyek ini"
 
 
 msgid "Blender RNA"
@@ -4045,7 +4789,7 @@ msgstr "Membolehkan boid untuk mendaki goal objek"
 
 
 msgid "Allow Flight"
-msgstr "Memperbolehkan Melawan"
+msgstr "Memperbolehkan Terbang"
 
 
 msgid "Allow boids to move in air"
@@ -4242,16 +4986,32 @@ msgid "End Handle Ease"
 msgstr "Mengakhiri Pegangan secara Mudah"
 
 
+msgid "Multiply the B-Bone Ease Out channel by the local Y scale value of the end handle. This is done after the Scale Easing option and isn't affected by it."
+msgstr "Kalikan saluran B-Bone Ease Out dengan nilai skala Y lokal dari pegangan ujung. Hal ini dilakukan setelah opsi Scale Easing dan tidak terpengaruh olehnya."
+
+
 msgid "Start Handle Ease"
 msgstr "Memulai Pegangan secara Mudah"
+
+
+msgid "Multiply the B-Bone Ease In channel by the local Y scale value of the start handle. This is done after the Scale Easing option and isn't affected by it."
+msgstr "Kalikan saluran B-Bone Ease In dengan nilai skala Y lokal dari penangan awal. Hal ini dilakukan setelah opsi Scale Easing dan tidak terpengaruh olehnya."
 
 
 msgid "End Handle Scale"
 msgstr "Mengakhiri Skala Pegangan"
 
 
+msgid "Multiply B-Bone Scale Out channels by the local scale values of the end handle. This is done after the Scale Easing option and isn't affected by it."
+msgstr "Kalikan saluran B-Bone Ease In dengan nilai skala Y lokal dari penangan awal. Hal ini dilakukan setelah opsi Scale Easing dan tidak terpengaruh olehnya."
+
+
 msgid "Start Handle Scale"
 msgstr "Memulai Skala Pegangan"
+
+
+msgid "Multiply B-Bone Scale In channels by the local scale values of the start handle. This is done after the Scale Easing option and isn't affected by it."
+msgstr "Kalikan saluran B-Bone Ease In dengan nilai skala Y lokal dari penangan awal. Hal ini dilakukan setelah opsi Scale Easing dan tidak terpengaruh olehnya."
 
 
 msgid "B-Bone Vertex Mapping Mode"
@@ -4350,20 +5110,52 @@ msgid "Display Type"
 msgstr "Tipe Tampilan"
 
 
+msgid "Armature Defined"
+msgstr "Definisi Armatur"
+
+
+msgid "Use display mode from armature (default)"
+msgstr "Gunakan mode tampilan dari armature (default)"
+
+
+msgid "Octahedral"
+msgstr "Oktahedral"
+
+
+msgid "Display bones as octahedral shape"
+msgstr "Tampilkan tulang dalam bentuk oktahedral"
+
+
 msgid "Stick"
 msgstr "Batang"
+
+
+msgid "Display bones as simple 2D lines with dots"
+msgstr "Tampilkan tulang sebagai garis 2D sederhana dengan titik-titik"
 
 
 msgid "B-Bone"
 msgstr "Tulang"
 
 
+msgid "Display bones as boxes, showing subdivision and B-Splines"
+msgstr "Tampilkan tulang sebagai kotak, dengan memperlihatkan subdivisi dan B-Splines"
+
+
 msgid "Envelope"
 msgstr "Amplop"
 
 
+msgid "Display bones as extruded spheres, showing deformation influence volume"
+msgstr "Menampilkan tulang sebagai bola yang diekstrusi, yang memperlihatkan volume pengaruh deformasi"
+
+
 msgid "Wire"
 msgstr "Kabel"
+
+
+msgid "Display bones as thin wires, showing subdivision and B-Splines"
+msgstr "Menampilkan tulang sebagai garis tipis, memperlihatkan subdivisi dan B-Splines"
 
 
 msgid "Envelope Deform Distance"
@@ -4404,6 +5196,10 @@ msgstr "Radius Kepala Amplop"
 
 msgid "Radius of head of bone (for Envelope deform only)"
 msgstr "Radius tulang kepala (untuk Amplop deform/merusak bentuk saja)"
+
+
+msgid "Bone is not visible when it is in Edit Mode"
+msgstr "Tulang tidak terlihat saat berada dalam Mode Edit"
 
 
 msgid "Selectable"
@@ -4448,6 +5244,10 @@ msgstr "Secara penuh mengabaikan penskalaan induk"
 
 msgid "None (Legacy)"
 msgstr "Tidak Ada (Legacy)"
+
+
+msgid "Ignore parent scaling without compensating for parent shear. Replicates the effect of disabling the original Inherit Scale checkbox."
+msgstr "Mengabaikan penskalaan induk tanpa mengkompensasi geser induk. Meniru efek dari menonaktifkan kotak centang “Inherit Scale” yang asli."
 
 
 msgid "Length"
@@ -4526,6 +5326,10 @@ msgid "Cyclic Offset"
 msgstr "Offset Siklik"
 
 
+msgid "When bone does not have a parent, it receives cyclic offset effects (Deprecated)"
+msgstr "Saat tulang tidak mempunyai induk, tulang tersebut menerima efek offset siklik (Ditinggalkan)"
+
+
 msgid "Deform"
 msgstr "Merusak bentuk"
 
@@ -4590,16 +5394,24 @@ msgid "Bones"
 msgstr "Tulang"
 
 
+msgid "Bones assigned to this bone collection. In armature edit mode this will always return an empty list of bones, as the bone collection memberships are only synchronized when exiting edit mode."
+msgstr "Tulang-tulang yang ditugaskan ke kumpulan tulang ini. Dalam mode pengeditan kerangka, hal ini akan selalu menghasilkan daftar tulang yang kosong, karena keanggotaan dalam kumpulan tulang hanya disinkronkan saat keluar dari mode pengeditan."
+
+
 msgid "Child Number"
 msgstr "Angka Anak"
+
+
+msgid "Index of this collection into its parent's list of children. Note that finding this index requires a scan of all the bone collections, so do access this with care."
+msgstr "Indeks koleksi ini dalam daftar anak dari koleksi induknya. Perlu diperhatikan bahwa untuk menemukan indeks ini diperlukan pemindaian terhadap semua koleksi tulang, jadi gunakan fitur ini dengan hati-hati."
 
 
 msgid "Index"
 msgstr "Index"
 
 
-msgid "Is Editable"
-msgstr "Dapat Mengedit"
+msgid "Index of this bone collection in the armature.collections_all array. Note that finding this index requires a scan of all the bone collections, so do access this with care."
+msgstr "Indeks dari kumpulan tulang ini dalam array armature.collections_all. Perlu diperhatikan bahwa untuk menemukan indeks ini diperlukan pemindaian terhadap semua kumpulan tulang, jadi gunakan akses ini dengan hati-hati."
 
 
 msgid "This collection is owned by a local Armature, or was added via a library override in the current blend file"
@@ -4646,8 +5458,16 @@ msgid "Effective Visibility"
 msgstr "Terlihat Secara Efektif"
 
 
+msgid "Whether this bone collection is effectively visible in the viewport. This is True when this bone collection and all of its ancestors are visible, or when it is marked as 'solo'."
+msgstr "Jika koleksi tulang ini terlihat secara efektif di tampilan. Ini Benar jika koleksi tulang ini dan semua nenek moyang terlihat, atau ketika ditandai sebagai 'sendiri'."
+
+
 msgid "Unique within the Armature"
 msgstr "Unik di dalam Kerangka"
+
+
+msgid "Parent bone collection. Note that accessing this requires a scan of all the bone collections to find the parent."
+msgstr "Koleksi tulang induk. Perlu diperhatikan bahwa untuk mengakses ini, diperlukan pemindaian terhadap semua koleksi tulang guna menemukan koleksi tulang induknya."
 
 
 msgid "Color Set ID"
@@ -4666,16 +5486,16 @@ msgid "Add Selection Set for this collection"
 msgstr "Tambah Set Seleksi untuk koleksi ini"
 
 
-msgid "UI Row"
-msgstr "Barisan UI"
+msgid "Button Row"
+msgstr "Baris Tombol"
 
 
-msgid "If not zero, row of the UI panel where the button for this collection is shown"
-msgstr "Jika bukan nol, barisan panel UI dimana tombol untuk koleksi ini ditampilkan"
+msgid "The row in the UI panel where the button for this collection is shown. (0 = hidden)"
+msgstr "Baris pada panel antarmuka pengguna (UI) tempat tombol untuk koleksi ini ditampilkan. (0 = tersembunyi)"
 
 
-msgid "UI Title"
-msgstr "Judul UI"
+msgid "Button Text"
+msgstr "Teks Tombol"
 
 
 msgid "Text to use on the UI panel button instead of the collection name"
@@ -4716,6 +5536,10 @@ msgstr "Koleksi tulang aktif dari Kerangka"
 
 msgid "Active Collection Index"
 msgstr "Indeks Koleksi Aktif"
+
+
+msgid "The index of the Armature's active bone collection; -1 when there is no active collection. Note that this is indexing the underlying array of bone collections, which may not be in the order you expect. Root collections are listed first, and siblings are always sequential. Apart from that, bone collections can be in any order, and thus incrementing or decrementing this index can make the active bone collection jump around in unexpected ways. For a more predictable interface, use ``active`` or ``active_name``."
+msgstr "Indeks koleksi tulang aktif Kerangka; -1 jika tidak ada koleksi aktif. Perhatikan bahwa ini mengindeks larik yang mendasari koleksi tulang, yang mungkin tidak sesuai dengan urutan yang Anda harapkan. Koleksi akar dicantumkan terlebih dahulu, dan saudara selalu berurutan. Selain itu, koleksi tulang dapat dalam urutan apa pun, dan dengan demikian menambah atau mengurangi indeks ini dapat membuat koleksi tulang yang aktif melompat-lompat dengan cara yang tak terduga. Untuk antarmuka yang lebih mudah diprediksi, gunakan ``active`` atau ``active_name``."
 
 
 msgid "Active Collection Name"
@@ -4818,12 +5642,28 @@ msgid "Has Auto Smooth"
 msgstr "Punya Halus Otomatis"
 
 
+msgid "Has Auto-Smooth Pressure"
+msgstr "Terdapat Fitur Penyesuaian Tekanan Otomatis"
+
+
 msgid "Has Direction"
 msgstr "Punya Arah"
 
 
+msgid "Has Dyntopo"
+msgstr "Terdapat Dyntopo"
+
+
 msgid "Has Gravity"
 msgstr "Punya Gravitasi"
+
+
+msgid "Has Hardness"
+msgstr "Memiliki Kekerasan"
+
+
+msgid "Has Hardness Pressure"
+msgstr "Terdapat Tekanan Kekerasan"
 
 
 msgid "Has Height"
@@ -4832,6 +5672,10 @@ msgstr "Punya Ketinggian"
 
 msgid "Has Jitter"
 msgstr "Punya Jitter"
+
+
+msgid "Has Normal Radius"
+msgstr "Memiliki Radius Biasa"
 
 
 msgid "Has Crease/Pinch Factor"
@@ -4844,6 +5688,14 @@ msgstr "Punya Kegigihan"
 
 msgid "Has Pinch Factor"
 msgstr "Punya Faktor Cubit"
+
+
+msgid "Has Plane Depth"
+msgstr "Memiliki Kedalaman Bidang"
+
+
+msgid "Has Plane Height"
+msgstr "Memiliki Ketinggian Bidang"
 
 
 msgid "Has Plane Offset"
@@ -4862,12 +5714,20 @@ msgid "Has Secondary Color"
 msgstr "Punya Warna Sekunder"
 
 
+msgid "Has Size Pressure"
+msgstr "Memiliki Tekanan Kekuatan"
+
+
 msgid "Has Strength Pressure"
 msgstr "Punya Tekanan Kekuatan"
 
 
 msgid "Has Tilt"
 msgstr "Punya Kemiringan"
+
+
+msgid "Has Tip Roundness"
+msgstr "Terdapat Tingkat Kebulatan Ujung"
 
 
 msgid "Has Topology Rake"
@@ -5113,6 +5973,14 @@ msgid "Flat"
 msgstr "Datar"
 
 
+msgid "Threshold"
+msgstr "Ambang"
+
+
+msgid "Threshold distance between points for conversion"
+msgstr "Jarak ambang batas antar titik untuk konversi"
+
+
 msgid "Curve Jitter"
 msgstr "Jitter Kurva"
 
@@ -5143,6 +6011,35 @@ msgstr "Kekuatan Kurva"
 
 msgid "Curve used for the strength"
 msgstr "Kurva digunakan untuk kekuatan"
+
+
+msgctxt "Operator"
+msgid "Curve Type"
+msgstr "Tipe Kurva"
+
+
+msgid "Type of curves"
+msgstr "Jenis kurva"
+
+
+msgctxt "Operator"
+msgid "Catmull Rom"
+msgstr "Rom Catmull"
+
+
+msgctxt "Operator"
+msgid "Poly"
+msgstr "Poli"
+
+
+msgctxt "Operator"
+msgid "Bézier"
+msgstr "Bezier"
+
+
+msgctxt "Operator"
+msgid "NURBS"
+msgstr "NURBS"
 
 
 msgid "Dilate/Contract"
@@ -5213,12 +6110,27 @@ msgid "Strokes end extension for closing gaps, use zero to disable"
 msgstr "Sapuan dan ekstensi untuk menutup celah, gunakan nol untuk dinonaktifkan"
 
 
+msgctxt "Brush"
+msgid "Direction"
+msgstr "Arah"
+
+
 msgid "Direction of the fill"
 msgstr "Arah isi"
 
 
+msgctxt "Brush"
+msgid "Normal"
+msgstr "Normal"
+
+
 msgid "Fill internal area"
 msgstr "Isi area internal"
+
+
+msgctxt "Brush"
+msgid "Inverted"
+msgstr "Terbalik"
 
 
 msgid "Fill inverted area"
@@ -5249,12 +6161,27 @@ msgid "Use edit lines as fill boundary limits"
 msgstr "Gunakan edit garis sebagai isi batas batasan"
 
 
+msgctxt "GPencil"
+msgid "Closure Mode"
+msgstr "Mode Penutupan"
+
+
 msgid "Types of stroke extensions used for closing gaps"
 msgstr "Tipe ekstensi sapuan yang digunakan untuk celah penutup"
 
 
+msgctxt "GPencil"
+msgid "Extend"
+msgstr "Perpanjang"
+
+
 msgid "Extend strokes in straight lines"
 msgstr "Sapuan yang diekstensi ke garis lurus"
+
+
+msgctxt "GPencil"
+msgid "Radius"
+msgstr "Radius"
 
 
 msgid "Connect endpoints that are close together"
@@ -5267,6 +6194,22 @@ msgstr "Presisi"
 
 msgid "Factor for fill boundary accuracy, higher values are more accurate but slower"
 msgstr "Faktor untuk mengisi akurasi batasan, nilai yang lebih tinggi lebih akurat tetapi lebih lambat"
+
+
+msgid "Gap Detection Factor"
+msgstr "Faktor Deteksi Celah"
+
+
+msgid "The sensitivity of the gap detection. Higher values results in more gaps detected and as such can create smaller fills"
+msgstr "Sensitivitas deteksi celah. Nilai yang lebih tinggi akan mendeteksi lebih banyak celah dan karenanya dapat menghasilkan pengisian yang lebih kecil"
+
+
+msgid "Internal Gaps"
+msgstr "Celah Internal"
+
+
+msgid "Stop at internal gaps"
+msgstr "Berhenti di celah-celah internal"
 
 
 msgid "Layer Mode"
@@ -5325,8 +6268,28 @@ msgid "Number of simplify steps (large values reduce fill accuracy)"
 msgstr "Jumlah langkah penyederhanaan (nilai besar mengurangi akurasi pengisian)"
 
 
-msgid "Threshold"
-msgstr "Ambang"
+msgid "Fill Solver"
+msgstr "Pengurai Isian"
+
+
+msgid "Method used for when filling"
+msgstr "Metode yang digunakan saat mengisi"
+
+
+msgid "Delaunay"
+msgstr "Delaunay"
+
+
+msgid "Use the exact geometry to create fills"
+msgstr "Gunakan geometri yang tepat untuk membuat pengisian"
+
+
+msgid "Pixel"
+msgstr "Piksel"
+
+
+msgid "Use pixel based flooding to create fills"
+msgstr "Gunakan teknik pengisian berbasis piksel untuk membuat area terisi"
 
 
 msgid "Threshold to consider color transparent for filling"
@@ -5343,6 +6306,10 @@ msgstr "Gradien dari pusat Dot dan Kotak sapuan (set ke 1 untuk sapuan padat)"
 
 msgid "Input Samples"
 msgstr "Sampel Input"
+
+
+msgid "Generated intermediate points for very fast mouse movements (Set to 0 to disable)"
+msgstr "Titik-titik perantara yang dihasilkan untuk gerakan mouse yang sangat cepat (Atur ke 0 untuk menonaktifkan)"
 
 
 msgid "Material used for strokes drawn using this brush"
@@ -5472,12 +6439,35 @@ msgid "Show Lasso"
 msgstr "Tampilkan Lasso"
 
 
-msgid "Do not display fill color while drawing the stroke"
-msgstr "Jangan menampilkan warna isi saat menggambarkan sapuan"
+msgid "Display fill color while drawing the stroke"
+msgstr "Menampilkan warna isian saat menggambar garis tepi"
 
 
 msgid "Factor of Simplify using adaptive algorithm"
 msgstr "Faktor Penyederhanaan menggunakan algoritma adaptif"
+
+
+msgid "Threshold in screen space used for the simplify algorithm. Points within this threshold are treated as if they were in a straight line."
+msgstr "Nilai ambang batas dalam ruang layar yang digunakan untuk algoritma penyederhanaan. Titik-titik yang berada dalam batas ambang ini diperlakukan seolah-olah berada pada sebuah garis lurus."
+
+
+msgctxt "GPencil"
+msgid "Stroke Mode"
+msgstr "Mode Garis Tepi"
+
+
+msgid "Mode to use when creating strokes"
+msgstr "Mode yang digunakan saat membuat garis"
+
+
+msgctxt "GPencil"
+msgid "Fill"
+msgstr "Isi"
+
+
+msgctxt "GPencil"
+msgid "Both"
+msgstr "Keduanya"
 
 
 msgid "Active Layer"
@@ -5488,12 +6478,28 @@ msgid "Only edit the active layer of the object"
 msgstr "Hanya mengedit lapisan benda yang aktif"
 
 
+msgid "Auto-Remove Fill Guides"
+msgstr "Hapus Panduan Isi Secara Otomatis"
+
+
+msgid "Automatically remove fill guide strokes after fill operation"
+msgstr "Hapus secara otomatis garis panduan pengisian setelah proses pengisian"
+
+
 msgid "Strokes Collision"
 msgstr "Tabrakan Sapuan"
 
 
 msgid "Check if extend lines collide with strokes"
 msgstr "Periksa apakah garis yang terekstensi bertabrakan dengan sapuan"
+
+
+msgid "Cyclic"
+msgstr "Siklik"
+
+
+msgid "Create a cyclic stroke"
+msgstr "Buat garis melingkar"
 
 
 msgid "Affect Position"
@@ -5532,8 +6538,24 @@ msgid "Limit to Viewport"
 msgstr "Batasi ke Jendela Tampilan"
 
 
+msgid "Fill only visible areas in viewport"
+msgstr "Isi hanya area yang terlihat di jendela tampilan"
+
+
+msgid "Use Pressure Jitter"
+msgstr "Gunakan Jitter Tekanan"
+
+
+msgid "Use tablet pressure for jitter"
+msgstr "Gunakan tekanan tablet untuk efek jitter"
+
+
 msgid "Keep Caps"
 msgstr "Menetapkan Caps"
+
+
+msgid "Keep the caps as they are and don't flatten them when erasing"
+msgstr "Biarkan tutupnya tetap seperti semula dan jangan meratakannya saat menghapus"
 
 
 msgid "Pin Material"
@@ -5542,6 +6564,10 @@ msgstr "Pin Bahan"
 
 msgid "Keep material assigned to brush"
 msgstr "Tetapkan bahan yang ditugaskan ke kuas"
+
+
+msgid "Occlude Eraser"
+msgstr "Penghapus Penutup"
 
 
 msgid "Erase only strokes visible and not occluded"
@@ -5564,6 +6590,10 @@ msgid "Outline"
 msgstr "Garis Luar"
 
 
+msgid "Convert stroke to outline"
+msgstr "Ubah garis menjadi kontur"
+
+
 msgid "Use Post-Process Settings"
 msgstr "Menggunakan Pengaturan Pasca-Proses"
 
@@ -5582,6 +6612,10 @@ msgstr "Pengaturan acak kuas"
 
 msgid "Use Stabilizer"
 msgstr "Gunakan Penstabil"
+
+
+msgid "Draw lines with a delay to allow smooth strokes (press Shift key to override while drawing)"
+msgstr "Menggambar garis dengan penundaan untuk memungkinkan coretan yang halus (Tekan tombol Shift untuk menimpa sewaktu menggambar)"
 
 
 msgid "Use Pressure Strength"
@@ -5624,36 +6658,20 @@ msgid "Factor used to mix vertex color to get final color"
 msgstr "Faktor digunakan untuk mencampukan warna titik sudut agar mendapat warna akhir"
 
 
-msgid "Mode Type"
-msgstr "Tipe Mode"
-
-
 msgid "Defines how vertex color affect to the strokes"
 msgstr "Mendefinisikan bagaimana warna titik sudut mempengaruhi sapuan"
 
 
-msgid "Stroke"
-msgstr "Sapuan"
+msgid "Painting affects only strokes, not fills"
+msgstr "Pewarnaan hanya memengaruhi goresan, bukan area yang diisi"
 
 
-msgid "Vertex Color affects to Stroke only"
-msgstr "Warna Titik Sudut hanya mempengaruhi Sapuan"
+msgid "Painting affects only fills, not strokes"
+msgstr "Pewarnaan hanya memengaruhi area terisi, bukan garis"
 
 
-msgid "Fill"
-msgstr "Isi"
-
-
-msgid "Vertex Color affects to Fill only"
-msgstr "Warna Titik Sudut mempengaruhi Isi saja"
-
-
-msgid "Stroke & Fill"
-msgstr "Sapuan & Isi"
-
-
-msgid "Vertex Color affects to Stroke and Fill"
-msgstr "Warna Titik Sudut mempengaruhi Sapuan dan Isi"
+msgid "Painting affects both strokes and fills"
+msgstr "Pewarnaan memengaruhi baik goresan maupun pengisian"
 
 
 msgid "Byte Color Attribute Value"
@@ -5666,6 +6684,18 @@ msgstr "Nilai warna di atribut geometri"
 
 msgid "RGBA color in scene linear color space"
 msgstr "Warna RGBA di ruang warna linear adegan"
+
+
+msgid "RGBA color in sRGB color space"
+msgstr "Warna RGBA dalam ruang warna sRGB"
+
+
+msgid "8-bit Integer Attribute Value"
+msgstr "Nilai Atribut Bilangan Bulat 8-bit"
+
+
+msgid "8-bit value in geometry attribute"
+msgstr "Nilai 8-bit dalam atribut geometri"
 
 
 msgid "Cache Layer"
@@ -5812,6 +6842,10 @@ msgid "Override Background Image"
 msgstr "Menimpa Gambar Latar Belakang"
 
 
+msgid "In a local override camera, whether this background image comes from the linked reference camera, or is local to the override"
+msgstr "Pada kamera pengganti lokal, apakah gambar latar belakang ini berasal dari kamera referensi yang terhubung, ataukah merupakan gambar lokal dari kamera pengganti tersebut"
+
+
 msgid "Offset"
 msgstr "Offset"
 
@@ -5908,8 +6942,16 @@ msgid "Blades"
 msgstr "Pedang"
 
 
+msgid "Number of blades in aperture for polygonal bokeh (at least 3)"
+msgstr "Jumlah bilah pada bukaan lensa untuk efek bokeh poligonal (minimal 3)"
+
+
 msgid "F-Stop"
 msgstr "Henti-F"
+
+
+msgid "F-Stop ratio (lower numbers give more defocus, higher numbers give a sharper image)"
+msgstr "Rasio F-Stop (angka yang lebih kecil menghasilkan efek bokeh yang lebih kuat, sedangkan angka yang lebih besar menghasilkan gambar yang lebih tajam)"
 
 
 msgid "Ratio"
@@ -5956,8 +6998,24 @@ msgid "Stereo"
 msgstr "Stereo"
 
 
+msgid "Stereoscopy settings for a Camera data-block"
+msgstr "Pengaturan stereoskopi untuk blok-data Kamera"
+
+
+msgid "Convergence Plane Distance"
+msgstr "Jarak Bidang Konvergensi"
+
+
+msgid "The converge point for the stereo cameras (often the distance between a projector and the projection screen)"
+msgstr "Titik konvergensi untuk kamera stereo (biasanya jarak antara proyektor dan layar proyeksi)"
+
+
 msgid "Off-Axis"
 msgstr "Di Luar Sumbu"
+
+
+msgid "Off-axis frustums converging in a plane"
+msgstr "Frustum di luar sumbu yang berkumpul pada sebuah bidang"
 
 
 msgid "Parallel"
@@ -5980,6 +7038,10 @@ msgid "Interocular Distance"
 msgstr "Jarak Interokular"
 
 
+msgid "Set the distance between the eyes - the stereo plane distance / 30 should be fine"
+msgstr "Tentukan jarak antara kedua mata — jarak bidang stereo dibagi 30 seharusnya sudah cukup"
+
+
 msgid "Pivot"
 msgstr "Poros"
 
@@ -5992,8 +7054,16 @@ msgid "Right"
 msgstr "Kanan"
 
 
+msgid "Pole Merge Start Angle"
+msgstr "Sudut Awal Penggabungan Tiang"
+
+
 msgid "Angle at which interocular distance starts to fade to 0"
 msgstr "Sudut dimana jarak interokular mulai memudar ke 0"
+
+
+msgid "Pole Merge End Angle"
+msgstr "Sudut Akhir Penggabungan Tiang"
 
 
 msgid "Angle at which interocular distance is 0"
@@ -6004,8 +7074,32 @@ msgid "Use Pole Merge"
 msgstr "Menggunakan Penggabungan Tiang"
 
 
+msgid "Fade interocular distance to 0 after the given cutoff angle"
+msgstr "Kurangi jarak antar mata menjadi 0 setelah sudut batas yang ditentukan"
+
+
+msgid "Spherical Stereo"
+msgstr "Stereo Sferis"
+
+
+msgid "Render every pixel rotating the camera around the middle of the interocular distance"
+msgstr "Render setiap piksel dengan memutar kamera mengelilingi titik tengah jarak antar mata"
+
+
+msgid "ChannelDriver Variables"
+msgstr "Variabel DriverSaluran"
+
+
+msgid "Collection of channel driver Variables"
+msgstr "Kumpulan variabel driver saluran"
+
+
 msgid "Child Particle"
 msgstr "Partikel anak"
+
+
+msgid "Child particle interpolated from simulated or edited particles"
+msgstr "Partikel anak yang diinterpolasi dari partikel yang disimulasikan atau diedit"
 
 
 msgid "Cloth Collision Settings"
@@ -6028,6 +7122,10 @@ msgid "Collision Quality"
 msgstr "Kualitas Tabrakan"
 
 
+msgid "How many collision iterations should be done (higher is better quality but slower)"
+msgstr "Berapa banyak iterasi tabrakan yang sebaiknya dilakukan (semakin tinggi, kualitasnya semakin baik tetapi prosesnya semakin lambat)"
+
+
 msgid "Restitution"
 msgstr "Restitusi"
 
@@ -6042,6 +7140,18 @@ msgstr "Jarak minimum di antara benda-benda tabrakan sebelum tanggapan tabrakan 
 
 msgid "Friction"
 msgstr "Friksi"
+
+
+msgid "Friction force if a collision happened (higher = less movement)"
+msgstr "Gaya gesek jika terjadi tabrakan (semakin besar = semakin sedikit pergerakan)"
+
+
+msgid "Impulse Clamping"
+msgstr "Penjepitan Impuls"
+
+
+msgid "Clamp collision impulses to avoid instability (0.0 to disable clamping)"
+msgstr "Batasi impuls tumbukan untuk mencegah ketidakstabilan (0,0 untuk menonaktifkan pembatasan)"
 
 
 msgid "Self Minimum Distance"
@@ -6078,6 +7188,14 @@ msgstr "Memperbolehkan tabrakan sendiri"
 
 msgid "Collision Vertex Group"
 msgstr "Kelompok Titik Sudut Tabrakan"
+
+
+msgid "Triangles with all vertices in this group are not used during object collisions"
+msgstr "Segitiga yang semua sudutnya termasuk dalam kelompok ini tidak digunakan selama tabrakan objek"
+
+
+msgid "Selfcollision Vertex Group"
+msgstr "Grup Vertex Tabrakan Mandiri"
 
 
 msgid "Triangles with all vertices in this group are not used during self collisions"
@@ -6204,6 +7322,10 @@ msgid "Default Goal (vertex target position) value, when no Vertex Group used"
 msgstr "Nilai Default Tujuan (posisi target titik sudut), saat tidak ada Kelompok Titik Sudut yang digunakan"
 
 
+msgid "Goal Damping"
+msgstr "Tujuan Damping"
+
+
 msgid "Goal (vertex target position) friction"
 msgstr "Friksi tujuan (posisi sasaran titik sudut)"
 
@@ -6250,6 +7372,10 @@ msgstr "Berapa banyak sinar digunakan untuk menghubungkan titik-titik internal d
 
 msgid "Check Internal Spring Normals"
 msgstr "Periksa Biasa Pegas Internal"
+
+
+msgid "Require the points the internal springs connect to have opposite normal directions"
+msgstr "Pastikan titik-titik tempat pegas internal terhubung memiliki arah normal yang berlawanan"
 
 
 msgid "Tension Stiffness"
@@ -6305,7 +7431,7 @@ msgstr "Tekanan"
 
 
 msgid "Simulate pressure inside a closed cloth mesh"
-msgstr "Menyimulasi tekanan dalam jala kain yang tertutup"
+msgstr "Menyimulasi tekanan dalam jaring 3D kain yang tertutup"
 
 
 msgid "Use Custom Volume"
@@ -6338,6 +7464,14 @@ msgstr "Kelompok Vertex saat pin sudut"
 
 msgid "Pressure Vertex Group"
 msgstr "Tekan Kelompok Titik Sudut"
+
+
+msgid "Vertex Group for where to apply pressure. Zero weight means no pressure while a weight of one means full pressure. Faces with a vertex that has zero weight will be excluded from the volume calculation."
+msgstr "Kelompok Vertex untuk dimana menerapkan tekanan. Nol beban artinya tidak ada tekanan sedangkan beban satu artinya tekanan penuh. Muka dengan vertex yang punya nol beban akan dikecualikan dari kalkulasi volume."
+
+
+msgid "Shear Stiffness Vertex Group"
+msgstr "Grup Vertex Kekakuan Geser"
 
 
 msgid "Vertex group for fine control over shear stiffness"
@@ -6440,6 +7574,14 @@ msgid "The inputs are invalid, or the algorithm has been improperly called"
 msgstr "Masukan tidak valid, atau algoritma dipanggil secara tidak benar"
 
 
+msgid "Collection Child"
+msgstr "Koleksi Anak"
+
+
+msgid "Sort Index"
+msgstr "Urutkan Indeks"
+
+
 msgid "Collection Children"
 msgstr "Koleksi Anak"
 
@@ -6448,8 +7590,24 @@ msgid "Collection of child collections"
 msgstr "Koleksi koleksi anak"
 
 
+msgid "Export Properties"
+msgstr "Ekspor Properti"
+
+
 msgid "Is Open"
-msgstr "sedang Terbuka"
+msgstr "Sedang Terbuka"
+
+
+msgid "Export Handlers"
+msgstr "Penangan Ekspor"
+
+
+msgid "Collection of export handlers"
+msgstr "Koleksi penangan ekspor"
+
+
+msgid "Import Properties"
+msgstr "Impor Properti"
 
 
 msgid "Link State"
@@ -6462,6 +7620,14 @@ msgstr "Termasuk"
 
 msgid "Exclude"
 msgstr "Kecualikan"
+
+
+msgid "Collection Object"
+msgstr "Koleksi Objek"
+
+
+msgid "Sort Index Child"
+msgstr "Urutkan Anak Indeks"
 
 
 msgid "Collection Objects"
@@ -6552,6 +7718,10 @@ msgid "Inner Thickness"
 msgstr "Ketebalan Dalam"
 
 
+msgid "Inner face thickness (only used by softbodies)"
+msgstr "Ketebalan wajah dalam (hanya digunakan oleh softbody)"
+
+
 msgid "Outer Thickness"
 msgstr "Ketebalan Luar"
 
@@ -6564,12 +7734,20 @@ msgid "Enabled"
 msgstr "Diaktifkan"
 
 
+msgid "Enable this object as a collider for physics systems"
+msgstr "Aktifkan objek ini sebagai penabrak untuk sistem fisika"
+
+
 msgid "Single Sided"
 msgstr "Satu Sisi"
 
 
 msgid "Cloth collision acts with respect to the collider normals (improves penetration recovery)"
 msgstr "Tabrakan kain beraksi dengan menghormati normal collider (meningkatkan pemulihan penetrasi)"
+
+
+msgid "Override Normals"
+msgstr "Ganti Normal"
 
 
 msgid "Cloth collision impulses act in the direction of the collider normals (more reliable in some cases)"
@@ -6588,32 +7766,26 @@ msgid "Color management specific to display device"
 msgstr "Manajemen warna spesifik ke perangkat tampilan"
 
 
+msgctxt "Color Management"
 msgid "Display"
-msgstr "Tampilkan"
+msgstr "Tampilan"
+
+
+msgctxt "Color Management"
+msgid "None"
+msgstr "Kosong"
 
 
 msgid "Input color space settings"
 msgstr "Pengaturan spasi warna masukan"
 
 
-msgid "Is Data"
-msgstr "Adalah Data"
+msgid "Filmic Log"
+msgstr "Log Filmis"
 
 
-msgid "Treat image as non-color data without color management, like normal or displacement maps"
-msgstr "Perlakukan gabar sebagai data non-warna tanpa manajemen warna, seperti normal atau peta perpindahan"
-
-
-msgid "Input Color Space"
-msgstr "Memasukkan Ruang Warna"
-
-
-msgid "Color space in the image file, to convert to and from when saving and loading the image"
-msgstr "Ruang warna dalam dokumen gambar, untuk mengubahnya ke dan dari saat menyimpan atau memuat gambar"
-
-
-msgid "ACES2065-1"
-msgstr "ACES2065-1"
+msgid "Rec.2020"
+msgstr "Rec.2020"
 
 
 msgid "Non-Color"
@@ -6624,12 +7796,94 @@ msgid "Rec.1886"
 msgstr "Rec.1886"
 
 
+msgid "ACES2065-1"
+msgstr "ACES2065-1"
+
+
+msgid "ACEScg"
+msgstr "ACEScg"
+
+
+msgid "ACEScc"
+msgstr "ACEScc"
+
+
+msgid "ACEScct"
+msgstr "ACEScct"
+
+
+msgid "Display P3"
+msgstr "Tampilan P3"
+
+
+msgid "sRGB"
+msgstr "sRGB"
+
+
+msgid "Is Data"
+msgstr "Adalah Data"
+
+
+msgid "Treat image as non-color data without color management, like normal or displacement maps"
+msgstr "Perlakukan gabar sebagai data non-warna tanpa manajemen warna, seperti normal atau peta perpindahan"
+
+
+msgctxt "Color Management"
+msgid "Input Color Space"
+msgstr "Masukkan Ruang Warna"
+
+
+msgid "Color space in the image file, to convert to and from when saving and loading the image"
+msgstr "Ruang warna dalam dokumen gambar, untuk mengubahnya ke dan dari saat menyimpan atau memuat gambar"
+
+
+msgctxt "Color Management"
+msgid "ACES2065-1"
+msgstr "ACES2065-1"
+
+
+msgctxt "Color Management"
+msgid "ACEScc"
+msgstr "ACEScc"
+
+
+msgctxt "Color Management"
+msgid "ACEScct"
+msgstr "ACEScct"
+
+
+msgctxt "Color Management"
+msgid "Display P3"
+msgstr "Tampilan P3"
+
+
+msgctxt "Color Management"
+msgid "Filmic Log"
+msgstr "Log Filmis"
+
+
+msgctxt "Color Management"
+msgid "Non-Color"
+msgstr "Non-Warna"
+
+
+msgctxt "Color Management"
+msgid "Rec.1886"
+msgstr "Rec.1886"
+
+
+msgctxt "Color Management"
 msgid "Rec.2020"
 msgstr "Rec.2020"
 
 
 msgid "Do not perform any color transform on load, treat colors as in scene linear space already"
 msgstr "Jangan melakukan transformasi warna apa pun saat dimuat, perlakukan warna seperti pada adegan ruang linier sudah"
+
+
+msgctxt "Color Management"
+msgid "Color Space"
+msgstr "Ruang Warna"
 
 
 msgid "Color space that the sequencer operates in"
@@ -6652,10 +7906,15 @@ msgid "Exposure"
 msgstr "Eksposur"
 
 
+msgid "Exposure (stops) applied before display transform, multiplying by 2^exposure"
+msgstr "Eksposur (stop) yang diterapkan sebelum transformasi tampilan, dikalikan dengan 2^eksposur"
+
+
 msgid "Gamma"
 msgstr "Gamma"
 
 
+msgctxt "Color Management"
 msgid "Look"
 msgstr "Lihat"
 
@@ -6672,6 +7931,11 @@ msgid "Use RGB curved for pre-display transformation"
 msgstr "Gunakan RGB kurva untuk pra-tampilkan transformasi"
 
 
+msgid "Use White Balance"
+msgstr "Gunakan Keseimbangan Putih"
+
+
+msgctxt "Color Management"
 msgid "View"
 msgstr "Pandangan"
 
@@ -6690,6 +7954,10 @@ msgstr "Menghaluskan"
 
 msgid "Color tint of the scene's white point (the default of 10 matches daylight)"
 msgstr "Kehalusan warna untuk titik putih adegan (standarnya 10 cocok dengan cahaya hari)"
+
+
+msgid "White Point"
+msgstr "Titik Putih"
 
 
 msgid "The color which gets mapped to white (automatically converted to/from temperature and tint)"
@@ -6712,44 +7980,89 @@ msgid "Blend Factor"
 msgstr "Faktor Campuran"
 
 
+msgctxt "Color"
 msgid "Blend Type"
 msgstr "Tipe Campuran"
 
 
+msgctxt "Color"
 msgid "Mix"
 msgstr "Campur/Mix"
 
 
+msgctxt "Color"
 msgid "Darken"
-msgstr "Menggelapkan"
+msgstr "Mengelapkan"
 
 
+msgctxt "Color"
+msgid "Multiply"
+msgstr "Mengalikan/kalikan"
+
+
+msgctxt "Color"
 msgid "Lighten"
 msgstr "Menerangkan"
 
 
+msgctxt "Color"
 msgid "Screen"
 msgstr "Layar"
 
 
+msgctxt "Color"
+msgid "Add"
+msgstr "Tambahkan"
+
+
+msgctxt "Color"
 msgid "Overlay"
 msgstr "Hamparan"
 
 
+msgctxt "Color"
 msgid "Soft Light"
 msgstr "Cahaya Halus"
 
 
+msgctxt "Color"
 msgid "Linear Light"
 msgstr "Cahaya Linier"
 
 
+msgctxt "Color"
 msgid "Difference"
 msgstr "Perbedaan"
 
 
+msgctxt "Color"
+msgid "Subtract"
+msgstr "Mengurangi"
+
+
+msgctxt "Color"
 msgid "Divide"
 msgstr "Membagi"
+
+
+msgctxt "Color"
+msgid "Hue"
+msgstr "Tingkat Warna"
+
+
+msgctxt "Color"
+msgid "Saturation"
+msgstr "Saturasi"
+
+
+msgctxt "Color"
+msgid "Color"
+msgstr "Warna"
+
+
+msgctxt "Color"
+msgid "Value"
+msgstr "Nilai"
 
 
 msgid "Brightness"
@@ -6864,6 +8177,10 @@ msgid "Set position of selected color stop"
 msgstr "Set posisi stop warna yang terseleksi"
 
 
+msgid "Identifier"
+msgstr "Pengenal"
+
+
 msgid "Console Input"
 msgstr "Input Konsol"
 
@@ -6955,6 +8272,10 @@ msgstr "Transformasi tulang target dievaluasi relatif ke sisa sistem koordinasi 
 
 msgid "Camera Solver"
 msgstr "Pemecah Kamera"
+
+
+msgid "Follow Track"
+msgstr "Ikuti Lacak"
 
 
 msgid "Object Solver"
@@ -7054,7 +8375,7 @@ msgstr "Gunakan properti transformasi target untuk melihat pose untuk pemilik da
 
 
 msgid "Armature"
-msgstr "Armatur"
+msgstr "Kerangka"
 
 
 msgid "Child Of"
@@ -7071,6 +8392,10 @@ msgstr "Ikuti Jalur"
 
 msgid "Use to animate an object/bone following a path"
 msgstr "Gunakan ke membuat animasi objek/tulang mengikuti jalur"
+
+
+msgid "Geometry Attribute"
+msgstr "Atribut Geometri"
 
 
 msgid "Change pivot point for transforms (buggy)"
@@ -7321,8 +8646,8 @@ msgid "Target Object (Curves only)"
 msgstr "Target Objek (Kurva saja)"
 
 
-msgid "Cyclic"
-msgstr "Siklik"
+msgid "Treat curve as cyclic curve (no clamping to curve bounding box)"
+msgstr "Perlakukan kurva sebagai kurva putaran (tanpa pembatasan pada kotak pembatas kurva)"
 
 
 msgid "Copy Location Constraint"
@@ -7489,6 +8814,10 @@ msgid "Offset (Legacy)"
 msgstr "Penyesuaian (Versi lama)"
 
 
+msgid "Combine rotations like the original Offset checkbox. Does not work well for multiple axis rotations."
+msgstr "Gabungkan rotasi seperti checkbox Offset original. Tidak bekerja baik untuk rotasi sumbu yang banyak."
+
+
 msgid "Copy the target's X rotation"
 msgstr "Salin rotasi X target"
 
@@ -7509,8 +8838,18 @@ msgid "Copy the scale of the target"
 msgstr "Salin skala target"
 
 
+msgctxt "Constraint"
+msgid "Power"
+msgstr "Daya"
+
+
 msgid "Raise the target's scale to the specified power"
 msgstr "Naikkan skala target ke kekuatan spesifik"
+
+
+msgctxt "Constraint"
+msgid "Additive"
+msgstr "Adiktif"
 
 
 msgid "Make Uniform"
@@ -7527,6 +8866,10 @@ msgstr "Salin skala Y target"
 
 msgid "Copy the target's Z scale"
 msgstr "Salin skala Z target"
+
+
+msgid "Remove Target Shear"
+msgstr "Hapus Target Geser"
 
 
 msgid "Track Axis"
@@ -7559,6 +8902,10 @@ msgstr "Sumbu yang mengarah ke depan sepanjang jalur"
 
 msgid "Offset Factor"
 msgstr "Faktor Offset"
+
+
+msgid "Target Curve object"
+msgstr "Kurva Target objek"
 
 
 msgid "Up Axis"
@@ -7608,6 +8955,38 @@ msgstr "Gunakan posisi 3D untuk melacak ke induk ke"
 
 msgid "Undistort"
 msgstr "Tidak mendistorsi"
+
+
+msgid "Target Transform"
+msgstr "Transformasi Target"
+
+
+msgid "Domain Type"
+msgstr "Tipe Domain"
+
+
+msgid "Attribute domain"
+msgstr "Atribut domain"
+
+
+msgid "Mix Location"
+msgstr "Lokasi Campuran"
+
+
+msgid "Mix Rotation"
+msgstr "Campur Rotasi"
+
+
+msgid "Mix Scale"
+msgstr "Campur Skala"
+
+
+msgid "Sample Index"
+msgstr "Sample Indeks"
+
+
+msgid "Target geometry object"
+msgstr "Target objek geometri"
 
 
 msgid "Chain Length"
@@ -7704,6 +9083,10 @@ msgstr "Orientasi Transformasi"
 
 msgid "Axis Reference"
 msgstr "Referensi Sumbu"
+
+
+msgid "Constraint axis Lock options relative to Bone or Target reference"
+msgstr "Opsi Penguncian sumbu pembatas relatif terhadap Tulang atau Referensi Target"
 
 
 msgid "Bone"
@@ -7858,12 +9241,20 @@ msgid "Strict"
 msgstr "Ketat"
 
 
+msgid "Volume is strictly preserved, overriding the scaling of non-free axes"
+msgstr "Volume dipertahankan dengan ketat, mengesampingkan penskalaan sumbu non-bebas"
+
+
 msgid "Uniform"
 msgstr "Seragam"
 
 
 msgid "Single Axis"
 msgstr "Sumbu Tunggal"
+
+
+msgid "Volume is preserved when the object is scaled only on the free axis. Non-free axis scaling is passed through."
+msgstr "Volume dipertahankan saat objek diskalakan hanya pada sumbu bebas. Penskalaan sumbu non-bebas dilewati."
 
 
 msgid "Volume of the bone at rest"
@@ -7894,12 +9285,24 @@ msgid "Use the pivot point in every rotation"
 msgstr "Gunakan titik poros di semua rotasi"
 
 
+msgid "-X Rotation"
+msgstr "Rotasi -X"
+
+
 msgid "Use the pivot point in the negative rotation range around the X-axis"
 msgstr "Gunakan titik pivot di jarak rotasi negatif sekitar sumbu-X"
 
 
+msgid "-Y Rotation"
+msgstr "Rotasi -Y"
+
+
 msgid "Use the pivot point in the negative rotation range around the Y-axis"
 msgstr "Gunakan titik pivot di jarak rotasi negatif sekitar sumbu-Y"
+
+
+msgid "-Z Rotation"
+msgstr "Rotasi -Z"
 
 
 msgid "Use the pivot point in the negative rotation range around the Z-axis"
@@ -7920,6 +9323,10 @@ msgstr "Gunakan titik pivot di jarak rotasi positif sekitar sumbu-Z"
 
 msgid "Use Relative Offset"
 msgstr "Gunakan Offset Relatif"
+
+
+msgid "Face Cull"
+msgstr "Penyisihan Sisi"
 
 
 msgid "Stop vertices from projecting to a face on the target when facing towards/away"
@@ -7980,6 +9387,10 @@ msgstr "Titik Sudut Terdekat"
 
 msgid "Shrink the location to the nearest target vertex"
 msgstr "Mengecilkan lokasi ke sasaran titik sudut terdekat"
+
+
+msgid "Target Mesh object"
+msgstr "Target Objek Jaring"
 
 
 msgid "Axis that is aligned to the normal"
@@ -8074,6 +9485,10 @@ msgid "XZ Scale Mode"
 msgstr "Modus Pahat"
 
 
+msgid "Don't scale the X and Z axes"
+msgstr "Jangan skalakan axes X and Z (Default)"
+
+
 msgid "Bone Original"
 msgstr "Tulang Asli"
 
@@ -8088,6 +9503,10 @@ msgstr "Balikkan Skala"
 
 msgid "Volume Preservation"
 msgstr "Kelestarian Volume"
+
+
+msgid "Y Scale Mode"
+msgstr "Mode Skala Y"
 
 
 msgid "Don't scale in the Y axis"
@@ -8150,12 +9569,20 @@ msgid "Target Z"
 msgstr "Z Target"
 
 
+msgid "Transform Cache Constraint"
+msgstr "Pembatas Tembolok Transformasi"
+
+
 msgid "Cache File"
 msgstr "Berkas Cache"
 
 
 msgid "Transformation Constraint"
 msgstr "Pembatas Transformasi"
+
+
+msgid "Map transformations of the target to the object"
+msgstr "Petakan transformasi target ke objek"
 
 
 msgid "From Maximum X"
@@ -8266,6 +9693,10 @@ msgid "Rotation Mix Mode"
 msgstr "Mode Mencampurkan Rotasi"
 
 
+msgid "Scale Mix Mode"
+msgstr "Skala Mode Campuran"
+
+
 msgid "To Order"
 msgstr "Ke Urut"
 
@@ -8322,6 +9753,10 @@ msgid "Target object for multi-target constraints"
 msgstr "Menargetkan benda untuk batasan multi-sasaran"
 
 
+msgid "Constraint Target Bone"
+msgstr "Tulang Target Pembatas"
+
+
 msgid "Target bone for multi-target constraints"
 msgstr "Menargetkan tulang untuk batasan multi-sasaran"
 
@@ -8332,6 +9767,10 @@ msgstr "Tulang armatur target"
 
 msgid "Target armature"
 msgstr "Armatur target"
+
+
+msgid "Blend Weight"
+msgstr "Bobot Campuran"
 
 
 msgid "Blending weight of this bone"
@@ -8414,8 +9853,23 @@ msgid "Clip Min Y"
 msgstr "Klip Min Y"
 
 
+msgctxt "Curve"
+msgid "Extend"
+msgstr "Perpanjang"
+
+
 msgid "Extrapolate the curve or extend it horizontally"
 msgstr "Ekstrapolasi atau memperpanjang secara horizontal kurva"
+
+
+msgctxt "Curve"
+msgid "Horizontal"
+msgstr "Horizontal"
+
+
+msgctxt "Curve"
+msgid "Extrapolated"
+msgstr "Diekstrapolasi"
 
 
 msgid "Tone"
@@ -8464,6 +9918,10 @@ msgstr "Tipe kurva yang digunakan untuk sapuan baru"
 
 msgid "Poly"
 msgstr "Poli"
+
+
+msgid "Bézier"
+msgstr "Bezier"
 
 
 msgid "Depth"
@@ -8526,6 +9984,10 @@ msgid "Tangent to Surface"
 msgstr "Tangen ke Permukaan"
 
 
+msgid "View"
+msgstr "Pandangan"
+
+
 msgid "Project the strokes only onto selected objects"
 msgstr "Hanya memproyeksikan sapuan ke benda yang terseleksi"
 
@@ -8534,8 +9996,20 @@ msgid "Use the start of the stroke for the depth"
 msgstr "Menggunakan awal sapuan untuk kedalaman"
 
 
+msgid "Curve Point"
+msgstr "Titik Kurva"
+
+
+msgid "Curve control point"
+msgstr "Titik kontrol kurva"
+
+
 msgid "Radius"
 msgstr "Radius"
+
+
+msgid "Profile control points"
+msgstr "Titik kontrol profil"
 
 
 msgctxt "Mesh"
@@ -8591,6 +10065,18 @@ msgstr "Titik Profil"
 
 msgid "Collection of Profile Points"
 msgstr "Koleksi titik profil"
+
+
+msgid "Curve Slice"
+msgstr "Potongan Kurva"
+
+
+msgid "First Point Index"
+msgstr "Indeks Titik Pertama"
+
+
+msgid "Number of Points"
+msgstr "Jumlah Titik"
 
 
 msgid "IDs"
@@ -8698,7 +10184,7 @@ msgstr "ID Acak Contoh"
 
 
 msgid "Random id for this instance, typically for randomized shading"
-msgstr "ID acak untuk instance ini, biasanya untuk bayangan teracak"
+msgstr "Id acak untuk instance ini, biasanya untuk bayangan teracak"
 
 
 msgid "Show Particles"
@@ -8849,6 +10335,14 @@ msgid "Include channels from objects/bone that are not visible"
 msgstr "Muatkan saluran dari objek/tulang yang tidak terlihat"
 
 
+msgid "Display Light Probe"
+msgstr "Tampilkan Cahaya Probe"
+
+
+msgid "Include visualization of light probe related animation data"
+msgstr "Muatkan visualisasi cahaya probe terkait data animasi"
+
+
 msgid "Display Light"
 msgstr "Tampilkan Cahaya"
 
@@ -8969,6 +10463,10 @@ msgid "Display Summary"
 msgstr "Tampilkan Ringkasan"
 
 
+msgid "Display an additional 'summary' line (Dope Sheet editors only)"
+msgstr "Tampilkan baris 'ringkasan' tambahan (editor Sheet Dope saja)"
+
+
 msgid "Display Texture"
 msgstr "Tampilkan Tekstur"
 
@@ -9073,12 +10571,24 @@ msgid "Context Property"
 msgstr "Properti Konteks"
 
 
+msgid "Active Scene"
+msgstr "Ruang Aktif"
+
+
+msgid "Active View Layer"
+msgstr "Layer Tampilan Aktif"
+
+
 msgid "Data Path"
 msgstr "Jalur Data"
 
 
 msgid "RNA Path (from ID-block) to property used"
 msgstr "Jalur RNA (dari ID-blok) ke properti yang digunakan"
+
+
+msgid "Fallback"
+msgstr "Solusi Cadangan"
 
 
 msgid "Type of ID-block that can be used"
@@ -9199,6 +10709,10 @@ msgstr "Sumbu-Z"
 
 msgid "Solid Radius"
 msgstr "Radius Solid"
+
+
+msgid "Absolute Alpha"
+msgstr "Alfa Absolut"
 
 
 msgid "Erase Paint"
@@ -9454,7 +10968,7 @@ msgstr "Permukaan Aktif"
 
 
 msgid "Active Point Cache Index"
-msgstr "Indeks Cache TItik Aktif"
+msgstr "Indeks Cache Titik Aktif"
 
 
 msgid "EQCurveMappingData"
@@ -9543,10 +11057,6 @@ msgstr "Angin"
 
 msgid "Wind effector weight"
 msgstr "Beban efektor angin"
-
-
-msgid "Identifier"
-msgstr "Pengenal"
 
 
 msgid "Unique name used in the code and scripting"
@@ -9647,6 +11157,10 @@ msgstr "Pengubah mempengaruhi bentuk F-Kurva"
 
 msgid "Muted"
 msgstr "Dibisukan"
+
+
+msgid "Disable F-Curve evaluation"
+msgstr "Nonaktifkan evaluasi Pengubah F-Kurva"
 
 
 msgid "Sampled Points"
@@ -9902,6 +11416,14 @@ msgid "Disabled"
 msgstr "Dinonaktifkan"
 
 
+msgid "Enable F-Curve modifier evaluation"
+msgstr "Aktifkan evaluasi modifikator F-Curve"
+
+
+msgid "F-Curve Modifier name"
+msgstr "Nama Modifikator F-Kurva"
+
+
 msgctxt "Action"
 msgid "Type"
 msgstr "Tipe"
@@ -9947,6 +11469,10 @@ msgid "Stepped Interpolation"
 msgstr "Interpolasi Bertahap"
 
 
+msgid "After Cycles"
+msgstr "Setelah Putaran"
+
+
 msgid "Before Cycles"
 msgstr "Sebelum Cycles"
 
@@ -9983,6 +11509,10 @@ msgid "sin(x) / x"
 msgstr "sin(x) / x"
 
 
+msgid "Phase Multiplier"
+msgstr "Pase Mengalikan/kalikan"
+
+
 msgid "Phase Offset"
 msgstr "Kamera"
 
@@ -10007,12 +11537,29 @@ msgid "Limit F-Modifier"
 msgstr "Modus Sunting"
 
 
+msgid "Blend Type"
+msgstr "Tipe Campuran"
+
+
 msgid "Phase"
 msgstr "Fase"
 
 
 msgid "Roughness"
 msgstr "Kekasaran"
+
+
+msgctxt "Amount"
+msgid "Strength"
+msgstr "Kekuatan"
+
+
+msgid "Smooth F-Modifier"
+msgstr "Modifikator-F Halus"
+
+
+msgid "Sigma"
+msgstr "Sigma"
 
 
 msgid "Step Size"
@@ -10159,8 +11706,40 @@ msgid "Save"
 msgstr "Simpan"
 
 
+msgid "File Handler Type"
+msgstr "Tipe Penangan Berkas"
+
+
 msgid "Label"
 msgstr "Label"
+
+
+msgid "Open images"
+msgstr "Buka gambar"
+
+
+msgid "Image node"
+msgstr "Node Gambar"
+
+
+msgid "Image strip"
+msgstr "Deretan Gambar"
+
+
+msgid "Movie strip"
+msgstr "Deretan film"
+
+
+msgid "Sound strip"
+msgstr "Deretan Suara"
+
+
+msgid "Text strip"
+msgstr "Deretan teks"
+
+
+msgid "Add camera background image"
+msgstr "Tambah Kamera Gambar Background"
 
 
 msgid "Icon ID"
@@ -10203,6 +11782,10 @@ msgid "Show scenes"
 msgstr "Tampilkan adegan"
 
 
+msgid "Show materials, node-trees, textures and Freestyle's line-styles"
+msgstr "Tampilkan material, node-pohon, tekstur, dan gaya-garis Gaya bebas"
+
+
 msgid "Directory"
 msgstr "Direktori"
 
@@ -10215,12 +11798,16 @@ msgid "Display Size"
 msgstr "Tampilkan Ukuran"
 
 
+msgid "Tiny"
+msgstr "Mungil"
+
+
 msgid "Medium"
 msgstr "Sedang"
 
 
-msgid "Display Mode"
-msgstr "Mode Layar"
+msgid "Display mode for the file list"
+msgstr "Mode tampilan untuk daftar file"
 
 
 msgid "Vertical List"
@@ -10257,6 +11844,14 @@ msgstr "Filter Ekstensi"
 
 msgid "Filter ID Types"
 msgstr "Tipe ID Filter"
+
+
+msgid "Name or Tag Filter"
+msgstr "Nama atau Tag Filter"
+
+
+msgid "Filter by name or tag, supports '*' wildcard"
+msgstr "Filter dengan nama atau tag, mendukung '*' wildcard"
 
 
 msgid "Recursion"
@@ -10345,6 +11940,10 @@ msgstr "Menyortir dari waktu modifikasi"
 
 msgid "Sort files by size"
 msgstr "Menyortir dokumen dari ukuran"
+
+
+msgid "Asset Catalog"
+msgstr "Katalog Aset"
 
 
 msgid "Title"
@@ -10459,12 +12058,48 @@ msgid "Library Browser"
 msgstr "Peramban Perpustakaan"
 
 
-msgid "Link"
-msgstr "Tautan"
+msgid "Online Only"
+msgstr "Hanya Daring"
 
 
-msgid "Append"
-msgstr "Tambahkan (Append)"
+msgid "Catalog Visibility"
+msgstr "Visibilitas Katalog"
+
+
+msgid "Filter Asset Types"
+msgstr "Filter Tipe Asset"
+
+
+msgid "Follow Asset or Preferences"
+msgstr "Ikuti Aset atau Preferensi"
+
+
+msgid "Instance Collections on Appending"
+msgstr "Koleksi Instansi saat Penambahan"
+
+
+msgid "Instance Collections on Linking"
+msgstr "Koleksi Instansi saat Penautan"
+
+
+msgid "Float4 Attribute Value"
+msgstr "Nilai Atribut Float4"
+
+
+msgid "4D Vector value in geometry attribute"
+msgstr "Nilai Vektor 4D pada atribut geometri"
+
+
+msgid "4D vector"
+msgstr "vektor 4D"
+
+
+msgid "Matrix Attribute Value"
+msgstr "Nilai Atribut Matriks"
+
+
+msgid "Matrix value in geometry attribute"
+msgstr "Nilai matriks di atribut geometri"
 
 
 msgid "Matrix"
@@ -10475,8 +12110,16 @@ msgid "Floating-point value in geometry attribute"
 msgstr "Nilai floating-point di atribut geometri"
 
 
+msgid "3D vector"
+msgstr "Vektor 3D"
+
+
 msgid "Additional"
 msgstr "Orientasi Transformasi"
+
+
+msgid "Uni Cache"
+msgstr "Uni Cache"
 
 
 msgid "End"
@@ -10555,6 +12198,10 @@ msgid "Force Collection"
 msgstr "Koleksi Gaya"
 
 
+msgid "Cell Type"
+msgstr "Tipe Sel"
+
+
 msgid "Fluid"
 msgstr "Cairan"
 
@@ -10567,8 +12214,16 @@ msgid "Outflow"
 msgstr "Arus Keluar"
 
 
+msgid "Color Gridlines"
+msgstr "Warna Garis Kisi"
+
+
 msgid "Flags"
 msgstr "Bendera-bendera"
+
+
+msgid "Highlight Range"
+msgstr "Rentang Sorotan"
 
 
 msgid "Effector"
@@ -10589,6 +12244,10 @@ msgstr "Akhir"
 
 msgid "Preview"
 msgstr "Pratinjau"
+
+
+msgid "Noise Scale"
+msgstr "Skala Derau"
 
 
 msgid "Time"
@@ -10632,6 +12291,18 @@ msgid "Gridlines"
 msgstr "Garis Grid"
 
 
+msgid "Show gridlines"
+msgstr "Tamplkan Garis Kisi"
+
+
+msgid "Vector Display"
+msgstr "Tampilan Vektor"
+
+
+msgid "Simulation Method"
+msgstr "Metode Simulasi"
+
+
 msgid "FLIP"
 msgstr "FLIP"
 
@@ -10646,6 +12317,10 @@ msgstr "Hapus"
 
 msgid "Push Out"
 msgstr "Mendorong Keluar"
+
+
+msgid "Minimum Lifetime"
+msgstr "Waktu Hidup Minimun"
 
 
 msgid "Potential Radius"
@@ -10736,6 +12411,14 @@ msgid "Slice"
 msgstr "Mengiris"
 
 
+msgid "Speed Vectors"
+msgstr "Kecepatan Vektor"
+
+
+msgid "Caches velocities of mesh vertices. These will be used (automatically) when rendering with motion blur enabled."
+msgstr "Kecepatan cache sudut jarring 3D. Ini akan digunakan (secara otomatis) saat render dengan buram gerakan diaktifkan."
+
+
 msgid "Spray"
 msgstr "Semprot"
 
@@ -10786,6 +12469,10 @@ msgstr "Panduan"
 
 msgid "Create guide object"
 msgstr "Buat objek panduan"
+
+
+msgid "Guiding mode"
+msgstr "Mode Memandu"
 
 
 msgid "Maximize"
@@ -10880,12 +12567,27 @@ msgid "Surface Emission"
 msgstr "Emisi Permukaan"
 
 
+msgctxt "Texture"
+msgid "Mapping"
+msgstr "Pemetaan"
+
+
 msgid "Texture mapping type"
 msgstr "Tipe pemetaan tekstur"
 
 
+msgctxt "Texture"
+msgid "Generated"
+msgstr "Dihasilkan"
+
+
 msgid "Generated coordinates centered to flow object"
 msgstr "Partikel"
+
+
+msgctxt "Texture"
+msgid "UV"
+msgstr "UV"
 
 
 msgid "Absolute Density"
@@ -10954,6 +12656,14 @@ msgstr "Masker"
 
 msgid "Sound"
 msgstr "Suara"
+
+
+msgid "Integer Vector"
+msgstr "Vektor Integer"
+
+
+msgid "Dynamic"
+msgstr "Dinamik"
 
 
 msgid "A collection of objects based on which feature edges are selected"
@@ -11077,7 +12787,7 @@ msgstr "Mengaktifkan atau menonaktifkan set garis ini saat render sapuan"
 
 
 msgid "Visibility"
-msgstr "Penampakan"
+msgstr "Visibilitas"
 
 
 msgid "Hidden"
@@ -11154,6 +12864,10 @@ msgstr "Panduan untuk menggambar"
 
 msgid "Direction of lines"
 msgstr "Arah garis"
+
+
+msgid "Angle Snap"
+msgstr "Penguncian Sudut"
 
 
 msgid "Use custom reference point"
@@ -11276,8 +12990,32 @@ msgid "Use curve to define primitive stroke thickness"
 msgstr "Gunakan kurva untuk mendefinisikan ketebalan sapuan"
 
 
+msgid "List"
+msgstr "Daftar"
+
+
+msgid "Single"
+msgstr "Tunggal"
+
+
 msgid "Items"
 msgstr "Item"
+
+
+msgid "Collection of closure to list items"
+msgstr "Koleksi fungsi penutup ke daftar item"
+
+
+msgid "Collection of field to grid items"
+msgstr "Koleksi bidang ke item kisi"
+
+
+msgid "Field to List Item"
+msgstr "Bidang ke Daftar Item"
+
+
+msgid "Collection of field to list items"
+msgstr "Koleksi bidang ke daftar item"
 
 
 msgctxt "Operator"
@@ -11305,13 +13043,33 @@ msgid "Highlight"
 msgstr "Sorot"
 
 
+msgid "Select Bias"
+msgstr "Pilih Bias"
+
+
+msgid "Show Active"
+msgstr "Tampilkan Aktif"
+
+
+msgid "Scale Offset"
+msgstr "Ofset Skala"
+
+
+msgid "Select Background"
+msgstr "Pilih Gambar Latar Belakang"
+
+
+msgid "Use Tooltip"
+msgstr "Gunakan Tooltip"
+
+
 msgid "Use tooltips when hovering over this gizmo"
-msgstr "Gunakan keterangan alat saat mengarahkan kursor di gizmo ini"
+msgstr "Tampilkan tooltip saat mengarahkan kursor ke gizmo ini"
 
 
 msgctxt "Operator"
 msgid "GizmoGroup"
-msgstr "KelompokGizmo"
+msgstr "GizmoGroup"
 
 
 msgid "Depth 3D"
@@ -11343,7 +13101,7 @@ msgstr "Sementara"
 
 
 msgid "Sidebar"
-msgstr "Batang Samping (Sidebar)"
+msgstr "Bar Sisi (Sidebar)"
 
 
 msgid "Tools"
@@ -11426,6 +13184,18 @@ msgid "Attributes"
 msgstr "Atribut-atribut"
 
 
+msgid "Color Attributes"
+msgstr "Atribut Warna"
+
+
+msgid "Geometry color attributes"
+msgstr "Atribut geometri warna"
+
+
+msgid "User Count"
+msgstr "Jumlah Pengguna"
+
+
 msgid "Grease Pencil Frame"
 msgstr "Bingkai Pensil Grease"
 
@@ -11434,8 +13204,38 @@ msgid "A Grease Pencil keyframe"
 msgstr "Sebuah Bingkai Kunci Pensil Grease"
 
 
+msgctxt "GPencil"
+msgid "Keyframe Type"
+msgstr "Tipe Keyframe"
+
+
 msgid "Type of keyframe"
 msgstr "Tipe keyframe"
+
+
+msgctxt "GPencil"
+msgid "Keyframe"
+msgstr "Frame Kunci"
+
+
+msgctxt "GPencil"
+msgid "Breakdown"
+msgstr "Rincian (Breakdown)"
+
+
+msgctxt "GPencil"
+msgid "Extreme"
+msgstr "Ekstrim"
+
+
+msgctxt "GPencil"
+msgid "Jitter"
+msgstr "Jitter"
+
+
+msgctxt "GPencil"
+msgid "Generated"
+msgstr "Dihasilkan"
 
 
 msgid "Grease Pencil Frames"
@@ -11498,12 +13298,40 @@ msgid "Frame Start"
 msgstr "Frame Mulai"
 
 
+msgid "Tree Node"
+msgstr "Node Pohon"
+
+
 msgid "Grease Pencil node in the layer tree. Either a layer or a group"
 msgstr "Simpul Pensil Grease di lapisan pohon. Dapat berupa lapisan atau kelompok"
 
 
+msgid "Channel Color"
+msgstr "Warna Saluran"
+
+
+msgid "Next Node"
+msgstr "Node Selanjutnya"
+
+
+msgid "Parent Layer Group"
+msgstr "Grup Lapisan Induk"
+
+
+msgid "Previous Node"
+msgstr "Node Sebelumnya"
+
+
+msgid "Use Masks"
+msgstr "Gunakan Masker"
+
+
 msgid "Grease Pencil Layer"
 msgstr "Layer Pensil Grease"
+
+
+msgid "Collection of related drawings"
+msgstr "Koleksi dari gambar terkait"
 
 
 msgid "Blend Mode"
@@ -11518,8 +13346,16 @@ msgid "Hard Light"
 msgstr "Cahaya Keras"
 
 
+msgid "Divide"
+msgstr "Membagi"
+
+
 msgid "Grease Pencil frames"
 msgstr "Bingkai-bingkai Pensil Grease"
+
+
+msgid "Inverse Parent Matrix"
+msgstr "Balik Induk Matriks"
 
 
 msgid "Layer Opacity"
@@ -11536,6 +13372,26 @@ msgstr "Tulang Induk"
 
 msgid "Pass Index"
 msgstr "Indeks Pass"
+
+
+msgid "Radius Offset"
+msgstr "Radius Ofset"
+
+
+msgid "Scale of the layer"
+msgstr "Skala lapisan"
+
+
+msgid "Tint Color"
+msgstr "Warna Rona"
+
+
+msgid "Tint Factor"
+msgstr "Faktor Rona"
+
+
+msgid "Factor of tinting color"
+msgstr "Faktor Pewarnaan Rona"
 
 
 msgid "Translation"
@@ -11560,6 +13416,38 @@ msgstr "Kelompok Lapisan Pensil Grease"
 
 msgid "Group of Grease Pencil layers"
 msgstr "Kelompok lapisan-lapisan Pensil Grease"
+
+
+msgid "Color tag 1"
+msgstr "Tag Warna 1"
+
+
+msgid "Color tag 2"
+msgstr "Tag Warna 2"
+
+
+msgid "Color tag 3"
+msgstr "Tag Warna 3"
+
+
+msgid "Color tag 4"
+msgstr "Tag Warna 4"
+
+
+msgid "Color tag 5"
+msgstr "Tag Warna 5"
+
+
+msgid "Color tag 6"
+msgstr "Tag Warna 6"
+
+
+msgid "Color tag 7"
+msgstr "Tag Warna 7"
+
+
+msgid "Color tag 8"
+msgstr "Tag Warna 8"
 
 
 msgid "Grease Pencil Group"
@@ -11661,6 +13549,10 @@ msgid "Is Indirect"
 msgstr "Orientasi Transformasi"
 
 
+msgid "Missing Data"
+msgstr "Data Tidak Ditemukan"
+
+
 msgid "Library"
 msgstr "Perpustakaan"
 
@@ -11693,16 +13585,48 @@ msgid "Users"
 msgstr "Pengguna"
 
 
+msgid "Curve Frame Range"
+msgstr "Rentang Bingkai Kurva"
+
+
 msgid "Frame Range"
 msgstr "Dalam Jarak"
+
+
+msgid "Is Empty"
+msgstr "Kosong"
 
 
 msgid "Layers"
 msgstr "Layer"
 
 
+msgid "Cyclic Animation"
+msgstr "Animasi Bersiklus"
+
+
+msgid "Manual Frame Range"
+msgstr "Rentang Bingkai Manual"
+
+
+msgid "Animation data for this data-block"
+msgstr "Data animasi untuk data-blok ini"
+
+
 msgid "Feature Set"
 msgstr "Warna Standar"
+
+
+msgid "Axes Position"
+msgstr "Posisi Sumbu"
+
+
+msgid "Bone Collections (Roots)"
+msgstr "Koleksi Tulang (Roots)"
+
+
+msgid "Bone Collections (All)"
+msgstr "Koleksi Tulang (Semua)"
 
 
 msgid "Edit Bones"
@@ -11725,26 +13649,148 @@ msgid "Show Armature in binding pose state (no posing possible)"
 msgstr "Menampilkan Kerangka di keadaan pose pengikat (tidak ada pose jika bisa)"
 
 
+msgid "Finalize Script"
+msgstr "Finalisasi Skrip"
+
+
+msgid "Overwrite Widgets"
+msgstr "Timpa Widget"
+
+
+msgid "Theme 01"
+msgstr "Tema 01"
+
+
+msgid "Theme 02"
+msgstr "Tema 02"
+
+
+msgid "Theme 03"
+msgstr "Tema 03"
+
+
+msgid "Theme 04"
+msgstr "Tema 04"
+
+
+msgid "Theme 05"
+msgstr "Tema 05"
+
+
+msgid "Theme 06"
+msgstr "Tema 06"
+
+
+msgid "Theme 07"
+msgstr "Tema 07"
+
+
+msgid "Theme 08"
+msgstr "Tema 08"
+
+
+msgid "Theme 09"
+msgstr "Tema 09"
+
+
+msgid "Theme 10"
+msgstr "Tema 10"
+
+
+msgid "Theme 11"
+msgstr "Tema 11"
+
+
+msgid "Theme 12"
+msgstr "Tema 12"
+
+
+msgid "Theme 13"
+msgstr "Tema 13"
+
+
+msgid "Theme 14"
+msgstr "Tema 14"
+
+
+msgid "Theme 15"
+msgstr "Tema 15"
+
+
+msgid "Theme 16"
+msgstr "Tema 16"
+
+
+msgid "Theme 17"
+msgstr "Tema 17"
+
+
+msgid "Theme 18"
+msgstr "Tema 18"
+
+
+msgid "Theme 19"
+msgstr "Tema 19"
+
+
+msgid "Theme 20"
+msgstr "Tema 20"
+
+
+msgid "Widget Collection"
+msgstr "Koleksi Widget"
+
+
+msgid "Display Axes"
+msgstr "Tampilkan Sumbu"
+
+
+msgid "Display Bone Colors"
+msgstr "Tampilkan Warna Tulang"
+
+
+msgid "Display bone colors"
+msgstr "Tampilkan warna tulang"
+
+
+msgid "Display bone names"
+msgstr "Tampilkan nama tulang"
+
+
+msgid "Area Radius"
+msgstr "Radius Area"
+
+
 msgid "Auto-Smooth"
 msgstr "Penghalusan Secara Otomatis"
 
 
-msgid "Blur Steps"
-msgstr "Langkah Buram"
-
-
-msgid "The number of times the cavity mask is blurred"
-msgstr "Berapa kali masker rongga diburamkan"
-
-
+msgctxt "Color"
 msgid "Blending Mode"
 msgstr "Mode Campuran"
 
 
+msgctxt "Color"
+msgid "Color Dodge"
+msgstr "Color Dodge"
+
+
+msgctxt "Color"
+msgid "Hard Light"
+msgstr "Hard Light"
+
+
+msgctxt "Color"
+msgid "Pin Light"
+msgstr "Pin Light"
+
+
+msgctxt "Color"
 msgid "Exclusion"
 msgstr "Pengecualian (Eksklusi)"
 
 
+msgctxt "Color"
 msgid "Erase Alpha"
 msgstr "Hapus Alpha"
 
@@ -11753,12 +13799,17 @@ msgid "Erase alpha while painting"
 msgstr "Hapus alpha saat melukis"
 
 
+msgctxt "Color"
 msgid "Add Alpha"
 msgstr "Tambah Alpha"
 
 
 msgid "Add alpha while painting"
 msgstr "Tambah alpha saat melukis"
+
+
+msgid "Kernel Radius"
+msgstr "Radius Kernel"
 
 
 msgid "Blur Mode"
@@ -11811,8 +13862,26 @@ msgid "Loop"
 msgstr "Putaran"
 
 
+msgid "Boundary Origin Offset"
+msgstr "Pergeseran Pusat Batas"
+
+
 msgid "How much the cloth preserves the original shape, acting as a soft body"
 msgstr "Berapa besar kain mempertahankan bentuk aslinya, bekerja sebagai tubuh lembut"
+
+
+msgid "Cloth Damping"
+msgstr "Redaman Kain"
+
+
+msgctxt "Brush"
+msgid "Drag"
+msgstr "Seret"
+
+
+msgctxt "Brush"
+msgid "Push"
+msgstr "Dorong"
 
 
 msgid "Simulation Limit"
@@ -11829,10 +13898,6 @@ msgstr "Lokal"
 
 msgid "Global"
 msgstr "Global"
-
-
-msgid "Dynamic"
-msgstr "Dinamik"
 
 
 msgid "Color Type"
@@ -11928,7 +13993,7 @@ msgstr "Rasio Garis"
 
 
 msgid "Brush deformation displaces the vertices of the mesh"
-msgstr "Deformasi kuas menggeser simpul jala"
+msgstr "Deformasi kuas menggeser simpul jarring 3D"
 
 
 msgid "Cloth Simulation"
@@ -12133,6 +14198,10 @@ msgid "Topology"
 msgstr "Topologi"
 
 
+msgid "Plane Normal"
+msgstr "Bidang Normal"
+
+
 msgid "Rate"
 msgstr "Nilai"
 
@@ -12222,26 +14291,6 @@ msgid "Accumulate"
 msgstr "Akumulasi"
 
 
-msgid "Airbrush"
-msgstr "Kuasudara"
-
-
-msgid "Anchored"
-msgstr "Berlabuh"
-
-
-msgid "Affect only vertices that share face sets with the active vertex"
-msgstr "Hanya mempengaruhi titik-titik sudut yang membagikan set-set wajah dengan titik sudut aktif"
-
-
-msgid "Affect only vertices connected to the active vertex under the brush"
-msgstr "Hanya mempengaruhi titik-titik sudut yang terhubung dengan titk sudut aktif di bawah kuas"
-
-
-msgid "Occlusion"
-msgstr "Oklusi"
-
-
 msgid "Show cursor in viewport"
 msgstr "Tampilkan kursor di jendela tampilan"
 
@@ -12288,6 +14337,10 @@ msgstr "Gunakan kuas ini di mode cat titik sudut"
 
 msgid "Show texture in viewport"
 msgstr "Tampilkan tekstur di jendela tampilan"
+
+
+msgid "Use Unified Weight"
+msgstr "Partikel"
 
 
 msgid "Use this brush in Grease Pencil vertex color mode"
@@ -12520,10 +14573,6 @@ msgid "Map Taper"
 msgstr "Tipe"
 
 
-msgid "Path"
-msgstr "Jalur"
-
-
 msgid "Follow"
 msgstr "Ikuti"
 
@@ -12582,10 +14631,6 @@ msgstr "Huruf Tebal Miring"
 
 msgid "Font Italic"
 msgstr "Font Italic"
-
-
-msgid "Textboxes"
-msgstr "Tekstur"
 
 
 msgid "Surface UV Map"
@@ -12760,6 +14805,11 @@ msgid "Grease Pencil data-block"
 msgstr "Pensil Grease data-blok"
 
 
+msgctxt "GPencil"
+msgid "All"
+msgstr "Semua"
+
+
 msgid "Selected"
 msgstr "Terseleksi"
 
@@ -12770,6 +14820,10 @@ msgstr "Lokasi 3D"
 
 msgid "Fade"
 msgstr "Memudar"
+
+
+msgid "Alpha Mode"
+msgstr "Mode Alpha"
 
 
 msgid "Color Space Settings"
@@ -12790,10 +14844,6 @@ msgstr "Kosong"
 
 msgid "UV Grid"
 msgstr "Grid UV"
-
-
-msgid "Dirty"
-msgstr "Kotor"
 
 
 msgid "True if this image is stored in floating-point buffer"
@@ -12878,7 +14928,11 @@ msgstr "Matahari"
 
 msgctxt "Light"
 msgid "Area"
-msgstr "Daerah"
+msgstr "Area"
+
+
+msgid "Area Light"
+msgstr "Cahaya Area"
 
 
 msgid "Blur shadow aliasing using Percentage Closer Filtering"
@@ -12931,6 +14985,10 @@ msgstr "Render permukaan tanpa transparansi"
 
 msgid "Metallic"
 msgstr "Metalik"
+
+
+msgid "Active Paint Texture Index"
+msgstr "Indeks Tekstur Cat Aktif"
 
 
 msgctxt "Material"
@@ -12990,6 +15048,10 @@ msgid "Fast"
 msgstr "Cepat"
 
 
+msgid "Accurate"
+msgstr "Akurat"
+
+
 msgid "Edges"
 msgstr "Tepi"
 
@@ -13011,7 +15073,7 @@ msgstr "Poligon-poligon"
 
 
 msgid "Remesh Mode"
-msgstr "Mode Remesh (Memberikan jala)"
+msgstr "Mode Remesh (Memberikan jarring 3D)"
 
 
 msgid "Voxel"
@@ -13067,7 +15129,7 @@ msgstr "Titik"
 
 
 msgid "Vertices of the mesh"
-msgstr "Titik jala"
+msgstr "Titik-titik simpul jaring"
 
 
 msgid "Render Size"
@@ -13135,11 +15197,15 @@ msgstr "Alat"
 
 
 msgid "Mesh"
-msgstr "Jala"
+msgstr "Jaring 3D"
 
 
 msgid "Active Material"
 msgstr "Bahan Aktif"
+
+
+msgid "Active Material Index"
+msgstr "Indeks Bahan Aktif"
 
 
 msgid "Data"
@@ -13396,6 +15462,10 @@ msgid "Display Color"
 msgstr "Tampilkan Warna"
 
 
+msgid "Display"
+msgstr "Tampilkan"
+
+
 msgid "Steps"
 msgstr "Langkah"
 
@@ -13472,6 +15542,10 @@ msgid "Size 1"
 msgstr "Ukuran 1"
 
 
+msgid "Amount of random roughness"
+msgstr "Jumlah kekasaran acak"
+
+
 msgid "Size 2"
 msgstr "Ukuran 2"
 
@@ -13492,6 +15566,10 @@ msgid "Twist"
 msgstr "Pelintir"
 
 
+msgid "Absolute Path Time"
+msgstr "Waktu Jalur Absolut"
+
+
 msgid "Pick Random"
 msgstr "Acak"
 
@@ -13508,6 +15586,14 @@ msgid "Size Deflect"
 msgstr "Seleksi"
 
 
+msgid "Virtual Parents"
+msgstr "Induk-induk Virtual"
+
+
+msgid "Active Movie Clip"
+msgstr "Klip Film Aktif"
+
+
 msgid "Distance Model"
 msgstr "Model Jarak"
 
@@ -13518,6 +15604,10 @@ msgstr "Gambar Latar"
 
 msgid "Background set scene"
 msgstr "Gambar Latar"
+
+
+msgid "3D Cursor"
+msgstr "Kursor 3D"
 
 
 msgid "Display Settings"
@@ -13545,12 +15635,20 @@ msgid "World"
 msgstr "Dunia"
 
 
+msgid "Areas"
+msgstr "Area-area"
+
+
 msgid "Animation Playing"
-msgstr "Data Animasi"
+msgstr "Animasi sedang Dimainkan"
+
+
+msgid "Animation playback is active"
+msgstr "Pemutaran animasi aktif"
 
 
 msgid "Animation Editors"
-msgstr "Data Animasi"
+msgstr "Pengedit-pengedit Animasi"
 
 
 msgid "Clip Editors"
@@ -13603,6 +15701,10 @@ msgstr "Kedalaman kalkulasi awan"
 
 msgid "Noise Size"
 msgstr "Ukurang"
+
+
+msgid "Amount of distortion"
+msgstr "Jumlah distorsi"
 
 
 msgid "Noise basis for the distortion"
@@ -13671,6 +15773,10 @@ msgstr "Buat"
 
 msgid "Coloring"
 msgstr "Warna"
+
+
+msgid "(x*x+y*y+z*z)"
+msgstr "(x*x+y*y+z*z)"
 
 
 msgid "Weight 1"
@@ -13771,6 +15877,10 @@ msgstr "Spasi kerja"
 
 msgid "Workspace data-block, defining the working environment for the user"
 msgstr "Data-blok spasi kerja, mendefinisikan lingkungan kerja untuk pengguna"
+
+
+msgid "Active Add-on"
+msgstr "Tambahan Aktif"
 
 
 msgid "Switch to this object mode when activating the workspace"
@@ -14183,7 +16293,11 @@ msgstr "Kiri Alt"
 
 
 msgid "AltL"
-msgstr "AltKi"
+msgstr "AltKiri"
+
+
+msgid "AltR"
+msgstr "AltKanan"
 
 
 msgctxt "UI_Events_KeyMaps"
@@ -14202,6 +16316,16 @@ msgstr "Hapus"
 
 msgid "Del"
 msgstr "Del"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid ";"
+msgstr ";"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid ","
+msgstr ","
 
 
 msgctxt "UI_Events_KeyMaps"
@@ -14906,22 +17030,6 @@ msgid "Type of event"
 msgstr "Jenis acara"
 
 
-msgid "Press"
-msgstr "Pencet"
-
-
-msgid "Release"
-msgstr "Lepas"
-
-
-msgid "Click"
-msgstr "Klik"
-
-
-msgid "Double Click"
-msgstr "Klik Dua Kali"
-
-
 msgid "KeyMap Items"
 msgstr "Item PetaKunci"
 
@@ -15122,8 +17230,24 @@ msgid "Point selected"
 msgstr "Hapus"
 
 
+msgid "Active Object"
+msgstr "Benda Aktif"
+
+
+msgid "Active object for this layer"
+msgstr "Benda aktif untuk lapisan ini"
+
+
 msgid "Modifier Name"
 msgstr "Nama Pengubah"
+
+
+msgid "Mix"
+msgstr "Campur/Mix"
+
+
+msgid "Difference"
+msgstr "Perbedaan"
 
 
 msgid "Mapping"
@@ -15136,6 +17260,34 @@ msgstr "Jenis Pengubah"
 
 msgid "Material Attribute"
 msgstr "Atribut Bahan"
+
+
+msgid "Darken"
+msgstr "Menggelapkan"
+
+
+msgid "Lighten"
+msgstr "Menerangkan"
+
+
+msgid "Screen"
+msgstr "Layar"
+
+
+msgid "Overlay"
+msgstr "Hamparan"
+
+
+msgid "Soft Light"
+msgstr "Cahaya Halus"
+
+
+msgid "Linear Light"
+msgstr "Cahaya Linier"
+
+
+msgid "Exclusion"
+msgstr "Pengecualian (Eksklusi)"
 
 
 msgid "2D Offset"
@@ -15291,6 +17443,10 @@ msgid "Orientation"
 msgstr "Orientasi"
 
 
+msgid "Angle of the main direction"
+msgstr "Sudut arah utama"
+
+
 msgid "Max Thickness"
 msgstr "Ketebalan Maks"
 
@@ -15341,6 +17497,10 @@ msgstr "Koleksi slot tekstur"
 
 msgid "Active Line Set"
 msgstr "Set Garis Aktif"
+
+
+msgid "Active line set being displayed"
+msgstr "Set garis aktif sedang ditampilkan"
 
 
 msgid "Active Line Set Index"
@@ -15528,12 +17688,32 @@ msgid "Use Material Mask"
 msgstr "Gunakan Masker Bahan"
 
 
-msgid "Mirror"
-msgstr "Cermin"
+msgid "Sample"
+msgstr "Sampel"
+
+
+msgid "Import"
+msgstr "Impor"
 
 
 msgid "Snap"
 msgstr "Jepret"
+
+
+msgid "Utilities"
+msgstr "Utilitas"
+
+
+msgid "Math"
+msgstr "Matematika"
+
+
+msgid "UV"
+msgstr "UV"
+
+
+msgid "Mirror"
+msgstr "Cermin"
 
 
 msgid "Navigation"
@@ -15544,16 +17724,24 @@ msgid "Select Linked"
 msgstr "Seleksi yang Terhubung"
 
 
+msgid "Stroke"
+msgstr "Sapuan"
+
+
 msgid "Assign Material"
 msgstr "Tugaskan Bahan"
 
 
-msgid "Metaball"
-msgstr "Metabola"
+msgid "Linked"
+msgstr "Terkoleksi"
 
 
 msgid "Layout"
 msgstr "Tata Letak"
+
+
+msgid "Metaball"
+msgstr "Metabola"
 
 
 msgid "Light"
@@ -15568,24 +17756,16 @@ msgid "Add Image"
 msgstr "Tambah Gambar"
 
 
-msgid "Apply"
-msgstr "Tetapkan"
-
-
 msgid "Tracking"
 msgstr "Pelacakan"
 
 
+msgid "Apply"
+msgstr "Tetapkan"
+
+
 msgid "Track"
 msgstr "Lacak"
-
-
-msgid "Utilities"
-msgstr "Utilitas"
-
-
-msgid "Math"
-msgstr "Matematika"
 
 
 msgid "Asset"
@@ -15604,10 +17784,6 @@ msgid "Merge"
 msgstr "Menggabungkan"
 
 
-msgid "Sample"
-msgstr "Sampel"
-
-
 msgid "Gizmo"
 msgstr "Gizmo"
 
@@ -15616,12 +17792,8 @@ msgid "Instances"
 msgstr "Contoh-contoh"
 
 
-msgid "Import"
-msgstr "Impor"
-
-
-msgid "UV"
-msgstr "UV"
+msgid "Animals"
+msgstr "Binatang-binatang"
 
 
 msgctxt "MovieClip"
@@ -15674,6 +17846,11 @@ msgid "Mirror"
 msgstr "Cermin"
 
 
+msgctxt "WindowManager"
+msgid "Area"
+msgstr "Area"
+
+
 msgid "Shape Key Specials"
 msgstr "Spesial Kunci Bentuk"
 
@@ -15696,6 +17873,10 @@ msgstr "Spesial Warna Node"
 
 msgid "Particle Specials"
 msgstr "Spesial Partikel"
+
+
+msgid "Save & Load"
+msgstr "Simpan & Buka"
 
 
 msgid "Frame Rate Presets"
@@ -15730,10 +17911,6 @@ msgid "Lock/Mute"
 msgstr "Kunci/Mute"
 
 
-msgid "Movie Strip"
-msgstr "Strip Film"
-
-
 msgid "Texture Specials"
 msgstr "Spesial Tekstur"
 
@@ -15752,10 +17929,6 @@ msgstr "Buka Bahasa Bayangan"
 
 msgid "Python"
 msgstr "Python"
-
-
-msgid "Blender"
-msgstr "Blender"
 
 
 msgid "System"
@@ -15802,13 +17975,29 @@ msgid "KeyPresets"
 msgstr "PresetKunci"
 
 
-msgid "Save & Load"
-msgstr "Simpan & Buka"
-
-
 msgctxt "Operator"
 msgid "Parent"
 msgstr "Induk"
+
+
+msgid "Blur Steps"
+msgstr "Langkah Buram"
+
+
+msgid "The number of times the cavity mask is blurred"
+msgstr "Berapa kali masker rongga diburamkan"
+
+
+msgid "Affect only vertices that share face sets with the active vertex"
+msgstr "Hanya mempengaruhi titik-titik sudut yang membagikan set-set wajah dengan titik sudut aktif"
+
+
+msgid "Affect only vertices connected to the active vertex under the brush"
+msgstr "Hanya mempengaruhi titik-titik sudut yang terhubung dengan titk sudut aktif di bawah kuas"
+
+
+msgid "Occlusion"
+msgstr "Oklusi"
 
 
 msgid "Sharp"
@@ -15880,11 +18069,11 @@ msgstr "Kondisi sematan UV di editor UV"
 
 
 msgid "Mesh Vertices"
-msgstr "Simpul Jala"
+msgstr "Titik-titik sudut jaring 3D"
 
 
 msgid "Collection of mesh vertices"
-msgstr "Koleksi simpul jala"
+msgstr "Koleksi titik-titik sudut jaring 3D"
 
 
 msgid "Last selected element"
@@ -15997,6 +18186,10 @@ msgstr "Meledak"
 
 msgid "Particle Instance"
 msgstr "Contoh Partikel"
+
+
+msgid "Armature deformation modifier"
+msgstr "Pengubah deformasi kerangka"
 
 
 msgid "Array Modifier"
@@ -16187,6 +18380,10 @@ msgid "Method used to map source vertices to destination ones"
 msgstr "Metode digunakan untuk memetakan simpul sumber ke simpul tujuan"
 
 
+msgid "Angle Limit"
+msgstr "Batas Sudut"
+
+
 msgid "Use edge collapsing"
 msgstr "Buat"
 
@@ -16330,6 +18527,14 @@ msgstr "Tumbuh"
 
 msgid "Vanish"
 msgstr "Hilang"
+
+
+msgid "Stroke & Fill"
+msgstr "Sapuan & Isi"
+
+
+msgid "Fill"
+msgstr "Isi"
 
 
 msgid "Fills"
@@ -16687,7 +18892,12 @@ msgstr "Gunakan ukuran partikel untuk mengukur contoh-contoh"
 
 
 msgid "Remesh Modifier"
-msgstr "Pengubah Remesh (Memberikan jala)"
+msgstr "Pengubah Remesh (Memberikan jaring 3D)"
+
+
+msgctxt "Modifier"
+msgid "Voxel"
+msgstr "Voxel"
 
 
 msgid "Octree Depth"
@@ -16696,6 +18906,10 @@ msgstr "Warna"
 
 msgid "Smooth Shading"
 msgstr "Bayangan Halus"
+
+
+msgid "Angle of revolution"
+msgstr "Sudut revolusi"
 
 
 msgid "Merge adjacent vertices (screw offset must be zero)"
@@ -16708,6 +18922,10 @@ msgstr "Data Objek"
 
 msgid "Simple deformation modifier to apply effects such as twisting and bending"
 msgstr "Pengubah deformasi sederahana untuk mengaplikasikan efek seperti melengkung dan membengkok"
+
+
+msgid "Angle of deformation"
+msgstr "Sudut deformasi"
 
 
 msgctxt "Operator"
@@ -16884,10 +19102,6 @@ msgstr "Kurva Kustom"
 msgctxt "Curve"
 msgid "Random"
 msgstr "Acak"
-
-
-msgid "Use Channel"
-msgstr "Gunakan Saluran"
 
 
 msgid "Group Add"
@@ -17102,14 +19316,6 @@ msgid "Build proxy resolution 75% of the original footage dimension"
 msgstr "Bangun proxy resolusi 75% dimensi rekaman asli"
 
 
-msgid "Rec Run"
-msgstr "Lari Rec"
-
-
-msgid "Build record run time code index"
-msgstr "Bangun indeks kode waktu lari rekam"
-
-
 msgid "Build proxy resolution 100% of the original undistorted footage dimension"
 msgstr "Bangun proxy resolusi 100% dimensi rekaman tidak terdistorsi asli"
 
@@ -17132,10 +19338,6 @@ msgstr "Lokasi menyimpan dokumen proxy"
 
 msgid "JPEG quality of proxy images"
 msgstr "Kualitas JPEG gambar proxy"
-
-
-msgid "Record Run"
-msgstr "Rekam Lari"
 
 
 msgid "Movie Clip User"
@@ -17398,18 +19600,6 @@ msgid "Distance between two bundles used for object scaling"
 msgstr "Jarak antar dua bundel digunakan untuk penskalaan objek"
 
 
-msgid "Fastest"
-msgstr "Tercepat"
-
-
-msgid "Double"
-msgstr "Dua Kali Lipat"
-
-
-msgid "Quarter"
-msgstr "Seperempat"
-
-
 msgid "Use Mask"
 msgstr "Gunakan Masker"
 
@@ -17428,6 +19618,10 @@ msgstr "Seleksi Keyframe"
 
 msgid "Tripod Motion"
 msgstr "Gerakan Tripod"
+
+
+msgid "2D stabilization based on tracking markers"
+msgstr "Stabilisasi 2D berdasarkan penanda-penanda pelacakan"
 
 
 msgid "Active Rotation Track Index"
@@ -17667,14 +19861,6 @@ msgid "Custom color of the node body"
 msgstr "Warna kustom badan simpul"
 
 
-msgid "Absolute bounding box dimensions of the node"
-msgstr "Dimensi box terbatas absolut simpul"
-
-
-msgid "Height of the node"
-msgstr "Tinggi node"
-
-
 msgid "Internal Links"
 msgstr "Tautan Internal"
 
@@ -17687,16 +19873,16 @@ msgid "Optional custom node label"
 msgstr "Label simpul kustom yang opsional"
 
 
+msgid "Absolute Location"
+msgstr "Lokasi Absolut"
+
+
 msgid "Unique node identifier"
 msgstr "Pengenal simpul unik"
 
 
 msgid "Outputs"
 msgstr "Keluaran"
-
-
-msgid "Parent this node is attached to"
-msgstr "Induk simpul ini terikat ke"
 
 
 msgid "Node selection state"
@@ -17817,10 +20003,6 @@ msgstr "YCbCr"
 
 msgid "Color space used for YCbCrA processing"
 msgstr "Ruang warna yang digunakan untuk pemrosesan YCbCrA"
-
-
-msgid "To"
-msgstr "Ke"
 
 
 msgid "Cryptomatte (Legacy)"
@@ -18071,6 +20253,10 @@ msgid "File Output"
 msgstr "Keluaran Berkas"
 
 
+msgid "Active Item Index"
+msgstr "Indeks Item Aktif"
+
+
 msgid "RGB to BW"
 msgstr "RGB ke BW"
 
@@ -18164,6 +20350,11 @@ msgid "A * B + C"
 msgstr "A * B + C"
 
 
+msgctxt "NodeTree"
+msgid "Absolute"
+msgstr "Absolut"
+
+
 msgid "Component"
 msgstr "Komponen"
 
@@ -18232,6 +20423,10 @@ msgid "Flip Faces"
 msgstr "Membalikkan Wajah"
 
 
+msgid "Active Main Item Index"
+msgstr "Indeks Item Utama Aktif"
+
+
 msgid "Geometry to Instance"
 msgstr "Geometri ke Contoh"
 
@@ -18266,6 +20461,18 @@ msgstr "Gizmo Transformasi"
 
 msgid "Show a transform gizmo in the viewport"
 msgstr "Tampilkan sebuah gizmo transformasi di jendela tampilan"
+
+
+msgid "Use Translation X"
+msgstr "Gunakan Penerjemah X"
+
+
+msgid "Use Translation Y"
+msgstr "Gunakan Penerjemah Y"
+
+
+msgid "Use Translation Z"
+msgstr "Gunakan Penerjemah Z"
 
 
 msgctxt "Image"
@@ -18305,6 +20512,14 @@ msgid "Is Viewport"
 msgstr "Adalah Jendela Tampilan"
 
 
+msgid "Active Item"
+msgstr "Item Aktif"
+
+
+msgid "Active item"
+msgstr "Item Aktif"
+
+
 msgid "Merge vertices or points within a given distance"
 msgstr "Gabung simpul atau titik dalam jarak yang diberikan"
 
@@ -18326,7 +20541,7 @@ msgstr "Mode Hitung"
 
 
 msgid "Generate a point cloud from a mesh's vertices"
-msgstr "Menghasilkan awan titik dari simpul jala"
+msgstr "Menghasilkan awan titik dari titik-titik sudut jaring 3D"
 
 
 msgid "UV Sphere"
@@ -18365,6 +20580,10 @@ msgid "Scale Instances"
 msgstr "Skala Contoh-contoh"
 
 
+msgid "Both"
+msgstr "Keduanya"
+
+
 msgid "Set Instance Transform"
 msgstr "Set Transformasi Contoh"
 
@@ -18381,12 +20600,29 @@ msgid "Split to Instances"
 msgstr "Membagi ke Contoh-contoh"
 
 
+msgid "3D float vector"
+msgstr "Vektor float 3D"
+
+
+msgid "3D double vector"
+msgstr "Vektor double 3D"
+
+
+msgctxt "Volume"
+msgid "Integer Vector"
+msgstr "Vektor Integer"
+
+
+msgid "3D integer vector"
+msgstr "Vektor integer 3D"
+
+
 msgid "Subdivide Curve"
 msgstr "Membagi Kurva"
 
 
 msgid "Subdivide Mesh"
-msgstr "Membagi Jala"
+msgstr "Membagi Jaring 3D"
 
 
 msgid "Mouse Position"
@@ -18399,6 +20635,10 @@ msgstr "Menerjemahkan Contoh-contoh"
 
 msgid "Warning"
 msgstr "Peringatan"
+
+
+msgid "Comment"
+msgstr "Komen"
 
 
 msgid "Label Font Size"
@@ -18427,6 +20667,10 @@ msgstr "Tipe umum atribut"
 
 msgid "Instancer"
 msgstr "Percontoh"
+
+
+msgid "Absorption Coefficient"
+msgstr "Koefisien Absorbsi"
 
 
 msgid "Subsurface Method"
@@ -18543,6 +20787,10 @@ msgstr "Mengonversi dari derajat menjadi radian"
 
 msgid "Convert from radians to degrees"
 msgstr "Mengonversi dari radian menjadi derajat"
+
+
+msgid "Blending Mode"
+msgstr "Mode Campuran"
 
 
 msgid "Space of the input normal"
@@ -18666,24 +20914,20 @@ msgid "Node Output"
 msgstr "Keluaran Node"
 
 
-msgid "Single"
-msgstr "Tunggal"
-
-
-msgid "Node Instance Hash"
-msgstr "Hash Contoh Node"
+msgid "Scalar"
+msgstr "Skalar"
 
 
 msgid "Tooltip"
 msgstr "Alat"
 
 
+msgid "Volume Grid"
+msgstr "Grid Volume"
+
+
 msgid "Hide Value"
 msgstr "Sembunyikan Nilai"
-
-
-msgid "Linked"
-msgstr "Terkoleksi"
 
 
 msgid "Multi Input"
@@ -18710,16 +20954,32 @@ msgid "String Node Socket"
 msgstr "String Node Socket"
 
 
+msgid "Active Index"
+msgstr "Indeks Aktif"
+
+
+msgid "Item Type"
+msgstr "Tipe Item"
+
+
 msgid "Default Value"
 msgstr "Nilai Default"
 
 
 msgid "Active Node"
-msgstr "Tambah Baru"
+msgstr "Simpul Aktif"
+
+
+msgid "Active node in this tree"
+msgstr "Simpul aktif di pohon ini"
 
 
 msgid "Object Modifiers"
 msgstr "Pengubah Benda"
+
+
+msgid "Active Modifier"
+msgstr "Pengubah Aktif"
 
 
 msgctxt "Operator"
@@ -18808,11 +21068,6 @@ msgstr "Objek"
 
 msgid "Load a SVG file"
 msgstr "Memuat dokumen SVG"
-
-
-msgctxt "Operator"
-msgid "Import SVG"
-msgstr "Impor SVG"
 
 
 msgid "Add a node to the active tree"
@@ -19327,6 +21582,10 @@ msgid "Insert Keyframe (by name)"
 msgstr "Masukkan Keyframe (sesuai nama)"
 
 
+msgid "Always Show Menu"
+msgstr "Selalu Tampilkan Menu"
+
+
 msgctxt "Operator"
 msgid "Set Active Keying Set"
 msgstr "Tekstur"
@@ -19371,6 +21630,10 @@ msgid "Delete Selected Bone(s)"
 msgstr "Hapus Titik"
 
 
+msgid "Search"
+msgstr "Cari"
+
+
 msgctxt "Operator"
 msgid "Fill Between Joints"
 msgstr "Hapus Titik"
@@ -19406,6 +21669,10 @@ msgid "Select Mirror"
 msgstr "Seleksi"
 
 
+msgid "Active Only"
+msgstr "Hanya Aktif"
+
+
 msgctxt "Operator"
 msgid "Select Similar"
 msgstr "Seleksi"
@@ -19424,6 +21691,10 @@ msgstr "Bagi"
 msgctxt "Operator"
 msgid "Switch Direction"
 msgstr "Mengganti Arah"
+
+
+msgid "-X to +X"
+msgstr "-X ke +X"
 
 
 msgctxt "Operator"
@@ -19461,10 +21732,6 @@ msgid "Change brush size by a scalar"
 msgstr "Ganti ukuran kuas oleh skalar"
 
 
-msgid "Scalar"
-msgstr "Skalar"
-
-
 msgctxt "Operator"
 msgid "Image Aspect"
 msgstr "Aspek Gambar"
@@ -19490,8 +21757,8 @@ msgstr "Menu Konteks"
 
 
 msgctxt "Operator"
-msgid "Accept"
-msgstr "Terima"
+msgid "Select Directory"
+msgstr "Seleksi"
 
 
 msgctxt "Operator"
@@ -19773,6 +22040,10 @@ msgid "Export"
 msgstr "Ekspor"
 
 
+msgid "Filepath"
+msgstr "Jalurdokumen"
+
+
 msgctxt "Operator"
 msgid "Clear Line"
 msgstr "Kosongkan Garis"
@@ -19889,7 +22160,15 @@ msgstr "Pilih Titik"
 
 
 msgid "(De)select all control points"
-msgstr "Material"
+msgstr "(Tidak)pilih semua titik-titik kontrol"
+
+
+msgid "Amount Back"
+msgstr "Belakang Jumlah"
+
+
+msgid "Amount Front"
+msgstr "Depan Jumlah"
 
 
 msgctxt "Operator"
@@ -20053,6 +22332,30 @@ msgid "Undo Message"
 msgstr "Pesan"
 
 
+msgid "-X Forward"
+msgstr "Ke Depan -X"
+
+
+msgid "-Y Forward"
+msgstr "Ke Depan -Y"
+
+
+msgid "-Z Forward"
+msgstr "Ke Depan -Z"
+
+
+msgid "-X Up"
+msgstr "-X ke Atas"
+
+
+msgid "-Y Up"
+msgstr "Ke Atas -Y"
+
+
+msgid "-Z Up"
+msgstr "Ke Atas -Z"
+
+
 msgid "All Actions"
 msgstr "Semua Aksi"
 
@@ -20083,6 +22386,16 @@ msgstr "PERHATIAN: tidak terdukung di contoh-contoh dupli/kelompok"
 
 msgid "Other"
 msgstr "Lain"
+
+
+msgctxt "File browser"
+msgid "Absolute"
+msgstr "Absolut"
+
+
+msgctxt "File browser"
+msgid "Strip"
+msgstr "Strip"
 
 
 msgid "-X Axis"
@@ -20121,8 +22434,16 @@ msgid "Visible Objects"
 msgstr "Objek yang Terlihat"
 
 
+msgid "Animation Mode"
+msgstr "Mode Animasi"
+
+
 msgid "Export cameras"
 msgstr "Ekspor kamera"
+
+
+msgid "Always Sample Animations"
+msgstr "Selalu Sampel Animasi"
 
 
 msgid "Geometry Nodes Instances (Experimental)"
@@ -20130,7 +22451,7 @@ msgstr "Contoh-Contoh Simpul Geometri (Eksperimental)"
 
 
 msgid "Export Geometry nodes instance meshes"
-msgstr "Ekspor jala contoh simpul Geometri"
+msgstr "Ekspor jaring 3D contoh simpul Geometri"
 
 
 msgid "GPU Instances"
@@ -20151,6 +22472,10 @@ msgstr "Kualitas ekspor JPEG"
 
 msgid "General settings"
 msgstr "Pengaturan umum"
+
+
+msgid "Animation settings"
+msgstr "Pengaturan animasi"
 
 
 msgid "Renderable Objects"
@@ -20202,11 +22527,6 @@ msgstr "Tampilan 3D"
 
 
 msgctxt "Operator"
-msgid "Select Directory"
-msgstr "Seleksi"
-
-
-msgctxt "Operator"
 msgid "Unpack Item"
 msgstr "Gambar Latar"
 
@@ -20249,6 +22569,10 @@ msgstr "Teks"
 msgctxt "Operator"
 msgid "Insert Text"
 msgstr "Tekstur"
+
+
+msgid "Accent Mode"
+msgstr "Mode Aksen"
 
 
 msgctxt "Operator"
@@ -20303,6 +22627,11 @@ msgstr "Penyesuaian Gizmo"
 
 msgid "Tweak the active gizmo"
 msgstr "Menyesuaikan gizmo aktif"
+
+
+msgctxt "Operator"
+msgid "Annotation Draw"
+msgstr "Menggambar Anotasi"
 
 
 msgid "Segment"
@@ -20370,10 +22699,6 @@ msgid "Add copied F-Modifiers to the selected F-Curves"
 msgstr "Tambah Pengubah-F yang tersalin ke Kurva-F yang terpilih"
 
 
-msgid "Sigma"
-msgstr "Sigma"
-
-
 msgctxt "Operator"
 msgid "Clear Ghost Curves"
 msgstr "Hapus"
@@ -20384,9 +22709,18 @@ msgid "Create Ghost Curves"
 msgstr "Tekstur"
 
 
+msgid "Active Channels at Cursor"
+msgstr "Saluran-saluran Aktif di Kursor"
+
+
 msgctxt "Operator"
 msgid "Jump to Keyframe"
 msgstr "Lompat ke Keyframe"
+
+
+msgctxt "Operator"
+msgid "Local View"
+msgstr "Pandangan Lokal"
 
 
 msgctxt "Operator"
@@ -20398,12 +22732,22 @@ msgid "Target Frame"
 msgstr "Frame Target"
 
 
-msgid "Action taken when a paint stroke is made"
-msgstr "Aksi diambil saat garis luar cat dibuat"
-
-
 msgid "Apply brush normally"
 msgstr "Terapkan kuas biasanya"
+
+
+msgctxt "Operator"
+msgid "Erase"
+msgstr "Hapus"
+
+
+msgctxt "Operator"
+msgid "Mask"
+msgstr "Masker"
+
+
+msgid "Action taken when a paint stroke is made"
+msgstr "Aksi diambil saat garis luar cat dibuat"
 
 
 msgctxt "Operator"
@@ -20415,21 +22759,16 @@ msgid "Invert action of brush for duration of stroke"
 msgstr "Balikkan aksi kuas untuk durasi garis luar"
 
 
-msgid "Switch brush to smooth mode for duration of stroke"
-msgstr "Gantikan kuas ke mode halus untuk durasi garis luar"
-
-
-msgctxt "Operator"
-msgid "Erase"
-msgstr "Hapus"
-
-
 msgid "Flat"
 msgstr "Datar"
 
 
 msgid "Limit"
 msgstr "Batas"
+
+
+msgid "All Active Frames"
+msgstr "Semua Bingkai Aktif"
 
 
 msgctxt "Operator"
@@ -20479,6 +22818,10 @@ msgid "Copy Materials to Selected Object"
 msgstr "Salin Bahan ke Objek yang Terpilih"
 
 
+msgid "Above"
+msgstr "Di Atas"
+
+
 msgid "Bring to Front"
 msgstr "Bawa ke Depan"
 
@@ -20493,6 +22836,19 @@ msgstr "Bawa Kebelakang"
 
 msgid "Send to Back"
 msgstr "Bawa ke Belakang"
+
+
+msgid "Amount End"
+msgstr "Akhir Jumlah"
+
+
+msgid "Amount Start"
+msgstr "Awal Jumlah"
+
+
+msgctxt "Operator"
+msgid "Select Linked Pick"
+msgstr "Seleksi"
 
 
 msgid "By Material"
@@ -20535,6 +22891,14 @@ msgstr "Akhir Y"
 
 msgid "Y Start"
 msgstr "Awal Y"
+
+
+msgid "Always take a left turn"
+msgstr "Selalu mengambil belokan kiri"
+
+
+msgid "Always take a right turn"
+msgstr "Selalu mengambil belokan kanan"
 
 
 msgctxt "Operator"
@@ -20715,7 +23079,7 @@ msgstr "Skala FPS"
 
 
 msgid "Decal Offset"
-msgstr "Decal Offset"
+msgstr "Ofset Decal"
 
 
 msgctxt "Operator"
@@ -20892,14 +23256,6 @@ msgid "Add new circle-shaped spline"
 msgstr "Tambah spline berbentuk-lingkaran baru"
 
 
-msgid "Location of new circle"
-msgstr "Lokasi lingkaran baru"
-
-
-msgid "Size of new circle"
-msgstr "Ukuran lingkaran baru"
-
-
 msgid "Add new square-shaped spline"
 msgstr "Tambah spline berbentuk-kotak baru"
 
@@ -20964,15 +23320,11 @@ msgstr "Tempel pengaturan dan simpul bahan"
 
 
 msgid "Angle limit"
-msgstr "Kamera"
+msgstr "Batas sudut"
 
 
 msgid "Clear Inner"
 msgstr "Bebaskan bagian dalam"
-
-
-msgid "Plane Normal"
-msgstr "Bidang Normal"
 
 
 msgid "Interpolation method"
@@ -21078,10 +23430,6 @@ msgid "Remove from the selection"
 msgstr "Menghapus dari seleksi"
 
 
-msgid "Select ring"
-msgstr "Seleksi"
-
-
 msgid "Toggle Select"
 msgstr "Hapus"
 
@@ -21170,11 +23518,6 @@ msgstr "Potong topologi baru"
 
 
 msgctxt "Operator"
-msgid "Multi Select Loops"
-msgstr "Warna Standar"
-
-
-msgctxt "Operator"
 msgid "Loop Select"
 msgstr "Seleksi"
 
@@ -21229,7 +23572,7 @@ msgstr "Menambahkan Bidang"
 
 
 msgid "Construct a filled planar mesh with 4 vertices"
-msgstr "Membangun jala planar yang terisi dengan 4 simpul"
+msgstr "Membangun jaring 3D planar yang terisi dengan 4 titik-titik sudut"
 
 
 msgctxt "Operator"
@@ -21297,6 +23640,11 @@ msgid "Randomly select vertices"
 msgstr "Memilih simpul secara acak"
 
 
+msgctxt "Mesh"
+msgid "Area"
+msgstr "Area"
+
+
 msgid "Face Stepping"
 msgstr "Wajah Melangkah"
 
@@ -21328,6 +23676,14 @@ msgstr "Urutkan wajah yang terseleksi dari indeks bahan terkecil ke terbesar"
 
 msgid "Quad Corner Type"
 msgstr "Tipe"
+
+
+msgid "-Y to +Y"
+msgstr "-Y ke +Y"
+
+
+msgid "-Z to +Z"
+msgstr "-Z ke +Z"
 
 
 msgid "Mix factor of the locations of the vertices"
@@ -21453,6 +23809,10 @@ msgid "Split Strips"
 msgstr "Modus Pahat"
 
 
+msgid "Above Selected"
+msgstr "Di Atas Terseleksi"
+
+
 msgctxt "Operator"
 msgid "Delete Tracks"
 msgstr "Hapus"
@@ -21531,6 +23891,14 @@ msgid "Zoom in/out the background image"
 msgstr "Gambar Latar"
 
 
+msgid "Item Name"
+msgstr "Nama Item"
+
+
+msgid "Use Active"
+msgstr "Gunakan Aktif"
+
+
 msgid "Detach selected nodes from parents"
 msgstr "Hapus Titik"
 
@@ -21590,18 +23958,6 @@ msgstr "Modus Sunting"
 
 msgid "Option"
 msgstr "Opsi"
-
-
-msgid "Difference Mode"
-msgstr "Mode Perbedaan"
-
-
-msgid "Burn Mode"
-msgstr "Mode Bakar"
-
-
-msgid "Current"
-msgstr "Setelah Ini"
 
 
 msgid "TIFF"
@@ -21687,6 +24043,26 @@ msgstr "Mengembangkan benda aktif dengan jarak yang ditentukan untuk dipanggang.
 
 msgid "The maximum ray distance for matching points between the active and selected objects. If zero, there is no limit"
 msgstr "Jarak sinar maksimal untuk titik sesuai diantara obyek aktif dan yang terseleksi. Jika nol, tidak ada batasan"
+
+
+msgctxt "Color"
+msgid "+X"
+msgstr "+X"
+
+
+msgctxt "Color"
+msgid "-X"
+msgstr "-X"
+
+
+msgctxt "Color"
+msgid "-Y"
+msgstr "-Y"
+
+
+msgctxt "Color"
+msgid "-Z"
+msgstr "-Z"
 
 
 msgid "Combined"
@@ -21844,6 +24220,11 @@ msgstr "Tambahkan objek kosong ke adegan"
 
 msgid "Add an empty image type to scene with data"
 msgstr "Tambah tipe gambar kosong ke adegan dengan data"
+
+
+msgctxt "Operator"
+msgid "Stroke"
+msgstr "Stroke (Coretan)"
 
 
 msgid "Hook selected vertices to a newly created object"
@@ -22034,10 +24415,6 @@ msgid "Add Metaball"
 msgstr "Tambah Metabola"
 
 
-msgid "Add an metaball object to the scene"
-msgstr "Tambah objek metabola"
-
-
 msgid "Primitive"
 msgstr "Primitif"
 
@@ -22093,6 +24470,22 @@ msgstr "Tidak jadi membagi"
 
 msgid "Keep Transform"
 msgstr "Tetapkan Transformasi"
+
+
+msgid "Armature Deform"
+msgstr "Deformasi Kerangka"
+
+
+msgid "   With Empty Groups"
+msgstr "   Dengan Kelompok-kelompok Kosong"
+
+
+msgid "   With Automatic Weights"
+msgstr "   Dengan Berat-berat Otomatis"
+
+
+msgid "   With Envelope Weights"
+msgstr "   Dengan Berat-berat Amplop"
 
 
 msgid "Bone Relative"
@@ -22427,8 +24820,8 @@ msgid "New Collection"
 msgstr "Koleksi Baru"
 
 
-msgid "Add a new collection inside selected collection"
-msgstr "Tambah koleksi baru di dalam koleksi terseleksi"
+msgid "Rename"
+msgstr "Ganti Nama"
 
 
 msgctxt "Operator"
@@ -22475,10 +24868,6 @@ msgid "Paste"
 msgstr "Tempel"
 
 
-msgid "Rename"
-msgstr "Ganti Nama"
-
-
 msgid "New ID"
 msgstr "ID Baru"
 
@@ -22490,10 +24879,6 @@ msgstr "ID Lama"
 msgctxt "Operator"
 msgid "Rename"
 msgstr "Ganti Nama"
-
-
-msgid "Use Active"
-msgstr "Gunakan Aktif"
 
 
 msgid "Reset"
@@ -22537,6 +24922,10 @@ msgid "Add new paint curve"
 msgstr "Tambah kurva cat baru"
 
 
+msgid "(De)select all"
+msgstr "(Tidak)pilih semua"
+
+
 msgctxt "Operator"
 msgid "Add Paint Slot"
 msgstr "Tambah Slot Cat"
@@ -22549,11 +24938,6 @@ msgstr "Jenis slot cat baru"
 msgctxt "Operator"
 msgid "Face Select Hide"
 msgstr "Modus Sunting"
-
-
-msgctxt "Operator"
-msgid "Select Linked Pick"
-msgstr "Seleksi"
 
 
 msgctxt "Operator"
@@ -22575,12 +24959,20 @@ msgid "Hide/show some vertices"
 msgstr "Sembunyikan/tampilkan beberapa sudut"
 
 
+msgid "Visibility Action"
+msgstr "Aksi Visibilitas"
+
+
 msgid "Hide vertices"
 msgstr "Sembunyikan sudut"
 
 
 msgid "Show vertices"
 msgstr "Tampilkan sudut"
+
+
+msgid "Visibility Area"
+msgstr "Area Visibilitas"
 
 
 msgid "Which vertices to hide or show"
@@ -22982,6 +25374,10 @@ msgid "Delete Scene"
 msgstr "Adegan"
 
 
+msgid "Alpha modifier type"
+msgstr "Tipe pengubah alpha"
+
+
 msgid "Make internal"
 msgstr "Buat internal"
 
@@ -23070,11 +25466,6 @@ msgstr "Gabungkan area yang dipilih ke jendela baru"
 
 msgid "Snapping"
 msgstr "Gertakan"
-
-
-msgctxt "Operator"
-msgid "Area Options"
-msgstr "Pilihan Area"
 
 
 msgctxt "Operator"
@@ -23600,24 +25991,12 @@ msgid "Select the strips and their handles"
 msgstr "Pilih strip dan pegangan mereka"
 
 
-msgid "Shared strip type"
-msgstr "Tipe strip yang terbagi"
-
-
-msgid "Global Type"
-msgstr "Tipe Global"
+msgid "Movie"
+msgstr "Movie"
 
 
 msgid "Effect"
 msgstr "Efek"
-
-
-msgid "Shared effects"
-msgstr "Efek yang terbagi"
-
-
-msgid "Effect/Linked"
-msgstr "Efek/Terhubung"
 
 
 msgid "Same Channel"
@@ -23668,10 +26047,6 @@ msgid "Jump to Strip"
 msgstr "Lompat ke Strip"
 
 
-msgid "Move frame to previous edit point"
-msgstr "Pindah frame ke titik edit sebelumnya"
-
-
 msgid "Use Strip Center"
 msgstr "Gunakan Pusat Strip"
 
@@ -23689,24 +26064,17 @@ msgid "Add a modifier to the strip"
 msgstr "Tambah pengubah ke strip"
 
 
-msgid "Graphs"
-msgstr "Grafik"
-
-
-msgid "Unique"
-msgstr "Unik"
-
-
 msgid "One unique graphical definition"
 msgstr "Satu definisi grafikal unik"
 
 
+msgctxt "Sequence"
+msgid "Double"
+msgstr "Ganda"
+
+
 msgid "Graphical definition in 2 sections"
 msgstr "Definisi grafikal di 2 sesi"
-
-
-msgid "Triplet"
-msgstr "Tiga Serangkai"
 
 
 msgctxt "Operator"
@@ -23857,10 +26225,6 @@ msgid "Add or remove comments"
 msgstr "Tambah atau hapus komen"
 
 
-msgid "Comment"
-msgstr "Komen"
-
-
 msgid "Un-Comment"
 msgstr "Batal Komen"
 
@@ -23920,10 +26284,6 @@ msgstr "Lompat kursor ke garis"
 
 msgid "Line number to jump to"
 msgstr "Angka garis melompat ke"
-
-
-msgid "Filepath"
-msgstr "Jalurdokumen"
 
 
 msgctxt "Operator"
@@ -24164,6 +26524,11 @@ msgstr "Kamera"
 
 
 msgctxt "Operator"
+msgid "Drop Name"
+msgstr "Nama Drop"
+
+
+msgctxt "Operator"
 msgid "Edit Source"
 msgstr "Gambar Latar"
 
@@ -24183,6 +26548,10 @@ msgstr "Pilih Semua"
 msgctxt "Operator"
 msgid "Reload Translation"
 msgstr "Orientasi Transformasi"
+
+
+msgid "Delete selected list item"
+msgstr "Hapus file yang terseleksi"
 
 
 msgid "Aligns selected UV vertices on a line"
@@ -24225,7 +26594,7 @@ msgstr "Dimodifikasi"
 
 
 msgid "Exports UVs from the modified mesh"
-msgstr "Mengekspor UV dari jala yang dimodifikasi"
+msgstr "Mengekspor UV dari jaring 3D yang dimodifikasi"
 
 
 msgid "Hide (un)selected UV vertices"
@@ -24509,11 +26878,6 @@ msgstr "Mencocokkan permukaan normal"
 
 msgid "Surface Project"
 msgstr "Proyek Permukaan"
-
-
-msgctxt "Operator"
-msgid "Local View"
-msgstr "Pandangan Lokal"
 
 
 msgid "Frame Selected"
@@ -24995,6 +27359,22 @@ msgid "Recover Auto Save"
 msgstr "Penyimpanan Otomatis"
 
 
+msgid "Animation Step"
+msgstr "Langkah Animasi"
+
+
+msgid "Animation steps"
+msgstr "Langkah-langkah animasi"
+
+
+msgid "Animation Play"
+msgstr "Main Animasi"
+
+
+msgid "Animation playback"
+msgstr "Pemutaran Animasi"
+
+
 msgid "Save Copy"
 msgstr "Simpan Salinan"
 
@@ -25019,6 +27399,10 @@ msgid "Search Menu"
 msgstr "Adegan"
 
 
+msgid "Menu Name"
+msgstr "Nama Menu"
+
+
 msgid "Interlace"
 msgstr "Interlace"
 
@@ -25030,6 +27414,10 @@ msgstr "Tentang Blender"
 
 msgid "Open a window with information about Blender"
 msgstr "Buka jendela dengan informasi tentang Blender"
+
+
+msgid "Blender Names"
+msgstr "Nama Blender"
 
 
 msgid "Preserve"
@@ -25190,6 +27578,14 @@ msgid "Create a new world Data-Block"
 msgstr "Tambah Data-Blok dunia baru"
 
 
+msgid "Active brush"
+msgstr "Kuas aktif"
+
+
+msgid "Active Palette"
+msgstr "Palet Aktif"
+
+
 msgid "Tile X"
 msgstr "Ukurang"
 
@@ -25260,6 +27656,10 @@ msgstr "Ulang"
 
 msgid "Restrict painting to vertices in the group"
 msgstr "Membatasi lukisan ke simpul di kelompok"
+
+
+msgid "Active Palette Color"
+msgstr "Warna Palet Aktif"
 
 
 msgid "Custom Shape"
@@ -25424,11 +27824,6 @@ msgid "Brush"
 msgstr "Kuas"
 
 
-msgctxt "Operator"
-msgid "Mask"
-msgstr "Masker"
-
-
 msgid "Type 1"
 msgstr "Tipe 1"
 
@@ -25505,6 +27900,10 @@ msgid "Tablet"
 msgstr "Tablet"
 
 
+msgid "Accessibility"
+msgstr "Aksesibilitas"
+
+
 msgid "Editors"
 msgstr "Editor"
 
@@ -25526,15 +27925,11 @@ msgstr "Navigasi Pengaturan"
 
 
 msgid "3D Mouse Settings"
-msgstr "Setting 3D Mouse"
+msgstr "Pengaturan Tetikus 3D"
 
 
 msgid "Save Preferences"
 msgstr "Simpan Pengaturan"
-
-
-msgid "Auto Run Python Scripts"
-msgstr "Jalankan Script Python secara Otomatis"
 
 
 msgid "Blend Files"
@@ -25561,14 +27956,6 @@ msgid "Image/UV Editor"
 msgstr "Editor Gambar/UV"
 
 
-msgid "Axis & Gizmo Colors"
-msgstr "Warna-warna Sumbu & Gizmo"
-
-
-msgid "Icon Colors"
-msgstr "Warna Icon"
-
-
 msgid "Shaded"
 msgstr "Berbayang"
 
@@ -25589,8 +27976,8 @@ msgid "Toolbar Item"
 msgstr "Item Toolbar"
 
 
-msgid "Text Style"
-msgstr "Style Teks"
+msgid "Toolbar / Sidebar"
+msgstr "Bar Alat/Bar Sisi"
 
 
 msgid "User Interface"
@@ -25608,11 +27995,6 @@ msgstr "Preset Brush"
 msgctxt "Operator"
 msgid "Push"
 msgstr "Dorong"
-
-
-msgctxt "Operator"
-msgid "Bone Size"
-msgstr "Ukuran Tulang"
 
 
 msgctxt "Operator"
@@ -25688,6 +28070,26 @@ msgstr "Berat Benda Contoh Partikel"
 
 msgid "Particle instance object name"
 msgstr "Nama benda contoh partikel"
+
+
+msgid "Active Particle Target"
+msgstr "Sasaran Partikel Aktif"
+
+
+msgid "Active Particle Target Index"
+msgstr "Indeks Sasaran Partikel Aktif"
+
+
+msgid "Active Particle System"
+msgstr "Sistem Partikel Aktif"
+
+
+msgid "Active particle system being displayed"
+msgstr "Sistem partikel aktif sedang ditampilkan"
+
+
+msgid "Active Particle System Index"
+msgstr "Indeks Sistem Partikel Aktif"
 
 
 msgid "Particle Target"
@@ -25770,6 +28172,14 @@ msgid "Cursor Surface Project"
 msgstr "Proyek Permukaan Kursor"
 
 
+msgid "Allow Negative Frames"
+msgstr "Memperbolehkan Bingkai Negatif"
+
+
+msgid "Animation Player"
+msgstr "Pemain Animasi"
+
+
 msgid "Translation Branches Directory"
 msgstr "Orientasi Transformasi"
 
@@ -25784,6 +28194,14 @@ msgstr "Berkas-dokumen Terbaru"
 
 msgid "Load user interface setup when loading .blend files"
 msgstr "Muat setup antarmuka pengguna saat memuat dokumen .blend"
+
+
+msgid "Auto Run Python Scripts"
+msgstr "Jalankan Script Python secara Otomatis"
+
+
+msgid "3D Mouse Navigation Mode"
+msgstr "Mode Navigasi Tetikus 3D"
 
 
 msgid "Natural"
@@ -25831,11 +28249,19 @@ msgstr "Perangkat"
 
 
 msgid "Ambient Color"
-msgstr "Warna Standar"
+msgstr "Warna Ambien"
 
 
 msgid "UI Scale"
 msgstr "Skala UI"
+
+
+msgid "Allow Online Access"
+msgstr "Memperbolehkan Akses Online"
+
+
+msgid "32 Samples"
+msgstr "Sampel-sampel 32"
 
 
 msgid "New Window"
@@ -25926,8 +28352,30 @@ msgid "Translate all labels in menus, buttons and panels (note that this might m
 msgstr "Terjemahkan semua label pada menu, tombol, dan panel (perhatikan bahwa hal ini dapat menyulitkan Anda untuk mengikuti tutorial atau manual)"
 
 
+msgid "Subtype"
+msgstr "Subtipe"
+
+
+msgid "Color in the scene linear working color space"
+msgstr "Warna dalam ruang warna kerja adegan linier"
+
+
+msgid "Data type of the property"
+msgstr "Tipe data properti"
+
+
 msgid "Pointer"
 msgstr "Penunjuk"
+
+
+msgctxt "Unit"
+msgid "Area"
+msgstr "Area"
+
+
+msgctxt "Unit"
+msgid "Volume"
+msgstr "Volume"
 
 
 msgid "Show Settings"
@@ -25940,6 +28388,10 @@ msgstr "Cari"
 
 msgid "Change Case"
 msgstr "Ubah Kasus"
+
+
+msgid "3D Curves"
+msgstr "Kurva-kurva 3D"
 
 
 msgid "Control accuracy of motion blur, more steps gives more memory usage (actual number of steps is 2^(steps - 1))"
@@ -25970,10 +28422,6 @@ msgid "AO Bounces Render"
 msgstr "AO Memantul Render"
 
 
-msgid "Adaptively blur glossy shaders after blurry bounces, to reduce noise at the cost of accuracy"
-msgstr "Secara adaptif blur shader glossy setelah blur memantul, untuk mengurangi noise dengan mengorbankan akurasi"
-
-
 msgid "GPU Compute"
 msgstr "Tipe"
 
@@ -25984,14 +28432,6 @@ msgstr "Pohon Empat Arah"
 
 msgid "Surface Guiding Probability"
 msgstr "Probabilitas Pemandu Permukaan"
-
-
-msgid "No Limit"
-msgstr "Tidak Ada Batas"
-
-
-msgid "No texture size limit"
-msgstr "Tidak ada batas ukuran tekstur"
 
 
 msgid "Tile Size"
@@ -26038,6 +28478,10 @@ msgid "Numeric ID (read only!)"
 msgstr "ID Numerik (baca saja!)"
 
 
+msgid "Active Language"
+msgstr "Bahasa Aktif"
+
+
 msgid "Tablet pressure"
 msgstr "Tekanan tablet"
 
@@ -26062,12 +28506,20 @@ msgid "Tiny Prim Culling"
 msgstr "Culling Prim Kecil"
 
 
-msgid "object_color"
-msgstr "benda_warna"
-
-
 msgid "Arm"
 msgstr "Arm"
+
+
+msgid "-X manual"
+msgstr "manual -X"
+
+
+msgid "-Y manual"
+msgstr "manual -Y"
+
+
+msgid "-Z manual"
+msgstr "manual -Z"
 
 
 msgid "Don't add new constraints"
@@ -26092,6 +28544,10 @@ msgstr "Filter Bilateral"
 
 msgid "Blur the resolved radiance using a bilateral filter"
 msgstr "Buramkan cahaya yang terselesaikan dengan menggunakan filter bilateral"
+
+
+msgid "Active Panel Category"
+msgstr "Kategori Panel Aktif"
 
 
 msgid "Not Supported"
@@ -26251,6 +28707,10 @@ msgid "SPH Solver"
 msgstr "Kamera"
 
 
+msgid "Use effect during render"
+msgstr "Gunakan efek saat render"
+
+
 msgid "Max Size"
 msgstr "Ukuran Maks"
 
@@ -26293,6 +28753,14 @@ msgstr "2048 px"
 
 msgid "4096 px"
 msgstr "4096 px"
+
+
+msgid "16 MB"
+msgstr "16 MB"
+
+
+msgid "128 MB"
+msgstr "128 MB"
 
 
 msgid "8 px"
@@ -26351,6 +28819,10 @@ msgid "File Suffix"
 msgstr "Suffix Berkas"
 
 
+msgid "All Strips"
+msgstr "Semua Strips"
+
+
 msgid "Show Cache"
 msgstr "Tampilkan Cache"
 
@@ -26373,10 +28845,6 @@ msgstr "Nama efek"
 
 msgid "Set effect expansion in the user interface"
 msgstr "Set ekspansi efek di antarmuka pengguna"
-
-
-msgid "Use effect during render"
-msgstr "Gunakan efek saat render"
 
 
 msgid "Gaussian Blur Effect"
@@ -26543,8 +29011,16 @@ msgid "Number of pixels for blurring shadow (set to 0 to disable)"
 msgstr "Jumlah pixel untuk memburamkan bayangan (set ke 0 untuk menonaktifkan)"
 
 
+msgid "Scale of the shadow"
+msgstr "Skala bayangan"
+
+
 msgid "Shadow Color"
 msgstr "Warna"
+
+
+msgid "Angle of rotation"
+msgstr "Sudut rotasi"
 
 
 msgid "Handle 1 Location"
@@ -26635,6 +29111,11 @@ msgid "Space Clip Editor"
 msgstr "Penyunting Grafik"
 
 
+msgctxt "MovieClip"
+msgid "Annotation Source"
+msgstr "Sumber Anotasi"
+
+
 msgid "Show Blue Channel"
 msgstr "Saluran"
 
@@ -26667,12 +29148,24 @@ msgid "Zoom percentage"
 msgstr "Persentase zoom"
 
 
+msgid "Action Editor"
+msgstr "Editor Aksi"
+
+
+msgid "Active Operator"
+msgstr "Operator Aktif"
+
+
 msgid "System Bookmarks"
 msgstr "Hapus"
 
 
 msgid "Edit animation/keyframes displayed as 2D curves"
 msgstr "Mengedit animasi/bingkai kunci ditampilkan sebagai kurva 2D"
+
+
+msgid "Context sensitive gizmo for the active node"
+msgstr "Gizmo yang peka terhadap konteks untuk node aktif"
 
 
 msgid "Show Mask Editor"
@@ -26711,10 +29204,6 @@ msgid "Edit shader nodes from Line Style"
 msgstr "Edit node shader dari Gaya Garis"
 
 
-msgid "Context sensitive gizmo for the active node"
-msgstr "Gizmo yang peka terhadap konteks untuk node aktif"
-
-
 msgid "Texture Node Editor"
 msgstr "Editor Simpul Tekstur"
 
@@ -26740,12 +29229,21 @@ msgid "Effects"
 msgstr "Efek-efek"
 
 
+msgctxt "ID"
+msgid "Strip"
+msgstr "Strip"
+
+
 msgid "Overlay Type"
 msgstr "Tipe"
 
 
 msgid "Show reference frame only"
 msgstr "Saluran"
+
+
+msgid "Current"
+msgstr "Setelah Ini"
 
 
 msgid "Context Gizmo"
@@ -26762,6 +29260,18 @@ msgstr "Gizmo Alat"
 
 msgid "Active tool gizmo"
 msgstr "Gizmo alat aktif"
+
+
+msgid "Visible Lines"
+msgstr "Garis yang terlihat"
+
+
+msgid "3D View Space"
+msgstr "Spasi Tampilan 3D"
+
+
+msgid "3D View space data"
+msgstr "Data spasi tampilan 3D"
 
 
 msgid "Show 3D Marker Names"
@@ -26812,8 +29322,72 @@ msgid "Gizmo to adjust location"
 msgstr "Gizmo untuk menyesuaikan lokasi"
 
 
+msgid "Allow selection of armatures"
+msgstr "Memperbolehkan seleksi armatur"
+
+
+msgid "Allow selection of cameras"
+msgstr "Memperbolehkan seleksi kamera"
+
+
+msgid "Allow selection of curves"
+msgstr "Memperbolehkan seleksi kurva"
+
+
+msgid "Allow selection of hair curves"
+msgstr "Memperbolehkan seleksi kurva rambut"
+
+
+msgid "Allow selection of empties"
+msgstr "Memperbolehkan seleksi kosong"
+
+
+msgid "Allow selection of text objects"
+msgstr "Memperbolehkan seleksi benda teks"
+
+
+msgid "Allow selection of Grease Pencil objects"
+msgstr "Memperbolehkan seleksi benda Pensil Grease"
+
+
+msgid "Allow selection of lattices"
+msgstr "Memperbolehkan seleksi kisi"
+
+
+msgid "Allow selection of lights"
+msgstr "Memperbolehkan seleksi cahaya"
+
+
+msgid "Allow selection of light probes"
+msgstr "Memperbolehkan seleksi probe cahaya"
+
+
+msgid "Allow selection of mesh objects"
+msgstr "Memperbolehkan seleksi benda jaring 3D"
+
+
 msgid "Meta"
 msgstr "Meta"
+
+
+msgid "Allow selection of metaballs"
+msgstr "Memperbolehkan seleksi metabola"
+
+
+msgid "Allow selection of point clouds"
+msgstr "Memperbolehkan seleksi titik awan"
+
+
+msgid "Allow selection of speakers"
+msgstr "Memperbolehkan seleksi pengeras suara"
+
+
+msgid "Allow selection of surfaces"
+msgstr "Memperbolehkan seleksi permukaan"
+
+
+msgid "Allow selection of volumes"
+msgstr "Memperbolehkan seleksi volume"
 
 
 msgid "Show surfaces"
@@ -26857,7 +29431,7 @@ msgstr "Adegan"
 
 msgctxt "Sequence"
 msgid "Movie"
-msgstr "Film"
+msgstr "Movie"
 
 
 msgctxt "Sequence"
@@ -26873,10 +29447,6 @@ msgstr "Masker"
 msgctxt "Sequence"
 msgid "Sound"
 msgstr "Suara"
-
-
-msgid "Use Linear Modifiers"
-msgstr "Modus Pahat"
 
 
 msgid "Multiply Colors"
@@ -26908,11 +29478,11 @@ msgstr "Input kedua untuk strip efek"
 
 
 msgid "Animation End Offset"
-msgstr "Data Animasi"
+msgstr "Offset Animasi Akhir"
 
 
 msgid "Animation Start Offset"
-msgstr "Data Animasi"
+msgstr "Ofset Awal Animasi"
 
 
 msgid "Sequence strip creating a gaussian blur"
@@ -26939,6 +29509,14 @@ msgid "Frame Interpolation"
 msgstr "Interpolasi Frame"
 
 
+msgid "Anchor X"
+msgstr "Jangkar X"
+
+
+msgid "Anchor Y"
+msgstr "Jangkar Y"
+
+
 msgid "Box Color"
 msgstr "Warna Box"
 
@@ -26957,6 +29535,10 @@ msgstr "Lokasi teks"
 
 msgid "Shadow Blur"
 msgstr "Bayangan Buram"
+
+
+msgid "Angle of the transition"
+msgstr "Sudut transisi"
 
 
 msgid "Blur Width"
@@ -26978,13 +29560,17 @@ msgstr "Tunggal"
 
 
 msgctxt "Sequence"
-msgid "Double"
-msgstr "Ganda"
-
-
-msgctxt "Sequence"
 msgid "Clock"
 msgstr "Jam"
+
+
+msgid "Movie Strip"
+msgstr "Strip Film"
+
+
+msgctxt "Sound"
+msgid "Pan"
+msgstr "Pan"
 
 
 msgid "Correction for midtones"
@@ -26997,6 +29583,21 @@ msgstr "Koreksi untuk highlight"
 
 msgid "Mute this modifier"
 msgstr "Modus Pahat"
+
+
+msgctxt "Sequence"
+msgid "Color Balance"
+msgstr "Keseimbangan Warna"
+
+
+msgctxt "Sequence"
+msgid "Curves"
+msgstr "Kurva"
+
+
+msgctxt "Sequence"
+msgid "White Balance"
+msgstr "Keseimbangan Putih"
 
 
 msgid "Adaptation"
@@ -27033,6 +29634,10 @@ msgid "Has Texture Angle Source"
 msgstr "Tekstur"
 
 
+msgid "Alpha Factor"
+msgstr "Faktor Alpha"
+
+
 msgid "User interface styling and color settings"
 msgstr "Pengaturan styling dan warna antarmuka pengguna"
 
@@ -27041,12 +29646,16 @@ msgid "Clip Editor"
 msgstr "Penyunting Grafik"
 
 
+msgid "Text Style"
+msgstr "Style Teks"
+
+
 msgid "Theme Clip Editor"
 msgstr "Penyunting Teks"
 
 
-msgid "Shadow type (0 none, 3, 5 blur, 6 outline)"
-msgstr "Tipe bayangan (0 kosong, 3, 5 buram, 6 garis luar)"
+msgid "Active Channel Group"
+msgstr "Kelompok Saluran Aktif"
 
 
 msgid "Theme Background Color"
@@ -27069,8 +29678,16 @@ msgid "Active Action"
 msgstr "Aksi Aktif"
 
 
+msgid "Animation data-block has active action"
+msgstr "Data-blok animasi mempunyai aksi aktif"
+
+
 msgid "No Active Action"
 msgstr "Tidak Ada Aksi Aktif"
+
+
+msgid "Animation data-block does not have active action"
+msgstr "Data-blok animasi tidak mempunyai aksi aktif"
 
 
 msgid "Meta Strips"
@@ -27169,6 +29786,10 @@ msgid "Gizmo View Align"
 msgstr "Sejajar Tampilan Gizmo"
 
 
+msgid "Active Panel Outline"
+msgstr "Garis Luar Panel Aktif"
+
+
 msgid "Tooltip Colors"
 msgstr "Warna Standar"
 
@@ -27177,8 +29798,24 @@ msgid "Camera Path"
 msgstr "Kamera"
 
 
+msgid "Animated"
+msgstr "Teranimasi"
+
+
+msgid "Animated Selected"
+msgstr "Ternanimasi yang Terseleksi"
+
+
 msgid "Changed"
 msgstr "Saluran"
+
+
+msgid "Annotation Stroke Placement (3D View)"
+msgstr "Anotasi Penempatan Guratan (Tampilan 3D)"
+
+
+msgid "Annotation Stroke Thickness"
+msgstr "Anotasi Ketebalan Guratan"
 
 
 msgid "Select Mode"
@@ -27241,10 +29878,6 @@ msgid "Diameter of the brush"
 msgstr "Diameter kuas"
 
 
-msgid "Use Unified Weight"
-msgstr "Partikel"
-
-
 msgid "The unit system to use for user interface controls"
 msgstr "Sistem unit digunakan untuk kontrol antarmuka pengguna"
 
@@ -27289,6 +29922,10 @@ msgid "Settings to define a reusable library for Asset Browsers to use"
 msgstr "Pengaturan mendefinisikan perpusakaan yang dapat didaur ulang untuk Browser Aset digunakan"
 
 
+msgid "UUID"
+msgstr "UUID"
+
+
 msgid "Solid Light"
 msgstr "Cahaya Padat"
 
@@ -27325,6 +29962,10 @@ msgid "Active index in vertex group array"
 msgstr "Indeks aktif di larik kelompok vertex"
 
 
+msgid "3D rotation"
+msgstr "Rotasi 3D"
+
+
 msgid "Grid Color"
 msgstr "Warna Grid"
 
@@ -27357,8 +29998,17 @@ msgid "Freeze view culling bounds"
 msgstr "Membekukan batas-batas culling tampilan"
 
 
+msgid "Active Object Only"
+msgstr "Hanya Benda Aktif"
+
+
 msgid "Opacity for edit vertices"
 msgstr "Opasitas untuk mengedit simpul"
+
+
+msgctxt "Render Layer"
+msgid "Ambient Occlusion"
+msgstr "Oklusi ambien"
 
 
 msgid "Blur the studiolight in the background"
@@ -27393,11 +30043,6 @@ msgid "Node ID"
 msgstr "ID Simpul"
 
 
-msgctxt "Volume"
-msgid "Integer Vector"
-msgstr "Vektor Integer"
-
-
 msgid "Active Grid Index"
 msgstr "Indeks Grid Aktif"
 
@@ -27414,6 +30059,18 @@ msgid "Jump Height"
 msgstr "Tinggi Lompatan"
 
 
+msgid "Press"
+msgstr "Pencet"
+
+
+msgid "Release"
+msgstr "Lepas"
+
+
+msgid "3D pose action, representing a controller's location and rotation"
+msgstr "Aksi pose 3D, merepresentasikan lokasi dan rotasi pengontrol"
+
+
 msgid "Rotation angle around the Z-Axis to apply the rotation deltas from the VR headset to"
 msgstr "Sudut rotasi sekitar Sumbu-Z untuk diterapkan ke rotasi delta dari headset VR ke"
 
@@ -27426,6 +30083,10 @@ msgid "Allow VR headsets to affect the location in virtual space, in addition to
 msgstr "Memperbolehkan headset VR untuk mempengaruhi lokasi di spasi virtual, ditambahkan dengan rotasi"
 
 
+msgid "Cancel"
+msgstr "Batal"
+
+
 msgctxt "View3D"
 msgid "Activate Gizmo"
 msgstr "Aktifkan Gizmo"
@@ -27433,10 +30094,6 @@ msgstr "Aktifkan Gizmo"
 
 msgid "Activation event for gizmos that support drag motion"
 msgstr "Acara aktivasi untuk gizmo-gizmo yang mendukung gerakan seret"
-
-
-msgid "Search"
-msgstr "Cari"
 
 
 msgid ""
@@ -27548,7 +30205,7 @@ msgstr "Kurva"
 
 msgctxt "WindowManager"
 msgid "Armature"
-msgstr "Armatur"
+msgstr "Kerangka"
 
 
 msgctxt "WindowManager"
@@ -27637,16 +30294,6 @@ msgstr "Editor UV"
 
 
 msgctxt "WindowManager"
-msgid "UV Sculpt"
-msgstr "Pahat UV"
-
-
-msgctxt "WindowManager"
-msgid "Image View"
-msgstr "Lihat Gambar"
-
-
-msgctxt "WindowManager"
 msgid "Image Generic"
 msgstr "Gambar Generik"
 
@@ -27664,6 +30311,11 @@ msgstr "Editor Node"
 msgctxt "WindowManager"
 msgid "Node Generic"
 msgstr "Generik Node"
+
+
+msgctxt "WindowManager"
+msgid "Sequencer"
+msgstr "Sequencer"
 
 
 msgctxt "WindowManager"
@@ -27801,6 +30453,14 @@ msgid "Generic Gizmo Tweak Modal Map"
 msgstr "Peta Modal Tweak Gizmo Generik"
 
 
+msgid "Close"
+msgstr "Tutup"
+
+
+msgid "Add-on \"{:s}\" is already installed!"
+msgstr "Tambahan \"{:s}\" sudah terpasasng!"
+
+
 msgid "Multiple add-ons with the same name found!"
 msgstr "Ditemukan banyak add-on dengan nama yang sama!"
 
@@ -27819,8 +30479,28 @@ msgid ":"
 msgstr ":"
 
 
-msgid "and Windows driver version %s or newer"
-msgstr "dan versi driver Windows %s atau terbaru"
+msgid ", failed"
+msgstr ", gagal"
+
+
+msgid ", some actions failed"
+msgstr ", beberapa aksi gagal"
+
+
+msgid " (Unoptimized Performance)"
+msgstr " (Perfoma Kurang Optimal)"
+
+
+msgid " (Disabled)"
+msgstr " (Dinonaktifkan)"
+
+
+msgid "and AMD Adrenalin driver %s or newer"
+msgstr "dan driver Adrenalin AMD %s atau lebih baru"
+
+
+msgid "  - intel-level-zero-gpu or intel-compute-runtime version"
+msgstr "  - intel-level-kosong-gpu atau intel-kompute-waktujalan versi"
 
 
 msgid "    %s or newer"
@@ -27847,6 +30527,11 @@ msgid "Refractive"
 msgstr "Refraktif"
 
 
+msgctxt "Operator"
+msgid "Clear"
+msgstr "Kosongkan"
+
+
 msgid "Surfaces"
 msgstr "Permukaan"
 
@@ -27865,10 +30550,6 @@ msgstr "Render"
 
 msgid "No output node"
 msgstr "Tidak ada node keluaran"
-
-
-msgid "Texture Limit"
-msgstr "Batas Tekstur"
 
 
 msgid "Distance Culling"
@@ -27908,6 +30589,10 @@ msgid "Notes"
 msgstr "Catatan"
 
 
+msgid "Animation Pointer (Experimental)"
+msgstr "Penunjuk Animasi (Eksperimental)"
+
+
 msgid "Variant"
 msgstr "Varian"
 
@@ -27921,8 +30606,16 @@ msgid "Use Math Nodes"
 msgstr "Gunakan Simpul-simpul Matematika"
 
 
+msgid "{} does not exist"
+msgstr "{} tidak ada"
+
+
 msgid "Ignored {}"
 msgstr "Diabaikan {}"
+
+
+msgid "No active node."
+msgstr "Tidak ada bone aktif."
 
 
 msgid "Description:"
@@ -27931,6 +30624,14 @@ msgstr "Deskripsi:"
 
 msgid "Internet:"
 msgstr "Internet:"
+
+
+msgid "Feature Sets:"
+msgstr "Kumpulan Fitur:"
+
+
+msgid "Error:"
+msgstr "Error:"
 
 
 msgid "Author:"
@@ -27950,13 +30651,32 @@ msgid "Documentation"
 msgstr "Berkastasi"
 
 
+msgid " (not installed)"
+msgstr " (tidak terpasang)"
+
+
 msgid "File:"
 msgstr "Berkas:"
 
 
-msgctxt "Operator"
-msgid "Apply"
-msgstr "Setujui"
+msgid "Status:"
+msgstr "Status:"
+
+
+msgid "Use Scale:"
+msgstr "Gunakan Skala:"
+
+
+msgid "Sharpen:"
+msgstr "Pertajam:"
+
+
+msgid "Falloff:"
+msgstr "Jatuh:"
+
+
+msgid "Overwrite Existing:"
+msgstr "Mengubah file yang sudah ada:"
 
 
 msgid "Incorrect armature..."
@@ -27965,6 +30685,10 @@ msgstr "Kerangka salah..."
 
 msgid "No issues detected"
 msgstr "Tidak ada isu yang terdeteksi"
+
+
+msgid "({:s} on bone {:s})"
+msgstr "({:s} ke tulang {:s})"
 
 
 msgid "Options:"
@@ -28010,6 +30734,10 @@ msgid "performance impact!"
 msgstr "dampak kinerja!"
 
 
+msgid "* Missing Paths *"
+msgstr "* Jalur-jalur yang Hilang *"
+
+
 msgctxt "Operator"
 msgid "Import..."
 msgstr "Impor..."
@@ -28044,12 +30772,24 @@ msgid "No selected bones to copy to"
 msgstr "Tidak ada tulang terseleksi untuk disalin"
 
 
+msgid "(Viewer)"
+msgstr "(Penampil)"
+
+
 msgid "Could not make new image"
 msgstr "Tidak dapat membuat gambar baru"
 
 
 msgid "Context incorrect, image not found"
 msgstr "Konteks salah, gambar tidak ditemukan"
+
+
+msgid "No nodes selected."
+msgstr "Tidak ada tepi yang terseleksi."
+
+
+msgid "Active item is not a panel"
+msgstr "Item aktif tidak di panel"
 
 
 msgid "No camera found"
@@ -28069,7 +30809,7 @@ msgstr "Pilih paling sedikit satu objek mesh"
 
 
 msgid "Active object is not a mesh"
-msgstr "Objek aktif bukan mesh"
+msgstr "Benda aktif bukan merupakan jaring 3D"
 
 
 msgid "Select two mesh objects"
@@ -28082,6 +30822,10 @@ msgstr "Gagal membuat jalur preset"
 
 msgid "Unable to remove default presets"
 msgstr "Tidak dapat menghapus preset default"
+
+
+msgid "Failed to execute the preset: {:s}"
+msgstr "Gagal mengeksekusi preset: {:s}"
 
 
 msgid "No other objects selected"
@@ -28129,6 +30873,11 @@ msgid "Data path not set"
 msgstr "Jalur data tidak set"
 
 
+msgctxt "Operator"
+msgid "Close"
+msgstr "Tutup"
+
+
 msgid "Getting Started"
 msgstr "Baru Memulai"
 
@@ -28166,8 +30915,16 @@ msgid "Characters"
 msgstr "Karakter"
 
 
+msgid " (delta)"
+msgstr " (delta)"
+
+
 msgid "Version: {:s}"
 msgstr "Versi: {:s}"
+
+
+msgid "Action(s)"
+msgstr "Aksi-aksi"
 
 
 msgctxt "Operator"
@@ -28195,6 +30952,11 @@ msgstr "Kalkulasi..."
 
 msgid "Before"
 msgstr "Sebelum"
+
+
+msgctxt "Operator"
+msgid "Search..."
+msgstr "Telusuri..."
 
 
 msgctxt "Operator"
@@ -28367,11 +31129,6 @@ msgid "Update on Edit"
 msgstr "Perbarui di Edit"
 
 
-msgctxt "Operator"
-msgid "Search..."
-msgstr "Telusuri..."
-
-
 msgid "Distance Reference"
 msgstr "Referensi Jarak"
 
@@ -28402,6 +31159,10 @@ msgstr "Prioritas"
 
 msgid "Image Border"
 msgstr "Border Gambar"
+
+
+msgid "Angle Min"
+msgstr "Min Sudut"
 
 
 msgid "Draw:"
@@ -28435,11 +31196,6 @@ msgstr "Kursor ke Asal Dunia"
 msgctxt "Operator"
 msgid "Cursor to Grid"
 msgstr "Kursor ke Grid"
-
-
-msgctxt "Operator"
-msgid "Poly"
-msgstr "Poli"
 
 
 msgid "Display Cursor"
@@ -28502,11 +31258,6 @@ msgid "Parenting:"
 msgstr "Pengindukan:"
 
 
-msgctxt "Operator"
-msgid "Clear"
-msgstr "Kosongkan"
-
-
 msgid "Animation:"
 msgstr "Animasi:"
 
@@ -28557,10 +31308,6 @@ msgstr "Kunci yang Tidak Terpakai"
 msgctxt "Operator"
 msgid "Copy All Materials to Selected"
 msgstr "Salin Semua Material ke Terpilih"
-
-
-msgid "Flip Colors"
-msgstr "Balik Warna"
 
 
 msgid "Clip Image"
@@ -28637,6 +31384,11 @@ msgstr "Rotasi Objek"
 
 msgid "Object Scale"
 msgstr "Skala Objek"
+
+
+msgctxt "Countable"
+msgid "Amount"
+msgstr "Jumlah"
 
 
 msgid "Display Amount"
@@ -28904,6 +31656,10 @@ msgid "Export to File"
 msgstr "Ekspor ke Berkas"
 
 
+msgid "2D Stabilized Clip"
+msgstr "Klip Stablisasi 2D"
+
+
 msgid "Unpack"
 msgstr "Membongkar"
 
@@ -29050,10 +31806,6 @@ msgid "Set Y Axis"
 msgstr "Set Axis Y"
 
 
-msgid "Timecode Index"
-msgstr "Indeks Kodewaktu"
-
-
 msgctxt "Operator"
 msgid "Zoom to Fit"
 msgstr "Diperbesar sampai Cukup"
@@ -29093,12 +31845,12 @@ msgstr "Pemecah Tripod"
 
 msgctxt "Operator"
 msgid "Set Keyframe A"
-msgstr "Set Keyframe A"
+msgstr "Atur Keyframe A"
 
 
 msgctxt "Operator"
 msgid "Set Keyframe B"
-msgstr "Set Keyframe B"
+msgstr "Atur Keyframe B"
 
 
 msgid "3D Markers"
@@ -29155,6 +31907,11 @@ msgstr "Mode Ekstrapolasi"
 
 
 msgctxt "Operator"
+msgid "Replace Action..."
+msgstr "Ganti Aksi..."
+
+
+msgctxt "Operator"
 msgid "Snap"
 msgstr "Jepret"
 
@@ -29172,11 +31929,6 @@ msgstr "Tipe Pegangan"
 msgctxt "Operator"
 msgid "Interpolation Mode"
 msgstr "Mode Interpolasi"
-
-
-msgctxt "Operator"
-msgid "Easing Mode"
-msgstr "Mode Pelonggaran"
 
 
 msgid "Grease Pencil Objects"
@@ -29270,11 +32022,6 @@ msgid "Folders"
 msgstr "Folder"
 
 
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Bersihkan"
-
-
 msgid "Source List"
 msgstr "Daftar Sumber"
 
@@ -29292,11 +32039,6 @@ msgstr "Terus"
 msgctxt "Operator"
 msgid "Go to Parent"
 msgstr "Ke Induk"
-
-
-msgctxt "Operator"
-msgid "New Folder"
-msgstr "Folder Baru"
 
 
 msgid ".blend Files"
@@ -29359,12 +32101,13 @@ msgid "Decrease Number"
 msgstr "Mengurangi Angka"
 
 
+msgctxt "Operator"
+msgid "New Folder"
+msgstr "Folder Baru"
+
+
 msgid "Asset Catalog:"
 msgstr "Katalog Aset:"
-
-
-msgid "UUID"
-msgstr "UUID"
 
 
 msgctxt "Operator"
@@ -29405,6 +32148,16 @@ msgstr "Dari Jarak"
 msgctxt "Operator"
 msgid "Selection"
 msgstr "Seleksi"
+
+
+msgctxt "Operator"
+msgid "Smart UV Project..."
+msgstr "Proyek UV Pintar..."
+
+
+msgctxt "Operator"
+msgid "Lightmap Pack..."
+msgstr "Paket Lightmap..."
 
 
 msgid "Island"
@@ -29485,6 +32238,10 @@ msgid "Vertex"
 msgstr "Warna Standar"
 
 
+msgid "* Image"
+msgstr "* Gambarr"
+
+
 msgid "Repeat Image"
 msgstr "Ulangi Gambar"
 
@@ -29545,8 +32302,8 @@ msgstr "Suara"
 
 
 msgctxt "Operator"
-msgid "Rename..."
-msgstr "Ganti nama..."
+msgid "Find Node..."
+msgstr "Cari Node..."
 
 
 msgctxt "Operator"
@@ -29561,6 +32318,10 @@ msgstr "Proyeksi X"
 msgctxt "Operator"
 msgid "Fit"
 msgstr "Cukupi"
+
+
+msgid "Node Editor Overlays"
+msgstr "Lapisan Node Editor"
 
 
 msgctxt "Operator"
@@ -29623,16 +32384,16 @@ msgid "Paste Data-Blocks"
 msgstr "Tempel Data-Blok"
 
 
-msgid "Object Contents"
-msgstr "Konten Objek"
+msgid "Empties"
+msgstr "Kosongan"
 
 
 msgid "Object Children"
 msgstr "Anak Objek"
 
 
-msgid "Empties"
-msgstr "Kosongan"
+msgid "Object Contents"
+msgstr "Konten Objek"
 
 
 msgctxt "Operator"
@@ -29658,6 +32419,14 @@ msgid "Others"
 msgstr "Yang Lain"
 
 
+msgid "No active project."
+msgstr "Tidak ada proyek aktif."
+
+
+msgid "Animation Curves"
+msgstr "Kurva Animasi"
+
+
 msgid "Offsets"
 msgstr "Offset"
 
@@ -29675,6 +32444,21 @@ msgstr "Lompat ke Strip Sebelumnya"
 msgctxt "Operator"
 msgid "Jump to Next Strip"
 msgstr "Lompat ke Strip Selanjutnya"
+
+
+msgctxt "Operator"
+msgid "Sound..."
+msgstr "Suara..."
+
+
+msgctxt "Operator"
+msgid "Image/Sequence..."
+msgstr "Gambar/Rangkaian..."
+
+
+msgctxt "Operator"
+msgid "Text"
+msgstr "Teks"
 
 
 msgid "No Items Available"
@@ -29696,8 +32480,18 @@ msgid "Interactive Mirror"
 msgstr "Cermin interaktif"
 
 
+msgctxt "Operator"
+msgid "Copy to Selected Strips..."
+msgstr "Salin ke Strip yang Dipilih..."
+
+
+msgctxt "Operator"
+msgid "Rename..."
+msgstr "Ganti nama..."
+
+
 msgid "Raw"
-msgstr "Raw"
+msgstr "Mentah"
 
 
 msgid "Storage"
@@ -29735,23 +32529,8 @@ msgstr "Kedua Sisi"
 
 
 msgctxt "Operator"
-msgid "Clip..."
-msgstr "Klip..."
-
-
-msgctxt "Operator"
-msgid "Mask..."
-msgstr "Masker..."
-
-
-msgctxt "Operator"
 msgid "Color"
 msgstr "Warna"
-
-
-msgctxt "Operator"
-msgid "Text"
-msgstr "Teks"
 
 
 msgctxt "Operator"
@@ -29776,11 +32555,6 @@ msgstr "Regang ke Isi"
 
 msgid "Resolutions"
 msgstr "Resolusi"
-
-
-msgctxt "Operator"
-msgid "Clip"
-msgstr "Klip"
 
 
 msgctxt "Text"
@@ -29810,6 +32584,10 @@ msgstr "Berkas: {:s}"
 msgctxt "Operator"
 msgid "Duplicate Marker"
 msgstr "Hapus"
+
+
+msgid "Active Editor"
+msgstr "Pengedit Aktif"
 
 
 msgid "Gizmos:"
@@ -29870,6 +32648,16 @@ msgstr "Preferensi..."
 
 
 msgctxt "Operator"
+msgid "Settings..."
+msgstr "Pengaturan..."
+
+
+msgctxt "Operator"
+msgid "Save Screenshot..."
+msgstr "Simpan Tangkapan Layar..."
+
+
+msgctxt "Operator"
 msgid "Back to Previous"
 msgstr "Gambar Latar"
 
@@ -29882,6 +32670,11 @@ msgstr "Umum"
 msgctxt "Operator"
 msgid "Render Image"
 msgstr "Render Gambar"
+
+
+msgctxt "Operator"
+msgid "Save Screenshot (Editor)..."
+msgstr "Simpan Tangkapan Layar (Editor)..."
 
 
 msgctxt "Operator"
@@ -29947,6 +32740,14 @@ msgstr "Berkas Sementara"
 
 msgid "Program"
 msgstr "Program"
+
+
+msgid "Arguments"
+msgstr "Argumen-argumen"
+
+
+msgid " Preferences"
+msgstr " Preferensi"
 
 
 msgid "Use Light"
@@ -30030,11 +32831,6 @@ msgstr "Pilih Pola..."
 
 
 msgctxt "Operator"
-msgid "Constraint Target"
-msgstr "Seleksi"
-
-
-msgctxt "Operator"
 msgid "Roots"
 msgstr "Akar"
 
@@ -30052,6 +32848,10 @@ msgstr "Simpul yang tidak berkelompok"
 msgctxt "Operator"
 msgid "Sharp Edges"
 msgstr "Semua Tampilan"
+
+
+msgid "Scale Thickness"
+msgstr "Ketebalan Skala"
 
 
 msgctxt "Operator"
@@ -30179,6 +32979,11 @@ msgstr "Kurangi Kontras"
 
 
 msgctxt "Operator"
+msgid "Set Attribute..."
+msgstr "Tetapkan Atribut..."
+
+
+msgctxt "Operator"
 msgid "Extrude Vertices"
 msgstr "Memperpanjang Simpul"
 
@@ -30243,10 +33048,6 @@ msgid "Arrange"
 msgstr "Mengatur"
 
 
-msgid "Scale Thickness"
-msgstr "Ketebalan Skala"
-
-
 msgctxt "Operator"
 msgid "View Selected"
 msgstr "Seleksi"
@@ -30301,6 +33102,11 @@ msgstr "Seleksi"
 
 
 msgctxt "Operator"
+msgid "Armature"
+msgstr "Kerangka"
+
+
+msgctxt "Operator"
 msgid "Collection Instance..."
 msgstr "Contoh Koleksi..."
 
@@ -30313,6 +33119,16 @@ msgstr "Tidak ada Koleksi ke Contoh"
 msgctxt "Operator"
 msgid "Collection Instance"
 msgstr "Contoh Koleksi"
+
+
+msgctxt "Operator"
+msgid "Reference..."
+msgstr "Referensi..."
+
+
+msgctxt "Operator"
+msgid "Background..."
+msgstr "Gambar Latar..."
 
 
 msgctxt "Operator"
@@ -30371,11 +33187,6 @@ msgstr "Derajat °"
 msgctxt "Operator"
 msgid "Set Roll"
 msgstr "Adegan"
-
-
-msgctxt "Operator"
-msgid "Close"
-msgstr "Tutup"
 
 
 msgid "Reference Point"
@@ -30451,8 +33262,13 @@ msgstr "Cat Multi"
 
 
 msgctxt "Operator"
-msgid "Quick Edit"
-msgstr "Sunting Cepat"
+msgid "Quick Edit..."
+msgstr "Sunting Cepat.."
+
+
+msgctxt "Operator"
+msgid "Apply"
+msgstr "Setujui"
 
 
 msgid "Editing Type"
@@ -30461,6 +33277,10 @@ msgstr "Tipe Mengedit"
 
 msgid "%sAction"
 msgstr "%sAksi"
+
+
+msgid "annotations"
+msgstr "anotasi-anotasi"
 
 
 msgid "Documents"
@@ -30497,7 +33317,7 @@ msgstr "Permukaan"
 
 
 msgid "Untitled"
-msgstr "Untitled"
+msgstr "Tidak berjudul"
 
 
 msgid "True Normal"
@@ -30506,6 +33326,11 @@ msgstr "Normal Sesungguhnya"
 
 msgid "Basis"
 msgstr "Basis"
+
+
+msgctxt "Key"
+msgid "Key"
+msgstr "Kunci"
 
 
 msgid "materials"
@@ -30526,6 +33351,18 @@ msgstr "Tidak ada data valid untuk dibaca!"
 
 msgid "Undefined Type"
 msgstr "Tipe"
+
+
+msgid "Ounces"
+msgstr "Ons"
+
+
+msgid "Voxel Coordinate"
+msgstr "Koordinat Voxel"
+
+
+msgid "Is Tile"
+msgstr "Is Tile"
 
 
 msgid "worlds"
@@ -30584,12 +33421,20 @@ msgid "No active object"
 msgstr "Tidak ada objek aktif"
 
 
+msgid "Active object isn't animated"
+msgstr "Benda aktif tidak teranimasi"
+
+
 msgid "Delete selected markers?"
 msgstr "Hapus garis luar yang terseleksi?"
 
 
 msgid "Cannot re-link markers into the same scene"
 msgstr "Adegan"
+
+
+msgid "Active object has no action"
+msgstr "Benda aktif tidak mempunyai aksi"
 
 
 msgid "Out"
@@ -30602,6 +33447,10 @@ msgstr "Tekstur"
 
 msgid "No active Keying Set"
 msgstr "Tekstur"
+
+
+msgid "\"%s\" property cannot be animated"
+msgstr "\"%s\" property tidak dapat dianimasi"
 
 
 msgid "Cannot remove built in keying set"
@@ -30628,6 +33477,10 @@ msgid "Operation requires an active bone"
 msgstr "Tekstur"
 
 
+msgid "Active object is not a selected armature"
+msgstr "Benda aktif bukan kerangka terseleksi"
+
+
 msgid "Pose lib is only for armatures in pose mode"
 msgstr "Pose lib hanya untuk armatur di mode pose"
 
@@ -30640,12 +33493,12 @@ msgid "Relax Pose"
 msgstr "Pose Rileks"
 
 
-msgid "Cancel"
-msgstr "Batal"
-
-
 msgid "No keyframes to slide between"
 msgstr "Tidak ada keyframe untuk digeser antara"
+
+
+msgid "No selected asset."
+msgstr "Tidak ada asset yang dipilih."
 
 
 msgid "Could not make new segments"
@@ -30662,6 +33515,18 @@ msgstr "Hapus Titik"
 
 msgid "Cannot spin"
 msgstr "Warna Standar"
+
+
+msgid "Active object is not a selected curve"
+msgstr "Benda aktif bukan kurva terseleksi"
+
+
+msgid "%d curve(s) could not be separated"
+msgstr "%d kurva(-kurva) tidak dapat dipisahkan"
+
+
+msgid "%d curves could not make segments"
+msgstr "%d kurva tidak dapat dibagi menjadi segmen"
 
 
 msgctxt "Curve"
@@ -30681,6 +33546,10 @@ msgid "File too long %s"
 msgstr "Berkas telalu panjang %s"
 
 
+msgid "Active object is not a selected curves object"
+msgstr "Benda aktif bukan benda kurva terseleksi"
+
+
 msgid "No active frame to delete"
 msgstr "Tidak ada frame aktif untuk dihapus"
 
@@ -30689,8 +33558,20 @@ msgid "Nothing selected"
 msgstr "Tidak ada yang terseleksi"
 
 
+msgid "Active object is not a selected Grease Pencil"
+msgstr "Benda aktif bukan Pensil Grease terseleksi"
+
+
 msgid "Active layer is locked or hidden"
 msgstr "Layer aktif terkunci atau tersembunyi"
+
+
+msgid "Active Material is locked or hidden"
+msgstr "Bahan Aktif terkunci atau tersembunyi"
+
+
+msgid "Current: "
+msgstr "Setelah Ini: "
 
 
 msgid "%s: %s"
@@ -30753,6 +33634,16 @@ msgstr "Hapus"
 
 
 msgctxt "Operator"
+msgid "Edit Driver..."
+msgstr "Edit Driver..."
+
+
+msgctxt "Operator"
+msgid "Add Driver..."
+msgstr "Tambah Driver..."
+
+
+msgctxt "Operator"
 msgid "Add All to Keying Set"
 msgstr "Tekstur"
 
@@ -30773,6 +33664,10 @@ msgstr "OS"
 
 msgid "Esc"
 msgstr "Esc"
+
+
+msgid "Active button not found"
+msgstr "Tombol aktif tidak ditemukan"
 
 
 msgid "%d items"
@@ -30803,12 +33698,17 @@ msgid "Lightness:"
 msgstr "Keringanan:"
 
 
-msgid "Value:"
-msgstr "Nilai:"
-
-
 msgid "Alpha:"
 msgstr "Alpha:"
+
+
+msgid "Color Space: "
+msgstr "Ruang Warna: "
+
+
+msgctxt "Color"
+msgid "Lightness"
+msgstr "Kebercahayaan"
 
 
 msgid "OK"
@@ -30819,12 +33719,16 @@ msgid "Value: {}"
 msgstr "Nilai: {}"
 
 
-msgid "Movie"
-msgstr "Film"
+msgid "Frames: {}"
+msgstr "Bingkai: {}"
 
 
 msgid "File not found"
 msgstr "Berkas tidak ditemukan"
+
+
+msgid "Look"
+msgstr "Lihat"
 
 
 msgid "Zoom in"
@@ -30837,6 +33741,11 @@ msgstr "Perkecil"
 
 msgid "Delete points"
 msgstr "Hapus Titik"
+
+
+msgctxt "Operator"
+msgid "Active Grease Pencil Group"
+msgstr "Kelompok Pensil Grease Aktif"
 
 
 msgid "Browse Scene to be linked"
@@ -31004,16 +33913,16 @@ msgid "New"
 msgstr "Baru"
 
 
-msgid "File Not Found"
-msgstr "Berkas Tidak Ditemukan"
-
-
 msgid "Anim Player"
 msgstr "Putar Animasi"
 
 
 msgid "Stop this job"
 msgstr "Hentikan Perintah"
+
+
+msgid "Active object has negative scale"
+msgstr "Benda aktif mempunyai skala negatif"
 
 
 msgid "Samples Transform"
@@ -31049,12 +33958,20 @@ msgid "Unable to find valid 3D View area"
 msgstr "Tidak dapat mencari area 3D View yang valid"
 
 
+msgid "Active object is not a Grease Pencil object"
+msgstr "Benda aktif bukan merupakan benda Pensil Grease"
+
+
 msgid "Unable to export PDF"
 msgstr "Tidak dapat mengekspor PDF"
 
 
 msgid "Path Mode"
 msgstr "Mode Jalur"
+
+
+msgid "Name Collision"
+msgstr "Nama Tabrakan"
 
 
 msgid "Rigging"
@@ -31130,12 +34047,12 @@ msgid "No intersections found"
 msgstr "Persimpangan tidak ditemukan"
 
 
-msgid "Close"
-msgstr "Tutup"
-
-
 msgid "Selected faces required"
 msgstr "Wajah yang terseleksi diperlukan"
+
+
+msgid "No edges selected"
+msgstr "Tidak ada tepi yang terseleksi"
 
 
 msgid "No face selected"
@@ -31154,10 +34071,6 @@ msgid "Invalid selection order"
 msgstr "Urutan seleksi yang tidak valid"
 
 
-msgid "No edges selected"
-msgstr "Tidak ada tepi yang terseleksi"
-
-
 msgid "No faces filled"
 msgstr "Tidak ada wajah yang terisi"
 
@@ -31174,28 +34087,56 @@ msgid "Unable to rotate %d edge(s)"
 msgstr "Tidak dapat rotasi tepi %d"
 
 
+msgid "%d already symmetrical, %d pairs mirrored, %d failed"
+msgstr "%d sudah simetris, pasangan %d dicerminkan , %d gagal"
+
+
+msgid "%d already symmetrical, %d pairs mirrored"
+msgstr "%d sudah simetris, pasangan %d dicerminkan"
+
+
+msgid "Parse error in %s"
+msgstr "Error parse di %s"
+
+
 msgid "Cannot add vertices in edit mode"
-msgstr "Penyunting Teks"
+msgstr "Tidak dapat menambahkan titik-titik sudut di mode edit"
 
 
 msgid "Cannot add edges in edit mode"
-msgstr "Penyunting Teks"
+msgstr "Tidak dapat menambahkan tepi-tepi di mode edit"
 
 
 msgid "Cannot add loops in edit mode"
-msgstr "Penyunting Teks"
+msgstr "Tidak dapat menambahkan putar-putaran di mode edit"
+
+
+msgid "Cannot add faces in edit mode"
+msgstr "Tidak dapat menambahkan wajah-wajah di mode edit"
 
 
 msgid "Cannot remove vertices in edit mode"
-msgstr "Penyunting Teks"
+msgstr "Tidak dapat menghapus titik-titik sudut di mode edit"
 
 
 msgid "Cannot remove more vertices than the mesh contains"
-msgstr "Penyunting Teks"
+msgstr "Tidak dapat menghapus lebih banyak titik-titik sudut daripada yang ada di dalam jaring 3D"
 
 
 msgid "Cannot remove edges in edit mode"
-msgstr "Penyunting Teks"
+msgstr "Tidak dapat menghapus tepi-tepi di mode edit"
+
+
+msgid "Cannot remove more edges than the mesh contains"
+msgstr "Tidak dapat menghapus lebih banyak tepi-tepi daripada yang ada di dalam jaring 3D"
+
+
+msgid "Cannot remove loops in edit mode"
+msgstr "Tidak dapat menghapus putar-putaran di mode edit"
+
+
+msgid "Cannot remove more loops than the mesh contains"
+msgstr "Tidak dapat menghapus lebih banyak putar-putaran daripada yang ada di dalam jaring 3D"
 
 
 msgid "Cannot join while in edit mode"
@@ -31203,11 +34144,19 @@ msgstr "Penyunting Teks"
 
 
 msgid "Active object is not a selected mesh"
-msgstr "Modus Sunting"
+msgstr "Benda aktif bukan jaring 3D terseleksi"
+
+
+msgid "No mesh data to join"
+msgstr "Tidak ada data jaring 3D untuk digabung"
 
 
 msgid "Joining results in %d vertices, limit is %ld"
 msgstr "Hasil penggabungan di simpul %d, batasnya adalah %ld"
+
+
+msgid "No source mesh objects selected"
+msgstr "Tidak ada benda jaring 3D sumber yang terseleksi"
 
 
 msgid "Delete selected metaball elements?"
@@ -31218,9 +34167,19 @@ msgid "Delete selected objects?"
 msgstr "Hapus objek yang terseleksi?"
 
 
+msgctxt "Light"
+msgid "Volume"
+msgstr "Volume"
+
+
 msgctxt "Object"
 msgid "Force"
 msgstr "Gaya"
+
+
+msgctxt "GPencil"
+msgid "Suzanne"
+msgstr "Suzanne"
 
 
 msgid "Cannot create editmode armature"
@@ -31229,6 +34188,10 @@ msgstr "Tambah Gambar"
 
 msgid "Object not found"
 msgstr "Benda tidak ketemu"
+
+
+msgid "Calculating simulation..."
+msgstr "Menghitung simulasi..."
 
 
 msgid "Bone already has an IK constraint"
@@ -31249,6 +34212,10 @@ msgstr "Penyunting Teks"
 
 msgid "Constructive modifier cannot be applied to multi-res data in sculpt mode"
 msgstr "Penyunting Teks"
+
+
+msgid "Active object has no modifiers"
+msgstr "Benda aktif tidak mempunyai pengubah"
 
 
 msgid "Set Parent To"
@@ -31273,6 +34240,10 @@ msgstr "Data Objek"
 
 msgid "Change Size"
 msgstr "Ubah Ukuran"
+
+
+msgid "Active object must be a light"
+msgstr "Benda aktif harus berupa cahaya"
 
 
 msgid "Cannot apply to a multi user armature"
@@ -31383,6 +34354,10 @@ msgid "Stone (Crushed)"
 msgstr "Batu (Hancur)"
 
 
+msgid "Active object is not a selected point cloud object"
+msgstr "Benda aktif bukan benda awan titik terseleksi"
+
+
 msgid "3D Local View "
 msgstr "Tampilan Lokal 3D "
 
@@ -31399,8 +34374,20 @@ msgid "Time:"
 msgstr "Waktu:"
 
 
+msgid "Rendering..."
+msgstr "Perenderan..."
+
+
 msgid "Scene has no camera"
 msgstr "Hapus"
+
+
+msgid "Loading previews..."
+msgstr "Memuat pratinjau..."
+
+
+msgid "Clear Texture Cache?"
+msgstr "Hapus Cache Tekstur?"
 
 
 msgid "Blender Render"
@@ -31451,6 +34438,10 @@ msgid "Missing surface mesh"
 msgstr "Jala permukaan tidak ada"
 
 
+msgid "Active group is locked, aborting"
+msgstr "Kelompok aktif terkunci, membatalkan"
+
+
 msgid "GPencil Interpolation: "
 msgstr "GPensil Interpolasi: "
 
@@ -31472,11 +34463,11 @@ msgstr "Hapus"
 
 
 msgid "Active F-Curve"
-msgstr "Tekstur"
+msgstr "Kurva-F Aktif"
 
 
 msgid "Active Keyframe"
-msgstr "Tekstur"
+msgstr "Bingkai Kunci Aktif"
 
 
 msgid "Delete selected keyframes?"
@@ -31485,14 +34476,6 @@ msgstr "Hapus bingkai kunci yang terseleksi?"
 
 msgid "No selected F-Curves to paste into"
 msgstr "Hapus"
-
-
-msgid "Property is not editable"
-msgstr "Properti tidak dapat diubah"
-
-
-msgid "Property is not editable: %s"
-msgstr "Properti tidak dapat diubah: %s"
 
 
 msgid "Position:"
@@ -31505,6 +34488,26 @@ msgstr "Lebar:"
 
 msgid "Height:"
 msgstr "Tinggi:"
+
+
+msgid ", RGBA float"
+msgstr ", float RGBA"
+
+
+msgid ", RGB float"
+msgstr ", float RGB"
+
+
+msgid ", RGBA byte"
+msgstr ", byte RGBA"
+
+
+msgid ", RGB byte"
+msgstr ", byte RGB"
+
+
+msgid ", failed to load"
+msgstr ", gagal dimuat"
 
 
 msgid "No files selected to be opened"
@@ -31523,12 +34526,24 @@ msgid "No active track to join to"
 msgstr "Tidak ada jejak aktif untuk bergabung dengan"
 
 
+msgid "Tracking markers..."
+msgstr "Menelusuri penanda..."
+
+
+msgid "Create new directory?"
+msgstr "Buat direktori baru?"
+
+
 msgid "Delete selected files?"
 msgstr "Hapus file yang terseleksi?"
 
 
 msgid "Could not create new folder name"
 msgstr "Tambah Gambar"
+
+
+msgid "%s%s, %s"
+msgstr "%s%s, %s"
 
 
 msgid "File name, overwrite existing"
@@ -31539,12 +34554,12 @@ msgid "File name"
 msgstr "Nama dokumen"
 
 
-msgid "Movies"
-msgstr "Film-film"
-
-
 msgid "Cursor X"
 msgstr "Kursor X"
+
+
+msgid "Value:"
+msgstr "Nilai:"
 
 
 msgid "Driver:"
@@ -31552,7 +34567,7 @@ msgstr "Driver:"
 
 
 msgid "Active F-Curve is not editable"
-msgstr "Tekstur"
+msgstr "Kurva-F Aktif tidak dapat diedit"
 
 
 msgid "No F-Modifiers to paste"
@@ -31569,6 +34584,14 @@ msgstr "Hapus"
 
 msgid "Select Pass"
 msgstr "Seleksi"
+
+
+msgid "%d × %d, "
+msgstr "%d × %d, "
+
+
+msgid " RGB byte"
+msgstr " byte RGB"
 
 
 msgid "Can only save sequence on image sequences"
@@ -31599,8 +34622,8 @@ msgid "Matte Objects:"
 msgstr "Objek Matte:"
 
 
-msgid "Subtype"
-msgstr "Subtipe"
+msgid "Compositing..."
+msgstr "Pengomposisian..."
 
 
 msgid " Named Attribute"
@@ -31611,8 +34634,20 @@ msgid " Named Attributes"
 msgstr " Atribut Bernama"
 
 
-msgid "Compositing..."
-msgstr "Pengomposisian..."
+msgid " (Self Object)"
+msgstr " (Objek Sama)"
+
+
+msgid " (Scene Frame)"
+msgstr " (Frame Adegan)"
+
+
+msgid "3D Float Vector"
+msgstr "Vektor Float 3D"
+
+
+msgid "3D Float Vector Field"
+msgstr "Lapangan Vektor Float 3D"
 
 
 msgid "gizmos"
@@ -31621,6 +34656,30 @@ msgstr "gizmo-gizmo"
 
 msgid "no gizmos"
 msgstr "tidak ada gizmo-gizmo"
+
+
+msgid "Inputs:"
+msgstr "Masukan:"
+
+
+msgid "Outputs:"
+msgstr "Hasil:"
+
+
+msgid "Transformation:"
+msgstr "Transformasi:"
+
+
+msgid "Sampling:"
+msgstr "Gerakan:"
+
+
+msgid "Bundle Types:"
+msgstr "Jenis Paket:"
+
+
+msgid "Bundle Type:"
+msgstr "Jenis Paket:"
 
 
 msgid "Operation requires an active keying set"
@@ -31633,6 +34692,10 @@ msgstr "Penyunting Logika"
 
 msgid "Mask not found"
 msgstr "Gambar Latar"
+
+
+msgid "No active strip in context"
+msgstr "Tidak ada jendela aktif dalam konteks"
 
 
 msgid "Columns:"
@@ -31731,6 +34794,10 @@ msgid "Mean Weight:"
 msgstr "Rata-rata Berat:"
 
 
+msgid "U Scale"
+msgstr "Skala U"
+
+
 msgid "Edge weight used by Bevel modifier"
 msgstr "Tepi berat yang digunakan oleh pengubah Bevel"
 
@@ -31741,6 +34808,10 @@ msgstr "Material"
 
 msgid "User Perspective"
 msgstr "Perspektif Pengguna"
+
+
+msgid " (Local)"
+msgstr " (Lokal)"
 
 
 msgid " (Viewer)"
@@ -31755,12 +34826,32 @@ msgid "Gizmos hidden in this view"
 msgstr "Gizmo-gizmo tidak terlihat di tampilan ini"
 
 
-msgid "Cannot fly an object with constraints"
-msgstr "Data Objek"
-
-
 msgid "Depth too large"
 msgstr "Warna Standar"
+
+
+msgid "along X"
+msgstr "sepanjang X"
+
+
+msgid "along %s X"
+msgstr "sepanjang %s X"
+
+
+msgid "along Y"
+msgstr "sepanjang Y"
+
+
+msgid "along %s Y"
+msgstr "sepanjang %s Y"
+
+
+msgid "along Z"
+msgstr "sepanjang Z"
+
+
+msgid "along %s Z"
+msgstr "sepanjang %s Z"
 
 
 msgid "along local Z"
@@ -31797,6 +34888,10 @@ msgstr " mengunci %s sumbu Z"
 
 msgid " along %s Z axis"
 msgstr " sepanjang %s sumbu Z"
+
+
+msgid "(Constant)"
+msgstr "(Konstant)"
 
 
 msgid "(Random)"
@@ -31864,6 +34959,10 @@ msgid "Could not open file for writing"
 msgstr "Tidak dapat membuka dokumen untuk menulis"
 
 
+msgid "Importing USD..."
+msgstr "Mengimpor USD..."
+
+
 msgid "Array length mismatch (expected %d, got %d)"
 msgstr "Ketidakcocokan panjang larik (ekspektasi %d, dapat %d)"
 
@@ -31882,6 +34981,18 @@ msgstr "Tekstur"
 
 msgid "Invalid context for keying set"
 msgstr "Tekstur"
+
+
+msgid "Armature '%s' not in edit mode, cannot add an editbone"
+msgstr "Kerangka '%s' tidak di mode edit, tidak dapat menambah sebuah tulangedit"
+
+
+msgid "Armature '%s' not in edit mode, cannot remove an editbone"
+msgstr "Kerangka '%s' tidak di mode edit, tidak dapat mengurangi sebuah tulangedit"
+
+
+msgid "Armature '%s' does not contain bone '%s'"
+msgstr "Kerangka '%s' tidak mengandung tulang '%s'"
 
 
 msgid "Background image cannot be removed"
@@ -31918,11 +35029,6 @@ msgstr "Gambar '%s' tidak punya data gambar apa saja"
 
 msgid "Failed to load image texture '%s'"
 msgstr "Gagal memuat tekstur gambar '%s'"
-
-
-msgctxt "Key"
-msgid "Key"
-msgstr "Kunci"
 
 
 msgid "Failed to add the color modifier"
@@ -32011,6 +35117,86 @@ msgid "Move"
 msgstr "Gerak"
 
 
+msgctxt "UI_Events_KeyMaps"
+msgid "Isometric 1"
+msgstr "Isometrik 1"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Isometric 2"
+msgstr "Isometrik 2"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Pan/Zoom"
+msgstr "Geser/Zoom"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Dominant"
+msgstr "Dominan"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 1"
+msgstr "Tombol 1"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 2"
+msgstr "Tombol 2"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 3"
+msgstr "Tombol 3"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 4"
+msgstr "Tombol 4"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 5"
+msgstr "Tombol 5"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 6"
+msgstr "Tombol 6"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 7"
+msgstr "Tombol 7"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 8"
+msgstr "Tombol 8"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 9"
+msgstr "Tombol 9"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 10"
+msgstr "Tombol 10"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 11"
+msgstr "Tombol 11"
+
+
+msgctxt "UI_Events_KeyMaps"
+msgid "Button 12"
+msgstr "Tombol 12"
+
+
 msgid "No active window in context!"
 msgstr "Tidak ada jendela aktif dalam konteks!"
 
@@ -32085,6 +35271,10 @@ msgstr "Paksa Culling Wajah Belakang"
 
 msgid "Filter Source"
 msgstr "Filter Sumber"
+
+
+msgid "'Integrate' requires faces"
+msgstr "'Integrasi' memperlukan wajah"
 
 
 msgid "Cage vertices changed from %d to %d"
@@ -32176,6 +35366,24 @@ msgid "Bokeh"
 msgstr "Bokeh"
 
 
+msgid "YUV Key Channel"
+msgstr "Saluran Kunci YUV"
+
+
+msgid "YCbCr Key Channel"
+msgstr "Saluran Kunci YCbCr"
+
+
+msgctxt "Color"
+msgid "RGB Key Channel"
+msgstr "Saluran Kunci RGB"
+
+
+msgctxt "Color"
+msgid "HSV Key Channel"
+msgstr "Saluran Kunci HSV"
+
+
 msgid "Correction for shadows"
 msgstr "Koreksi untuk bayangan"
 
@@ -32196,12 +35404,21 @@ msgid "Midtones End"
 msgstr "Berakhir Nada Tengah"
 
 
+msgctxt "Color"
+msgid "Spill Channel"
+msgstr "Saluran Despill"
+
+
 msgid "Node Unsupported"
 msgstr "Simpul Tidak Terdukung"
 
 
 msgid "Bokeh Type:"
 msgstr "Tipe Bokeh:"
+
+
+msgid "Anti-Alias"
+msgstr "Anti-Alias"
 
 
 msgid "Result"
@@ -32222,6 +35439,10 @@ msgstr "Fac"
 
 msgid "Feather Size"
 msgstr "Ukuran Bulu"
+
+
+msgid "Accurate but slower variation"
+msgstr "Akurat tapi varian lebih lambat"
 
 
 msgid "Size Source"
@@ -32248,8 +35469,21 @@ msgid "Val"
 msgstr "Val"
 
 
+msgid "Absolute Frame"
+msgstr "Bingkai Absolut"
+
+
 msgid "Instance Count"
 msgstr "Hitungan Contoh"
+
+
+msgctxt "NodeTree"
+msgid "Median"
+msgstr "Median"
+
+
+msgid "{} ({} on disk)"
+msgstr "{} ({} di disk)"
 
 
 msgid "How many times to blur the values for all elements"
@@ -32337,6 +35571,10 @@ msgid "The highest value in each group"
 msgstr "Nilai tertinggi di setiap kelompok"
 
 
+msgid "Inverted"
+msgstr "Terbalik"
+
+
 msgid "Input Fields"
 msgstr "Fields Masukan"
 
@@ -32353,6 +35591,10 @@ msgid "Missing Geometry"
 msgstr "Geometri yang Hilang"
 
 
+msgid "Filter Data Type"
+msgstr "Filter Tipe Data"
+
+
 msgid "If true, the gizmo is displayed in screen space. Otherwise it's in object space"
 msgstr "Jika benar, gizmo ditampilkan di ruang layar. Jika tidak, ini berada dalam ruang benda"
 
@@ -32361,8 +35603,17 @@ msgid "Local rotation of the gizmo. Only used if the local transforms are used i
 msgstr "Rotasi lokal gizmo. Hanya digunakan jika transformasi lokal digunakan di tampilan 3D"
 
 
+msgid "Animation playback speed in frames per second. If a single image, then 0"
+msgstr "Kecepatan pemutaran animasi dalam bingkai tiap detik. Jika satu gambar, maka 0"
+
+
 msgid "Edge Vertices Field"
 msgstr "Lapangan Simpul Tepi"
+
+
+msgctxt "Amount"
+msgid "Area"
+msgstr "Area"
 
 
 msgid "Pick Instance"
@@ -32457,10 +35708,6 @@ msgid "Scale Mode"
 msgstr "Mode Skala"
 
 
-msgid "Inverted"
-msgstr "Terbalik"
-
-
 msgid "Skip"
 msgstr "Lewati"
 
@@ -32471,6 +35718,15 @@ msgstr "Semua kelompok geometri sebagai contoh-contoh terpisah"
 
 msgid "Curve Instances"
 msgstr "Contoh-contoh Kurva"
+
+
+msgctxt "Countable"
+msgid "Grid"
+msgstr "Grid"
+
+
+msgid "\"{}\" from {}"
+msgstr "\"{}\" dari {}"
 
 
 msgid "Reference Set"
@@ -32501,6 +35757,14 @@ msgid "Subsurface Radius"
 msgstr "Radius Subpermukaan"
 
 
+msgid "Emission Color"
+msgstr "Warna Emisi"
+
+
+msgid "Subsurface"
+msgstr "Bawah Permukaan"
+
+
 msgid "Subsurface Scale"
 msgstr "Skala Subpermukaan"
 
@@ -32511,10 +35775,6 @@ msgstr "IOR Subpermukaan"
 
 msgid "Subsurface Anisotropy"
 msgstr "Anisotropi Subpermukaan"
-
-
-msgid "Emission Color"
-msgstr "Warna Emisi"
 
 
 msgctxt "NodeTree"
@@ -32530,10 +35790,6 @@ msgstr "Halus Mantel"
 msgctxt "NodeTree"
 msgid "Sheen Tint"
 msgstr "Halus Kemilau"
-
-
-msgid "Subsurface"
-msgstr "Bawah Permukaan"
 
 
 msgid "View Vector"
@@ -32684,27 +35940,8 @@ msgid "No border area selected"
 msgstr "Modus Sunting"
 
 
-msgctxt "Sequence"
-msgid "Color Balance"
-msgstr "Keseimbangan Warna"
-
-
-msgctxt "Sequence"
-msgid "Curves"
-msgstr "Kurva"
-
-
-msgctxt "Sequence"
-msgid "White Balance"
-msgstr "Keseimbangan Putih"
-
-
 msgid "Strips must have the same number of inputs"
 msgstr "Partikel"
-
-
-msgid "Blur X"
-msgstr "X Buram"
 
 
 msgid "Object Pivot"
@@ -32731,16 +35968,12 @@ msgid "Don't Save"
 msgstr "Jangan Disimpan"
 
 
-msgid "Enable scripts"
-msgstr "Mengaktifkan skrip"
+msgid "File Not Found"
+msgstr "Berkas Tidak Ditemukan"
 
 
 msgid "unable to open the file"
 msgstr "tidak dapat membuka dokumen"
-
-
-msgid "Permanently allow execution of scripts"
-msgstr "Memperbolehkan eksekusi skrip secara permanen"
 
 
 msgid "Save changes before closing?"
@@ -32851,6 +36084,10 @@ msgid "Operator '%s' does not have register enabled, incorrect invoke function"
 msgstr "Operator '%s' tidak punya register yang aktif, fungsi pemanggilan yang salah"
 
 
+msgid "%d × %s: %.4f ms, average: %.8f ms"
+msgstr "%d × %s: %.4f ms, rata-rata: %.8f ms"
+
+
 msgctxt "WindowManager"
 msgid "Limited Platform Support"
 msgstr "Dukungan Platform Terbatas"
@@ -32867,6 +36104,11 @@ msgstr "Platform Tidak Didukung"
 
 
 msgctxt "WindowManager"
+msgid "Your graphics card is not supported"
+msgstr "Kartu grafis atau driver komputer anda tidak didukung"
+
+
+msgctxt "WindowManager"
 msgid "Your graphics card or macOS version is not supported"
 msgstr "Kartu grafis anda atau versi macOS tidak didukung"
 
@@ -32880,8 +36122,16 @@ msgid "(Unsaved)"
 msgstr "(Belum Tersimpan)"
 
 
+msgid " (Recovered)"
+msgstr " (Dipulihkan)"
+
+
 msgid "Failed to create window"
 msgstr "Gagal membuat jendela"
+
+
+msgid "14:9 in 16:9"
+msgstr "14:9 di 16:9"
 
 
 msgid "Blurry Footage"
@@ -32894,6 +36144,11 @@ msgstr "Animasi 2D"
 
 
 msgctxt "WorkSpace"
+msgid "Animation"
+msgstr "Animasi"
+
+
+msgctxt "WorkSpace"
 msgid "Compositing"
 msgstr "Penyatuan"
 
@@ -32903,20 +36158,67 @@ msgid "Sculpting"
 msgstr "Pemahatan"
 
 
+msgid "All Add-ons"
+msgstr "Semua Tambahan"
+
+
+msgid "All Add-ons Installed by User"
+msgstr "Semua Tambahan yang Dipasang oleh Pengguna"
+
+
 msgid "Import-Export"
 msgstr "Impor-Ekspor"
+
+
+msgctxt "Preferences"
+msgid "3D View"
+msgstr "Tampilan 3D"
+
+
+msgctxt "Preferences"
+msgid "All"
+msgstr "Semua"
+
+
+msgctxt "Preferences"
+msgid "Animation"
+msgstr "Animasi"
+
+
+msgctxt "Preferences"
+msgid "Sequencer"
+msgstr "Sequencer"
+
+
+msgctxt "Preferences"
+msgid "Accessibility"
+msgstr "Aksesibilitas"
+
+
+msgctxt "Color Management"
+msgid "Raw"
+msgstr "Mentah"
+
+
+msgctxt "Color Management"
+msgid "Film"
+msgstr "Film"
+
+
+msgid "Surface UV"
+msgstr "UV Permukaan"
 
 
 msgid "Snap to Surface"
 msgstr "Jepit ke Permukaan"
 
 
+msgid "Surface Geometry"
+msgstr "Geometri Permukaan"
+
+
 msgid "Surface Normal"
 msgstr "Normal Subpermukaan"
-
-
-msgid "Surface Rest Position"
-msgstr "Posisi Istirahat Permukaan"
 
 
 msgid "Surface UV Coordinate"
@@ -32925,14 +36227,6 @@ msgstr "Koordinasi UV Permukaan"
 
 msgid "Scale of the hair tie instance"
 msgstr "Skala contoh ikat rambut"
-
-
-msgid "Surface UV"
-msgstr "UV Permukaan"
-
-
-msgid "Surface Geometry"
-msgstr "Geometri Permukaan"
 
 
 msgid "Follow Surface Normal"

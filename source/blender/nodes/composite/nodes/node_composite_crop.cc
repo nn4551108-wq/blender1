@@ -2,10 +2,6 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/** \file
- * \ingroup cmpnodes
- */
-
 #include "BLI_bounds.hh"
 #include "BLI_bounds_types.hh"
 #include "BLI_math_vector_types.hh"
@@ -21,41 +17,45 @@
 
 #include "node_composite_util.hh"
 
-/* **************** Crop  ******************** */
-
 namespace blender::nodes::node_composite_crop_cc {
 
-static void cmp_node_crop_declare(NodeDeclarationBuilder &b)
+static void node_declare(NodeDeclarationBuilder &b)
 {
   b.use_custom_socket_order();
   b.allow_any_socket_order();
-  b.add_input<decl::Color>("Image")
+  b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .hide_value()
       .structure_type(StructureType::Dynamic);
-  b.add_output<decl::Color>("Image").structure_type(StructureType::Dynamic).align_with_previous();
+  b.add_output<decl::Color>("Image"_ustr)
+      .structure_type(StructureType::Dynamic)
+      .align_with_previous();
 
-  b.add_input<decl::Int>("X")
+  b.add_input<decl::Int>("X"_ustr)
       .default_value(0)
+      .subtype(PROP_PIXEL)
       .min(0)
 
       .description("The X position of the lower left corner of the crop region");
-  b.add_input<decl::Int>("Y")
+  b.add_input<decl::Int>("Y"_ustr)
       .default_value(0)
+      .subtype(PROP_PIXEL)
       .min(0)
 
       .description("The Y position of the lower left corner of the crop region");
-  b.add_input<decl::Int>("Width")
+  b.add_input<decl::Int>("Width"_ustr)
       .default_value(1920)
+      .subtype(PROP_PIXEL)
       .min(1)
 
       .description("The width of the crop region");
-  b.add_input<decl::Int>("Height")
+  b.add_input<decl::Int>("Height"_ustr)
       .default_value(1080)
+      .subtype(PROP_PIXEL)
       .min(1)
 
       .description("The height of the crop region");
-  b.add_input<decl::Bool>("Alpha Crop")
+  b.add_input<decl::Bool>("Alpha Crop"_ustr)
       .default_value(false)
 
       .description(
@@ -71,6 +71,11 @@ class CropOperation : public NodeOperation {
 
   void execute() override
   {
+    if (!this->compute_cropping_bounds().has_value()) {
+      this->allocate_default_remaining_outputs();
+      return;
+    }
+
     if (this->is_identity()) {
       const Result &input = this->get_input("Image");
       Result &output = this->get_result("Image");
@@ -103,7 +108,7 @@ class CropOperation : public NodeOperation {
     gpu::Shader *shader = this->context().get_shader("compositor_alpha_crop");
     GPU_shader_bind(shader);
 
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = this->compute_cropping_bounds().value();
     GPU_shader_uniform_2iv(shader, "lower_bound", bounds.min);
     GPU_shader_uniform_2iv(shader, "upper_bound", bounds.max);
 
@@ -125,7 +130,7 @@ class CropOperation : public NodeOperation {
 
   void execute_alpha_crop_cpu()
   {
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = this->compute_cropping_bounds().value();
 
     const Result &input = this->get_input("Image");
 
@@ -156,9 +161,9 @@ class CropOperation : public NodeOperation {
 
   void execute_image_crop_gpu()
   {
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = this->compute_cropping_bounds().value();
 
-    gpu::Shader *shader = this->context().get_shader("compositor_image_crop");
+    gpu::Shader *shader = this->context().get_shader("compositor_image_crop_float4");
     GPU_shader_bind(shader);
 
     GPU_shader_uniform_2iv(shader, "lower_bound", bounds.min);
@@ -167,9 +172,13 @@ class CropOperation : public NodeOperation {
     input_image.bind_as_texture(shader, "input_tx");
 
     const int2 size = bounds.size();
+    Domain domain = input_image.domain();
+    domain.data_size = size;
+    domain.display_size = size;
+    domain.data_offset = int2(0);
 
     Result &output_image = this->get_result("Image");
-    output_image.allocate_texture(Domain(size, this->compute_domain().transformation));
+    output_image.allocate_texture(domain);
     output_image.bind_as_image(shader, "output_img");
 
     compute_dispatch_threads_at_least(shader, size);
@@ -181,13 +190,18 @@ class CropOperation : public NodeOperation {
 
   void execute_image_crop_cpu()
   {
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = this->compute_cropping_bounds().value();
 
     const Result &input = this->get_input("Image");
 
     const int2 size = bounds.size();
+    Domain domain = input.domain();
+    domain.data_size = size;
+    domain.display_size = size;
+    domain.data_offset = int2(0);
+
     Result &output = this->get_result("Image");
-    output.allocate_texture(Domain(size, this->compute_domain().transformation));
+    output.allocate_texture(domain);
 
     parallel_for(size, [&](const int2 texel) {
       output.store_pixel(texel, input.load_pixel<Color>(texel + bounds.min));
@@ -203,7 +217,7 @@ class CropOperation : public NodeOperation {
       return true;
     }
 
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = *this->compute_cropping_bounds();
     const int2 input_size = input.domain().data_size;
     /* The cropping bounds cover the whole image, so no cropping happens. */
     if (bounds.min == int2(0) && bounds.max == input_size) {
@@ -213,54 +227,53 @@ class CropOperation : public NodeOperation {
     return false;
   }
 
-  Bounds<int2> compute_cropping_bounds()
+  std::optional<Bounds<int2>> compute_cropping_bounds()
   {
-    const int2 input_size = this->get_input("Image").domain().data_size;
+    const Result &input = this->get_input("Image");
+    const int2 input_size = input.domain().data_size;
+    const float2 pixel_size = input.domain().pixel_size;
 
-    const int x = math::clamp(
-        this->get_input("X").get_single_value_default(0), 0, input_size.x - 1);
-    const int y = math::clamp(
-        this->get_input("Y").get_single_value_default(0), 0, input_size.y - 1);
-    const int width = math::max(1, this->get_input("Width").get_single_value_default(100));
-    const int height = math::max(1, this->get_input("Height").get_single_value_default(100));
+    const int x = this->get_input("X").get_single_value_default<int>();
+    const int y = this->get_input("Y").get_single_value_default<int>();
+    const int width = math::max(1, this->get_input("Width").get_single_value_default<int>());
+    const int height = math::max(1, this->get_input("Height").get_single_value_default<int>());
 
     const Bounds<int2> input_bounds = Bounds<int2>(int2(0), input_size);
 
-    const Bounds<int2> crop_bounds = Bounds<int2>(int2(x, y), int2(x + width, y + height));
-    return *bounds::intersect(crop_bounds, input_bounds);
+    const Bounds<int2> crop_bounds = Bounds<int2>(
+        int2(float2(x, y) * pixel_size), int2(float2(x + width, y + height) * pixel_size));
+    return bounds::intersect(crop_bounds, input_bounds);
   }
 
   /* If true, the region outside of the cropping bounds will be set to a zero alpha value instead
    * of actually cropping the size of the image. */
   bool is_alpha_crop()
   {
-    return this->get_input("Alpha Crop").get_single_value_default(false);
+    return this->get_input("Alpha Crop").get_single_value_default<bool>();
   }
 };
 
-static NodeOperation *get_compositor_operation(Context &context, DNode node)
+static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
 {
   return new CropOperation(context, node);
 }
 
-}  // namespace blender::nodes::node_composite_crop_cc
-
-static void register_node_type_cmp_crop()
+static void node_register()
 {
-  namespace file_ns = blender::nodes::node_composite_crop_cc;
+  static bke::bNodeType ntype;
 
-  static blender::bke::bNodeType ntype;
-
-  cmp_node_type_base(&ntype, "CompositorNodeCrop", CMP_NODE_CROP);
+  cmp_node_type_base(&ntype, "CompositorNodeCrop"_ustr, CMP_NODE_CROP);
   ntype.ui_name = "Crop";
   ntype.ui_description =
       "Crops image to a smaller region, either making the cropped area transparent or resizing "
       "the image";
   ntype.enum_name_legacy = "CROP";
   ntype.nclass = NODE_CLASS_DISTORT;
-  ntype.declare = file_ns::cmp_node_crop_declare;
-  ntype.get_compositor_operation = file_ns::get_compositor_operation;
+  ntype.declare = node_declare;
+  ntype.get_compositor_operation = get_compositor_operation;
 
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 }
-NOD_REGISTER_NODE(register_node_type_cmp_crop)
+NOD_REGISTER_NODE(node_register)
+
+}  // namespace blender::nodes::node_composite_crop_cc

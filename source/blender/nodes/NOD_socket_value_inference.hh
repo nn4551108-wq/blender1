@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #pragma once
 
 #include "BLI_generic_pointer.hh"
@@ -12,9 +16,11 @@
 #include "DNA_material_types.h"
 #include "NOD_node_in_compute_context.hh"
 
+namespace blender {
+
 struct bNodeTree;
 
-namespace blender::nodes {
+namespace nodes {
 
 /**
  * During socket usage inferencing, some socket values are computed. This class represents such a
@@ -92,6 +98,24 @@ class SocketValueInferencer {
   InferenceValue get_socket_value(const SocketInContext &socket);
 };
 
+enum class ValueInferenceContext {
+  GeometryNodesModifier,
+  GeometryNodesOperator,
+  CompositorStripModifier,
+  CompositorStripEffect,
+  CompositorSceneEffect,
+};
+
+/**
+ * Get input values for the node tree for static value/usage inferencing. Inferencing does not
+ * fully evaluate the node tree (would be way to slow), and does not support all socket types. So
+ * this function may return #InferenceValue::Unknown for some sockets.
+ */
+Vector<InferenceValue> get_input_inference_values(ValueInferenceContext inference_context,
+                                                  const bNodeTree &tree,
+                                                  const PointerRNA &properties_ptr,
+                                                  ResourceScope &scope);
+
 namespace switch_node_inference_utils {
 
 bool is_socket_selected__switch(const SocketInContext &socket, const InferenceValue &condition);
@@ -105,4 +129,5 @@ bool is_socket_selected__shader_mix_node(const SocketInContext &socket,
 
 }  // namespace switch_node_inference_utils
 
-}  // namespace blender::nodes
+}  // namespace nodes
+}  // namespace blender

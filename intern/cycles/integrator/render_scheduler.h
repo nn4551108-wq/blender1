@@ -18,7 +18,8 @@ class TileManager;
 
 class RenderWork {
  public:
-  int resolution_divider = 1;
+  float resolution_divider = 1;
+  float denoised_resolution_divider = 1;
 
   /* Initialize render buffers.
    * Includes steps like zeroing the buffer on the device, and optional reading of pixels from the
@@ -78,6 +79,9 @@ class RenderWork {
    * device used, then it is up for the PathTracer to ignore the balancing. */
   bool rebalance = false;
 
+  /* Perform volume guiding buffer denoise. */
+  bool volume_guiding_denoise = false;
+
   /* Conversion to bool, to simplify checks about whether there is anything to be done for this
    * work. */
   operator bool() const
@@ -102,6 +106,9 @@ class RenderScheduler {
 
   void set_denoiser_params(const DenoiseParams &params);
   bool is_denoiser_gpu_used() const;
+
+  /* Check whether a real-time denoiser like DLSS is active. */
+  bool is_denoiser_interactive() const;
 
   void set_adaptive_sampling(const AdaptiveSampling &adaptive_sampling);
   bool is_adaptive_sampling_used() const;
@@ -160,6 +167,10 @@ class RenderScheduler {
    * requested for work to render the scheduler considers the work done. */
   int get_num_rendered_samples() const;
 
+  /* Get total number of samples rendered since the last scheduling reset, including all rendered
+   * samples across frames with an active real-time denoiser. */
+  int get_total_rendered_samples() const;
+
   /* Reset scheduler, indicating that rendering will happen from scratch.
    * Resets current rendered state, as well as scheduling information. */
   void reset(const BufferParams &buffer_params);
@@ -208,8 +219,6 @@ class RenderScheduler {
                              const double time,
                              bool balance_changed);
   void report_volume_guiding_denoise_time(const RenderWork &render_work, const double time);
-
-  bool volume_guiding_need_denoise() const;
 
   /* Generate full multi-line report of the rendering process, including rendering parameters,
    * times, and so on. */
@@ -377,6 +386,8 @@ class RenderScheduler {
 
     /* Number of rendered samples on top of the start sample. */
     int num_rendered_samples = 0;
+    /* Total number of rendered samples since the last scheduling reset. */
+    int total_rendered_samples = 0;
 
     /* Point in time the latest PathTraceDisplay work has been scheduled. */
     double last_display_update_time = 0.0;

@@ -10,12 +10,19 @@
 
 #include "BLI_path_utils.hh"
 
+#include "BKE_geometry_set.hh"
+
+#include "DEG_depsgraph.hh"
+
 #include "DNA_ID.h"
 
 #include "IO_orientation.hh"
 
+namespace blender {
+
 struct Mesh;
 struct bContext;
+struct PointCloud;
 struct ReportList;
 
 enum class ePLYVertexColorMode {
@@ -44,6 +51,7 @@ struct PLYExportParams {
   /* File Write Options. */
   bool export_selected_objects = false;
   bool apply_modifiers = true;
+  eEvaluationMode evaluation_mode = DAG_EVAL_VIEWPORT;
   bool export_uv = true;
   bool export_normals = false;
   ePLYVertexColorMode vertex_colors = ePLYVertexColorMode::sRGB;
@@ -73,3 +81,13 @@ void PLY_export(bContext *C, const PLYExportParams &params);
 void PLY_import(bContext *C, const PLYImportParams &params);
 
 Mesh *PLY_import_mesh(const PLYImportParams &params);
+PointCloud *PLY_import_point_cloud(const PLYImportParams &params);
+
+/* If the file is detected to be representing a gaussian splat the result is a point cloud object
+ * with the type set to "3D Gaussian Splat".
+ * For other files returns mesh stored in the geometry set.
+ *
+ * Upon error returns an empty geometry set. Errors are reported to `params.reports`. */
+bke::GeometrySet PLY_import_geometry_set(const PLYImportParams &params);
+
+}  // namespace blender

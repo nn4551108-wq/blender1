@@ -11,12 +11,13 @@
 #include "MEM_guardedalloc.h"
 
 #include "BLI_path_utils.hh"
-#include "BLI_string_utf8.h"
-#include "BLI_time.h"
+#include "BLI_string_utf8.hh"
+#include "BLI_time.hh"
 
 #include "BLT_translation.hh"
 
 #include "DNA_dynamicpaint_types.h"
+#include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
@@ -50,15 +51,18 @@
 
 #include "physics_intern.hh" /* own include */
 
+namespace blender {
+
 static wmOperatorStatus surface_slot_add_exec(bContext *C, wmOperator * /*op*/)
 {
   DynamicPaintModifierData *pmd = nullptr;
-  Object *cObject = blender::ed::object::context_active_object(C);
+  Object *cObject = ed::object::context_active_object(C);
   DynamicPaintCanvasSettings *canvas;
   DynamicPaintSurface *surface;
 
   /* Make sure we're dealing with a canvas */
-  pmd = (DynamicPaintModifierData *)BKE_modifiers_findby_type(cObject, eModifierType_DynamicPaint);
+  pmd = reinterpret_cast<DynamicPaintModifierData *>(
+      BKE_modifiers_findby_type(cObject, eModifierType_DynamicPaint));
   if (!pmd || !pmd->canvas) {
     return OPERATOR_CANCELLED;
   }
@@ -96,19 +100,20 @@ void DPAINT_OT_surface_slot_add(wmOperatorType *ot)
 static wmOperatorStatus surface_slot_remove_exec(bContext *C, wmOperator * /*op*/)
 {
   DynamicPaintModifierData *pmd = nullptr;
-  Object *obj_ctx = blender::ed::object::context_active_object(C);
+  Object *obj_ctx = ed::object::context_active_object(C);
   DynamicPaintCanvasSettings *canvas;
   DynamicPaintSurface *surface;
   int id = 0;
 
   /* Make sure we're dealing with a canvas */
-  pmd = (DynamicPaintModifierData *)BKE_modifiers_findby_type(obj_ctx, eModifierType_DynamicPaint);
+  pmd = reinterpret_cast<DynamicPaintModifierData *>(
+      BKE_modifiers_findby_type(obj_ctx, eModifierType_DynamicPaint));
   if (!pmd || !pmd->canvas) {
     return OPERATOR_CANCELLED;
   }
 
   canvas = pmd->canvas;
-  surface = static_cast<DynamicPaintSurface *>(canvas->surfaces.first);
+  surface = canvas->surfaces.first();
 
   /* find active surface and remove it */
   for (; surface; surface = surface->next) {
@@ -144,10 +149,10 @@ void DPAINT_OT_surface_slot_remove(wmOperatorType *ot)
 static wmOperatorStatus type_toggle_exec(bContext *C, wmOperator *op)
 {
 
-  Object *cObject = blender::ed::object::context_active_object(C);
+  Object *cObject = ed::object::context_active_object(C);
   Scene *scene = CTX_data_scene(C);
-  DynamicPaintModifierData *pmd = (DynamicPaintModifierData *)BKE_modifiers_findby_type(
-      cObject, eModifierType_DynamicPaint);
+  DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(
+      BKE_modifiers_findby_type(cObject, eModifierType_DynamicPaint));
   int type = RNA_enum_get(op->ptr, "type");
 
   if (!pmd) {
@@ -205,10 +210,10 @@ void DPAINT_OT_type_toggle(wmOperatorType *ot)
 
 static wmOperatorStatus output_toggle_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = blender::ed::object::context_active_object(C);
+  Object *ob = ed::object::context_active_object(C);
   DynamicPaintSurface *surface;
-  DynamicPaintModifierData *pmd = (DynamicPaintModifierData *)BKE_modifiers_findby_type(
-      ob, eModifierType_DynamicPaint);
+  DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(
+      BKE_modifiers_findby_type(ob, eModifierType_DynamicPaint));
   int output = RNA_enum_get(op->ptr, "output"); /* currently only 1/0 */
 
   if (!pmd || !pmd->canvas) {
@@ -231,10 +236,10 @@ static wmOperatorStatus output_toggle_exec(bContext *C, wmOperator *op)
     /* Vertex Color Layer */
     if (surface->type == MOD_DPAINT_SURFACE_T_PAINT) {
       if (!exists) {
-        ED_mesh_color_add(static_cast<Mesh *>(ob->data), name, true, true, op->reports);
+        ED_mesh_color_add(id_cast<Mesh *>(ob->data), name, true, true, op->reports);
       }
       else {
-        AttributeOwner owner = AttributeOwner::from_id(static_cast<ID *>(ob->data));
+        AttributeOwner owner = AttributeOwner::from_id(ob->data);
         BKE_attribute_remove(owner, name, nullptr);
       }
     }
@@ -304,7 +309,7 @@ struct DynamicPaintBakeJob {
 static void dpaint_bake_free(void *customdata)
 {
   DynamicPaintBakeJob *job = static_cast<DynamicPaintBakeJob *>(customdata);
-  MEM_freeN(job);
+  MEM_delete(job);
 }
 
 static void dpaint_bake_endjob(void *customdata)
@@ -318,7 +323,7 @@ static void dpaint_bake_endjob(void *customdata)
 
   G.is_rendering = false;
 
-  WM_locked_interface_set(static_cast<wmWindowManager *>(G_MAIN->wm.first), false);
+  WM_locked_interface_set(G_MAIN->wm.first(), false);
 
   /* Bake was successful:
    * Report for ended bake and how long it took */
@@ -405,9 +410,8 @@ static void dynamicPaint_bakeImageSequence(DynamicPaintBakeJob *job)
       /* primary output layer */
       if (surface->flags & MOD_DPAINT_OUT1) {
         /* set filepath */
-        BLI_path_join(
-            filepath, sizeof(filepath), surface->image_output_path, surface->output_name);
-        BLI_path_frame(filepath, sizeof(filepath), frame, 4);
+        BLI_path_join(filepath, surface->image_output_path, surface->output_name);
+        BLI_path_frame(filepath, frame, 4);
 
         /* save image */
         dynamicPaint_outputSurfaceImage(surface, filepath, 0);
@@ -415,9 +419,8 @@ static void dynamicPaint_bakeImageSequence(DynamicPaintBakeJob *job)
       /* secondary output */
       if (surface->flags & MOD_DPAINT_OUT2 && surface->type == MOD_DPAINT_SURFACE_T_PAINT) {
         /* set filepath */
-        BLI_path_join(
-            filepath, sizeof(filepath), surface->image_output_path, surface->output_name2);
-        BLI_path_frame(filepath, sizeof(filepath), frame, 4);
+        BLI_path_join(filepath, surface->image_output_path, surface->output_name2);
+        BLI_path_frame(filepath, frame, 4);
 
         /* save image */
         dynamicPaint_outputSurfaceImage(surface, filepath, 1);
@@ -459,7 +462,7 @@ static void dpaint_bake_startjob(void *customdata, wmJobWorkerStatus *worker_sta
 static wmOperatorStatus dynamicpaint_bake_exec(bContext *C, wmOperator *op)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Object *ob_ = blender::ed::object::context_active_object(C);
+  Object *ob_ = ed::object::context_active_object(C);
   Object *object_eval = DEG_get_evaluated(depsgraph, ob_);
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
 
@@ -468,8 +471,8 @@ static wmOperatorStatus dynamicpaint_bake_exec(bContext *C, wmOperator *op)
   /*
    * Get modifier data
    */
-  DynamicPaintModifierData *pmd = (DynamicPaintModifierData *)BKE_modifiers_findby_type(
-      object_eval, eModifierType_DynamicPaint);
+  DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(
+      BKE_modifiers_findby_type(object_eval, eModifierType_DynamicPaint));
   if (pmd == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "Bake failed: no Dynamic Paint modifier found");
     return OPERATOR_CANCELLED;
@@ -487,7 +490,7 @@ static wmOperatorStatus dynamicpaint_bake_exec(bContext *C, wmOperator *op)
   canvas->error[0] = '\0';
   canvas->flags |= MOD_DPAINT_BAKING;
 
-  DynamicPaintBakeJob *job = MEM_mallocN<DynamicPaintBakeJob>("DynamicPaintBakeJob");
+  DynamicPaintBakeJob *job = MEM_new_uninitialized<DynamicPaintBakeJob>("DynamicPaintBakeJob");
   job->bmain = CTX_data_main(C);
   job->scene = scene_eval;
   job->depsgraph = depsgraph;
@@ -525,3 +528,5 @@ void DPAINT_OT_bake(wmOperatorType *ot)
   ot->exec = dynamicpaint_bake_exec;
   ot->poll = ED_operator_object_active_local_editable;
 }
+
+}  // namespace blender

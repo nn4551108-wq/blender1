@@ -15,8 +15,15 @@
  * different design need to be introduced.
  */
 
-#include "BLI_compiler_attrs.h"
-#include "BLI_sys_types.h"
+#include <optional>
+
+#include "BLI_compiler_attrs.hh"
+#include "BLI_span.hh"
+#include "BLI_sys_types.hh"
+
+#include "DNA_ID_enums.h"
+
+namespace blender {
 
 typedef void (*DrawInfoFreeFP)(void *drawinfo);
 
@@ -62,10 +69,10 @@ struct Icon_Geom {
   unsigned char (*coords)[2];
   unsigned char (*colors)[4];
   /* when not NULL, the memory of coords and colors is a sub-region of this pointer. */
-  const void *mem;
+  const unsigned char *mem;
 };
 
-typedef struct Icon Icon;
+struct Icon;
 
 struct ID;
 struct ImBuf;
@@ -97,6 +104,37 @@ int BKE_icon_preview_ensure(ID *id, PreviewImage *preview);
  */
 int BKE_icon_imbuf_create(ImBuf *ibuf) ATTR_WARN_UNUSED_RESULT;
 ImBuf *BKE_icon_imbuf_get_buffer(int icon_id) ATTR_WARN_UNUSED_RESULT;
+/**
+ * The icon identified by \a icon_id is of an image buffer type. It was created from, owns and
+ * draws an image buffer (created with #BKE_icon_imbuf_create()).
+ */
+bool BKE_icon_is_imbuf(int icon_id) ATTR_WARN_UNUSED_RESULT;
+
+/**
+ * Simple wrapper to reference a drawable pixel buffer (non-owning).
+ * Useful for draw functions that don't care where that buffer comes from (e.g. an #ImBuf icon or a
+ * #PreviewImage icon).
+ */
+struct IconBufferRef {
+  /** Width in pixels. */
+  int width;
+  /** Height in pixels. */
+  int height;
+  /** The number of channels per pixel. */
+  int channels;
+
+  /** Reference to the pixels to be drawn (size of #width * #height * #channels). */
+  Span<uint8_t> buffer;
+};
+
+/**
+ * Get a non-owning buffer for the draw data of this icon.
+ *
+ * \note Only works for icons created from an #ImBuf (#BKE_icon_imbuf_create()), #PreviewImage
+ *   (#BKE_icon_preview_ensure()) or ID (#BKE_icon_id_ensure()). Others might not have a buffer to
+ *   pass around (some icon types draw programmatically).
+ */
+std::optional<IconBufferRef> BKE_icon_get_buffer(int icon_id, eIconSizes size);
 
 /**
  * Retrieve icon for id.
@@ -136,7 +174,7 @@ void BKE_icons_free();
 void BKE_icons_deferred_free();
 
 int BKE_icon_geom_ensure(Icon_Geom *geom);
-Icon_Geom *BKE_icon_geom_from_memory(uchar *data, size_t data_len);
+Icon_Geom *BKE_icon_geom_from_memory(Span<uchar> data);
 Icon_Geom *BKE_icon_geom_from_file(const char *filename);
 
 ImBuf *BKE_icon_geom_rasterize(const Icon_Geom *geom, unsigned int size_x, unsigned int size_y);
@@ -145,3 +183,5 @@ void BKE_icon_geom_invert_lightness(Icon_Geom *geom);
 int BKE_icon_ensure_studio_light(StudioLight *sl, int id_type);
 
 #define ICON_RENDER_DEFAULT_HEIGHT 32
+
+}  // namespace blender

@@ -23,11 +23,18 @@
 #include "vk_texture.hh"
 #include "vk_vertex_attribute_object.hh"
 
-#include "GHOST_C-api.h"
-
 namespace blender::gpu {
 
-VKContext::VKContext(void *ghost_window, void *ghost_context)
+VKContext::VKContext(GHOST_IWindow *ghost_window, GHOST_IContext *ghost_context)
+    : push_constants_pool(VKBufferPool("PushConstants",
+                                       64 * 1024,
+                                       VKBackend::get()
+                                           .device.physical_device_properties_get()
+                                           .limits.minUniformBufferOffsetAlignment,
+                                       VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                                       VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+                                       VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+                                       0.8f))
 {
   ghost_window_ = ghost_window;
   ghost_context_ = ghost_context;
@@ -52,6 +59,7 @@ VKContext::~VKContext()
   delete imm;
   imm = nullptr;
   VKDevice &device = VKBackend::get().device;
+  device.descriptor_pools.discard_active_pool(*this);
   device.context_unregister(*this);
 
   this->process_frame_timings();
@@ -61,7 +69,7 @@ void VKContext::sync_backbuffer()
 {
   if (ghost_window_) {
     GHOST_VulkanSwapChainData swap_chain_data = {};
-    GHOST_GetVulkanSwapChainFormat((GHOST_WindowHandle)ghost_window_, &swap_chain_data);
+    ghost_window_->getVulkanSwapChainFormat(&swap_chain_data);
 
     const bool reset_framebuffer = swap_chain_format_.format !=
                                        swap_chain_data.surface_format.format ||
@@ -100,7 +108,7 @@ void VKContext::sync_backbuffer()
       GCaps.hdr_viewport_support = (swap_chain_format_.format == VK_FORMAT_R16G16B16A16_SFLOAT) &&
                                    ELEM(swap_chain_format_.colorSpace,
                                         VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT,
-                                        VK_COLOR_SPACE_SRGB_NONLINEAR_KHR);
+                                        VK_COLOR_SPACE_PASS_THROUGH_EXT);
     }
   }
 }
@@ -109,10 +117,10 @@ void VKContext::activate()
 {
   /* Make sure no other context is already bound to this thread. */
   BLI_assert(is_active_ == false);
+  /* Make sure the active GHOST context matches the one this GPU Context was created for. */
+  BLI_assert(ghost_context_ == GHOST_IContext::getActiveDrawingContext());
 
   VKDevice &device = VKBackend::get().device;
-  VKThreadData &thread_data = device.current_thread_data();
-  thread_data_ = std::reference_wrapper<VKThreadData>(thread_data);
 
   if (!render_graph_.has_value()) {
     render_graph_ = std::reference_wrapper<render_graph::VKRenderGraph>(
@@ -138,7 +146,6 @@ void VKContext::deactivate()
 {
   flush_render_graph(RenderGraphFlushFlags(0));
   immDeactivate();
-  thread_data_.reset();
 
   is_active_ = false;
 }
@@ -152,7 +159,9 @@ void VKContext::end_frame()
 
 void VKContext::flush()
 {
-  flush_render_graph(RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
+  /* Submit when flushing to avoid out-of-memory errors and TDRs when more and more commands are
+   * added in background mode without ever submitting work to the GPU. */
+  flush_render_graph(RenderGraphFlushFlags::SUBMIT | RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
 }
 
 TimelineValue VKContext::flush_render_graph(RenderGraphFlushFlags flags,
@@ -168,11 +177,14 @@ TimelineValue VKContext::flush_render_graph(RenderGraphFlushFlags flags,
     }
   }
   VKDevice &device = VKBackend::get().device;
+  push_constants_pool.ensure_uploaded();
+  push_constants_pool.discard();
   descriptor_set_get().upload_descriptor_sets();
   TimelineValue timeline = device.render_graph_submit(
       &render_graph_.value().get(),
       discard_pool,
       bool(flags & RenderGraphFlushFlags::SUBMIT),
+      bool(flags & RenderGraphFlushFlags::WAIT_FOR_SUBMISSION),
       bool(flags & RenderGraphFlushFlags::WAIT_FOR_COMPLETION),
       wait_dst_stage_mask,
       wait_semaphore,
@@ -195,7 +207,11 @@ TimelineValue VKContext::flush_render_graph(RenderGraphFlushFlags flags,
   return timeline;
 }
 
-void VKContext::finish() {}
+void VKContext::finish()
+{
+  flush_render_graph(RenderGraphFlushFlags::SUBMIT | RenderGraphFlushFlags::WAIT_FOR_COMPLETION |
+                     RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
+}
 
 void VKContext::memory_statistics_get(int *r_total_mem_kb, int *r_free_mem_kb)
 {
@@ -207,14 +223,9 @@ void VKContext::memory_statistics_get(int *r_total_mem_kb, int *r_free_mem_kb)
 /** \name State manager
  * \{ */
 
-VKDescriptorPools &VKContext::descriptor_pools_get()
-{
-  return thread_data_.value().get().descriptor_pools;
-}
-
 VKDescriptorSetTracker &VKContext::descriptor_set_get()
 {
-  return thread_data_.value().get().descriptor_set;
+  return descriptor_set_;
 }
 
 VKStateManager &VKContext::state_manager_get() const
@@ -287,7 +298,7 @@ void VKContext::rendering_end()
 
 void VKContext::update_pipeline_data(const VKFrameBuffer &framebuffer,
                                      GPUPrimType primitive,
-                                     VKVertexAttributeObject &vao,
+                                     VKVertexInputDescriptionPool::Key vertex_input_key,
                                      render_graph::VKPipelineDataGraphics &r_pipeline_data)
 {
   VKShader &vk_shader = unwrap(*shader);
@@ -342,16 +353,14 @@ void VKContext::update_pipeline_data(const VKFrameBuffer &framebuffer,
                                      VK_FRONT_FACE_CLOCKWISE;
   }
 
-  VKVertexInputDescriptionPool::Key vertex_input_description_key =
-      device.vertex_input_descriptions.get_or_insert(vao.vertex_input);
   if (extensions.vertex_input_dynamic_state) {
-    r_pipeline_data.vertex_input_description = vertex_input_description_key;
+    r_pipeline_data.vertex_input_description = vertex_input_key;
   }
 
   update_pipeline_data(
       vk_shader,
       vk_shader.ensure_and_get_graphics_pipeline(
-          primitive, vertex_input_description_key, state_manager, framebuffer, constants_state_),
+          primitive, vertex_input_key, state_manager, framebuffer, constants_state_),
       r_pipeline_data.pipeline_data);
 }
 
@@ -370,13 +379,13 @@ void VKContext::update_pipeline_data(VKShader &vk_shader,
   r_pipeline_data.vk_pipeline = vk_pipeline;
 
   /* Update push constants. */
-  r_pipeline_data.push_constants_data = nullptr;
-  r_pipeline_data.push_constants_size = 0;
+  r_pipeline_data.push_constants_range = IndexRange::from_begin_size(0, 0);
   const VKPushConstants::Layout &push_constants_layout =
       vk_shader.interface_get().push_constants_layout_get();
-  if (push_constants_layout.storage_type_get() == VKPushConstants::StorageType::PUSH_CONSTANTS) {
-    r_pipeline_data.push_constants_size = push_constants_layout.size_in_bytes();
-    r_pipeline_data.push_constants_data = vk_shader.push_constants.data();
+  if (push_constants_layout.has_regular_push_constants()) {
+    r_pipeline_data.push_constants_range = render_graph().copy_push_constants(
+        Span<uint8_t>(static_cast<const uint8_t *>(vk_shader.push_constants.data_push_constants()),
+                      push_constants_layout.size_in_bytes_push_constants()));
   }
 
   /* Update descriptor set. */
@@ -406,11 +415,12 @@ void VKContext::swap_buffer_acquired_callback()
   context->swap_buffer_acquired_handler();
 }
 
-void VKContext::swap_buffer_draw_callback(const GHOST_VulkanSwapChainData *swap_chain_data)
+void VKContext::swap_buffer_draw_callback(const GHOST_VulkanSwapChainData *swap_chain_data,
+                                          bool wait_for_submission)
 {
   VKContext *context = VKContext::get();
   BLI_assert(context);
-  context->swap_buffer_draw_handler(*swap_chain_data);
+  context->swap_buffer_draw_handler(*swap_chain_data, wait_for_submission);
 }
 
 void VKContext::swap_buffer_acquired_handler()
@@ -418,11 +428,13 @@ void VKContext::swap_buffer_acquired_handler()
   sync_backbuffer();
 }
 
-void VKContext::swap_buffer_draw_handler(const GHOST_VulkanSwapChainData &swap_chain_data)
+void VKContext::swap_buffer_draw_handler(const GHOST_VulkanSwapChainData &swap_chain_data,
+                                         bool wait_for_submission)
 {
   const bool do_blit_to_swapchain = swap_chain_data.image != VK_NULL_HANDLE;
-  const bool use_shader = swap_chain_data.surface_format.colorSpace ==
-                          VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT;
+  const bool use_shader = ELEM(swap_chain_data.surface_format.colorSpace,
+                               VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT,
+                               VK_COLOR_SPACE_PASS_THROUGH_EXT);
 
   /* When swapchain is invalid/minimized we only flush the render graph to free GPU resources. */
   if (!do_blit_to_swapchain) {
@@ -435,12 +447,14 @@ void VKContext::swap_buffer_draw_handler(const GHOST_VulkanSwapChainData &swap_c
   VKFrameBuffer &framebuffer = *unwrap(active_fb);
   framebuffer.rendering_end(*this);
   VKTexture *color_attachment = unwrap(unwrap(framebuffer.color_tex(0)));
-  device.resources.add_swapchain_image(swap_chain_data.image, "SwapchainImage");
+  ResourceHandle resource_handle = device.resources.add_swapchain_image(swap_chain_data.image,
+                                                                        "SwapchainImage");
 
   GPU_debug_group_begin("BackBuffer.Blit");
   if (use_shader) {
     VKTexture swap_chain_texture("swap_chain_texture");
     swap_chain_texture.init_swapchain(swap_chain_data.image,
+                                      resource_handle,
                                       to_gpu_format(swap_chain_data.surface_format.format));
     Shader *shader = device.vk_backbuffer_blit_sh_get();
     GPU_shader_bind(shader);
@@ -480,16 +494,35 @@ void VKContext::swap_buffer_draw_handler(const GHOST_VulkanSwapChainData &swap_c
   synchronization.vk_image = swap_chain_data.image;
   synchronization.vk_image_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
   synchronization.vk_image_aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+  synchronization.vk_access_flags = VK_ACCESS_NONE;
   render_graph.add_node(synchronization);
   GPU_debug_group_end();
 
-  flush_render_graph(RenderGraphFlushFlags::SUBMIT | RenderGraphFlushFlags::RENEW_RENDER_GRAPH,
+  wait_for_submission |= swap_chain_data.submission_fence != VK_NULL_HANDLE;
+  flush_render_graph(RenderGraphFlushFlags::SUBMIT | RenderGraphFlushFlags::RENEW_RENDER_GRAPH |
+                         (wait_for_submission ? RenderGraphFlushFlags::WAIT_FOR_SUBMISSION :
+                                                RenderGraphFlushFlags::NONE),
                      VK_PIPELINE_STAGE_TRANSFER_BIT,
                      swap_chain_data.acquire_semaphore,
                      swap_chain_data.present_semaphore,
                      swap_chain_data.submission_fence);
-
-  device.resources.remove_image(swap_chain_data.image);
+  /* Discard/remove not owning swapchain handlers.
+   * During a regular swapchain update, NVIDIA can use the same image multiple times in a row.
+   * Placing these images in the discard pool results in incorrect state, best to remove them
+   * directly. */
+  if (wait_for_submission) {
+    /* The image is removed directly, but its views are still referenced by the submitted
+     * commands; discard them timeline-safely. */
+    for (const std::variant<VkImageView, VkBufferView> &view :
+         device.resources.take_views(resource_handle))
+    {
+      discard_pool.discard_image_view(std::get<VkImageView>(view));
+    }
+    device.resources.remove_swapchain_image(resource_handle);
+  }
+  else {
+    discard_pool.discard_swapchain_image(resource_handle);
+  }
 #if 0
   device.debug_print();
 #endif
@@ -551,7 +584,9 @@ void VKContext::openxr_acquire_framebuffer_image_handler(GHOST_VulkanOpenXRData 
 
   switch (openxr_data.data_transfer_mode) {
     case GHOST_kVulkanXRModeCPU:
-      openxr_data.cpu.image_data = color_attachment->read(0, data_format);
+      openxr_data.cpu.image_data = MEM_new_uninitialized(
+          color_attachment->read_size_get(0, data_format), __func__);
+      color_attachment->read(0, data_format, openxr_data.cpu.image_data);
       break;
 
     case GHOST_kVulkanXRModeFD: {
@@ -587,6 +622,9 @@ void VKContext::openxr_acquire_framebuffer_image_handler(GHOST_VulkanOpenXRData 
       }
       break;
     }
+
+    case GHOST_kVulkanXRModeRenderGraph:
+      break;
   }
 }
 
@@ -594,7 +632,7 @@ void VKContext::openxr_release_framebuffer_image_handler(GHOST_VulkanOpenXRData 
 {
   switch (openxr_data.data_transfer_mode) {
     case GHOST_kVulkanXRModeCPU:
-      MEM_freeN(openxr_data.cpu.image_data);
+      MEM_delete_void(openxr_data.cpu.image_data);
       openxr_data.cpu.image_data = nullptr;
       break;
 
@@ -613,6 +651,9 @@ void VKContext::openxr_release_framebuffer_image_handler(GHOST_VulkanOpenXRData 
         openxr_data.gpu.image_handle = 0;
       }
 #endif
+      break;
+
+    case GHOST_kVulkanXRModeRenderGraph:
       break;
   }
 }

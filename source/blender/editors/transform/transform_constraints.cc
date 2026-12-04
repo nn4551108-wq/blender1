@@ -21,12 +21,12 @@
 #include "GPU_matrix.hh"
 #include "GPU_state.hh"
 
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_rect.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -69,7 +69,12 @@ static void projection_matrix_calc(const TransInfo *t, float r_pmtx[3][3])
   mul_m3_m3m3(r_pmtx, t->spacemtx, mat);
 }
 
-/* ************************** CONSTRAINTS ************************* */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Constraints
+ * \{ */
+
 #define CONSTRAIN_EPSILON 0.0001f
 
 static void constraint_plane_normal_calc(const TransInfo *t, float r_plane_no[3])
@@ -635,7 +640,7 @@ static void applyObjectConstraintRot(const TransInfo *t,
 
 void setConstraint(TransInfo *t, int mode, const char text[])
 {
-  BLI_strncpy_utf8(t->con.text + 1, text, sizeof(t->con.text) - 1);
+  STRNCPY_UTF8(MutableCStr(t->con.text).drop_front(1), text);
   t->con.mode = eTConstraint(mode);
   projection_matrix_calc(t, t->con.pmtx);
 
@@ -650,7 +655,7 @@ void setConstraint(TransInfo *t, int mode, const char text[])
 
 void setAxisMatrixConstraint(TransInfo *t, int mode, const char text[])
 {
-  BLI_strncpy_utf8(t->con.text + 1, text, sizeof(t->con.text) - 1);
+  STRNCPY_UTF8(MutableCStr(t->con.text).drop_front(1), text);
   t->con.mode = eTConstraint(mode);
   projection_matrix_calc(t, t->con.pmtx);
 
@@ -750,10 +755,9 @@ static void drawLine(
   else {
     ui::theme::get_color_3ubv(TH_GRID, col);
   }
-  blender::ui::theme::make_axis_color(col, axis, col2);
+  ui::theme::make_axis_color(col, axis, col2);
 
-  uint pos = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32_32);
+  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   float viewport[4];
   GPU_viewport_size_get_f(viewport);
@@ -809,7 +813,7 @@ void drawConstraint(TransInfo *t)
       }
 
       const uint shdr_pos = GPU_vertformat_attr_add(
-          immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32_32);
+          immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
       immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
 
@@ -882,7 +886,7 @@ void drawPropCircle(TransInfo *t)
     }
 
     uint pos = GPU_vertformat_attr_add(
-        immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32_32);
+        immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
     immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
@@ -916,8 +920,7 @@ void drawPropRange(TransInfo *t)
     return;
   }
 
-  uint pos = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32_32);
+  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
@@ -963,9 +966,9 @@ static void drawObjectConstraint(TransInfo *t)
       const float (*axismtx)[3];
 
       if (t->flag & T_PROP_EDIT) {
-        /* We're sorted, so skip the rest. */
+        /* Skip points with zero influence. */
         if (td->factor == 0.0f) {
-          break;
+          continue;
         }
       }
 

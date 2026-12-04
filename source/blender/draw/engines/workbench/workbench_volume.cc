@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup draw_engine
+ */
+
 #include "draw_cache.hh"
 #include "draw_common_c.hh"
 
@@ -9,8 +13,8 @@
 
 #include "BKE_volume.hh"
 #include "BKE_volume_render.hh"
-#include "BLI_math_geom.h"
-#include "BLI_rand.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_rand_c.hh"
 #include "DNA_fluid_types.h"
 #include "DNA_modifier_types.h"
 
@@ -20,7 +24,9 @@ void VolumePass::sync(SceneResources &resources)
 {
   active_ = false;
   ps_.init();
-  ps_.bind_ubo(WB_WORLD_SLOT, resources.world_buf);
+  /* Workaround limitation of PassSortable. Use dummy pass that will be sorted first in all
+   * circumstances. */
+  ps_.sub("Resource Bindings", FLT_MIN).bind_ubo(WB_WORLD_SLOT, resources.world_buf);
 
   dummy_shadow_tx_.ensure_3d(
       gpu::TextureFormat::UNORM_8_8_8_8, int3(1), GPU_TEXTURE_USAGE_SHADER_READ, float4(1));
@@ -28,6 +34,7 @@ void VolumePass::sync(SceneResources &resources)
       gpu::TextureFormat::UNORM_8_8_8_8, int3(1), GPU_TEXTURE_USAGE_SHADER_READ, float4(0));
   dummy_coba_tx_.ensure_1d(
       gpu::TextureFormat::UNORM_8_8_8_8, 1, GPU_TEXTURE_USAGE_SHADER_READ, float4(0));
+  dummy_flag_tx_.ensure_3d(gpu::TextureFormat::UINT_8, int3(1), GPU_TEXTURE_USAGE_SHADER_READ);
 }
 
 void VolumePass::object_sync_volume(Manager &manager,
@@ -52,9 +59,10 @@ void VolumePass::object_sync_volume(Manager &manager,
 
   active_ = true;
 
-  PassMain::Sub &sub_ps = ps_.sub("Volume Object SubPass");
+  PassSortable::Sub &sub_ps = ps_.sub(
+      "Volume Object SubPass", dot(ob_ref.object_to_world().location(), scene_state.view_forward));
 
-  const bool use_slice = (volume.display.axis_slice_method == AXIS_SLICE_SINGLE);
+  const bool use_slice = (volume.display.axis_slice_method == VOLUME_AXIS_SLICE_SINGLE);
 
   sub_ps.shader_set(
       ShaderCache::get().volume_get(false, volume.display.interpolation_method, false, use_slice));
@@ -121,13 +129,18 @@ void VolumePass::object_sync_modifier(Manager &manager,
 
   active_ = true;
 
-  PassMain::Sub &sub_ps = ps_.sub("Volume Modifier SubPass");
+  PassSortable::Sub &sub_ps = ps_.sub(
+      "Volume Modifier SubPass",
+      dot(ob_ref.object_to_world().location(), scene_state.view_forward));
 
   const bool use_slice = settings.axis_slice_method == AXIS_SLICE_SINGLE;
 
   sub_ps.shader_set(
       ShaderCache::get().volume_get(true, settings.interp_method, settings.use_coba, use_slice));
   sub_ps.push_constant("do_depth_test", scene_state.shading.type >= OB_SOLID);
+  sub_ps.bind_texture("flame_tx", settings.tex_flame ? settings.tex_flame : dummy_volume_tx_);
+  sub_ps.bind_texture("flame_color_tx",
+                      settings.tex_flame ? settings.tex_flame_coba : dummy_coba_tx_);
 
   if (settings.use_coba) {
     const bool show_flags = settings.coba_field == FLUID_DOMAIN_FIELD_FLAGS;
@@ -145,13 +158,18 @@ void VolumePass::object_sync_modifier(Manager &manager,
 
     if (show_flags) {
       sub_ps.bind_texture("flag_tx", settings.tex_field);
+      sub_ps.bind_texture("density_tx", dummy_volume_tx_);
     }
     else {
+      sub_ps.bind_texture("flag_tx", dummy_flag_tx_);
       sub_ps.bind_texture("density_tx", settings.tex_field);
     }
 
     if (!show_flags && !show_pressure && !show_phi) {
       sub_ps.bind_texture("transfer_tx", settings.tex_coba);
+    }
+    else {
+      sub_ps.bind_texture("transfer_tx", dummy_coba_tx_);
     }
   }
   else {
@@ -163,9 +181,6 @@ void VolumePass::object_sync_modifier(Manager &manager,
 
     sub_ps.bind_texture("density_tx",
                         settings.tex_color ? settings.tex_color : settings.tex_density);
-    sub_ps.bind_texture("flame_tx", settings.tex_flame ? settings.tex_flame : dummy_volume_tx_);
-    sub_ps.bind_texture("flame_color_tx",
-                        settings.tex_flame ? settings.tex_flame_coba : dummy_coba_tx_);
     sub_ps.bind_texture("shadow_tx", settings.tex_shadow);
   }
 
@@ -202,12 +217,12 @@ void VolumePass::draw(Manager &manager, View &view, SceneResources &resources)
 
 void VolumePass::draw_slice_ps(Manager &manager,
                                SceneResources &resources,
-                               PassMain::Sub &ps,
+                               PassSortable::Sub &ps,
                                ObjectRef &ob_ref,
                                int slice_axis_enum,
                                float slice_depth)
 {
-  float4x4 view_mat_inv = blender::draw::View::default_get().viewinv();
+  float4x4 view_mat_inv = draw::View::default_get().viewinv();
 
   const int axis = (slice_axis_enum == SLICE_AXIS_AUTO) ?
                        axis_dominant_v3_single(view_mat_inv[2]) :
@@ -223,12 +238,12 @@ void VolumePass::draw_slice_ps(Manager &manager,
   ps.push_constant("slice_axis", axis);
   ps.push_constant("step_length", step_length);
 
-  ps.draw(resources.volume_cube_batch, manager.unique_handle(ob_ref));
+  ps.draw(resources.volume_cube_batch.get(), manager.unique_handle(ob_ref));
 }
 
 void VolumePass::draw_volume_ps(Manager &manager,
                                 SceneResources &resources,
-                                PassMain::Sub &ps,
+                                PassSortable::Sub &ps,
                                 ObjectRef &ob_ref,
                                 int taa_sample,
                                 float3 slice_count,
@@ -245,7 +260,7 @@ void VolumePass::draw_volume_ps(Manager &manager,
   ps.push_constant("step_length", step_length);
   ps.push_constant("noise_ofs", float(noise_offset));
 
-  ps.draw(resources.volume_cube_batch, manager.unique_handle(ob_ref));
+  ps.draw(resources.volume_cube_batch.get(), manager.unique_handle(ob_ref));
 }
 
 }  // namespace blender::workbench

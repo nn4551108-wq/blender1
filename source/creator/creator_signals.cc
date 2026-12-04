@@ -10,6 +10,7 @@
 
 #  include <cerrno>
 #  include <cstdlib>
+#  include <mutex>
 
 #  if defined(__linux__) && defined(__GNUC__)
 #    ifndef _GNU_SOURCE
@@ -27,15 +28,16 @@
 #    include <float.h>
 #    include <windows.h>
 
-#    include "BLI_winstuff.h"
+#    include "BLI_winstuff.hh"
 
 #    include "GPU_platform.hh"
 #  endif
 
-#  include "BLI_fileops.h"
+#  include "BLI_fileops.hh"
 #  include "BLI_path_utils.hh"
-#  include "BLI_string.h"
-#  include "BLI_system.h"
+#  include "BLI_string.hh"
+#  include "BLI_string_utf8.hh"
+#  include "BLI_system.hh"
 #  include BLI_SYSTEM_PID_H
 
 #  include "BKE_appdir.hh" /* #BKE_tempdir_session_purge. */
@@ -53,6 +55,8 @@
 #  endif
 
 #  include "creator_intern.h" /* Own include. */
+
+namespace blender {
 
 #  if defined(__linux__) || defined(_WIN32) || defined(OSX_SSE_FPE)
 /**
@@ -86,47 +90,54 @@ static void crashlog_file_generate(const char *filepath, const void *os_info)
   /* Might be called after WM/Main exit, so needs to be careful about nullptr-checking before
    * de-referencing. */
 
-  wmWindowManager *wm = G_MAIN ? static_cast<wmWindowManager *>(G_MAIN->wm.first) : nullptr;
+  wmWindowManager *wm = G_MAIN ? G_MAIN->wm.first() : nullptr;
 
   FILE *fp;
   char header[512];
-
-  printf("Writing: %s\n", filepath);
+  if (!app_state.signal.use_console_crash_handler) {
+    printf("Writing: %s\n", filepath);
+  }
   fflush(stdout);
 
 #  ifndef BUILD_DATE
-  SNPRINTF(header, "# " BLEND_VERSION_FMT ", Unknown revision\n", BLEND_VERSION_ARG);
+  SNPRINTF_UTF8(header, "# " BLEND_VERSION_FMT ", Unknown revision\n", BLEND_VERSION_ARG);
 #  else
-  SNPRINTF(header,
-           "# " BLEND_VERSION_FMT ", Commit date: %s %s, Hash %s\n",
-           BLEND_VERSION_ARG,
-           build_commit_date,
-           build_commit_time,
-           build_hash);
+  SNPRINTF_UTF8(header,
+                "# " BLEND_VERSION_FMT ", Commit date: %s %s, Hash %s\n",
+                BLEND_VERSION_ARG,
+                build_commit_date,
+                build_commit_time,
+                build_hash);
 #  endif
 
   /* Open the crash log. */
   errno = 0;
-  fp = BLI_fopen(filepath, "wb");
-  if (fp == nullptr) {
-    fprintf(stderr,
-            "Unable to save '%s': %s\n",
-            filepath,
-            errno ? strerror(errno) : "Unknown error opening file");
+  if (app_state.signal.use_console_crash_handler) {
+    fp = stderr;
   }
   else {
-    if (wm) {
-      BKE_report_write_file_fp(fp, &wm->runtime->reports, header);
+    fp = BLI_fopen(filepath, "wb");
+    if (fp == nullptr) {
+      fprintf(stderr,
+              "Unable to save '%s': %s , falling back to console\n",
+              filepath,
+              errno ? strerror(errno) : "Unknown error opening file");
+      fp = stderr;
     }
+  }
 
-    fputs("\n# backtrace\n", fp);
-    BLI_system_backtrace_with_os_info(fp, os_info);
+  if (wm) {
+    BKE_report_write_file_fp(fp, &wm->runtime->reports, header);
+  }
+
+  fputs("\n# backtrace\n", fp);
+  BLI_system_backtrace_with_os_info(fp, os_info);
 
 #  ifdef WITH_PYTHON
-    /* Generate python back-trace if Python is currently active. */
-    BPY_python_backtrace(fp);
+  /* Generate python back-trace if Python is currently active. */
+  BPY_python_backtrace(fp);
 #  endif
-
+  if (fp != stderr) {
     fclose(fp);
   }
 }
@@ -144,16 +155,22 @@ static void sig_cleanup_and_terminate(int signum)
   TerminateProcess(GetCurrentProcess(), signum);
 #  endif
 }
-
+#  if !defined(WIN32)
 static void sig_handle_crash_fn(int signum)
 {
-  char filepath_crashlog[FILE_MAX];
-  BKE_blender_globals_crash_path_get(filepath_crashlog);
-  crashlog_file_generate(filepath_crashlog, nullptr);
-  sig_cleanup_and_terminate(signum);
-}
+  auto crash_func = [&]() {
+    char filepath_crashlog[FILE_MAX];
+    BKE_blender_globals_crash_path_get(filepath_crashlog);
+    crashlog_file_generate(filepath_crashlog, nullptr);
+    sig_cleanup_and_terminate(signum);
+  };
 
-#  ifdef WIN32
+  /* The use of `std::call_once` ensures that the crash handling function is only executed once,
+   * even if multiple crashes occur simultaneously on different threads. */
+  static std::once_flag crash_func_once;
+  std::call_once(crash_func_once, crash_func);
+}
+#  else
 extern LONG WINAPI windows_exception_handler(EXCEPTION_POINTERS *ExceptionInfo)
 {
   /* If this is a stack overflow then we can't walk the stack, so just try to show
@@ -169,29 +186,40 @@ extern LONG WINAPI windows_exception_handler(EXCEPTION_POINTERS *ExceptionInfo)
         fprintf(stderr, "Module  : %s\n", modulename);
       }
     }
+
+    sig_cleanup_and_terminate(SIGSEGV);
   }
   else {
-    char filepath_crashlog[FILE_MAX];
-    BLI_windows_exception_print_message(ExceptionInfo);
-    BKE_blender_globals_crash_path_get(filepath_crashlog);
-    crashlog_file_generate(filepath_crashlog, ExceptionInfo);
+    auto crash_func = [&]() {
+      char filepath_crashlog[FILE_MAX];
+      BLI_windows_exception_print_message(ExceptionInfo);
+      BKE_blender_globals_crash_path_get(filepath_crashlog);
+      crashlog_file_generate(filepath_crashlog, ExceptionInfo);
 
-    /* Disable popup in background mode to avoid blocking automation.
-     * (e.g., when used by a render farm; see #142314). */
-    if (!G.background) {
-      std::string version;
+      /* Disable popup in background mode to avoid blocking automation.
+       * (e.g., when used by a render farm; see #142314). */
+      if ((!G.background) && (!app_state.signal.use_console_crash_handler)) {
+        std::string version;
 #    ifndef BUILD_DATE
-      const char *build_hash = G_MAIN ? G_MAIN->build_hash : "unknown";
-      version = std::string(BKE_blender_version_string()) + ", hash: `" + build_hash + "`";
+        const char *build_hash = G_MAIN ? G_MAIN->build_hash : "unknown";
+        version = std::string(BKE_blender_version_string()) + ", hash: `" + build_hash + "`";
 #    else
-      version = std::string(BKE_blender_version_string()) + ", Commit date: " + build_commit_date +
-                " " + build_commit_time + ", hash: `" + build_hash + "`";
+        version = std::string(BKE_blender_version_string()) +
+                  ", Commit date: " + build_commit_date + " " + build_commit_time + ", hash: `" +
+                  build_hash + "`";
 #    endif
 
-      BLI_windows_exception_show_dialog(
-          filepath_crashlog, G.filepath_last_blend, GPU_platform_gpu_name(), version.c_str());
-    }
-    sig_cleanup_and_terminate(SIGSEGV);
+        BLI_windows_exception_show_dialog(
+            filepath_crashlog, G.filepath_last_blend, GPU_platform_gpu_name(), version.c_str());
+
+        sig_cleanup_and_terminate(SIGSEGV);
+      }
+    };
+
+    /* The use of `std::call_once` ensures that the crash handling function is only executed once,
+     * even if multiple crashes occur simultaneously on different threads. */
+    static std::once_flag crash_func_once;
+    std::call_once(crash_func_once, crash_func);
   }
 
   return EXCEPTION_EXECUTE_HANDLER;
@@ -260,5 +288,7 @@ void main_signal_setup_fpe()
 #    endif /* _WIN32 && _MSC_VER */
 #  endif
 }
+
+}  // namespace blender
 
 #endif /* WITH_PYTHON_MODULE */

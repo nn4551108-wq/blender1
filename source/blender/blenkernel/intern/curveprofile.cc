@@ -13,15 +13,18 @@
 #include "DNA_curve_types.h"
 #include "DNA_curveprofile_types.h"
 
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
-#include "BLI_rect.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_curve.hh"
 #include "BKE_curveprofile.h"
+#include "BKE_idprop.hh"
 
 #include "BLO_read_write.hh"
+
+namespace blender {
 
 /** Number of points in high resolution table is dynamic up to a maximum. */
 #define PROF_TABLE_MAX 512
@@ -32,7 +35,7 @@
 
 CurveProfile *BKE_curveprofile_add(eCurveProfilePresets preset)
 {
-  CurveProfile *profile = MEM_callocN<CurveProfile>(__func__);
+  CurveProfile *profile = MEM_new<CurveProfile>(__func__);
 
   BKE_curveprofile_set_defaults(profile);
   profile->preset = preset;
@@ -44,16 +47,16 @@ CurveProfile *BKE_curveprofile_add(eCurveProfilePresets preset)
 
 void BKE_curveprofile_free_data(CurveProfile *profile)
 {
-  MEM_SAFE_FREE(profile->path);
-  MEM_SAFE_FREE(profile->table);
-  MEM_SAFE_FREE(profile->segments);
+  MEM_SAFE_DELETE(profile->path);
+  MEM_SAFE_DELETE(profile->table);
+  MEM_SAFE_DELETE(profile->segments);
 }
 
 void BKE_curveprofile_free(CurveProfile *profile)
 {
   if (profile) {
     BKE_curveprofile_free_data(profile);
-    MEM_freeN(profile);
+    MEM_delete(profile);
   }
 }
 
@@ -61,9 +64,9 @@ void BKE_curveprofile_copy_data(CurveProfile *target, const CurveProfile *profil
 {
   *target = *profile;
 
-  target->path = (CurveProfilePoint *)MEM_dupallocN(profile->path);
-  target->table = (CurveProfilePoint *)MEM_dupallocN(profile->table);
-  target->segments = (CurveProfilePoint *)MEM_dupallocN(profile->segments);
+  target->path = MEM_dupalloc(profile->path);
+  target->table = MEM_dupalloc(profile->table);
+  target->segments = MEM_dupalloc(profile->segments);
 
   /* Update the reference the points have to the profile. */
   for (int i = 0; i < target->path_len; i++) {
@@ -74,7 +77,7 @@ void BKE_curveprofile_copy_data(CurveProfile *target, const CurveProfile *profil
 CurveProfile *BKE_curveprofile_copy(const CurveProfile *profile)
 {
   if (profile) {
-    CurveProfile *new_prdgt = (CurveProfile *)MEM_dupallocN(profile);
+    CurveProfile *new_prdgt = MEM_dupalloc(profile);
     BKE_curveprofile_copy_data(new_prdgt, profile);
     return new_prdgt;
   }
@@ -83,13 +86,17 @@ CurveProfile *BKE_curveprofile_copy(const CurveProfile *profile)
 
 void BKE_curveprofile_blend_write(BlendWriter *writer, const CurveProfile *profile)
 {
-  BLO_write_struct(writer, CurveProfile, profile);
-  BLO_write_struct_array(writer, CurveProfilePoint, profile->path_len, profile->path);
+  writer->write_struct(profile, [&](BlendStructWriter<CurveProfile> &struct_writer) {
+    if (!writer->is_undo()) {
+      struct_writer.shallow_data.changed_timestamp = 0;
+    }
+  });
+  writer->write_struct_array(profile->path_len, profile->path);
 }
 
 void BKE_curveprofile_blend_read(BlendDataReader *reader, CurveProfile *profile)
 {
-  BLO_read_struct_array(reader, CurveProfilePoint, profile->path_len, &profile->path);
+  BLO_read_array_and_validate_size(reader, &profile->path, &profile->path_len);
   profile->table = nullptr;
   profile->segments = nullptr;
 
@@ -194,6 +201,30 @@ bool BKE_curveprofile_move_point(CurveProfile *profile,
   return false;
 }
 
+void BKE_curveprofile_translate_selection(CurveProfile *profile, const blender::float2 &offset)
+{
+  for (int i = 0; i < profile->path_len; i++) {
+    CurveProfilePoint *pt = &profile->path[i];
+    float delta[2] = {offset.x, offset.y};
+
+    /* The main point is selected or all handles are aligned and selected. */
+    if ((pt->flag & PROF_SELECT) || ((pt->flag & PROF_H1_SELECT && pt->h1 == HD_ALIGN) &&
+                                     (pt->flag & PROF_H2_SELECT && pt->h2 == HD_ALIGN)))
+    {
+      BKE_curveprofile_move_point(profile, pt, false, delta);
+    }
+    else {
+      /* Otherwise, move only handles that are selected. */
+      if (pt->flag & PROF_H1_SELECT) {
+        BKE_curveprofile_move_handle(pt, true, false, delta);
+      }
+      if (pt->flag & PROF_H2_SELECT) {
+        BKE_curveprofile_move_handle(pt, false, false, delta);
+      }
+    }
+  }
+}
+
 bool BKE_curveprofile_remove_point(CurveProfile *profile, CurveProfilePoint *point)
 {
   /* Must have 2 points minimum. */
@@ -206,8 +237,8 @@ bool BKE_curveprofile_remove_point(CurveProfile *profile, CurveProfilePoint *poi
     return false;
   }
 
-  CurveProfilePoint *new_path = MEM_malloc_arrayN<CurveProfilePoint>(size_t(profile->path_len),
-                                                                     __func__);
+  CurveProfilePoint *new_path = MEM_new_array<CurveProfilePoint>(size_t(profile->path_len),
+                                                                 __func__);
 
   int i_delete = int(point - profile->path);
   BLI_assert(i_delete > 0);
@@ -218,7 +249,7 @@ bool BKE_curveprofile_remove_point(CurveProfile *profile, CurveProfilePoint *poi
          profile->path + i_delete + 1,
          sizeof(CurveProfilePoint) * (profile->path_len - i_delete - 1));
 
-  MEM_freeN(profile->path);
+  MEM_delete(profile->path);
   profile->path = new_path;
   profile->path_len -= 1;
   return true;
@@ -227,8 +258,8 @@ bool BKE_curveprofile_remove_point(CurveProfile *profile, CurveProfilePoint *poi
 void BKE_curveprofile_remove_by_flag(CurveProfile *profile, const short flag)
 {
   /* Copy every point without the flag into the new path. */
-  CurveProfilePoint *new_path = MEM_malloc_arrayN<CurveProfilePoint>(size_t(profile->path_len),
-                                                                     __func__);
+  CurveProfilePoint *new_path = MEM_new_array<CurveProfilePoint>(size_t(profile->path_len),
+                                                                 __func__);
 
   /* Build the new list without any of the points with the flag. Keep the first and last points. */
   int i_new = 1;
@@ -246,7 +277,7 @@ void BKE_curveprofile_remove_by_flag(CurveProfile *profile, const short flag)
   }
   new_path[i_new] = profile->path[i_old];
 
-  MEM_freeN(profile->path);
+  MEM_delete(profile->path);
   profile->path = new_path;
   profile->path_len -= n_removed;
 }
@@ -254,7 +285,8 @@ void BKE_curveprofile_remove_by_flag(CurveProfile *profile, const short flag)
 /**
  * Shorthand helper function for setting location and interpolation of a point.
  */
-static void point_init(CurveProfilePoint *point, float x, float y, short flag, char h1, char h2)
+static void point_init(
+    CurveProfilePoint *point, float x, float y, eCurveProfilePoint_Flag flag, char h1, char h2)
 {
   point->x = x;
   point->y = y;
@@ -288,23 +320,24 @@ CurveProfilePoint *BKE_curveprofile_insert(CurveProfile *profile, float x, float
 
   /* Insert the new point at the location we found and copy all of the old points in as well. */
   profile->path_len++;
-  CurveProfilePoint *new_path = MEM_malloc_arrayN<CurveProfilePoint>(size_t(profile->path_len),
-                                                                     __func__);
+  CurveProfilePoint *new_path = MEM_new_array<CurveProfilePoint>(size_t(profile->path_len),
+                                                                 __func__);
   CurveProfilePoint *new_pt = nullptr;
   for (int i_new = 0, i_old = 0; i_new < profile->path_len; i_new++) {
     if (i_new != i_insert) {
       /* Insert old points. */
       new_path[i_new] = profile->path[i_old];
-      new_path[i_new].flag &= ~PROF_SELECT; /* Deselect old points. */
+      new_path[i_new].flag &= ~(PROF_SELECT | PROF_H1_SELECT | PROF_H2_SELECT | PROF_ACTIVE |
+                                PROF_H1_ACTIVE | PROF_H2_ACTIVE); /* Deselect old points. */
       i_old++;
     }
     else {
       /* Insert new point. */
       /* Set handles of new point based on its neighbors. */
-      char new_handle_type = (new_path[i_new - 1].h2 == HD_VECT &&
-                              profile->path[i_insert].h1 == HD_VECT) ?
-                                 HD_VECT :
-                                 HD_AUTO;
+      const char new_handle_type = (new_path[i_new - 1].h2 == HD_VECT &&
+                                    profile->path[i_insert].h1 == HD_VECT) ?
+                                       HD_VECT :
+                                       HD_AUTO;
       point_init(&new_path[i_new], x, y, PROF_SELECT, new_handle_type, new_handle_type);
       new_pt = &new_path[i_new];
       /* Give new point a reference to the profile. */
@@ -313,7 +346,7 @@ CurveProfilePoint *BKE_curveprofile_insert(CurveProfile *profile, float x, float
   }
 
   /* Free the old path and use the new one. */
-  MEM_freeN(profile->path);
+  MEM_delete(profile->path);
   profile->path = new_path;
   return new_pt;
 }
@@ -321,13 +354,29 @@ CurveProfilePoint *BKE_curveprofile_insert(CurveProfile *profile, float x, float
 void BKE_curveprofile_selected_handle_set(CurveProfile *profile, int type_1, int type_2)
 {
   for (int i = 0; i < profile->path_len; i++) {
-    if (ELEM(profile->path[i].flag, PROF_SELECT, PROF_H1_SELECT, PROF_H2_SELECT)) {
-      profile->path[i].h1 = type_1;
-      profile->path[i].h2 = type_2;
+    CurveProfilePoint *point = &profile->path[i];
+    if (point->flag & (PROF_SELECT | PROF_H1_SELECT | PROF_H2_SELECT)) {
+      point->h1 = type_1;
+      point->h2 = type_2;
 
       if (type_1 == HD_ALIGN && type_2 == HD_ALIGN) {
-        /* Align the handles. */
-        BKE_curveprofile_move_handle(&profile->path[i], true, false, nullptr);
+        /* Keep the active (or only selected) handle in place and align the other one to it,
+         * otherwise keep `h2`.
+         * Note: points run bottom-right to top-left, so `h2` is usually the left-hand handle. */
+        const bool keep_h1 = (point->flag & PROF_H1_ACTIVE) ||
+                             ((point->flag & PROF_H1_SELECT) &&
+                              !(point->flag & (PROF_H2_SELECT | PROF_H2_ACTIVE)));
+
+        BKE_curveprofile_move_handle(point, keep_h1, false, nullptr);
+      }
+
+      if (ELEM(type_1, HD_AUTO, HD_VECT)) {
+        /* Auto and Vector handles can't be selected, so pass their selection on to the point. */
+        if (point->flag & (PROF_H1_ACTIVE | PROF_H2_ACTIVE)) {
+          point->flag |= PROF_ACTIVE;
+        }
+        point->flag |= PROF_SELECT;
+        point->flag &= ~(PROF_H1_SELECT | PROF_H2_SELECT | PROF_H1_ACTIVE | PROF_H2_ACTIVE);
       }
     }
   }
@@ -346,8 +395,8 @@ void BKE_curveprofile_reverse(CurveProfile *profile)
   if (profile->path_len == 2) {
     return;
   }
-  CurveProfilePoint *new_path = MEM_malloc_arrayN<CurveProfilePoint>(size_t(profile->path_len),
-                                                                     __func__);
+  CurveProfilePoint *new_path = MEM_new_array<CurveProfilePoint>(size_t(profile->path_len),
+                                                                 __func__);
   /* Mirror the new points across the y = x line */
   for (int i = 0; i < profile->path_len; i++) {
     int i_reversed = profile->path_len - i - 1;
@@ -367,7 +416,7 @@ void BKE_curveprofile_reverse(CurveProfile *profile)
   }
 
   /* Free the old points and use the new ones */
-  MEM_freeN(profile->path);
+  MEM_delete(profile->path);
   profile->path = new_path;
 }
 
@@ -378,15 +427,15 @@ static void curveprofile_build_supports(CurveProfile *profile)
 {
   int n = profile->path_len;
 
-  point_init(&profile->path[0], 1.0f, 0.0f, 0, HD_VECT, HD_VECT);
-  point_init(&profile->path[1], 1.0f, 0.5f, 0, HD_VECT, HD_VECT);
+  point_init(&profile->path[0], 1.0f, 0.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+  point_init(&profile->path[1], 1.0f, 0.5f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
   for (int i = 1; i < n - 2; i++) {
     const float x = 1.0f - (0.5f * (1.0f - cosf(float(i / float(n - 3)) * M_PI_2)));
     const float y = 0.5f + 0.5f * sinf(float((i / float(n - 3)) * M_PI_2));
-    point_init(&profile->path[i], x, y, 0, HD_AUTO, HD_AUTO);
+    point_init(&profile->path[i], x, y, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
   }
-  point_init(&profile->path[n - 2], 0.5f, 1.0f, 0, HD_VECT, HD_VECT);
-  point_init(&profile->path[n - 1], 0.0f, 1.0f, 0, HD_VECT, HD_VECT);
+  point_init(&profile->path[n - 2], 0.5f, 1.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+  point_init(&profile->path[n - 1], 0.0f, 1.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
 }
 
 /**
@@ -399,8 +448,8 @@ static void curveprofile_build_steps(CurveProfile *profile)
 
   /* Special case for two points to avoid dividing by zero later. */
   if (n == 2) {
-    point_init(&profile->path[0], 1.0f, 0.0f, 0, HD_VECT, HD_VECT);
-    point_init(&profile->path[0], 0.0f, 1.0f, 0, HD_VECT, HD_VECT);
+    point_init(&profile->path[0], 1.0f, 0.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+    point_init(&profile->path[0], 0.0f, 1.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
     return;
   }
 
@@ -412,7 +461,7 @@ static void curveprofile_build_steps(CurveProfile *profile)
     int step_y = i / 2;
     const float x = 1.0f - (float(2 * step_x) / n_steps_x);
     const float y = float(2 * step_y) / n_steps_y;
-    point_init(&profile->path[i], x, y, 0, HD_VECT, HD_VECT);
+    point_init(&profile->path[i], x, y, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
   }
 }
 
@@ -423,7 +472,7 @@ void BKE_curveprofile_reset_view(CurveProfile *profile)
 
 void BKE_curveprofile_reset(CurveProfile *profile)
 {
-  MEM_SAFE_FREE(profile->path);
+  MEM_SAFE_DELETE(profile->path);
 
   eCurveProfilePresets preset = static_cast<eCurveProfilePresets>(profile->preset);
   switch (preset) {
@@ -458,43 +507,43 @@ void BKE_curveprofile_reset(CurveProfile *profile)
       break;
   }
 
-  profile->path = MEM_calloc_arrayN<CurveProfilePoint>(profile->path_len, __func__);
+  profile->path = MEM_new_array<CurveProfilePoint>(profile->path_len, __func__);
 
   switch (preset) {
     case PROF_PRESET_LINE:
-      point_init(&profile->path[0], 1.0f, 0.0f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[1], 0.0f, 1.0f, 0, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[0], 1.0f, 0.0f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[1], 0.0f, 1.0f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
       break;
     case PROF_PRESET_SUPPORTS:
       curveprofile_build_supports(profile);
       break;
     case PROF_PRESET_CORNICE:
-      point_init(&profile->path[0], 1.0f, 0.0f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[1], 1.0f, 0.125f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[2], 0.92f, 0.16f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[3], 0.875f, 0.25f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[4], 0.8f, 0.25f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[5], 0.733f, 0.433f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[6], 0.582f, 0.522f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[7], 0.4f, 0.6f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[8], 0.289f, 0.727f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[9], 0.25f, 0.925f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[10], 0.175f, 0.925f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[11], 0.175f, 1.0f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[12], 0.0f, 1.0f, 0, HD_VECT, HD_VECT);
+      point_init(&profile->path[0], 1.0f, 0.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[1], 1.0f, 0.125f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[2], 0.92f, 0.16f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[3], 0.875f, 0.25f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[4], 0.8f, 0.25f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[5], 0.733f, 0.433f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[6], 0.582f, 0.522f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[7], 0.4f, 0.6f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[8], 0.289f, 0.727f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[9], 0.25f, 0.925f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[10], 0.175f, 0.925f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[11], 0.175f, 1.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[12], 0.0f, 1.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
       break;
     case PROF_PRESET_CROWN:
-      point_init(&profile->path[0], 1.0f, 0.0f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[1], 1.0f, 0.25f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[2], 0.75f, 0.25f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[3], 0.75f, 0.325f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[4], 0.925f, 0.4f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[5], 0.975f, 0.5f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[6], 0.94f, 0.65f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[7], 0.85f, 0.75f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[8], 0.75f, 0.875f, 0, HD_AUTO, HD_AUTO);
-      point_init(&profile->path[9], 0.7f, 1.0f, 0, HD_VECT, HD_VECT);
-      point_init(&profile->path[10], 0.0f, 1.0f, 0, HD_VECT, HD_VECT);
+      point_init(&profile->path[0], 1.0f, 0.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[1], 1.0f, 0.25f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[2], 0.75f, 0.25f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[3], 0.75f, 0.325f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[4], 0.925f, 0.4f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[5], 0.975f, 0.5f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[6], 0.94f, 0.65f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[7], 0.85f, 0.75f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[8], 0.75f, 0.875f, eCurveProfilePoint_Flag{}, HD_AUTO, HD_AUTO);
+      point_init(&profile->path[9], 0.7f, 1.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
+      point_init(&profile->path[10], 0.0f, 1.0f, eCurveProfilePoint_Flag{}, HD_VECT, HD_VECT);
       break;
     case PROF_PRESET_STEPS:
       curveprofile_build_steps(profile);
@@ -508,8 +557,37 @@ void BKE_curveprofile_reset(CurveProfile *profile)
     profile->path[i].profile = profile;
   }
 
-  MEM_SAFE_FREE(profile->table);
+  MEM_SAFE_DELETE(profile->table);
   profile->table = nullptr;
+}
+
+void BKE_curveprofile_activate_nearest_point(CurveProfile *profile, const int i_last)
+{
+  CurveProfilePoint *pts = profile->path;
+  for (int i = 1;; i++) {
+    int k = (i + 1) / 2;
+    int idx = (i & 1) ? (i_last - k) : (i_last + k);
+
+    if (idx < 0 || idx >= profile->path_len) {
+      if (i_last - k < 0 && i_last + k >= profile->path_len) {
+        return;
+      }
+      continue;
+    }
+
+    if (pts[idx].flag & PROF_SELECT) {
+      pts[idx].flag |= PROF_ACTIVE;
+      return;
+    }
+    if (pts[idx].flag & PROF_H1_SELECT) {
+      pts[idx].flag |= PROF_H1_ACTIVE;
+      return;
+    }
+    if (pts[idx].flag & PROF_H2_SELECT) {
+      pts[idx].flag |= PROF_H2_ACTIVE;
+      return;
+    }
+  }
 }
 
 /** \} */
@@ -651,13 +729,15 @@ struct CurvatureSortPoint {
  */
 static int sort_points_curvature(const void *in_a, const void *in_b)
 {
-  const CurvatureSortPoint *a = (const CurvatureSortPoint *)in_a;
-  const CurvatureSortPoint *b = (const CurvatureSortPoint *)in_b;
+  const CurvatureSortPoint *a = static_cast<const CurvatureSortPoint *>(in_a);
+  const CurvatureSortPoint *b = static_cast<const CurvatureSortPoint *>(in_b);
 
   if (a->point_curvature > b->point_curvature) {
-    return 0;
+    return -1;
   }
-
+  else if (a->point_curvature == b->point_curvature) {
+    return a->point_index < b->point_index ? -1 : 1;
+  }
   return 1;
 }
 
@@ -688,7 +768,7 @@ static void create_samples(CurveProfile *profile,
   calculate_path_handles(path, totpoints);
 
   /* Create a list of edge indices with the most curved at the start, least curved at the end. */
-  CurvatureSortPoint *curve_sorted = MEM_calloc_arrayN<CurvatureSortPoint>(totedges, __func__);
+  CurvatureSortPoint *curve_sorted = MEM_new_array_zeroed<CurvatureSortPoint>(totedges, __func__);
   for (int i = 0; i < totedges; i++) {
     curve_sorted[i].point_index = i;
     /* Calculate the curvature of each edge once for use when sorting for curvature. */
@@ -697,7 +777,7 @@ static void create_samples(CurveProfile *profile,
   qsort(curve_sorted, totedges, sizeof(CurvatureSortPoint), sort_points_curvature);
 
   /* Assign the number of sampled points for each edge. */
-  int16_t *n_samples = MEM_calloc_arrayN<int16_t>(totedges, "samples numbers");
+  int16_t *n_samples = MEM_new_array_zeroed<int16_t>(totedges, "samples numbers");
   int n_added = 0;
   int n_left;
   if (n_segments >= totedges) {
@@ -770,7 +850,7 @@ static void create_samples(CurveProfile *profile,
       r_samples[i_sample].h2 = path[i].h2;
       /* All extra sample points for this control point get "auto" handles. */
       for (int j = i_sample + 1; j < i_sample + n_samples[i]; j++) {
-        r_samples[j].flag = 0;
+        r_samples[j].flag = eCurveProfilePoint_Flag{};
         r_samples[j].h1 = HD_AUTO;
         r_samples[j].h2 = HD_AUTO;
         BLI_assert(j < n_segments);
@@ -796,8 +876,8 @@ static void create_samples(CurveProfile *profile,
     BLI_assert(i_sample <= n_segments);
   }
 
-  MEM_freeN(curve_sorted);
-  MEM_freeN(n_samples);
+  MEM_delete(curve_sorted);
+  MEM_delete(n_samples);
 }
 
 void BKE_curveprofile_set_defaults(CurveProfile *profile)
@@ -808,7 +888,7 @@ void BKE_curveprofile_set_defaults(CurveProfile *profile)
   profile->clip_rect = profile->view_rect;
 
   profile->path_len = 2;
-  profile->path = MEM_calloc_arrayN<CurveProfilePoint>(2, __func__);
+  profile->path = MEM_new_array<CurveProfilePoint>(2, __func__);
 
   profile->path[0].x = 1.0f;
   profile->path[0].y = 0.0f;
@@ -923,8 +1003,7 @@ static void create_samples_even_spacing(CurveProfile *profile,
 static void curveprofile_make_table(CurveProfile *profile)
 {
   int n_samples = BKE_curveprofile_table_size(profile);
-  CurveProfilePoint *new_table = MEM_calloc_arrayN<CurveProfilePoint>(size_t(n_samples) + 1,
-                                                                      __func__);
+  CurveProfilePoint *new_table = MEM_new_array<CurveProfilePoint>((n_samples + 1), __func__);
 
   if (n_samples > 1) {
     create_samples(profile, n_samples - 1, false, new_table);
@@ -934,7 +1013,7 @@ static void curveprofile_make_table(CurveProfile *profile)
   new_table[n_samples - 1].x = 0.0f;
   new_table[n_samples - 1].y = 1.0f;
 
-  MEM_SAFE_FREE(profile->table);
+  MEM_SAFE_DELETE(profile->table);
   profile->table = new_table;
 }
 
@@ -948,8 +1027,7 @@ static void curveprofile_make_segments_table(CurveProfile *profile)
   if (n_samples <= 0) {
     return;
   }
-  CurveProfilePoint *new_table = MEM_calloc_arrayN<CurveProfilePoint>(size_t(n_samples) + 1,
-                                                                      __func__);
+  CurveProfilePoint *new_table = MEM_new_array<CurveProfilePoint>((n_samples + 1), __func__);
 
   if (profile->flag & PROF_SAMPLE_EVEN_LENGTHS) {
     /* Even length sampling incompatible with only straight edge sampling for now. */
@@ -959,7 +1037,7 @@ static void curveprofile_make_segments_table(CurveProfile *profile)
     create_samples(profile, n_samples, profile->flag & PROF_SAMPLE_STRAIGHT_EDGES, new_table);
   }
 
-  MEM_SAFE_FREE(profile->segments);
+  MEM_SAFE_DELETE(profile->segments);
   profile->segments = new_table;
 }
 
@@ -999,9 +1077,11 @@ void BKE_curveprofile_update(CurveProfile *profile, const int update_flags)
     for (int i = 0; i < profile->path_len - 1; i++) {
       if (len_squared_v2v2(&points[i].x, &points[i + 1].x) < thresh) {
         if (i == 0) {
+          points[0].flag |= (points[1].flag & (PROF_SELECT | PROF_ACTIVE));
           BKE_curveprofile_remove_point(profile, &points[1]);
         }
         else {
+          points[i + 1].flag |= (points[i].flag & (PROF_SELECT | PROF_ACTIVE));
           BKE_curveprofile_remove_point(profile, &points[i]);
         }
         break; /* Assumes 1 deletion per update call is ok. */
@@ -1016,6 +1096,48 @@ void BKE_curveprofile_update(CurveProfile *profile, const int update_flags)
   if (profile->segments_len > 0) {
     curveprofile_make_segments_table(profile);
   }
+}
+
+CurveProfilePoint *BKE_curveprofile_active_get(CurveProfile *profile)
+{
+  CurveProfilePoint *active_pt = nullptr;
+  for (int i = 0; i < profile->path_len; i++) {
+    CurveProfilePoint *pt = &profile->path[i];
+    if (pt->flag & (PROF_SELECT | PROF_H1_SELECT | PROF_H2_SELECT)) {
+      active_pt = pt;
+      if (pt->flag & (PROF_ACTIVE | PROF_H1_ACTIVE | PROF_H2_ACTIVE)) {
+        break;
+      }
+    }
+  }
+  return active_pt;
+}
+
+float *BKE_curveprofile_active_location_get(CurveProfilePoint *point)
+{
+  if (point->flag & PROF_ACTIVE) {
+    return &point->x;
+  }
+  if (point->flag & PROF_H1_ACTIVE) {
+    return &point->h1_loc[0];
+  }
+  if (point->flag & PROF_H2_ACTIVE) {
+    return &point->h2_loc[0];
+  }
+  /* If no active point or handles, return the selected location. */
+  if (point->flag & PROF_SELECT) {
+    return &point->x;
+  }
+  if (point->flag & PROF_H1_SELECT) {
+    return &point->h1_loc[0];
+  }
+  if (point->flag & PROF_H2_SELECT) {
+    return &point->h2_loc[0];
+  }
+
+  /* Either the input point itself or its handle should be labeled as active. */
+  BLI_assert_unreachable();
+  return nullptr;
 }
 
 void BKE_curveprofile_evaluate_length_portion(const CurveProfile *profile,
@@ -1062,4 +1184,84 @@ void BKE_curveprofile_evaluate_length_portion(const CurveProfile *profile,
   *y_out = interpf(profile->table[i].y, profile->table[i + 1].y, lerp_factor);
 }
 
+static void *idp_struct_curveprofile_create()
+{
+  return BKE_curveprofile_add(PROF_PRESET_LINE);
+}
+
+static void *idp_struct_curveprofile_copy(const void *src, const int /*flag*/)
+{
+  return BKE_curveprofile_copy(static_cast<const CurveProfile *>(src));
+}
+
+static void idp_struct_curveprofile_free(void *data)
+{
+  BKE_curveprofile_free(static_cast<CurveProfile *>(data));
+}
+
+static void idp_struct_curveprofile_blend_write(BlendWriter *writer, const void *data)
+{
+  BKE_curveprofile_blend_write(writer, static_cast<const CurveProfile *>(data));
+}
+
+static void idp_struct_curveprofile_blend_read(BlendDataReader *reader, void **data_p)
+{
+  CurveProfile **profile = reinterpret_cast<CurveProfile **>(data_p);
+  BLO_read_struct(reader, CurveProfile, profile);
+  if (*profile) {
+    BKE_curveprofile_blend_read(reader, *profile);
+  }
+}
+
+bool BKE_curveprofile_equals(const CurveProfile *a_ptr, const CurveProfile *b_ptr)
+{
+  const CurveProfile &a = *a_ptr;
+  const CurveProfile &b = *b_ptr;
+  if (a.path_len != b.path_len || a.segments_len != b.segments_len || a.preset != b.preset ||
+      a.flag != b.flag)
+  {
+    return false;
+  }
+  for (const int i : IndexRange(a.path_len)) {
+    const CurveProfilePoint &a_point = a.path[i];
+    const CurveProfilePoint &b_point = b.path[i];
+    if (a_point.x != b_point.x || a_point.y != b_point.y || a_point.h1 != b_point.h1 ||
+        a_point.h2 != b_point.h2)
+    {
+      return false;
+    }
+    if (float2(a_point.h1_loc) != float2(b_point.h1_loc)) {
+      return false;
+    }
+    if (float2(a_point.h2_loc) != float2(b_point.h2_loc)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool idp_struct_curveprofile_equals(const void *a, const void *b)
+{
+  return BKE_curveprofile_equals(static_cast<const CurveProfile *>(a),
+                                 static_cast<const CurveProfile *>(b));
+}
+
+static const IDPropertyStructTypeInfo idp_struct_type_curveprofile = {
+    .idp_type = IDP_CURVE_PROFILE,
+    .rna_identifier = "CurveProfile",
+    .create_default = idp_struct_curveprofile_create,
+    .copy = idp_struct_curveprofile_copy,
+    .free = idp_struct_curveprofile_free,
+    .blend_write = idp_struct_curveprofile_blend_write,
+    .blend_read = idp_struct_curveprofile_blend_read,
+    .equals = idp_struct_curveprofile_equals,
+};
+
+void BKE_curveprofile_idproperty_type_register()
+{
+  IDP_struct_type_register(idp_struct_type_curveprofile);
+}
+
 /** \} */
+
+}  // namespace blender

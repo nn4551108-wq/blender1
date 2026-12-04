@@ -8,8 +8,9 @@
 
 #include "BKE_context.hh"
 #include "BKE_report.hh"
+#include "BKE_view3d_runtime.hh"
 
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 
 #include "WM_api.hh"
 
@@ -19,6 +20,8 @@
 
 #include "view3d_intern.hh"
 #include "view3d_navigate.hh" /* own include */
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name View Dolly Operator
@@ -100,7 +103,7 @@ static void viewdolly_apply(ViewOpsData *vod, const int xy[2], const bool zoom_i
     view_dolly_to_vector_3d(vod->region, vod->init.ofs, vod->init.mousevec, zfac);
   }
 
-  if (RV3D_LOCK_FLAGS(vod->rv3d) & RV3D_BOXVIEW) {
+  if (bke::region_view3d_lock_flags_get(vod->rv3d) & RV3D_BOXVIEW) {
     view3d_boxview_sync(vod->area, vod->region);
   }
 
@@ -124,12 +127,12 @@ static wmOperatorStatus viewdolly_modal(bContext *C, wmOperator *op, const wmEve
         break;
       case VIEWROT_MODAL_SWITCH_MOVE:
         WM_operator_name_call(
-            C, "VIEW3D_OT_move", blender::wm::OpCallContext::InvokeDefault, nullptr, event);
+            C, "VIEW3D_OT_move", wm::OpCallContext::InvokeDefault, nullptr, event);
         event_code = VIEW_CONFIRM;
         break;
       case VIEWROT_MODAL_SWITCH_ROTATE:
         WM_operator_name_call(
-            C, "VIEW3D_OT_rotate", blender::wm::OpCallContext::InvokeDefault, nullptr, event);
+            C, "VIEW3D_OT_rotate", wm::OpCallContext::InvokeDefault, nullptr, event);
         event_code = VIEW_CONFIRM;
         break;
     }
@@ -209,7 +212,7 @@ static wmOperatorStatus viewdolly_exec(bContext *C, wmOperator *op)
     normalize_v3(mousevec);
   }
 
-  v3d = static_cast<View3D *>(area->spacedata.first);
+  v3d = area->spacedata.first_as<View3D>();
   rv3d = static_cast<RegionView3D *>(region->regiondata);
 
   const bool use_cursor_init = RNA_boolean_get(op->ptr, "use_cursor_init");
@@ -222,7 +225,7 @@ static wmOperatorStatus viewdolly_exec(bContext *C, wmOperator *op)
 
   view_dolly_to_vector_3d(region, rv3d->ofs, mousevec, delta < 0 ? 1.8f : 0.2f);
 
-  if (RV3D_LOCK_FLAGS(rv3d) & RV3D_BOXVIEW) {
+  if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_BOXVIEW) {
     view3d_boxview_sync(area, region);
   }
 
@@ -358,3 +361,5 @@ ViewOpsType ViewOpsType_dolly = {
     /*init_fn*/ nullptr,
     /*apply_fn*/ nullptr,
 };
+
+}  // namespace blender

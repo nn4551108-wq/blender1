@@ -15,6 +15,7 @@
 #include "scene/shader.h"
 #include "scene/stats.h"
 #include "scene/tabulated_sobol.h"
+#include "scene/volume.h"
 
 #include "kernel/types.h"
 
@@ -24,6 +25,29 @@
 #include "util/time.h"
 
 CCL_NAMESPACE_BEGIN
+
+/* Halton sequence generator using only integer numbers.
+ * See https://doi.org/10.1016/0010-4655(91)90064-R for details. */
+static float halton(int &a, int &b, int base)
+{
+  int x = b - a;
+  if (x == 1) {
+    a = 1;
+    b *= base;
+  }
+  else {
+    int y = b / base;
+    while (x <= y) {
+      y /= base;
+    }
+    a = (1 + base) * y - x;
+  }
+  return static_cast<float>(a) / static_cast<float>(b);
+}
+float2 HaltonSequence::next()
+{
+  return make_float2(halton(a2, b2, 2) - 0.5f, halton(a3, b3, 3) - 0.5f);
+}
 
 NODE_DEFINE(Integrator)
 {
@@ -40,7 +64,6 @@ NODE_DEFINE(Integrator)
   SOCKET_INT(transparent_min_bounce, "Transparent Min Bounce", 0);
   SOCKET_INT(transparent_max_bounce, "Transparent Max Bounce", 7);
 
-#ifdef WITH_CYCLES_DEBUG
   static NodeEnum direct_light_sampling_type_enum;
   direct_light_sampling_type_enum.insert("multiple_importance_sampling",
                                          DIRECT_LIGHT_SAMPLING_MIS);
@@ -50,7 +73,6 @@ NODE_DEFINE(Integrator)
               "Direct Light Sampling Type",
               direct_light_sampling_type_enum,
               DIRECT_LIGHT_SAMPLING_MIS);
-#endif
 
   SOCKET_INT(ao_bounces, "AO Bounces", 0);
   SOCKET_FLOAT(ao_factor, "AO Factor", 0.0f);
@@ -94,7 +116,7 @@ NODE_DEFINE(Integrator)
 
   SOCKET_BOOLEAN(caustics_reflective, "Reflective Caustics", true);
   SOCKET_BOOLEAN(caustics_refractive, "Refractive Caustics", true);
-  SOCKET_FLOAT(filter_glossy, "Filter Glossy", 0.0f);
+  SOCKET_FLOAT(filter_glossy, "Filter Glossy", 1.0f);
 
   SOCKET_BOOLEAN(use_direct_light, "Use Direct Light", true);
   SOCKET_BOOLEAN(use_indirect_light, "Use Indirect Light", true);
@@ -104,6 +126,7 @@ NODE_DEFINE(Integrator)
   SOCKET_BOOLEAN(use_emission, "Use Emission", true);
 
   SOCKET_INT(seed, "Seed", 0);
+
   SOCKET_FLOAT(sample_clamp_direct, "Sample Clamp Direct", 0.0f);
   SOCKET_FLOAT(sample_clamp_indirect, "Sample Clamp Indirect", 10.0f);
   SOCKET_BOOLEAN(motion_blur, "Motion Blur", false);
@@ -132,10 +155,16 @@ NODE_DEFINE(Integrator)
               SAMPLING_PATTERN_TABULATED_SOBOL);
   SOCKET_FLOAT(scrambling_distance, "Scrambling Distance", 1.0f);
 
+  SOCKET_BOOLEAN(use_pixel_jitter, "Use Pixel Jitter", false);
+  SOCKET_BOOLEAN(use_custom_pixel_jitter_sample, "Use custom pixel jitter sample value", false);
+  SOCKET_FLOAT_ARRAY(
+      custom_pixel_jitter_sample, "Custom pixel jitter sample overwrite value", array<float>());
+
   static NodeEnum denoiser_type_enum;
   denoiser_type_enum.insert("none", DENOISER_NONE);
   denoiser_type_enum.insert("optix", DENOISER_OPTIX);
   denoiser_type_enum.insert("openimagedenoise", DENOISER_OPENIMAGEDENOISE);
+  denoiser_type_enum.insert("dlss", DENOISER_DLSS);
 
   static NodeEnum denoiser_prefilter_enum;
   denoiser_prefilter_enum.insert("none", DENOISER_PREFILTER_NONE);
@@ -153,14 +182,14 @@ NODE_DEFINE(Integrator)
   SOCKET_BOOLEAN(use_denoise, "Use Denoiser", false);
   SOCKET_ENUM(denoiser_type, "Denoiser Type", denoiser_type_enum, DENOISER_OPENIMAGEDENOISE);
   SOCKET_INT(denoise_start_sample, "Start Sample to Denoise", 0);
-  SOCKET_BOOLEAN(use_denoise_pass_albedo, "Use Albedo Pass for Denoiser", true);
-  SOCKET_BOOLEAN(use_denoise_pass_normal, "Use Normal Pass for Denoiser", true);
+  SOCKET_INT(denoiser_passes, "Denoiser Passes", DENOISER_PASS_ALBEDO | DENOISER_PASS_NORMAL);
   SOCKET_ENUM(denoiser_prefilter,
               "Denoiser Prefilter",
               denoiser_prefilter_enum,
               DENOISER_PREFILTER_ACCURATE);
   SOCKET_BOOLEAN(denoise_use_gpu, "Denoise on GPU", true);
   SOCKET_ENUM(denoiser_quality, "Denoiser Quality", denoiser_quality_enum, DENOISER_QUALITY_HIGH);
+  SOCKET_FLOAT(denoiser_upscale_factor, "Denoiser Upscale Factor", 1.0f);
 
   return type;
 }
@@ -180,6 +209,10 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
       scene->update_stats->integrator.times.add_entry({"device_update", time});
     }
   });
+
+  if (use_denoise && denoiser_type == DENOISER_DLSS) {
+    use_pixel_jitter = true;
+  }
 
   KernelIntegrator *kintegrator = &dscene->data.integrator;
 
@@ -207,11 +240,7 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
   kintegrator->ao_bounces_factor = ao_factor;
   kintegrator->ao_additive_factor = ao_additive_factor;
 
-#ifdef WITH_CYCLES_DEBUG
   kintegrator->direct_light_sampling_type = direct_light_sampling_type;
-#else
-  kintegrator->direct_light_sampling_type = DIRECT_LIGHT_SAMPLING_MIS;
-#endif
 
   /* Transparent Shadows
    * We only need to enable transparent shadows, if we actually have
@@ -231,12 +260,16 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
     }
   }
 
+  /* TODO(sergey): Treat Gaussian splats as semi-transparent objects. */
+  /* It will allow accumulation of transparency in the intersect_shadows_all(). */
+
   kintegrator->volume_ray_marching = volume_ray_marching;
   kintegrator->volume_max_steps = volume_max_steps;
 
   kintegrator->caustics_reflective = caustics_reflective;
   kintegrator->caustics_refractive = caustics_refractive;
   kintegrator->filter_glossy = (filter_glossy == 0.0f) ? FLT_MAX : 1.0f / filter_glossy;
+  kintegrator->differential_widen_scale = min(1.0f, filter_glossy);
 
   kintegrator->filter_closures = 0;
   if (!use_direct_light) {
@@ -300,10 +333,19 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
     kintegrator->blue_noise_sequence_length -= 1;
   }
 
+  /* Randomize the seed every frame when applying pixel jitter. */
+  if (use_pixel_jitter) {
+    if (use_custom_pixel_jitter_sample) {
+      kintegrator->seed = hash_uint2(seed, pixel_jitter_frame);
+    }
+    else {
+      kintegrator->seed = hash_uint3(seed, pixel_jitter_state.a2, pixel_jitter_state.a3);
+    }
+  }
   /* The blue-noise sampler needs a randomized seed to scramble properly, providing e.g. 0 won't
    * work properly. Therefore, hash the seed in those cases. */
-  if (kintegrator->sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_FIRST ||
-      kintegrator->sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_PURE)
+  else if (kintegrator->sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_FIRST ||
+           kintegrator->sampling_pattern == SAMPLING_PATTERN_BLUE_NOISE_PURE)
   {
     kintegrator->seed = hash_uint(seed);
   }
@@ -346,7 +388,23 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
     dscene->sample_pattern_lut.copy_to_device();
   }
 
-  kintegrator->has_shadow_catcher = scene->has_shadow_catcher();
+  scene_has_shadow_catcher_ = scene->has_shadow_catcher();
+  kintegrator->has_shadow_catcher = scene_has_shadow_catcher_;
+
+  if (use_pixel_jitter) {
+    if (use_custom_pixel_jitter_sample) {
+      kintegrator->pixel_jitter = make_float2(custom_pixel_jitter_sample[0],
+                                              custom_pixel_jitter_sample[1]);
+      ++pixel_jitter_frame;
+    }
+    else {
+      kintegrator->pixel_jitter = pixel_jitter_state.next();
+    }
+  }
+  else {
+    kintegrator->pixel_jitter = make_float2(FLT_MAX);
+    pixel_jitter_state.reset();
+  }
 
   dscene->sample_pattern_lut.clear_modified();
   clear_modified();
@@ -357,9 +415,20 @@ void Integrator::device_free(Device * /*unused*/, DeviceScene *dscene, bool forc
   dscene->sample_pattern_lut.free_if_need_realloc(force_free);
 }
 
+bool Integrator::is_modified() const
+{
+  return Node::is_modified() || shadow_catcher_needs_recalc_;
+}
+
+void Integrator::clear_modified()
+{
+  Node::clear_modified();
+  shadow_catcher_needs_recalc_ = false;
+}
+
 void Integrator::tag_update(Scene *scene, const uint32_t flag)
 {
-  if (flag & UPDATE_ALL) {
+  if (flag == UPDATE_ALL) {
     tag_modified();
   }
 
@@ -369,15 +438,24 @@ void Integrator::tag_update(Scene *scene, const uint32_t flag)
     tag_ao_bounces_modified();
   }
 
+  if (flag & OBJECT_MANAGER) {
+    shadow_catcher_needs_recalc_ = true;
+  }
+
   if (motion_blur_is_modified()) {
     scene->object_manager->tag_update(scene, ObjectManager::MOTION_BLUR_MODIFIED);
     scene->camera->tag_modified();
   }
+
+  if (volume_ray_marching_is_modified()) {
+    scene->volume_manager->tag_update_algorithm();
+    scene->geometry_manager->tag_update(scene, GeometryManager::VOLUME_MODIFIED);
+  }
 }
 
-uint Integrator::get_kernel_features() const
+uint64_t Integrator::get_kernel_features() const
 {
-  uint kernel_features = 0;
+  uint64_t kernel_features = 0;
 
   if (ao_additive_factor != 0.0f) {
     kernel_features |= KERNEL_FEATURE_AO_ADDITIVE;
@@ -395,6 +473,11 @@ AdaptiveSampling Integrator::get_adaptive_sampling() const
   AdaptiveSampling adaptive_sampling;
 
   adaptive_sampling.use = use_adaptive_sampling;
+
+  /* Disable sample count pass with upscaling. */
+  if (use_denoise && (denoiser_upscale_factor != 1.0f || denoiser_type == DENOISER_DLSS)) {
+    adaptive_sampling.use = false;
+  }
 
   if (!adaptive_sampling.use) {
     return adaptive_sampling;
@@ -455,11 +538,17 @@ DenoiseParams Integrator::get_denoise_params() const
 
   denoise_params.start_sample = denoise_start_sample;
 
-  denoise_params.use_pass_albedo = use_denoise_pass_albedo;
-  denoise_params.use_pass_normal = use_denoise_pass_normal;
+  denoise_params.passes = denoiser_passes;
 
   denoise_params.prefilter = denoiser_prefilter;
   denoise_params.quality = denoiser_quality;
+  denoise_params.upscale_factor = denoiser_upscale_factor;
+
+  if (scene_has_shadow_catcher_) {
+    /* Disable upscaling with shadow catcher, since not all passes required for shadow catcher
+     * compositing can be upscaled currently. */
+    denoise_params.upscale_factor = 1.0f;
+  }
 
   return denoise_params;
 }

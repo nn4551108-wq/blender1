@@ -10,14 +10,16 @@
 #include <algorithm>
 #include <csetjmp>
 #include <cstdio>
+#include <limits>
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_fileops.h"
-#include "BLI_listbase.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_fileops.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_base.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_idprop.hh"
 
@@ -35,6 +37,10 @@
 #include <jerror.h>
 #include <jpeglib.h>
 
+namespace blender {
+
+const char *imb_file_extensions_jpeg[] = {".jpg", ".jpeg", nullptr};
+
 static CLG_LogRef LOG = {"image.jpeg"};
 
 /* the types are from the jpeg lib */
@@ -45,11 +51,13 @@ static void skip_input_data(j_decompress_ptr cinfo, long num_bytes);
 static void term_source(j_decompress_ptr cinfo);
 static void memory_source(j_decompress_ptr cinfo, const uchar *buffer, size_t size);
 static boolean handle_app1(j_decompress_ptr cinfo);
-static ImBuf *ibJpegImageFromCinfo(
-    jpeg_decompress_struct *cinfo, int flags, int max_size, size_t *r_width, size_t *r_height);
 
 static const uchar jpeg_default_quality = 75;
 static uchar ibuf_quality;
+
+/* -------------------------------------------------------------------- */
+/** \name JPG Magic Check
+ * \{ */
 
 bool imb_is_a_jpeg(const uchar *mem, const size_t size)
 {
@@ -60,9 +68,11 @@ bool imb_is_a_jpeg(const uchar *mem, const size_t size)
   return memcmp(mem, magic, sizeof(magic)) == 0;
 }
 
-/*----------------------------------------------------------
- * JPG ERROR HANDLING
- *---------------------------------------------------------- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name JPG Error Handling
+ * \{ */
 
 struct my_error_mgr {
   jpeg_error_mgr pub; /* "public" fields */
@@ -74,7 +84,7 @@ using my_error_ptr = my_error_mgr *;
 
 static void jpeg_error(j_common_ptr cinfo)
 {
-  my_error_ptr err = (my_error_ptr)cinfo->err;
+  my_error_ptr err = reinterpret_cast<my_error_ptr>(cinfo->err);
 
   /* Always display the message */
   (*cinfo->err->output_message)(cinfo);
@@ -86,9 +96,11 @@ static void jpeg_error(j_common_ptr cinfo)
   longjmp(err->setjmp_buffer, 1);
 }
 
-/*----------------------------------------------------------
- * INPUT HANDLER FROM MEMORY
- *---------------------------------------------------------- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Input Handler from Memory
+ * \{ */
 
 struct my_source_mgr {
   jpeg_source_mgr pub; /* public fields */
@@ -107,7 +119,7 @@ static void init_source(j_decompress_ptr cinfo)
 
 static boolean fill_input_buffer(j_decompress_ptr cinfo)
 {
-  my_src_ptr src = (my_src_ptr)cinfo->src;
+  my_src_ptr src = reinterpret_cast<my_src_ptr>(cinfo->src);
 
   /* Since we have given all we have got already
    * we simply fake an end of file
@@ -115,15 +127,15 @@ static boolean fill_input_buffer(j_decompress_ptr cinfo)
 
   src->pub.next_input_byte = src->terminal;
   src->pub.bytes_in_buffer = 2;
-  src->terminal[0] = (JOCTET)0xFF;
-  src->terminal[1] = (JOCTET)JPEG_EOI;
+  src->terminal[0] = JOCTET(0xFF);
+  src->terminal[1] = JOCTET(JPEG_EOI);
 
   return true;
 }
 
 static void skip_input_data(j_decompress_ptr cinfo, long num_bytes)
 {
-  my_src_ptr src = (my_src_ptr)cinfo->src;
+  my_src_ptr src = reinterpret_cast<my_src_ptr>(cinfo->src);
 
   if (num_bytes > 0) {
     /* prevent skipping over file end */
@@ -145,11 +157,11 @@ static void memory_source(j_decompress_ptr cinfo, const uchar *buffer, size_t si
   my_src_ptr src;
 
   if (cinfo->src == nullptr) { /* first time for this JPEG object? */
-    cinfo->src = (jpeg_source_mgr *)(*cinfo->mem->alloc_small)(
-        (j_common_ptr)cinfo, JPOOL_PERMANENT, sizeof(my_source_mgr));
+    cinfo->src = static_cast<jpeg_source_mgr *>((*cinfo->mem->alloc_small)(
+        reinterpret_cast<j_common_ptr>(cinfo), JPOOL_PERMANENT, sizeof(my_source_mgr)));
   }
 
-  src = (my_src_ptr)cinfo->src;
+  src = reinterpret_cast<my_src_ptr>(cinfo->src);
   src->pub.init_source = init_source;
   src->pub.fill_input_buffer = fill_input_buffer;
   src->pub.skip_input_data = skip_input_data;
@@ -162,6 +174,12 @@ static void memory_source(j_decompress_ptr cinfo, const uchar *buffer, size_t si
   src->buffer = buffer;
   src->size = size;
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name APP1 Marker Handling
+ * \{ */
 
 #define MAKESTMT(stuff) \
   do { \
@@ -235,7 +253,7 @@ static boolean handle_app1(j_decompress_ptr cinfo)
     }
     length = 0;
     if (STRPREFIX(neogeo, "NeoGeo")) {
-      NeoGeo_Word *neogeo_word = (NeoGeo_Word *)(neogeo + 6);
+      NeoGeo_Word *neogeo_word = reinterpret_cast<NeoGeo_Word *>(neogeo + 6);
       ibuf_quality = neogeo_word->quality;
     }
   }
@@ -246,8 +264,17 @@ static boolean handle_app1(j_decompress_ptr cinfo)
   return true;
 }
 
-static ImBuf *ibJpegImageFromCinfo(
-    jpeg_decompress_struct *cinfo, int flags, int max_size, size_t *r_width, size_t *r_height)
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Load JPG Image
+ * \{ */
+
+static ImBuf *ibJpegImageFromCinfo(jpeg_decompress_struct *cinfo,
+                                   ImBufFlags flags,
+                                   int max_size,
+                                   size_t *r_width,
+                                   size_t *r_height)
 {
   JSAMPARRAY row_pointer;
   JSAMPLE *buffer = nullptr;
@@ -293,23 +320,39 @@ static ImBuf *ibJpegImageFromCinfo(
     x = cinfo->output_width;
     y = cinfo->output_height;
 
-    if (flags & IB_test) {
-      jpeg_abort_decompress(cinfo);
-      ibuf = IMB_allocImBuf(x, y, 8 * depth, 0);
+    ImColorMode color_mode = ImColorMode::RGBA;
+    if (depth == 1) {
+      color_mode = ImColorMode::BW;
     }
-    else if ((ibuf = IMB_allocImBuf(x, y, 8 * depth, IB_byte_data | IB_uninitialized_pixels)) ==
-             nullptr)
+    else if (depth == 3) {
+      color_mode = ImColorMode::RGB;
+    }
+
+    if (flag_is_set(flags, ImBufFlags::Test)) {
+      jpeg_abort_decompress(cinfo);
+      ibuf = IMB_allocImBuf(x, y, ImBufFlags::Zero);
+      if (ibuf) {
+        ibuf->color_mode = color_mode;
+      }
+    }
+    else if ((ibuf = IMB_allocImBuf(x,
+                                    y,
+                                    ImBufFlags::ByteData | ImBufFlags::UninitializedPixels |
+                                        (flags & ImBufFlags::PoolPixels))) == nullptr)
     {
       jpeg_abort_decompress(cinfo);
     }
     else {
+      ibuf->color_mode = color_mode;
       row_stride = cinfo->output_width * depth;
 
-      row_pointer = (*cinfo->mem->alloc_sarray)((j_common_ptr)cinfo, JPOOL_IMAGE, row_stride, 1);
+      row_pointer = (*cinfo->mem->alloc_sarray)(
+          reinterpret_cast<j_common_ptr>(cinfo), JPOOL_IMAGE, row_stride, 1);
 
+      uchar *byte_data = ibuf->byte_data_for_write();
       for (y = ibuf->y - 1; y >= 0; y--) {
         jpeg_read_scanlines(cinfo, row_pointer, 1);
-        rect = ibuf->byte_buffer.data + 4 * y * size_t(ibuf->x);
+        rect = byte_data + 4 * y * size_t(ibuf->x);
         buffer = row_pointer[0];
 
         switch (depth) {
@@ -362,8 +405,9 @@ static ImBuf *ibJpegImageFromCinfo(
          *
          * Files saved from Blender pre v4.0 were null terminated,
          * use `BLI_strnlen` to prevent assertion on passing in too short a string. */
-        str = BLI_strdupn((const char *)marker->data,
-                          BLI_strnlen((const char *)marker->data, marker->data_length));
+        str = BLI_strdupn(
+            reinterpret_cast<const char *>(marker->data),
+            BLI_strnlen(reinterpret_cast<const char *>(marker->data), marker->data_length));
 
         /*
          * Because JPEG format don't support the
@@ -384,37 +428,34 @@ static ImBuf *ibJpegImageFromCinfo(
            * the information when we write
            * it back to disk.
            */
-          IMB_metadata_ensure(&ibuf->metadata);
-          IMB_metadata_set_field(ibuf->metadata, "None", str);
-          ibuf->flags |= IB_metadata;
-          MEM_freeN(str);
+          IMB_metadata_set_field(ibuf->metadata_for_write(), "None", str);
+          ibuf->flags |= ImBufFlags::Metadata;
+          MEM_delete(str);
           goto next_stamp_marker;
         }
 
         key = strchr(str, ':');
         /*
          * A little paranoid, but the file maybe
-         * is broken... and a "extra" check is better
-         * then segfault ;)
+         * is broken... and a "extra" check is better then a segfault :)
          */
         if (!key) {
-          MEM_freeN(str);
+          MEM_delete(str);
           goto next_stamp_marker;
         }
 
         key++;
         value = strchr(key, ':');
         if (!value) {
-          MEM_freeN(str);
+          MEM_delete(str);
           goto next_stamp_marker;
         }
 
         *value = '\0'; /* need finish the key string */
         value++;
-        IMB_metadata_ensure(&ibuf->metadata);
-        IMB_metadata_set_field(ibuf->metadata, key, value);
-        ibuf->flags |= IB_metadata;
-        MEM_freeN(str);
+        IMB_metadata_set_field(ibuf->metadata_for_write(), key, value);
+        ibuf->flags |= ImBufFlags::Metadata;
+        MEM_delete(str);
       next_stamp_marker:
         marker = marker->next;
       }
@@ -437,7 +478,7 @@ static ImBuf *ibJpegImageFromCinfo(
       ibuf->ftype = IMB_FTYPE_JPG;
       ibuf->foptions.quality = std::min<char>(ibuf_quality, 100);
     }
-    jpeg_destroy((j_common_ptr)cinfo);
+    jpeg_destroy(reinterpret_cast<j_common_ptr>(cinfo));
   }
 
   return ibuf;
@@ -445,7 +486,7 @@ static ImBuf *ibJpegImageFromCinfo(
 
 ImBuf *imb_load_jpeg(const uchar *buffer,
                      size_t size,
-                     int flags,
+                     ImBufFlags flags,
                      ImFileColorSpace & /*r_colorspace*/)
 {
   jpeg_decompress_struct _cinfo, *cinfo = &_cinfo;
@@ -476,6 +517,12 @@ ImBuf *imb_load_jpeg(const uchar *buffer,
   return ibuf;
 }
 
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Load JPG Thumbnail
+ * \{ */
+
 /* Defines for JPEG Header markers and segment size. */
 #define JPEG_MARKER_MSB (0xFF)
 #define JPEG_MARKER_SOI (0xD8)
@@ -483,7 +530,7 @@ ImBuf *imb_load_jpeg(const uchar *buffer,
 #define JPEG_APP1_MAX (1 << 16)
 
 ImBuf *imb_thumbnail_jpeg(const char *filepath,
-                          const int flags,
+                          const ImBufFlags flags,
                           const size_t max_thumb_size,
                           ImFileColorSpace &r_colorspace,
                           size_t *r_width,
@@ -525,14 +572,14 @@ ImBuf *imb_thumbnail_jpeg(const char *filepath,
     if (i > 0 && !feof(infile)) {
       /* We found a JPEG thumbnail inside this image. */
       ImBuf *ibuf = nullptr;
-      uchar *buffer = MEM_calloc_arrayN<uchar>(JPEG_APP1_MAX, "thumbbuffer");
+      uchar *buffer = MEM_new_array_zeroed<uchar>(JPEG_APP1_MAX, "thumbbuffer");
       /* Just put SOI directly in buffer rather than seeking back 2 bytes. */
       buffer[0] = JPEG_MARKER_MSB;
       buffer[1] = JPEG_MARKER_SOI;
       if (fread(buffer + 2, JPEG_APP1_MAX - 2, 1, infile) == 1) {
         ibuf = imb_load_jpeg(buffer, JPEG_APP1_MAX, flags, r_colorspace);
       }
-      MEM_SAFE_FREE(buffer);
+      MEM_SAFE_DELETE(buffer);
       if (ibuf) {
         fclose(infile);
         return ibuf;
@@ -557,11 +604,20 @@ ImBuf *imb_thumbnail_jpeg(const char *filepath,
 #undef JPEG_MARKER_APP1
 #undef JPEG_APP1_MAX
 
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Save JPG Image
+ * \{ */
+
+/* `libjpeg` has a maximum comment/marker length of 65533, however it does not provide a definition
+ * for that, so we hard-code it ourselves. */
+#define MAX_LIBJPEG_MARKER_LENGTH 65533
+
 static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
 {
   JSAMPLE *buffer = nullptr;
   JSAMPROW row_pointer[1];
-  uchar *rect;
   int x, y;
   char neogeo[128];
   NeoGeo_Word *neogeo_word;
@@ -569,20 +625,21 @@ static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
   jpeg_start_compress(cinfo, true);
 
   STRNCPY_UTF8(neogeo, "NeoGeo");
-  neogeo_word = (NeoGeo_Word *)(neogeo + 6);
+  neogeo_word = reinterpret_cast<NeoGeo_Word *>(neogeo + 6);
   memset(neogeo_word, 0, sizeof(*neogeo_word));
   neogeo_word->quality = ibuf->foptions.quality;
-  jpeg_write_marker(cinfo, 0xe1, (JOCTET *)neogeo, 10);
-  if (ibuf->metadata) {
+  jpeg_write_marker(cinfo, 0xe1, reinterpret_cast<JOCTET *>(neogeo), 10);
+  if (ibuf->metadata()) {
 
     /* Static storage array for the short metadata. */
     char static_text[1024];
     const size_t static_text_size = ARRAY_SIZE(static_text);
-    LISTBASE_FOREACH (IDProperty *, prop, &ibuf->metadata->data.group) {
-      if (prop->type == IDP_STRING) {
+    for (IDProperty &prop : ibuf->metadata()->data.group) {
+      if (prop.type == IDP_STRING) {
         size_t text_len;
-        if (STREQ(prop->name, "None")) {
-          jpeg_write_marker(cinfo, JPEG_COM, (JOCTET *)IDP_string_get(prop), prop->len);
+        if (STREQ(prop.name, "None")) {
+          jpeg_write_marker(
+              cinfo, JPEG_COM, reinterpret_cast<JOCTET *> IDP_string_get(&prop), prop.len);
         }
 
         char *text = static_text;
@@ -590,10 +647,10 @@ static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
         /* 7 is for Blender, 2 colon separators, length of property
          * name and property value, followed by the nullptr-terminator
          * which isn't needed by JPEG but #BLI_snprintf_rlen requires it. */
-        const size_t text_length_required = 7 + 2 + strlen(prop->name) +
-                                            strlen(IDP_string_get(prop)) + 1;
+        const size_t text_length_required = 7 + 2 + strlen(prop.name) +
+                                            strlen(IDP_string_get(&prop)) + 1;
         if (text_length_required > static_text_size) {
-          text = MEM_malloc_arrayN<char>(text_length_required, "jpeg metadata field");
+          text = MEM_new_array_uninitialized<char>(text_length_required, "jpeg metadata field");
           text_size = text_length_required;
         }
 
@@ -607,38 +664,45 @@ static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
          * in the read process.
          */
         text_len = BLI_snprintf_utf8_rlen(
-            text, text_size, "Blender:%s:%s", prop->name, IDP_string_get(prop));
+            text, text_size, "Blender:%s:%s", prop.name, IDP_string_get(&prop));
+        /* Truncate the data if it does not fit in a single marker, as giving a buffer to `libjpeg`
+         * bigger that #MAX_LIBJPEG_MARKER_LENGTH will result in the JPEG file not being written.
+         * See #158751.
+         */
+        if (text_len > MAX_LIBJPEG_MARKER_LENGTH) {
+          CLOG_WARN(&LOG, "Writing truncated data for \"%s\"", prop.name);
+          text_len = MAX_LIBJPEG_MARKER_LENGTH;
+        }
         /* Don't write the null byte (not expected by the JPEG format). */
-        jpeg_write_marker(cinfo, JPEG_COM, (JOCTET *)text, uint(text_len));
+        jpeg_write_marker(cinfo, JPEG_COM, reinterpret_cast<JOCTET *>(text), uint(text_len));
 
         /* TODO(sergey): Ideally we will try to re-use allocation as
          * much as possible. In practice, such long fields don't happen
          * often. */
         if (text != static_text) {
-          MEM_freeN(text);
+          MEM_delete(text);
         }
       }
     }
   }
 
-  /* Write ICC profile if there is one associated with the colorspace. */
+  /* Write ICC profile if there is one associated with the colorspace.
+   * Our profiles are only valid for RGB channels. */
   const ColorSpace *colorspace = ibuf->byte_buffer.colorspace;
-  if (colorspace) {
-    blender::Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(colorspace);
+  if (colorspace && cinfo->in_color_space == JCS_RGB) {
+    const Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(colorspace);
     if (!icc_profile.is_empty()) {
-      icc_profile.prepend({'I', 'C', 'C', '_', 'P', 'R', 'O', 'F', 'I', 'L', 'E', 0, 0, 1});
-      jpeg_write_marker(cinfo,
-                        JPEG_APP0 + 2,
-                        reinterpret_cast<const JOCTET *>(icc_profile.data()),
-                        icc_profile.size());
+      jpeg_write_icc_profile(
+          cinfo, reinterpret_cast<const JOCTET *>(icc_profile.data()), uint(icc_profile.size()));
     }
   }
 
-  row_pointer[0] = MEM_malloc_arrayN<std::remove_pointer_t<JSAMPROW>>(
+  row_pointer[0] = MEM_new_array_uninitialized<std::remove_pointer_t<JSAMPROW>>(
       size_t(cinfo->input_components) * size_t(cinfo->image_width), "jpeg row_pointer");
 
+  const uchar *byte_data = ibuf->byte_data();
   for (y = ibuf->y - 1; y >= 0; y--) {
-    rect = ibuf->byte_buffer.data + 4 * y * size_t(ibuf->x);
+    const uchar *rect = byte_data + 4 * y * size_t(ibuf->x);
     buffer = row_pointer[0];
 
     switch (cinfo->in_color_space) {
@@ -669,7 +733,30 @@ static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
   }
 
   jpeg_finish_compress(cinfo);
-  MEM_freeN(row_pointer[0]);
+  MEM_delete(row_pointer[0]);
+}
+
+/**
+ * Round the pixels-per-meter density to the 16 bit integers JFIF stores.
+ *
+ * \return The relative error introduced by rounding or a dummy (maximum) value
+ * when the result is outside the range JFIF supports.
+ */
+static double jpeg_density_from_ppm(const double ppm[2],
+                                    const double unit_scale,
+                                    UINT16 r_density[2])
+{
+  double error = 0.0;
+  for (int i = 0; i < 2; i++) {
+    const double density = ppm[i] * unit_scale;
+    const double density_round = math::round(density);
+    if (!(density_round >= 1.0 && density_round <= double(std::numeric_limits<UINT16>::max()))) {
+      return std::numeric_limits<double>::max();
+    }
+    r_density[i] = UINT16(density_round);
+    error += math::abs(density_round - density) / density;
+  }
+  return error;
 }
 
 static int init_jpeg(FILE *outfile, jpeg_compress_struct *cinfo, ImBuf *ibuf)
@@ -689,17 +776,9 @@ static int init_jpeg(FILE *outfile, jpeg_compress_struct *cinfo, ImBuf *ibuf)
   cinfo->image_height = ibuf->y;
 
   cinfo->in_color_space = JCS_RGB;
-  if (ibuf->planes == 8) {
+  if (ibuf->color_mode == ImColorMode::BW) {
     cinfo->in_color_space = JCS_GRAYSCALE;
   }
-#if 0
-  /* just write RGBA as RGB,
-   * unsupported feature only confuses other s/w */
-
-  if (ibuf->planes == 32) {
-    cinfo->in_color_space = JCS_UNKNOWN;
-  }
-#endif
   switch (cinfo->in_color_space) {
     case JCS_RGB:
       cinfo->input_components = 3;
@@ -721,6 +800,31 @@ static int init_jpeg(FILE *outfile, jpeg_compress_struct *cinfo, ImBuf *ibuf)
 
   cinfo->dct_method = JDCT_FLOAT;
   jpeg_set_quality(cinfo, quality, true);
+
+  /* JFIF stores the density as integers in either dots per inch or centimeter.
+   * Use whichever unit rounds with the least error. */
+  if (ibuf->ppm[0] > 0.0 && ibuf->ppm[1] > 0.0) {
+    /* The JFIF unit code & the size of the unit in meters. */
+    struct Unit {
+      UINT8 code;
+      double scale;
+    };
+    const Unit units[] = {
+        {1, 0.0254}, /* Inches. */
+        {2, 0.01},   /* Centimeters. */
+    };
+    double error_best = std::numeric_limits<double>::max();
+    for (const Unit &unit : units) {
+      UINT16 density[2];
+      const double error_test = jpeg_density_from_ppm(ibuf->ppm, unit.scale, density);
+      if (error_test < error_best) {
+        error_best = error_test;
+        cinfo->density_unit = unit.code;
+        cinfo->X_density = density[0];
+        cinfo->Y_density = density[1];
+      }
+    }
+  }
 
   return 0;
 }
@@ -759,9 +863,13 @@ static bool save_stdjpeg(const char *filepath, ImBuf *ibuf)
   return true;
 }
 
-bool imb_savejpeg(ImBuf *ibuf, const char *filepath, int flags)
+bool imb_savejpeg(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
 {
 
   ibuf->flags = flags;
   return save_stdjpeg(filepath, ibuf);
 }
+
+/** \} */
+
+}  // namespace blender

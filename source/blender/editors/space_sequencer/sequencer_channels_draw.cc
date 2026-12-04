@@ -6,6 +6,8 @@
  * \ingroup spseq
  */
 
+#include <fmt/format.h>
+
 #include "MEM_guardedalloc.h"
 
 #include "DNA_scene_types.h"
@@ -14,9 +16,8 @@
 #include "BKE_context.hh"
 #include "BKE_screen.hh"
 
-#include "BLI_math_base.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_base_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "ED_screen.hh"
 
@@ -47,13 +48,6 @@ static float channel_height_pixelspace_get(const View2D *timeline_region_v2d)
 {
   return ui::view2d_view_to_region_y(timeline_region_v2d, 1.0f) -
          ui::view2d_view_to_region_y(timeline_region_v2d, 0.0f);
-}
-
-static float frame_width_pixelspace_get(const View2D *timeline_region_v2d)
-{
-
-  return ui::view2d_view_to_region_x(timeline_region_v2d, 1.0f) -
-         ui::view2d_view_to_region_x(timeline_region_v2d, 0.0f);
 }
 
 static float icon_width_get(const SeqChannelDrawContext *context)
@@ -91,8 +85,7 @@ static std::string draw_channel_widget_tooltip(bContext * /*C*/,
                                                void *argN,
                                                const StringRef /*tip*/)
 {
-  char *dyn_tooltip = static_cast<char *>(argN);
-  return dyn_tooltip;
+  return *static_cast<const std::string *>(argN);
 }
 
 static float draw_channel_widget_mute(const SeqChannelDrawContext *context,
@@ -104,11 +97,11 @@ static float draw_channel_widget_mute(const SeqChannelDrawContext *context,
 
   const float width = icon_width_get(context);
   SeqTimelineChannel *channel = seq::channel_get_by_index(context->channels, channel_index);
-  const int icon = seq::channel_is_muted(channel) ? ICON_CHECKBOX_DEHLT : ICON_CHECKBOX_HLT;
+  const int icon = channel->is_muted() ? ICON_CHECKBOX_DEHLT : ICON_CHECKBOX_HLT;
 
   PointerRNA ptr = RNA_pointer_create_discrete(
-      &context->scene->id, &RNA_SequenceTimelineChannel, channel);
-  PropertyRNA *hide_prop = RNA_struct_type_find_property(&RNA_SequenceTimelineChannel, "mute");
+      &context->scene->id, RNA_SequenceTimelineChannel, channel);
+  PropertyRNA *hide_prop = RNA_struct_type_find_property(RNA_SequenceTimelineChannel, "mute");
 
   block_emboss_set(block, ui::EmbossType::None);
   ui::Button *but = uiDefIconButR_prop(block,
@@ -124,11 +117,13 @@ static float draw_channel_widget_mute(const SeqChannelDrawContext *context,
                                        0,
                                        0,
                                        std::nullopt);
-  button_retval_set(but, 1);
 
-  char *tooltip = BLI_sprintfN(
-      "%s channel %d", seq::channel_is_muted(channel) ? "Unmute" : "Mute", channel_index);
-  button_func_tooltip_set(but, draw_channel_widget_tooltip, tooltip, MEM_freeN);
+  button_func_tooltip_set(
+      but,
+      draw_channel_widget_tooltip,
+      MEM_new<std::string>(
+          __func__,
+          fmt::format("{} channel {}", channel->is_muted() ? "Unmute" : "Mute", channel_index)));
 
   return width;
 }
@@ -143,11 +138,11 @@ static float draw_channel_widget_lock(const SeqChannelDrawContext *context,
   const float width = icon_width_get(context);
 
   SeqTimelineChannel *channel = seq::channel_get_by_index(context->channels, channel_index);
-  const int icon = seq::channel_is_locked(channel) ? ICON_LOCKED : ICON_UNLOCKED;
+  const int icon = channel->is_locked() ? ICON_LOCKED : ICON_UNLOCKED;
 
   PointerRNA ptr = RNA_pointer_create_discrete(
-      &context->scene->id, &RNA_SequenceTimelineChannel, channel);
-  PropertyRNA *hide_prop = RNA_struct_type_find_property(&RNA_SequenceTimelineChannel, "lock");
+      &context->scene->id, RNA_SequenceTimelineChannel, channel);
+  PropertyRNA *hide_prop = RNA_struct_type_find_property(RNA_SequenceTimelineChannel, "lock");
 
   block_emboss_set(block, ui::EmbossType::None);
   ui::Button *but = uiDefIconButR_prop(block,
@@ -163,11 +158,13 @@ static float draw_channel_widget_lock(const SeqChannelDrawContext *context,
                                        0,
                                        0,
                                        "");
-  button_retval_set(but, 1);
 
-  char *tooltip = BLI_sprintfN(
-      "%s channel %d", seq::channel_is_locked(channel) ? "Unlock" : "Lock", channel_index);
-  button_func_tooltip_set(but, draw_channel_widget_tooltip, tooltip, MEM_freeN);
+  button_func_tooltip_set(
+      but,
+      draw_channel_widget_tooltip,
+      MEM_new<std::string>(
+          __func__,
+          fmt::format("{} channel {}", channel->is_locked() ? "Unlock" : "Lock", channel_index)));
 
   return width;
 }
@@ -220,10 +217,10 @@ static void draw_channel_labels(const SeqChannelDrawContext *context,
     return;
   }
 
+  SeqTimelineChannel *channel = seq::channel_get_by_index(context->channels, channel_index);
   if (channel_is_being_renamed(sseq, channel_index)) {
-    SeqTimelineChannel *channel = seq::channel_get_by_index(context->channels, channel_index);
     PointerRNA ptr = RNA_pointer_create_discrete(
-        &context->scene->id, &RNA_SequenceTimelineChannel, channel);
+        &context->scene->id, RNA_SequenceTimelineChannel, channel);
     PropertyRNA *prop = RNA_struct_name_property(ptr.type);
 
     block_emboss_set(block, ui::EmbossType::Emboss);
@@ -240,7 +237,6 @@ static void draw_channel_labels(const SeqChannelDrawContext *context,
                                 0,
                                 0,
                                 std::nullopt);
-    button_retval_set(but, 1);
     block_emboss_set(block, ui::EmbossType::None);
 
     if (button_active_only(context->C, context->region, block, but) == false) {
@@ -250,7 +246,7 @@ static void draw_channel_labels(const SeqChannelDrawContext *context,
     WM_event_add_notifier(context->C, NC_SCENE | ND_SEQUENCER, context->scene);
   }
   else {
-    const char *label = seq::channel_name_get(context->channels, channel_index);
+    const char *label = channel->name;
     uiDefBut(block,
              ui::ButtonType::Label,
              label,
@@ -317,7 +313,6 @@ void channel_draw_context_init(const bContext *C,
   r_context->timeline_region_v2d = &r_context->timeline_region->v2d;
 
   r_context->channel_height = channel_height_pixelspace_get(r_context->timeline_region_v2d);
-  r_context->frame_width = frame_width_pixelspace_get(r_context->timeline_region_v2d);
   r_context->draw_offset = draw_offset_get(r_context->timeline_region_v2d);
 
   r_context->scale = min_ff(r_context->channel_height / (U.widget_unit * 0.6), 1);

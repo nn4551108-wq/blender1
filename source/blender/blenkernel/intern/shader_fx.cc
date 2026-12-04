@@ -10,8 +10,8 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_string_utf8.h"
+#include "BLI_listbase.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
 
 #include "BLT_translation.hh"
@@ -29,6 +29,8 @@
 
 #include "BLO_read_write.hh"
 
+namespace blender {
+
 static ShaderFxTypeInfo *shader_fx_types[NUM_SHADER_FX_TYPES] = {nullptr};
 
 /* *************************************************** */
@@ -36,8 +38,8 @@ static ShaderFxTypeInfo *shader_fx_types[NUM_SHADER_FX_TYPES] = {nullptr};
 
 bool BKE_shaderfx_has_gpencil(const Object *ob)
 {
-  LISTBASE_FOREACH (const ShaderFxData *, fx, &ob->shader_fx) {
-    const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(fx->type));
+  for (const ShaderFxData &fx : ob->shader_fx) {
+    const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(fx.type));
     if (fxi->type == eShaderFxType_GpencilType) {
       return true;
     }
@@ -51,10 +53,11 @@ void BKE_shaderfx_init()
   shaderfx_type_init(shader_fx_types); /* `FX_shader_util.cc`. */
 }
 
-ShaderFxData *BKE_shaderfx_new(int type)
+ShaderFxData *BKE_shaderfx_new(ShaderFxType type)
 {
-  const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(type));
-  ShaderFxData *fx = static_cast<ShaderFxData *>(MEM_callocN(fxi->struct_size, fxi->struct_name));
+  const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(type);
+  ShaderFxData *fx = static_cast<ShaderFxData *>(
+      MEM_new_zeroed(fxi->struct_size, fxi->struct_name));
 
   /* NOTE: this name must be made unique later. */
   STRNCPY_UTF8(fx->name, DATA_(fxi->name));
@@ -101,10 +104,10 @@ void BKE_shaderfx_free_ex(ShaderFxData *fx, const int flag)
     fxi->free_data(fx);
   }
   if (fx->error) {
-    MEM_freeN(fx->error);
+    MEM_delete(fx->error);
   }
 
-  MEM_freeN(fx);
+  MEM_delete(fx);
 }
 
 void BKE_shaderfx_free(ShaderFxData *fx)
@@ -112,7 +115,7 @@ void BKE_shaderfx_free(ShaderFxData *fx)
   BKE_shaderfx_free_ex(fx, 0);
 }
 
-void BKE_shaderfx_unique_name(ListBase *shaders, ShaderFxData *fx)
+void BKE_shaderfx_unique_name(ListBaseT<ShaderFxData> *shaders, ShaderFxData *fx)
 {
   if (shaders && fx) {
     const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(fx->type));
@@ -147,7 +150,7 @@ bool BKE_shaderfx_is_nonlocal_in_liboverride(const Object *ob, const ShaderFxDat
 void BKE_shaderfxType_panel_id(ShaderFxType type, char *r_idname)
 {
   const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(type);
-  BLI_string_join(r_idname, BKE_ST_MAXNAME, SHADERFX_TYPE_PANEL_PREFIX, fxi->name);
+  BLI_string_join(MutableCStr(r_idname, BKE_ST_MAXNAME), SHADERFX_TYPE_PANEL_PREFIX, fxi->name);
 }
 
 void BKE_shaderfx_panel_expand(ShaderFxData *fx)
@@ -166,8 +169,8 @@ void BKE_shaderfx_copydata_generic(const ShaderFxData *fx_src, ShaderFxData *fx_
   }
 
   const size_t data_size = sizeof(ShaderFxData);
-  const char *fx_src_data = ((const char *)fx_src) + data_size;
-  char *fx_dst_data = ((char *)fx_dst) + data_size;
+  const char *fx_src_data = (reinterpret_cast<const char *>(fx_src)) + data_size;
+  char *fx_dst_data = (reinterpret_cast<char *>(fx_dst)) + data_size;
   BLI_assert(data_size <= size_t(fxi->struct_size));
   memcpy(fx_dst_data, fx_src_data, size_t(fxi->struct_size) - data_size);
 }
@@ -207,26 +210,22 @@ void BKE_shaderfx_copydata(ShaderFxData *fx, ShaderFxData *target)
   BKE_shaderfx_copydata_ex(fx, target, 0);
 }
 
-void BKE_shaderfx_copy(ListBase *dst, const ListBase *src)
+void BKE_shaderfx_copy(ListBaseT<ShaderFxData> *dst, const ListBaseT<ShaderFxData> *src)
 {
   ShaderFxData *fx;
   ShaderFxData *srcfx;
 
-  BLI_listbase_clear(dst);
+  dst->clear_no_delete();
   BLI_duplicatelist(dst, src);
 
-  for (srcfx = static_cast<ShaderFxData *>(src->first),
-      fx = static_cast<ShaderFxData *>(dst->first);
-       srcfx && fx;
-       srcfx = srcfx->next, fx = fx->next)
-  {
+  for (srcfx = src->first(), fx = dst->first(); srcfx && fx; srcfx = srcfx->next, fx = fx->next) {
     BKE_shaderfx_copydata(srcfx, fx);
   }
 }
 
 ShaderFxData *BKE_shaderfx_findby_type(Object *ob, ShaderFxType type)
 {
-  ShaderFxData *fx = static_cast<ShaderFxData *>(ob->shader_fx.first);
+  ShaderFxData *fx = ob->shader_fx.first();
 
   for (; fx; fx = fx->next) {
     if (fx->type == type) {
@@ -239,7 +238,7 @@ ShaderFxData *BKE_shaderfx_findby_type(Object *ob, ShaderFxType type)
 
 void BKE_shaderfx_foreach_ID_link(Object *ob, ShaderFxIDWalkFunc walk, void *user_data)
 {
-  ShaderFxData *fx = static_cast<ShaderFxData *>(ob->shader_fx.first);
+  ShaderFxData *fx = ob->shader_fx.first();
 
   for (; fx; fx = fx->next) {
     const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(fx->type));
@@ -256,37 +255,44 @@ ShaderFxData *BKE_shaderfx_findby_name(Object *ob, const char *name)
       BLI_findstring(&(ob->shader_fx), name, offsetof(ShaderFxData, name)));
 }
 
-void BKE_shaderfx_blend_write(BlendWriter *writer, ListBase *fxbase)
+void BKE_shaderfx_blend_write(BlendWriter *writer, ListBaseT<ShaderFxData> *fxbase)
 {
   if (fxbase == nullptr) {
     return;
   }
 
-  LISTBASE_FOREACH (ShaderFxData *, fx, fxbase) {
-    const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(fx->type));
+  for (ShaderFxData &fx : *fxbase) {
+    const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(fx.type));
     if (fxi == nullptr) {
       return;
     }
 
-    BLO_write_struct_by_name(writer, fxi->struct_name, fx);
+    writer->write_struct_by_name(fxi->struct_name, &fx);
   }
 }
 
-void BKE_shaderfx_blend_read_data(BlendDataReader *reader, ListBase *lb, Object *ob)
+void BKE_shaderfx_blend_read_data(BlendDataReader *reader, ListBaseT<ShaderFxData> *lb, Object *ob)
 {
-  BLO_read_struct_list(reader, ShaderFxData, lb);
+  BLO_read_struct_list_with_type_size<ShaderFxData>(reader, lb, [](const ShaderFxData &fx) {
+    const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(fx.type));
+    return fxi ? size_t(fxi->struct_size) : sizeof(ShaderFxData);
+  });
 
-  LISTBASE_FOREACH (ShaderFxData *, fx, lb) {
-    fx->error = nullptr;
+  for (ShaderFxData &fx : lb->items_mutable()) {
+    fx.error = nullptr;
+
+    /* Remove if shader disappeared, for upward compatibility. There is no type info for the None
+     * type, so this can't be used. */
+    if (BKE_shaderfx_get_info(ShaderFxType(fx.type)) == nullptr) {
+      BLI_freelinkN(lb, &fx);
+      continue;
+    }
 
     /* If linking from a library, clear 'local' library override flag. */
     if (ID_IS_LINKED(ob)) {
-      fx->flag &= ~eShaderFxFlag_OverrideLibrary_Local;
-    }
-
-    /* if shader disappear, or for upward compatibility */
-    if (nullptr == BKE_shaderfx_get_info(ShaderFxType(fx->type))) {
-      fx->type = eShaderFxType_None;
+      fx.flag &= ~eShaderFxFlag_OverrideLibrary_Local;
     }
   }
 }
+
+}  // namespace blender

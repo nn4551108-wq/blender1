@@ -6,7 +6,6 @@
  * \ingroup modifiers
  */
 
-#include "DNA_defaults.h"
 #include "DNA_modifier_types.h"
 
 #include "BKE_colortools.hh"
@@ -39,10 +38,7 @@ using bke::greasepencil::Layer;
 static void init_data(ModifierData *md)
 {
   auto *omd = reinterpret_cast<GreasePencilOpacityModifierData *>(md);
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(omd, modifier));
-
-  MEMCPY_STRUCT_AFTER(omd, DNA_struct_default_get(GreasePencilOpacityModifierData), modifier);
+  INIT_DEFAULT_STRUCT_AFTER(omd, modifier);
   modifier::greasepencil::init_influence_data(&omd->influence, true);
 }
 
@@ -79,45 +75,44 @@ static void modify_stroke_color(const GreasePencilOpacityModifierData &omd,
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
 
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
-  bke::SpanAttributeWriter<float> opacities = attributes.lookup_or_add_for_write_span<float>(
+  bke::SpanAttributeWriter<float> opacities = attributes.ensure_for_write_span<float>(
       "opacity", bke::AttrDomain::Point);
-  if (!opacities) {
-    return;
-  }
   const VArray<float> vgroup_weights = modifier::greasepencil::get_influence_vertex_weights(
       curves, omd.influence);
 
-  curves_mask.foreach_index(GrainSize(512), [&](const int64_t curve_i) {
-    const IndexRange points = points_by_curve[curve_i];
-    for (const int64_t point_i : points) {
-      const float vgroup_weight = vgroup_weights[point_i];
-      if (vgroup_weight <= 0.0f) {
-        continue;
-      }
+  curves_mask.foreach_index(
+      [&](const int64_t curve_i) {
+        const IndexRange points = points_by_curve[curve_i];
+        for (const int64_t point_i : points) {
+          const float vgroup_weight = vgroup_weights[point_i];
+          if (vgroup_weight <= 0.0f) {
+            continue;
+          }
 
-      const float curve_input = points.size() >= 2 ?
-                                    (float(point_i - points.first()) / float(points.size() - 1)) :
-                                    0.0f;
-      const float curve_factor = use_curve ? BKE_curvemapping_evaluateF(
-                                                 omd.influence.custom_curve, 0, curve_input) :
-                                             1.0f;
+          const float curve_input = points.size() >= 2 ? (float(point_i - points.first()) /
+                                                          float(points.size() - 1)) :
+                                                         0.0f;
+          const float curve_factor = use_curve ? BKE_curvemapping_evaluateF(
+                                                     omd.influence.custom_curve, 0, curve_input) :
+                                                 1.0f;
 
-      if (use_uniform_opacity) {
-        opacities.span[point_i] = std::clamp(omd.color_factor * curve_factor, 0.0f, 1.0f);
-      }
-      else if (use_weight_as_factor) {
-        /* Use vertex group weights as opacity factors. */
-        opacities.span[point_i] = std::clamp(curve_factor * vgroup_weight, 0.0f, 1.0f);
-      }
-      else {
-        /* Use vertex group weights as influence factors. */
-        opacities.span[point_i] = std::clamp(
-            opacities.span[point_i] + (omd.color_factor * curve_factor - 1.0f) * vgroup_weight,
-            0.0f,
-            1.0f);
-      }
-    }
-  });
+          if (use_uniform_opacity) {
+            opacities.span[point_i] = std::clamp(omd.color_factor * curve_factor, 0.0f, 1.0f);
+          }
+          else if (use_weight_as_factor) {
+            /* Use vertex group weights as opacity factors. */
+            opacities.span[point_i] = std::clamp(curve_factor * vgroup_weight, 0.0f, 1.0f);
+          }
+          else {
+            /* Use vertex group weights as influence factors. */
+            opacities.span[point_i] = std::clamp(
+                opacities.span[point_i] + (omd.color_factor * curve_factor - 1.0f) * vgroup_weight,
+                0.0f,
+                1.0f);
+          }
+        }
+      },
+      exec_mode::grain_size(512));
 
   opacities.finish();
 }
@@ -131,30 +126,31 @@ static void modify_fill_color(const GreasePencilOpacityModifierData &omd,
 
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
   /* Fill color opacity per stroke. */
-  bke::SpanAttributeWriter<float> fill_opacities = attributes.lookup_or_add_for_write_span<float>(
-      "fill_opacity",
-      bke::AttrDomain::Curve,
-      bke::AttributeInitVArray(VArray<float>::from_single(1.0f, curves.curves_num())));
+  bke::SpanAttributeWriter<float> fill_opacities = attributes.ensure_for_write_span<float>(
+      "fill_opacity", bke::AttrDomain::Curve, bke::AttributeInitValue(1.0f));
   const VArray<float> vgroup_weights = modifier::greasepencil::get_influence_vertex_weights(
       curves, omd.influence);
 
-  curves_mask.foreach_index(GrainSize(512), [&](int64_t curve_i) {
-    /* Use the first stroke point as vertex weight. */
-    const IndexRange points = points_by_curve[curve_i];
-    const float vgroup_weight_first = vgroup_weights[points.first()];
-    float stroke_weight = vgroup_weight_first;
-    if (use_vgroup_opacity) {
-      if (points.is_empty() || (stroke_weight <= 0.0f)) {
-        stroke_weight = 1.0f;
-      }
-      fill_opacities.span[curve_i] = std::clamp(stroke_weight, 0.0f, 1.0f);
-    }
-    else {
-      if (!points.is_empty() && (stroke_weight > 0.0f)) {
-        fill_opacities.span[curve_i] = std::clamp(omd.color_factor * stroke_weight, 0.0f, 1.0f);
-      }
-    }
-  });
+  curves_mask.foreach_index(
+      [&](int64_t curve_i) {
+        /* Use the first stroke point as vertex weight. */
+        const IndexRange points = points_by_curve[curve_i];
+        const float vgroup_weight_first = vgroup_weights[points.first()];
+        float stroke_weight = vgroup_weight_first;
+        if (use_vgroup_opacity) {
+          if (points.is_empty() || (stroke_weight <= 0.0f)) {
+            stroke_weight = 1.0f;
+          }
+          fill_opacities.span[curve_i] = std::clamp(stroke_weight, 0.0f, 1.0f);
+        }
+        else {
+          if (!points.is_empty() && (stroke_weight > 0.0f)) {
+            fill_opacities.span[curve_i] = std::clamp(
+                omd.color_factor * stroke_weight, 0.0f, 1.0f);
+          }
+        }
+      },
+      exec_mode::grain_size(512));
 
   fill_opacities.finish();
 }
@@ -164,13 +160,15 @@ static void modify_softness(const GreasePencilOpacityModifierData &omd,
                             const IndexMask &curves_mask)
 {
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
-  bke::SpanAttributeWriter<float> softness = attributes.lookup_or_add_for_write_span<float>(
+  bke::SpanAttributeWriter<float> softness = attributes.ensure_for_write_span<float>(
       "softness", bke::AttrDomain::Curve);
 
-  curves_mask.foreach_index(GrainSize(512), [&](int64_t curve_i) {
-    softness.span[curve_i] =
-        1.0f - std::clamp((1.0f - softness.span[curve_i]) * omd.hardness_factor, 0.0f, 1.0f);
-  });
+  curves_mask.foreach_index_optimized<int64_t>(
+      [&](int64_t curve_i) {
+        softness.span[curve_i] =
+            1.0f - std::clamp((1.0f - softness.span[curve_i]) * omd.hardness_factor, 0.0f, 1.0f);
+      },
+      exec_mode::grain_size(4096));
 
   softness.finish();
 }
@@ -184,6 +182,10 @@ static void modify_curves(ModifierData *md,
   IndexMaskMemory mask_memory;
   const IndexMask curves_mask = modifier::greasepencil::get_filtered_stroke_mask(
       ctx->object, curves, omd->influence, mask_memory);
+
+  if (curves_mask.is_empty()) {
+    return;
+  }
 
   switch (omd->color_mode) {
     case MOD_GREASE_PENCIL_COLOR_STROKE:
@@ -232,8 +234,8 @@ static void panel_draw(const bContext *C, Panel *panel)
 
   layout.use_property_split_set(true);
 
-  const GreasePencilModifierColorMode color_mode = GreasePencilModifierColorMode(
-      RNA_enum_get(ptr, "color_mode"));
+  const GreasePencilModifierColorMode color_mode = RNA_enum_get<GreasePencilModifierColorMode>(
+      ptr, "color_mode");
 
   layout.prop(ptr, "color_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
@@ -278,7 +280,7 @@ static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const Modi
 {
   const auto *omd = reinterpret_cast<const GreasePencilOpacityModifierData *>(md);
 
-  BLO_write_struct(writer, GreasePencilOpacityModifierData, omd);
+  writer->write_struct(omd);
   modifier::greasepencil::write_influence_data(writer, &omd->influence);
 }
 
@@ -288,8 +290,6 @@ static void blend_read(BlendDataReader *reader, ModifierData *md)
 
   modifier::greasepencil::read_influence_data(reader, &omd->influence);
 }
-
-}  // namespace blender
 
 ModifierTypeInfo modifierType_GreasePencilOpacity = {
     /*idname*/ "GreasePencilOpacity",
@@ -302,28 +302,30 @@ ModifierTypeInfo modifierType_GreasePencilOpacity = {
         eModifierTypeFlag_EnableInEditmode | eModifierTypeFlag_SupportsMapping,
     /*icon*/ ICON_MOD_OPACITY,
 
-    /*copy_data*/ blender::copy_data,
+    /*copy_data*/ copy_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
     /*deform_verts_EM*/ nullptr,
     /*deform_matrices_EM*/ nullptr,
     /*modify_mesh*/ nullptr,
-    /*modify_geometry_set*/ blender::modify_geometry_set,
+    /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ blender::init_data,
+    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ blender::free_data,
+    /*free_data*/ free_data,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ nullptr,
     /*depends_on_time*/ nullptr,
     /*depends_on_normals*/ nullptr,
-    /*foreach_ID_link*/ blender::foreach_ID_link,
+    /*foreach_ID_link*/ foreach_ID_link,
     /*foreach_tex_link*/ nullptr,
     /*free_runtime_data*/ nullptr,
-    /*panel_register*/ blender::panel_register,
-    /*blend_write*/ blender::blend_write,
-    /*blend_read*/ blender::blend_read,
+    /*panel_register*/ panel_register,
+    /*blend_write*/ blend_write,
+    /*blend_read*/ blend_read,
     /*foreach_cache*/ nullptr,
     /*foreach_working_space_color*/ nullptr,
 };
+
+}  // namespace blender

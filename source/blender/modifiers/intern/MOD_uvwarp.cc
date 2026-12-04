@@ -8,15 +8,14 @@
 
 #include <cstring>
 
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_task.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_task_c.hh"
 
 #include "BLT_translation.hh"
 
-#include "DNA_defaults.h"
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 #include "DNA_object_types.h"
@@ -39,6 +38,8 @@
 #include "MOD_ui_common.hh"
 #include "MOD_util.hh"
 
+namespace blender {
+
 static void uv_warp_from_mat4_pair(float uv_dst[2],
                                    const float uv_src[2],
                                    const float warp_mat[4][4])
@@ -52,16 +53,13 @@ static void uv_warp_from_mat4_pair(float uv_dst[2],
 
 static void init_data(ModifierData *md)
 {
-  UVWarpModifierData *umd = (UVWarpModifierData *)md;
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(umd, modifier));
-
-  MEMCPY_STRUCT_AFTER(umd, DNA_struct_default_get(UVWarpModifierData), modifier);
+  UVWarpModifierData *umd = reinterpret_cast<UVWarpModifierData *>(md);
+  INIT_DEFAULT_STRUCT_AFTER(umd, modifier);
 }
 
 static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
 {
-  UVWarpModifierData *umd = (UVWarpModifierData *)md;
+  UVWarpModifierData *umd = reinterpret_cast<UVWarpModifierData *>(md);
 
   /* Ask for vertex-groups if we need them. */
   if (umd->vgroup_name[0] != '\0') {
@@ -81,9 +79,9 @@ static void matrix_from_obj_pchan(float mat[4][4], Object *ob, const char *bonen
 }
 
 struct UVWarpData {
-  blender::OffsetIndices<int> faces;
-  blender::Span<int> corner_verts;
-  blender::MutableSpan<blender::float2> uv_map;
+  OffsetIndices<int> faces;
+  Span<int> corner_verts;
+  MutableSpan<float2> uv_map;
 
   const MDeformVert *dvert;
   int defgrp_index;
@@ -97,10 +95,10 @@ static void uv_warp_compute(void *__restrict userdata,
                             const TaskParallelTLS *__restrict /*tls*/)
 {
   const UVWarpData *data = static_cast<const UVWarpData *>(userdata);
-  const blender::IndexRange face = data->faces[i];
-  const blender::Span<int> face_verts = data->corner_verts.slice(face);
+  const IndexRange face = data->faces[i];
+  const Span<int> face_verts = data->corner_verts.slice(face);
 
-  blender::float2 *mluv = &data->uv_map[face.start()];
+  float2 *mluv = &data->uv_map[face.start()];
 
   const MDeformVert *dvert = data->dvert;
   const int defgrp_index = data->defgrp_index;
@@ -130,7 +128,7 @@ static void uv_warp_compute(void *__restrict userdata,
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
-  UVWarpModifierData *umd = (UVWarpModifierData *)md;
+  UVWarpModifierData *umd = reinterpret_cast<UVWarpModifierData *>(md);
   const MDeformVert *dvert;
   int defgrp_index;
   float warp_mat[4][4];
@@ -190,51 +188,51 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   translate_m4(warp_mat, -umd->center[0], -umd->center[1], 0.0f);
 
   /* make sure we're using an existing layer */
-  const blender::StringRef uvname = mesh->uv_map_names().contains(umd->uvlayer_name) ?
-                                        umd->uvlayer_name :
-                                        mesh->active_uv_map_name();
+  const StringRef uvname = mesh->uv_map_names().contains(umd->uvlayer_name) ?
+                               umd->uvlayer_name :
+                               mesh->active_uv_map_name();
 
-  const blender::OffsetIndices faces = mesh->faces();
-  const blender::Span<int> corner_verts = mesh->corner_verts();
+  const OffsetIndices faces = mesh->faces();
+  const Span<int> corner_verts = mesh->corner_verts();
 
-  blender::bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  blender::bke::SpanAttributeWriter uv_map =
-      attributes.lookup_or_add_for_write_span<blender::float2>(uvname,
-                                                               blender::bke::AttrDomain::Corner);
-  MOD_get_vgroup(ctx->object, mesh, umd->vgroup_name, &dvert, &defgrp_index);
+  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  if (bke::SpanAttributeWriter uv_map = attributes.lookup_or_add_for_write_span<float2>(
+          uvname, bke::AttrDomain::Corner))
+  {
+    MOD_get_vgroup(ctx->object, mesh, umd->vgroup_name, &dvert, &defgrp_index);
 
-  UVWarpData data{};
-  data.faces = faces;
-  data.corner_verts = corner_verts;
-  data.uv_map = uv_map.span;
-  data.dvert = dvert;
-  data.defgrp_index = defgrp_index;
-  data.warp_mat = warp_mat;
-  data.invert_vgroup = invert_vgroup;
+    UVWarpData data{};
+    data.faces = faces;
+    data.corner_verts = corner_verts;
+    data.uv_map = uv_map.span;
+    data.dvert = dvert;
+    data.defgrp_index = defgrp_index;
+    data.warp_mat = warp_mat;
+    data.invert_vgroup = invert_vgroup;
 
-  TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
-  settings.use_threading = (faces.size() > 1000);
-  BLI_task_parallel_range(0, faces.size(), &data, uv_warp_compute, &settings);
+    TaskParallelSettings settings;
+    BLI_parallel_range_settings_defaults(&settings);
+    settings.use_threading = (faces.size() > 1000);
+    BLI_task_parallel_range(0, faces.size(), &data, uv_warp_compute, &settings);
 
-  mesh->runtime->is_original_bmesh = false;
+    mesh->runtime->is_original_bmesh = false;
 
-  uv_map.finish();
-
+    uv_map.finish();
+  }
   return mesh;
 }
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  UVWarpModifierData *umd = (UVWarpModifierData *)md;
+  UVWarpModifierData *umd = reinterpret_cast<UVWarpModifierData *>(md);
 
-  walk(user_data, ob, (ID **)&umd->object_dst, IDWALK_CB_NOP);
-  walk(user_data, ob, (ID **)&umd->object_src, IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&umd->object_dst), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&umd->object_src), IDWALK_CB_NOP);
 }
 
 static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
 {
-  UVWarpModifierData *umd = (UVWarpModifierData *)md;
+  UVWarpModifierData *umd = reinterpret_cast<UVWarpModifierData *>(md);
 
   MOD_depsgraph_update_object_bone_relation(
       ctx->node, umd->object_src, umd->bone_src, "UVWarp Modifier");
@@ -246,7 +244,7 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
-  blender::ui::Layout &layout = *panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
@@ -258,7 +256,7 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 
   layout.prop_search(ptr, "uv_layer", &obj_data_ptr, "uv_layers", std::nullopt, ICON_GROUP_UVS);
 
-  blender::ui::Layout *col = &layout.column(false);
+  ui::Layout *col = &layout.column(false);
   col->prop(ptr, "center", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   col = &layout.column(false);
@@ -268,14 +266,14 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   col = &layout.column(false);
   col->prop(ptr, "object_from", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   warp_obj_ptr = RNA_pointer_get(ptr, "object_from");
-  if (!RNA_pointer_is_null(&warp_obj_ptr) && RNA_enum_get(&warp_obj_ptr, "type") == OB_ARMATURE) {
+  if (warp_obj_ptr && RNA_enum_get(&warp_obj_ptr, "type") == OB_ARMATURE) {
     PointerRNA warp_obj_data_ptr = RNA_pointer_get(&warp_obj_ptr, "data");
     col->prop_search(ptr, "bone_from", &warp_obj_data_ptr, "bones", std::nullopt, ICON_BONE_DATA);
   }
 
   col->prop(ptr, "object_to", UI_ITEM_NONE, CTX_IFACE_(BLT_I18NCONTEXT_MODIFIER, "To"), ICON_NONE);
   warp_obj_ptr = RNA_pointer_get(ptr, "object_to");
-  if (!RNA_pointer_is_null(&warp_obj_ptr) && RNA_enum_get(&warp_obj_ptr, "type") == OB_ARMATURE) {
+  if (warp_obj_ptr && RNA_enum_get(&warp_obj_ptr, "type") == OB_ARMATURE) {
     PointerRNA warp_obj_data_ptr = RNA_pointer_get(&warp_obj_ptr, "data");
     col->prop_search(ptr, "bone_to", &warp_obj_data_ptr, "bones", std::nullopt, ICON_BONE_DATA);
   }
@@ -287,7 +285,7 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 
 static void transform_panel_draw(const bContext * /*C*/, Panel *panel)
 {
-  blender::ui::Layout &layout = *panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
 
@@ -341,3 +339,5 @@ ModifierTypeInfo modifierType_UVWarp = {
     /*foreach_cache*/ nullptr,
     /*foreach_working_space_color*/ nullptr,
 };
+
+}  // namespace blender

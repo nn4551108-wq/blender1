@@ -8,6 +8,7 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_mesh_types.h"
 #include "DNA_object_types.h"
 
 #include "BLT_translation.hh"
@@ -19,10 +20,11 @@
 #include "BKE_report.hh"
 #include "BKE_workspace.hh"
 
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
+#include "BLI_array.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
@@ -46,7 +48,7 @@
 #  include "ED_undo.hh"
 #endif
 
-using blender::Vector;
+namespace blender {
 
 static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op);
 
@@ -56,13 +58,13 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op);
 struct BisectData {
   /* modal only */
 
-  /* Aligned with objects array. */
   struct BisectDataBackup {
-    BMBackup mesh_backup;
-    bool is_valid;
-    bool is_dirty;
-  } *backup;
-  int backup_len;
+    BMBackup mesh_backup = {};
+    bool is_valid = false;
+    bool is_dirty = false;
+  };
+  /* Aligned with objects array. */
+  Array<BisectDataBackup> backup;
 };
 
 static void mesh_bisect_interactive_calc(bContext *C,
@@ -106,8 +108,22 @@ static void mesh_bisect_interactive_calc(bContext *C,
   ED_view3d_win_to_3d(v3d, region, co_ref, co_a_ss, plane_co);
 }
 
+/** Called when the gesture that owns the data ends, including when the operator is cancelled. */
+static void bisect_data_free(void *data)
+{
+  BisectData *opdata = static_cast<BisectData *>(data);
+  G.moving = 0;
+  for (BisectData::BisectDataBackup &backup : opdata->backup) {
+    if (backup.is_valid) {
+      EDBM_redo_state_free(&backup.mesh_backup);
+    }
+  }
+  MEM_delete(opdata);
+}
+
 static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   int valid_objects = 0;
@@ -121,11 +137,10 @@ static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wm
   }
 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      scene, view_layer, CTX_wm_view3d(C));
+      *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totedgesel != 0) {
+    const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totedgesel != 0) {
       valid_objects++;
     }
   }
@@ -149,23 +164,19 @@ static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wm
 
   if (ret & OPERATOR_RUNNING_MODAL) {
     wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-    BisectData *opdata;
-
-    opdata = MEM_mallocN<BisectData>("inset_operator_data");
+    BisectData *opdata = MEM_new<BisectData>(__func__);
     gesture->user_data.data = opdata;
+    gesture->user_data.free_fn = bisect_data_free;
 
-    opdata->backup_len = objects.size();
-    opdata->backup = static_cast<BisectData::BisectDataBackup *>(
-        MEM_callocN(sizeof(*opdata->backup) * objects.size(), __func__));
+    opdata->backup.reinitialize(objects.size());
 
     /* Store the mesh backups. */
     for (const int ob_index : objects.index_range()) {
       Object *obedit = objects[ob_index];
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-      if (em->bm->totedgesel != 0) {
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      if (bm->totedgesel != 0) {
         opdata->backup[ob_index].is_valid = true;
-        opdata->backup[ob_index].mesh_backup = EDBM_redo_state_store(em);
+        opdata->backup[ob_index].mesh_backup = EDBM_redo_state_store(bm);
       }
     }
 
@@ -180,26 +191,10 @@ static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wm
   return ret;
 }
 
-static void edbm_bisect_exit(BisectData *opdata)
-{
-  G.moving = 0;
-
-  for (int ob_index = 0; ob_index < opdata->backup_len; ob_index++) {
-    if (opdata->backup[ob_index].is_valid) {
-      EDBM_redo_state_free(&opdata->backup[ob_index].mesh_backup);
-    }
-  }
-  MEM_freeN(opdata->backup);
-}
-
 static wmOperatorStatus mesh_bisect_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  BisectData *opdata = static_cast<BisectData *>(gesture->user_data.data);
-  BisectData opdata_back = *opdata; /* annoyance, WM_gesture_straightline_modal, frees */
-  wmOperatorStatus ret;
-
-  ret = WM_gesture_straightline_modal(C, op, event);
+  /* Frees the gesture and its #BisectData when the operator ends. */
+  const wmOperatorStatus ret = WM_gesture_straightline_modal(C, op, event);
 
   /* update or clear modal callout */
   WorkSpace *workspace = CTX_wm_workspace(C);
@@ -209,8 +204,6 @@ static wmOperatorStatus mesh_bisect_modal(bContext *C, wmOperator *op, const wmE
   }
 
   if (ret & (OPERATOR_FINISHED | OPERATOR_CANCELLED)) {
-    edbm_bisect_exit(&opdata_back);
-
 #ifdef USE_GIZMO
     /* Setup gizmos */
     {
@@ -230,6 +223,7 @@ static wmOperatorStatus mesh_bisect_modal(bContext *C, wmOperator *op, const wmE
 
 static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
 {
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
 
   /* both can be nullptr, fallbacks values are used */
@@ -291,16 +285,16 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
   /* -------------------------------------------------------------------- */
 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_view3d(C));
+      *bmain, scene, CTX_data_view_layer(C), CTX_wm_view3d(C));
 
   for (const int ob_index : objects.index_range()) {
     Object *obedit = objects[ob_index];
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if (opdata != nullptr) {
       if (opdata->backup[ob_index].is_dirty) {
-        EDBM_redo_state_restore(&opdata->backup[ob_index].mesh_backup, em, false);
+        EDBM_redo_state_restore(&opdata->backup[ob_index].mesh_backup, em, bm, false);
         opdata->backup[ob_index].is_dirty = false;
       }
     }
@@ -326,7 +320,7 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
 
     BMOperator bmop;
     EDBM_op_init(
-        em,
+        bm,
         &bmop,
         op,
         "bisect_plane geom=%hvef plane_co=%v plane_no=%v dist=%f clear_inner=%b clear_outer=%b",
@@ -338,7 +332,7 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
         clear_outer);
     BMO_op_exec(bm, &bmop);
 
-    EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+    EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
 
     if (use_fill) {
       float normal_fill[3];
@@ -381,15 +375,15 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
     BMO_slot_buffer_hflag_enable(
         bm, bmop.slots_out, "geom_cut.out", BM_VERT | BM_EDGE, BM_ELEM_SELECT, true);
 
-    if (EDBM_op_finish(em, &bmop, op, true)) {
+    if (EDBM_op_finish(bm, &bmop, op, true)) {
       EDBMUpdate_Params params{};
       params.calc_looptris = true;
       params.calc_normals = false;
       params.is_destructive = true;
-      EDBM_update(static_cast<Mesh *>(obedit->data), &params);
+      EDBM_update(id_cast<Mesh *>(obedit->data), &params);
 
-      EDBM_selectmode_flush(em);
-      EDBM_uvselect_clear(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
+      EDBM_uvselect_clear(bm);
 
       ret = OPERATOR_FINISHED;
     }
@@ -689,7 +683,7 @@ static void gizmo_mesh_bisect_setup(const bContext *C, wmGizmoGroup *gzgroup)
     return;
   }
 
-  GizmoGroup *ggd = MEM_callocN<GizmoGroup>(__func__);
+  GizmoGroup *ggd = MEM_new_zeroed<GizmoGroup>(__func__);
   gzgroup->customdata = ggd;
 
   const wmGizmoType *gzt_arrow = WM_gizmotype_find("GIZMO_GT_arrow_3d", true);
@@ -700,9 +694,9 @@ static void gizmo_mesh_bisect_setup(const bContext *C, wmGizmoGroup *gzgroup)
   ggd->translate_c = WM_gizmo_new_ptr(gzt_move, gzgroup, nullptr);
   ggd->rotate_c = WM_gizmo_new_ptr(gzt_dial, gzgroup, nullptr);
 
-  blender::ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, ggd->translate_z->color);
-  blender::ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, ggd->translate_c->color);
-  blender::ui::theme::get_color_3fv(TH_GIZMO_SECONDARY, ggd->rotate_c->color);
+  ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, ggd->translate_z->color);
+  ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, ggd->translate_c->color);
+  ui::theme::get_color_3fv(TH_GIZMO_SECONDARY, ggd->rotate_c->color);
 
   RNA_enum_set(ggd->translate_z->ptr, "draw_style", ED_GIZMO_ARROW_STYLE_NORMAL);
   RNA_enum_set(ggd->translate_c->ptr, "draw_style", ED_GIZMO_MOVE_STYLE_RING_2D);
@@ -711,7 +705,7 @@ static void gizmo_mesh_bisect_setup(const bContext *C, wmGizmoGroup *gzgroup)
   WM_gizmo_set_flag(ggd->rotate_c, WM_GIZMO_DRAW_VALUE, true);
 
   {
-    ggd->data.context = (bContext *)C;
+    ggd->data.context = const_cast<bContext *>(C);
     ggd->data.op = op;
     ggd->data.prop_plane_co = RNA_struct_find_property(op->ptr, "plane_co");
     ggd->data.prop_plane_no = RNA_struct_find_property(op->ptr, "plane_no");
@@ -777,3 +771,5 @@ static void MESH_GGT_bisect(wmGizmoGroupType *gzgt)
 /** \} */
 
 #endif /* USE_GIZMO */
+
+}  // namespace blender

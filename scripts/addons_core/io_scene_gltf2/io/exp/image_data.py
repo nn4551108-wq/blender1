@@ -43,6 +43,8 @@ class ImageData:
             return ".jpg"
         elif self._mime_type == "image/webp":
             return ".webp"
+        elif self._mime_type == "image/ktx2":
+            return ".ktx2"
         return ".png"
 
     @property
@@ -56,7 +58,6 @@ class ImageData:
     @uri.setter
     def uri(self, uri):
         self._uri = uri
-
 
     def set_adjusted_name(self, names):
         # Set adjusted name
@@ -74,4 +75,3 @@ class ImageData:
         # TODO: allow embedding of images (base64)
         self._adjusted_name = name + self.file_extension
         return self._adjusted_name
-

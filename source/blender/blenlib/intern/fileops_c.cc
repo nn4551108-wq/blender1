@@ -20,9 +20,9 @@
 #include <zstd.h>
 
 #ifdef WIN32
-#  include "BLI_fileops_types.h"
+#  include "BLI_fileops_types.hh"
 #  include "BLI_string_utils.hh"
-#  include "BLI_winstuff.h"
+#  include "BLI_winstuff.hh"
 #  include "utf_winfunc.hh"
 #  include "utfconv.hh"
 #  include <io.h>
@@ -43,11 +43,13 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_fileops.h"
+#include "BLI_fileops.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
-#include "BLI_sys_types.h" /* For `intptr_t` support. */
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_sys_types.hh" /* For `intptr_t` support. */
+#include "BLI_utildefines.hh"
+
+namespace blender {
 
 /** Sizes above this must be allocated. */
 #define FILE_MAX_STATIC_BUF 256
@@ -125,7 +127,7 @@ int64_t BLI_read(int fd, void *buf, size_t nbytes)
       return nbytes_read;
     }
 
-    if (UNLIKELY(nbytes_read > nbytes)) {
+    if (nbytes_read > nbytes) [[unlikely]] {
       /* Badly behaving LIBC, reading more bytes than requested should never happen.
        * Possibly an invalid internal state/corruption, only check to prevent an eternal loop. */
       BLI_assert_unreachable();
@@ -137,7 +139,7 @@ int64_t BLI_read(int fd, void *buf, size_t nbytes)
     }
 
     /* If this is reached, fewer bytes were read than were requested. */
-    buf = (void *)(((char *)buf) + nbytes_read);
+    buf = static_cast<void *>((static_cast<char *>(buf)) + nbytes_read);
     nbytes_read_total += nbytes_read;
     nbytes -= nbytes_read;
   }
@@ -181,7 +183,7 @@ size_t BLI_file_zstd_from_mem_at_pos(
   ZSTD_inBuffer input = {buf, len, 0};
 
   size_t out_len = ZSTD_CStreamOutSize();
-  void *out_buf = MEM_mallocN(out_len, __func__);
+  std::byte *out_buf = MEM_new_array_uninitialized<std::byte>(out_len, __func__);
   size_t total_written = 0;
 
   /* Compress block and write it out until the input has been consumed. */
@@ -211,7 +213,7 @@ size_t BLI_file_zstd_from_mem_at_pos(
     total_written += output.pos;
   }
 
-  MEM_freeN(out_buf);
+  MEM_delete(out_buf);
   ZSTD_freeCCtx(ctx);
 
   return ZSTD_isError(ret) ? 0 : total_written;
@@ -224,7 +226,7 @@ size_t BLI_file_unzstd_to_mem_at_pos(void *buf, size_t len, FILE *file, size_t f
   ZSTD_DCtx *ctx = ZSTD_createDCtx();
 
   size_t in_len = ZSTD_DStreamInSize();
-  void *in_buf = MEM_mallocN(in_len, __func__);
+  std::byte *in_buf = MEM_new_array_uninitialized<std::byte>(in_len, __func__);
   ZSTD_inBuffer input = {in_buf, in_len, 0};
 
   ZSTD_outBuffer output = {buf, len, 0};
@@ -248,7 +250,7 @@ size_t BLI_file_unzstd_to_mem_at_pos(void *buf, size_t len, FILE *file, size_t f
     }
   }
 
-  MEM_freeN(in_buf);
+  MEM_delete(in_buf);
   ZSTD_freeDCtx(ctx);
 
   return ZSTD_isError(ret) ? 0 : output.pos;
@@ -278,7 +280,7 @@ bool BLI_file_magic_is_zstd(const char header[4])
    * For more details, see https://github.com/facebook/zstd/blob/dev/doc/zstd_compression_format.md
    */
 
-  uint32_t magic = *((uint32_t *)header);
+  uint32_t magic = *(reinterpret_cast<uint32_t *>(const_cast<char *>(header)));
   if (magic == 0xFD2FB528) {
     return true;
   }
@@ -302,7 +304,7 @@ bool BLI_file_is_writable(const char *filepath)
   else {
     /* File doesn't exist -- check I can create it in parent directory. */
     char parent[FILE_MAX];
-    BLI_path_split_dir_part(filepath, parent, sizeof(parent));
+    BLI_path_split_dir_part(filepath, parent);
 #ifdef WIN32
     /* Windows does not have X_OK. */
     writable = BLI_access(parent, W_OK) == 0;
@@ -362,7 +364,7 @@ static bool dir_create_recursive(const char *dirname, const int len)
                  "Paths containing \"..\" components must be normalized first!");
 
   bool ret = true;
-  char *dirname_parent_end = (char *)BLI_path_parent_dir_end(dirname, len);
+  char *dirname_parent_end = const_cast<char *>(BLI_path_parent_dir_end(dirname, len));
   if (dirname_parent_end) {
     const char dirname_parent_end_value = *dirname_parent_end;
     *dirname_parent_end = '\0';
@@ -371,7 +373,7 @@ static bool dir_create_recursive(const char *dirname, const int len)
     if (dirname[0] && !BLI_path_is_win32_drive_only(dirname))
 #endif
     {
-      const int mode = BLI_exists(dirname);
+      const int mode = BLI_file_stat_mode(dirname);
       if (mode != 0) {
         if (!S_ISDIR(mode)) {
           ret = false;
@@ -413,7 +415,7 @@ static bool dir_create_recursive(const char *dirname, const int len)
 
 bool BLI_dir_create_recursive(const char *dirname)
 {
-  const int mode = BLI_exists(dirname);
+  const int mode = BLI_file_stat_mode(dirname);
   if (mode != 0) {
     /* The file exists, either it's a directory (ok), or not,
      * in which case this function can't do anything useful
@@ -426,7 +428,7 @@ bool BLI_dir_create_recursive(const char *dirname)
 
   size_t len = strlen(dirname);
   if (len >= sizeof(dirname_static_buf)) {
-    dirname_mut = MEM_calloc_arrayN<char>(len + 1, __func__);
+    dirname_mut = MEM_new_array_zeroed<char>(len + 1, __func__);
   }
   memcpy(dirname_mut, dirname, len + 1);
 
@@ -443,7 +445,7 @@ bool BLI_dir_create_recursive(const char *dirname)
   BLI_assert(memcmp(dirname, dirname_mut, len) == 0);
 
   if (dirname_mut != dirname_static_buf) {
-    MEM_freeN(dirname_mut);
+    MEM_delete(dirname_mut);
   }
 
   return ret;
@@ -452,7 +454,18 @@ bool BLI_dir_create_recursive(const char *dirname)
 bool BLI_file_ensure_parent_dir_exists(const char *filepath)
 {
   char di[FILE_MAX];
-  BLI_path_split_dir_part(filepath, di, sizeof(di));
+  BLI_path_split_dir_part(filepath, di);
+
+  if (di[0] == '\0') {
+    /* This means the filepath did not have any directory component, and thus the current directory
+     * should be made to exist. However, if it doesn't exist, Blender fails (at least on Linux) to
+     * even get the CWD. */
+    BLI_path_abs_from_cwd(di);
+    if (di[0] == '\0') {
+      /* Still empty, which means getting CWD failed. */
+      return false;
+    }
+  }
 
   /* Make if the dir doesn't exist. */
   return BLI_dir_create_recursive(di);
@@ -727,7 +740,7 @@ static bool delete_recursive(const char *dir)
 
       /* dir listing produces dir path without trailing slash... */
       STRNCPY(path, fl->path);
-      BLI_path_slash_ensure(path, sizeof(path));
+      BLI_path_slash_ensure(path);
 
       if (delete_recursive(path)) {
         err = true;
@@ -796,8 +809,7 @@ int BLI_delete_soft(const char *file, const char **r_error_message)
  */
 static const char *path_destination_ensure_filename(const char *path_src,
                                                     const char *path_dst,
-                                                    char *buf,
-                                                    size_t buf_size)
+                                                    MutableCStr buf)
 {
   const char *filename_src = BLI_path_basename(path_src);
   /* Unlikely but possible this has no slashes. */
@@ -806,10 +818,11 @@ static const char *path_destination_ensure_filename(const char *path_src,
     /* Check if `path_dst` points to a directory. */
     if (path_dst_len && BLI_path_slash_is_native_compat(path_dst[path_dst_len - 1])) {
       size_t buf_size_needed = path_dst_len + strlen(filename_src) + 1;
-      char *path_dst_with_filename = (buf_size_needed <= buf_size) ?
-                                         buf :
-                                         MEM_calloc_arrayN<char>(buf_size_needed, __func__);
-      BLI_string_join(path_dst_with_filename, buf_size_needed, path_dst, filename_src);
+      char *path_dst_with_filename = (buf_size_needed <= buf.size()) ?
+                                         buf.data() :
+                                         MEM_new_array_zeroed<char>(buf_size_needed, __func__);
+      BLI_string_join(
+          MutableCStr(path_dst_with_filename, buf_size_needed), path_dst, filename_src);
       return path_dst_with_filename;
     }
   }
@@ -820,7 +833,7 @@ int BLI_path_move(const char *path_src, const char *path_dst)
 {
   char path_dst_buf[FILE_MAX_STATIC_BUF];
   const char *path_dst_with_filename = path_destination_ensure_filename(
-      path_src, path_dst, path_dst_buf, sizeof(path_dst_buf));
+      path_src, path_dst, path_dst_buf);
 
   int err;
 
@@ -836,7 +849,7 @@ int BLI_path_move(const char *path_src, const char *path_dst)
   }
 
   if (!ELEM(path_dst_with_filename, path_dst_buf, path_dst)) {
-    MEM_freeN(path_dst_with_filename);
+    MEM_delete(path_dst_with_filename);
   }
 
   return err;
@@ -846,7 +859,7 @@ int BLI_copy(const char *path_src, const char *path_dst)
 {
   char path_dst_buf[FILE_MAX_STATIC_BUF];
   const char *path_dst_with_filename = path_destination_ensure_filename(
-      path_src, path_dst, path_dst_buf, sizeof(path_dst_buf));
+      path_src, path_dst, path_dst_buf);
   int err;
 
   UTF16_ENCODE(path_src);
@@ -861,7 +874,7 @@ int BLI_copy(const char *path_src, const char *path_dst)
   }
 
   if (!ELEM(path_dst_with_filename, path_dst_buf, path_dst)) {
-    MEM_freeN(path_dst_with_filename);
+    MEM_delete(path_dst_with_filename);
   }
 
   return err;
@@ -957,16 +970,16 @@ static void strbuf_append_path(StrBuf *buf, const char *filename)
   const size_t filename_len = strlen(filename);
   const size_t len = buf->str_len + (has_slash ? 0 : 1) + filename_len;
 
-  if (buf->str_len_alloc < len) {
+  if (buf->str_len_alloc <= len) {
     buf->str = static_cast<char *>(realloc(static_cast<void *>(buf->str), len + 1));
-    buf->str_len_alloc = len;
+    buf->str_len_alloc = len + 1;
   }
   if (has_slash == false) {
     buf->str[buf->str_len++] = SEP;
   }
   memcpy(buf->str + buf->str_len, filename, filename_len + 1);
   buf->str_len += filename_len;
-  BLI_assert(buf->str_len <= buf->str_len_alloc);
+  BLI_assert(buf->str_len < buf->str_len_alloc);
 }
 
 static void strbuf_trim(StrBuf *buf, size_t len)
@@ -1265,7 +1278,7 @@ int BLI_delete_soft(const char *filepath, const char **r_error_message)
   errno = 0;
 
   int pid = fork();
-  if (UNLIKELY(pid == -1)) {
+  if (pid == -1) [[unlikely]] {
     *r_error_message = errno ? strerror(errno) : "unable to fork process";
     return -1;
   }
@@ -1411,7 +1424,7 @@ static int copy_single_file(const char *from, const char *to)
       need_free = 0;
     }
     else {
-      link_buffer = MEM_calloc_arrayN<char>(st.st_size + 2, "copy_single_file link_buffer");
+      link_buffer = MEM_new_array_zeroed<char>(st.st_size + 2, "copy_single_file link_buffer");
       need_free = 1;
     }
 
@@ -1420,7 +1433,7 @@ static int copy_single_file(const char *from, const char *to)
       perror("readlink");
 
       if (need_free) {
-        MEM_freeN(link_buffer);
+        MEM_delete(link_buffer);
       }
 
       return RecursiveOp_Callback_Error;
@@ -1431,13 +1444,13 @@ static int copy_single_file(const char *from, const char *to)
     if (symlink(link_buffer, to)) {
       perror("symlink");
       if (need_free) {
-        MEM_freeN(link_buffer);
+        MEM_delete(link_buffer);
       }
       return RecursiveOp_Callback_Error;
     }
 
     if (need_free) {
-      MEM_freeN(link_buffer);
+      MEM_delete(link_buffer);
     }
 
     return RecursiveOp_Callback_OK;
@@ -1523,8 +1536,7 @@ int BLI_path_move(const char *path_src, const char *path_dst)
 
 static const char *path_destination_ensure_filename(const char *path_src,
                                                     const char *path_dst,
-                                                    char *buf,
-                                                    size_t buf_size)
+                                                    MutableCStr buf)
 {
   if (BLI_is_dir(path_dst)) {
     char *path_src_no_slash = BLI_strdup(path_src);
@@ -1532,13 +1544,13 @@ static const char *path_destination_ensure_filename(const char *path_src,
     const char *filename_src = BLI_path_basename(path_src_no_slash);
     if (filename_src != path_src_no_slash) {
       const size_t buf_size_needed = strlen(path_dst) + 1 + strlen(filename_src) + 1;
-      char *path_dst_with_filename = (buf_size_needed <= buf_size) ?
-                                         buf :
-                                         MEM_calloc_arrayN<char>(buf_size_needed, __func__);
-      BLI_path_join(path_dst_with_filename, buf_size_needed, path_dst, filename_src);
+      char *path_dst_with_filename = (buf_size_needed <= buf.size()) ?
+                                         buf.data() :
+                                         MEM_new_array_zeroed<char>(buf_size_needed, __func__);
+      BLI_path_join(MutableCStr(path_dst_with_filename, buf_size_needed), path_dst, filename_src);
       path_dst = path_dst_with_filename;
     }
-    MEM_freeN(path_src_no_slash);
+    MEM_delete(path_src_no_slash);
   }
   return path_dst;
 }
@@ -1547,14 +1559,14 @@ int BLI_copy(const char *path_src, const char *path_dst)
 {
   char path_dst_buf[FILE_MAX_STATIC_BUF];
   const char *path_dst_with_filename = path_destination_ensure_filename(
-      path_src, path_dst, path_dst_buf, sizeof(path_dst_buf));
+      path_src, path_dst, path_dst_buf);
   int ret;
 
   ret = recursive_operation(
       path_src, path_dst_with_filename, copy_callback_pre, copy_single_file, nullptr);
 
   if (!ELEM(path_dst_with_filename, path_dst_buf, path_dst)) {
-    MEM_freeN(path_dst_with_filename);
+    MEM_delete(path_dst_with_filename);
   }
 
   return ret;
@@ -1568,3 +1580,5 @@ int BLI_create_symlink(const char *path_src, const char *path_dst)
 #  endif
 
 #endif
+
+}  // namespace blender

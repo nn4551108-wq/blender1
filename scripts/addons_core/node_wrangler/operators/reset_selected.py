@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-import bpy
 from bpy.types import Operator
 from bpy_extras.node_utils import connect_sockets
 from bpy.app.translations import pgettext_rpt as rpt_
@@ -11,12 +10,12 @@ from itertools import chain
 
 from ..utils.nodes import (
     nw_check,
-    nw_check_active,
     nw_check_selected,
+    transfer_links,
 )
 
-
 #### ------------------------------ OPERATORS ------------------------------ ####
+
 
 class NODE_OT_reset_selected(Operator):
     """Revert nodes back to the default state, but keep connections"""
@@ -27,8 +26,7 @@ class NODE_OT_reset_selected(Operator):
     @classmethod
     def poll(cls, context):
         return (nw_check(cls, context)
-                and nw_check_selected(cls, context)
-                and nw_check_active(cls, context))
+                and nw_check_selected(cls, context))
 
     @staticmethod
     def is_frame_node(node):
@@ -50,37 +48,25 @@ class NODE_OT_reset_selected(Operator):
         return node.bl_idname in cls.node_ignore
 
     def execute(self, context):
-        node_active = context.active_node
         node_selected = context.selected_nodes
-        active_node_name = node_active.name if node_active.select else None
+        active_node_name = None
+
+        if active_node := context.active_node:
+            active_node_name = active_node.name if active_node.select else None
+
         valid_nodes = [n for n in node_selected if not self.ignore_node(n)]
 
         # Create output lists
         selected_node_names = [n.name for n in node_selected]
         success_names = []
 
-        # Reset all valid children in a frame
-        node_active_is_frame = False
-        if len(node_selected) == 1 and self.is_frame_node(node_active):
-            node_tree = node_active.id_data
-            children = [n for n in node_tree.nodes if n.parent == node_active]
-            if children:
-                valid_nodes = [n for n in children if not self.ignore_node(n)]
-                selected_node_names = [n.name for n in children if not self.ignore_node(n)]
-                node_active_is_frame = True
-
         # Check if valid nodes in selection
-        if not (len(valid_nodes) > 0):
-            # Check for frames only
-            frames_selected = [n for n in node_selected if self.is_frame_node(n)]
-            if (len(frames_selected) > 1 and len(frames_selected) == len(node_selected)):
-                self.report({'ERROR'}, "Please select only 1 frame to reset")
-            else:
-                self.report({'ERROR'}, "No valid node(s) in selection")
+        if len(valid_nodes) < 1:
+            self.report({'ERROR'}, "No valid node(s) in selection")
             return {'CANCELLED'}
 
         # Report nodes that are not valid
-        if len(valid_nodes) != len(node_selected) and node_active_is_frame is False:
+        if len(valid_nodes) != len(node_selected):
             valid_node_names = [n.name for n in valid_nodes]
             not_valid_names = list(set(selected_node_names) - set(valid_node_names))
             message = rpt_("Ignored {}").format(", ".join(not_valid_names))
@@ -98,12 +84,6 @@ class NODE_OT_reset_selected(Operator):
             node_tree = node.id_data
             props_to_copy = 'bl_idname name location height width'.split(' ')
 
-            reconnections = []
-            mappings = chain.from_iterable([node.inputs, node.outputs])
-            for i in (i for i in mappings if i.is_linked):
-                for L in i.links:
-                    reconnections.append([L.from_socket.path_from_id(), L.to_socket.path_from_id()])
-
             props = {j: getattr(node, j) for j in props_to_copy}
 
             new_node = node_tree.nodes.new(props['bl_idname'])
@@ -112,22 +92,21 @@ class NODE_OT_reset_selected(Operator):
             for prop in props_to_copy:
                 setattr(new_node, prop, props[prop])
 
+            transfer_links(node_tree, node, new_node)
             nodes = node_tree.nodes
             nodes.remove(node)
+
             new_node.name = props['name']
 
             if parent:
                 new_node.parent = parent
                 new_node.location = node_loc
 
-            for str_from, str_to in reconnections:
-                connect_sockets(eval(str_from), eval(str_to))
-
             new_node.select = False
             success_names.append(new_node.name)
 
         # Reselect all nodes
-        if selected_node_names and node_active_is_frame is False:
+        if selected_node_names:
             for i in selected_node_names:
                 node_tree.nodes[i].select = True
 

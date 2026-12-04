@@ -10,8 +10,11 @@
 #include <memory>
 #include <system_error>
 
+#include "DNA_collection_types.h"
 #include "DNA_curve_enums.h"
 #include "DNA_curve_types.h"
+#include "DNA_layer_types.h"
+#include "DNA_scene_types.h"
 
 #include "BKE_context.hh"
 #include "BKE_lib_id.hh"
@@ -19,14 +22,11 @@
 #include "BKE_scene.hh"
 
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_task.hh"
 #include "BLI_vector.hh"
 
 #include "DEG_depsgraph_query.hh"
-
-#include "DNA_collection_types.h"
-#include "DNA_scene_types.h"
 
 #include "ED_object.hh"
 
@@ -37,9 +37,12 @@
 #include "obj_export_file_writer.hh"
 
 #include "CLG_log.h"
+
+namespace blender {
+
 static CLG_LogRef LOG = {"io.obj"};
 
-namespace blender::io::obj {
+namespace io::obj {
 
 OBJDepsgraph::OBJDepsgraph(const bContext *C,
                            const eEvaluationMode eval_mode,
@@ -128,8 +131,8 @@ filter_supported_objects(Depsgraph *depsgraph, const OBJExportParams &export_par
         r_exportable_meshes.append(std::make_unique<OBJMesh>(depsgraph, export_params, object));
         break;
       case OB_CURVES_LEGACY: {
-        Curve *curve = static_cast<Curve *>(object->data);
-        Nurb *nurb{static_cast<Nurb *>(curve->nurb.first)};
+        Curve *curve = id_cast<Curve *>(object->data);
+        Nurb *nurb{curve->nurb.first()};
         if (!nurb) {
           /* An empty curve. Not yet supported to export these as meshes. */
           if (export_params.export_curves_as_nurbs) {
@@ -266,7 +269,7 @@ static void write_nurbs_curve_objects(const Span<std::unique_ptr<IOBJCurve>> exp
 {
   FormatHandler fh;
   /* #OBJCurve doesn't have any dynamically allocated memory, so it's fine
-   * to wait for #blender::Vector to clean the objects up. */
+   * to wait for #Vector to clean the objects up. */
   for (const std::unique_ptr<IOBJCurve> &obj_curve : exportable_as_nurbs) {
     obj_writer.write_nurbs_curve(fh, *obj_curve);
   }
@@ -311,7 +314,7 @@ static void write_materials(MTLWriter *mtl_writer, const OBJExportParams &export
   mtl_writer->write_header(export_params.blen_filepath);
   char dest_dir[FILE_MAX];
   if (export_params.file_base_for_tests[0] == '\0') {
-    BLI_path_split_dir_part(export_params.filepath, dest_dir, sizeof(dest_dir));
+    BLI_path_split_dir_part(export_params.filepath, dest_dir);
   }
   else {
     STRNCPY(dest_dir, export_params.file_base_for_tests);
@@ -360,12 +363,12 @@ void export_frame(Depsgraph *depsgraph, const OBJExportParams &export_params, co
 
 bool append_frame_to_filename(const char *filepath,
                               const int frame,
-                              char r_filepath_with_frames[1024])
+                              char r_filepath_with_frames[FILE_MAX])
 {
   BLI_strncpy(r_filepath_with_frames, filepath, FILE_MAX);
   BLI_path_extension_strip(r_filepath_with_frames);
-  BLI_path_frame(r_filepath_with_frames, FILE_MAX, frame, 4);
-  return BLI_path_extension_replace(r_filepath_with_frames, FILE_MAX, ".obj");
+  BLI_path_frame(MutableCStr(r_filepath_with_frames, FILE_MAX), frame, 4);
+  return BLI_path_extension_replace(MutableCStr(r_filepath_with_frames, FILE_MAX), ".obj");
 }
 
 void exporter_main(bContext *C, const OBJExportParams &export_params)
@@ -415,4 +418,5 @@ void exporter_main(bContext *C, const OBJExportParams &export_params)
   }
   scene->r.cfra = original_frame;
 }
-}  // namespace blender::io::obj
+}  // namespace io::obj
+}  // namespace blender

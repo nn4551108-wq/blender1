@@ -17,9 +17,11 @@
 #include "BKE_context.hh"
 #include "BKE_curves.hh"
 #include "BKE_grease_pencil.hh"
+#include "BKE_grease_pencil_fills.hh"
 #include "BKE_material.hh"
 #include "BKE_paint.hh"
 #include "BKE_screen.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -50,7 +52,9 @@
 
 #include "UI_resources.hh"
 
-namespace blender::ed::greasepencil {
+namespace blender {
+
+namespace ed::greasepencil {
 
 enum class PrimitiveType : int8_t {
   Line = 0,
@@ -262,12 +266,10 @@ static void control_point_colors_and_sizes(const PrimitiveToolOperation &ptd,
 static void draw_control_points(PrimitiveToolOperation &ptd)
 {
   GPUVertFormat *format3d = immVertexFormat();
-  const uint pos3d = GPU_vertformat_attr_add(
-      format3d, "pos", blender::gpu::VertAttrType::SFLOAT_32_32_32);
+  const uint pos3d = GPU_vertformat_attr_add(format3d, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   const uint col3d = GPU_vertformat_attr_add(
-      format3d, "color", blender::gpu::VertAttrType::SFLOAT_32_32_32_32);
-  const uint siz3d = GPU_vertformat_attr_add(
-      format3d, "size", blender::gpu::VertAttrType::SFLOAT_32);
+      format3d, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
+  const uint siz3d = GPU_vertformat_attr_add(format3d, "size", gpu::VertAttrType::SFLOAT_32);
   immBindBuiltinProgram(GPU_SHADER_3D_POINT_VARYING_SIZE_VARYING_COLOR);
 
   GPU_program_point_size(true);
@@ -313,9 +315,9 @@ static void grease_pencil_primitive_load(PrimitiveToolOperation &ptd)
   array_utils::copy(ptd.temp_control_points.as_span(), ptd.control_points.as_mutable_span());
 }
 
-static void primitive_calulate_curve_positions(PrimitiveToolOperation &ptd,
-                                               Span<float2> control_points,
-                                               MutableSpan<float2> new_positions)
+static void primitive_calculate_curve_positions(PrimitiveToolOperation &ptd,
+                                                Span<float2> control_points,
+                                                MutableSpan<float2> new_positions)
 {
   const int subdivision = ptd.subdivision;
   const int new_points_num = new_positions.size();
@@ -381,7 +383,7 @@ static void primitive_calulate_curve_positions(PrimitiveToolOperation &ptd,
       const float2 offset = control_points[control_point_first] - center;
       for (const int i : new_positions.index_range()) {
         const float t = i / float(new_points_num);
-        const float a = t * math::numbers::pi * 2.0f;
+        const float a = t * std::numbers::pi * 2.0f;
         new_positions[i] = offset * float2(sinf(a), cosf(a)) + center;
       }
       return;
@@ -424,15 +426,15 @@ static float2 primitive_local_to_screen(const PrimitiveToolOperation &ptd, const
       ptd.vc.region, math::transform_point(ptd.local_transform, point), ptd.projection);
 }
 
-static void primitive_calulate_curve_positions_2d(PrimitiveToolOperation &ptd,
-                                                  MutableSpan<float2> new_positions)
+static void primitive_calculate_curve_positions_2d(PrimitiveToolOperation &ptd,
+                                                   MutableSpan<float2> new_positions)
 {
   Array<float2> control_points_2d(ptd.control_points.size());
   for (const int i : ptd.control_points.index_range()) {
     control_points_2d[i] = primitive_local_to_screen(ptd, ptd.control_points[i]);
   }
 
-  primitive_calulate_curve_positions(ptd, control_points_2d, new_positions);
+  primitive_calculate_curve_positions(ptd, control_points_2d, new_positions);
 }
 
 static int grease_pencil_primitive_curve_points_number(PrimitiveToolOperation &ptd)
@@ -474,7 +476,7 @@ static void grease_pencil_primitive_update_curves(PrimitiveToolOperation &ptd)
   MutableSpan<float3> positions_3d = curves.positions_for_write().slice(curve_points);
   Array<float2> positions_2d(new_points_num);
 
-  primitive_calulate_curve_positions_2d(ptd, positions_2d);
+  primitive_calculate_curve_positions_2d(ptd, positions_2d);
   ptd.placement.project(positions_2d, positions_3d);
 
   Set<std::string> point_attributes_to_skip;
@@ -486,13 +488,14 @@ static void grease_pencil_primitive_update_curves(PrimitiveToolOperation &ptd)
   bke::SpanAttributeWriter<float> rotations;
   MutableSpan<float> new_rotations;
   if (use_random && ptd.settings->uv_random > 0.0f) {
-    rotations = curves.attributes_for_write().lookup_or_add_for_write_span<float>(
-        "rotation", bke::AttrDomain::Point);
+    rotations = curves.attributes_for_write().ensure_for_write_span<float>("rotation",
+                                                                           bke::AttrDomain::Point);
     new_rotations = rotations.span.slice(curve_points);
   }
 
   const ToolSettings *ts = ptd.vc.scene->toolsettings;
   const GP_Sculpt_Settings *gset = &ts->gp_sculpt;
+  const Paint &paint = ts->gp_paint->paint;
 
   /* Screen-space length along curve used as randomization parameter. */
   Array<float> lengths(new_points_num);
@@ -507,13 +510,14 @@ static void grease_pencil_primitive_update_curves(PrimitiveToolOperation &ptd)
 
     const float radius = ed::greasepencil::radius_from_input_sample(ptd.vc.rv3d,
                                                                     ptd.region,
+                                                                    paint,
                                                                     ptd.brush,
                                                                     pressure,
                                                                     positions_3d[point],
                                                                     ptd.placement.to_world_space(),
                                                                     ptd.settings);
     const float opacity = ed::greasepencil::opacity_from_input_sample(
-        pressure, ptd.brush, ptd.settings);
+        pressure, paint, ptd.brush, ptd.settings);
 
     if (point == 0) {
       lengths[point] = 0.0f;
@@ -584,59 +588,66 @@ static void grease_pencil_primitive_init_curves(PrimitiveToolOperation &ptd)
   Set<std::string> curve_attributes_to_skip;
 
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
-  bke::SpanAttributeWriter<int> materials = attributes.lookup_or_add_for_write_span<int>(
+  bke::SpanAttributeWriter<int> materials = attributes.ensure_for_write_span<int>(
       "material_index", bke::AttrDomain::Curve);
   materials.span[target_curve_index] = ptd.material_index;
   materials.finish();
   curve_attributes_to_skip.add("material_index");
 
-  bke::SpanAttributeWriter<bool> cyclic = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> cyclic = attributes.ensure_for_write_span<bool>(
       "cyclic", bke::AttrDomain::Curve);
   const bool is_cyclic = ELEM(ptd.type, PrimitiveType::Box, PrimitiveType::Circle);
   cyclic.span[target_curve_index] = is_cyclic;
   cyclic.finish();
   curve_attributes_to_skip.add("cyclic");
 
-  if (bke::SpanAttributeWriter<float> softness = attributes.lookup_or_add_for_write_span<float>(
-          "softness", bke::AttrDomain::Curve))
-  {
-    softness.span[target_curve_index] = ptd.softness;
-    softness.finish();
-    curve_attributes_to_skip.add("softness");
+  if ((ptd.settings->flag2 & GP_BRUSH_USE_STROKE) == 0) {
+    bke::SpanAttributeWriter<bool> hide_stroke = attributes.ensure_for_write_span<bool>(
+        "hide_stroke", bke::AttrDomain::Curve);
+    hide_stroke.span[target_curve_index] = true;
+    curve_attributes_to_skip.add("hide_stroke");
+    hide_stroke.finish();
   }
+  if (ptd.use_fill) {
+    bke::SpanAttributeWriter<int> fill_id = attributes.ensure_for_write_span<int>(
+        "fill_id", bke::AttrDomain::Curve);
+    /* Set new fill id to zero, because it will have uninitialized memory otherwise.
+     * Then get the #VArray of all fill ids to compute a new one. */
+    fill_id.span[target_curve_index] = 0;
+    fill_id.span[target_curve_index] = bke::greasepencil::get_next_available_fill_id(fill_id.span);
+    curve_attributes_to_skip.add("fill_id");
+    fill_id.finish();
+  }
+
+  bke::SpanAttributeWriter<float> softness = attributes.ensure_for_write_span<float>(
+      "softness", bke::AttrDomain::Curve);
+  softness.span[target_curve_index] = ptd.softness;
+  softness.finish();
+  curve_attributes_to_skip.add("softness");
 
   /* Only set the attribute if the type is not the default or if it already exists. */
   if (ptd.settings->caps_type != GP_STROKE_CAP_TYPE_ROUND || attributes.contains("start_cap")) {
-    if (bke::SpanAttributeWriter<int8_t> start_caps =
-            attributes.lookup_or_add_for_write_span<int8_t>("start_cap", bke::AttrDomain::Curve))
-    {
-      start_caps.span[target_curve_index] = ptd.settings->caps_type;
-      start_caps.finish();
-      curve_attributes_to_skip.add("start_cap");
-    }
+    bke::SpanAttributeWriter<int8_t> start_caps = attributes.ensure_for_write_span<int8_t>(
+        "start_cap", bke::AttrDomain::Curve);
+    start_caps.span[target_curve_index] = ptd.settings->caps_type;
+    start_caps.finish();
+    curve_attributes_to_skip.add("start_cap");
   }
 
   if (ptd.settings->caps_type != GP_STROKE_CAP_TYPE_ROUND || attributes.contains("end_cap")) {
-    if (bke::SpanAttributeWriter<int8_t> end_caps =
-            attributes.lookup_or_add_for_write_span<int8_t>("end_cap", bke::AttrDomain::Curve))
-    {
-      end_caps.span[target_curve_index] = ptd.settings->caps_type;
-      end_caps.finish();
-      curve_attributes_to_skip.add("end_cap");
-    }
+    bke::SpanAttributeWriter<int8_t> end_caps = attributes.ensure_for_write_span<int8_t>(
+        "end_cap", bke::AttrDomain::Curve);
+    end_caps.span[target_curve_index] = ptd.settings->caps_type;
+    end_caps.finish();
+    curve_attributes_to_skip.add("end_cap");
   }
 
   if (ptd.use_fill && (ptd.fill_opacity < 1.0f || attributes.contains("fill_opacity"))) {
-    if (bke::SpanAttributeWriter<float> fill_opacities =
-            attributes.lookup_or_add_for_write_span<float>(
-                "fill_opacity",
-                bke::AttrDomain::Curve,
-                bke::AttributeInitVArray(VArray<float>::from_single(1.0f, curves.curves_num()))))
-    {
-      fill_opacities.span[target_curve_index] = ptd.fill_opacity;
-      fill_opacities.finish();
-      curve_attributes_to_skip.add("fill_opacity");
-    }
+    bke::SpanAttributeWriter fill_opacities = attributes.ensure_for_write_span<float>(
+        "fill_opacity", bke::AttrDomain::Curve, bke::AttributeInitValue(1.0f));
+    fill_opacities.span[target_curve_index] = ptd.fill_opacity;
+    fill_opacities.finish();
+    curve_attributes_to_skip.add("fill_opacity");
   }
 
   if (ptd.fill_color) {
@@ -644,13 +655,11 @@ static void grease_pencil_primitive_init_curves(PrimitiveToolOperation &ptd)
     curve_attributes_to_skip.add("fill_color");
   }
 
-  if (bke::SpanAttributeWriter<float> u_scale = attributes.lookup_or_add_for_write_span<float>(
-          "u_scale", bke::AttrDomain::Curve))
-  {
-    u_scale.span[target_curve_index] = 1.0f;
-    u_scale.finish();
-    curve_attributes_to_skip.add("u_scale");
-  }
+  bke::SpanAttributeWriter<float> u_scale = attributes.ensure_for_write_span<float>(
+      "u_scale", bke::AttrDomain::Curve);
+  u_scale.span[target_curve_index] = 1.0f;
+  u_scale.finish();
+  curve_attributes_to_skip.add("u_scale");
 
   curves.curve_types_for_write()[target_curve_index] = CURVE_TYPE_POLY;
   curves.update_curve_types();
@@ -707,7 +716,7 @@ static void grease_pencil_primitive_status_indicators(bContext *C,
 
 static void grease_pencil_primitive_update_view(bContext *C, PrimitiveToolOperation &ptd)
 {
-  GreasePencil *grease_pencil = static_cast<GreasePencil *>(ptd.vc.obact->data);
+  GreasePencil *grease_pencil = id_cast<GreasePencil *>(ptd.vc.obact->data);
 
   DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
   WM_event_add_notifier(C, NC_GEOM | ND_DATA, grease_pencil);
@@ -720,10 +729,8 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
                                                        wmOperator *op,
                                                        const wmEvent *event)
 {
-  const wmOperatorStatus retval = ed::greasepencil::grease_pencil_draw_operator_invoke(
-      C, op, false);
-  if (retval != OPERATOR_RUNNING_MODAL) {
-    return retval;
+  if (!ed::greasepencil::grease_pencil_draw_operator_begin(C, op, false)) {
+    return OPERATOR_CANCELLED;
   }
 
   /* If in tools region, wait till we get to the main (3D-space)
@@ -748,7 +755,7 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
   View3D *view3d = CTX_wm_view3d(C);
   const float2 start_coords = float2(event->mval);
 
-  GreasePencil *grease_pencil = static_cast<GreasePencil *>(vc.obact->data);
+  GreasePencil *grease_pencil = id_cast<GreasePencil *>(vc.obact->data);
 
   /* Initialize helper class for projecting screen space coordinates. */
   DrawingPlacement placement = DrawingPlacement(
@@ -766,7 +773,7 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
 
   ptd.start_position_2d = start_coords;
   ptd.subdivision = RNA_int_get(op->ptr, "subdivision");
-  ptd.type = PrimitiveType(RNA_enum_get(op->ptr, "type"));
+  ptd.type = RNA_enum_get<PrimitiveType>(op->ptr, "type");
   const float3 pos = ptd.placement.project(ptd.start_position_2d);
   ptd.segments = 0;
   ptd.control_points = Vector<float3>({pos});
@@ -807,27 +814,26 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
   Material *material = BKE_grease_pencil_object_material_ensure_from_brush(
       CTX_data_main(C), vc.obact, ptd.brush);
   ptd.material_index = BKE_object_material_index_get(vc.obact, material);
-  ptd.use_fill = (material->gp_style->flag & GP_MATERIAL_FILL_SHOW) != 0;
+  ptd.use_fill = (ptd.settings->flag2 & GP_BRUSH_USE_FILL) != 0;
 
   const bool use_vertex_color = (vc.scene->toolsettings->gp_paint->mode ==
                                  GPPAINT_FLAG_USE_VERTEXCOLOR);
   if (use_vertex_color) {
     ColorGeometry4f color_base;
-    copy_v3_v3(color_base, ptd.brush->color);
+    copy_v3_v3(color_base, BKE_brush_color_get(paint, ptd.brush));
     color_base.a = ptd.settings->vertex_factor;
-    ptd.vertex_color = ELEM(ptd.settings->vertex_mode, GPPAINT_MODE_STROKE, GPPAINT_MODE_BOTH) ?
+
+    ptd.vertex_color = (ptd.settings->flag2 & GP_BRUSH_USE_STROKE) ?
                            std::make_optional(color_base) :
                            std::nullopt;
-    ptd.fill_color = ELEM(ptd.settings->vertex_mode, GPPAINT_MODE_FILL, GPPAINT_MODE_BOTH) ?
-                         std::make_optional(color_base) :
-                         std::nullopt;
+    ptd.fill_color = ptd.use_fill ? std::make_optional(color_base) : std::nullopt;
   }
   else {
     ptd.vertex_color = std::nullopt;
     ptd.fill_color = std::nullopt;
   }
 
-  ptd.fill_opacity = ptd.brush->alpha;
+  ptd.fill_opacity = BKE_brush_alpha_get(paint, ptd.brush);
   ptd.softness = 1.0 - ptd.settings->hardness;
 
   ptd.texture_space = ed::greasepencil::calculate_texture_space(
@@ -876,7 +882,7 @@ static void grease_pencil_primitive_exit(bContext *C, wmOperator *op, const bool
 
   if (do_automerge_endpoints && !cancelled) {
     const Object &ob = *ptd->vc.obact;
-    const GreasePencil *grease_pencil = static_cast<GreasePencil *>(ob.data);
+    const GreasePencil *grease_pencil = id_cast<GreasePencil *>(ob.data);
     const bke::greasepencil::Layer &active_layer = *grease_pencil->get_active_layer();
 
     constexpr float merge_distance = 30.0f;
@@ -912,7 +918,7 @@ static void grease_pencil_primitive_exit(bContext *C, wmOperator *op, const bool
 static float2 snap_diagonals(float2 p)
 {
   using namespace math;
-  return sign(p) * float2(1.0f / numbers::sqrt2) * length(p);
+  return sign(p) * float2(1.0f / std::numbers::sqrt2) * length(p);
 }
 
 /* Using Chebyshev distance instead of Euclidean. */
@@ -1473,7 +1479,7 @@ static wmOperatorStatus grease_pencil_primitive_modal(bContext *C,
 
   const float3 pos = ptd.control_points.first();
   if (ED_view3d_navigation_do(C, ptd.vod, event, pos)) {
-    if (ptd.vc.rv3d->rflag & RV3D_NAVIGATING) {
+    if (ptd.vc.rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) {
       ptd.projection = ED_view3d_ob_project_mat_get(ptd.vc.rv3d, ptd.vc.obact);
 
       grease_pencil_primitive_update_curves(ptd);
@@ -1694,7 +1700,7 @@ static void GREASE_PENCIL_OT_primitive_circle(wmOperatorType *ot)
   grease_pencil_primitive_common_props(ot, 94, PrimitiveType::Circle);
 }
 
-}  // namespace blender::ed::greasepencil
+}  // namespace ed::greasepencil
 
 void ED_operatortypes_grease_pencil_primitives()
 {
@@ -1749,3 +1755,5 @@ void ED_primitivetool_modal_keymap(wmKeyConfig *keyconf)
   WM_modalkeymap_assign(keymap, "GREASE_PENCIL_OT_primitive_box");
   WM_modalkeymap_assign(keymap, "GREASE_PENCIL_OT_primitive_circle");
 }
+
+}  // namespace blender

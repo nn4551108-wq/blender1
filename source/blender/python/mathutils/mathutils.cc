@@ -10,15 +10,18 @@
 
 #include "mathutils.hh"
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_offset_indices.hh"
+#include "BLI_utildefines.hh"
 
 #include "../generic/py_capi_utils.hh"
 
 #ifndef MATH_STANDALONE
-#  include "BLI_dynstr.h"
+#  include "BLI_dynstr.hh"
 #endif
+
+namespace blender {
 
 PyDoc_STRVAR(
     /* Wrap. */
@@ -37,19 +40,18 @@ PyDoc_STRVAR(
     "- :class:`Matrix`,\n"
     "- :class:`Quaternion`,\n"
     "- :class:`Vector`,\n");
+
 static int mathutils_array_parse_fast(float *array,
-                                      int size,
+                                      const int array_num,
                                       PyObject *value_fast,
                                       const char *error_prefix)
 {
+  /* Could be allowed but hints at errors, since we would typically want to avoid
+   * converting to a FAST sequence for an empty `array`. */
+  BLI_assert(array_num > 0);
   PyObject *item;
   PyObject **value_fast_items = PySequence_Fast_ITEMS(value_fast);
-
-  int i;
-
-  i = size;
-  do {
-    i--;
+  for (int i = 0; i < array_num; i++) {
     if (((array[i] = PyFloat_AsDouble(item = value_fast_items[i])) == -1.0f) && PyErr_Occurred()) {
       PyErr_Format(PyExc_TypeError,
                    "%.200s: sequence index %d expected a number, "
@@ -57,12 +59,11 @@ static int mathutils_array_parse_fast(float *array,
                    error_prefix,
                    i,
                    Py_TYPE(item)->tp_name);
-      size = -1;
-      break;
+      return -1;
     }
-  } while (i);
+  }
 
-  return size;
+  return array_num;
 }
 
 Py_hash_t mathutils_array_hash(const float *array, size_t array_len)
@@ -84,10 +85,10 @@ Py_hash_t mathutils_array_hash(const float *array, size_t array_len)
     }
     x = (x ^ y) * mult;
     /* the cast might truncate len; that doesn't change hash stability */
-    mult += (Py_hash_t)(82520UL + len + len);
+    mult += Py_hash_t(82520UL + len + len);
   }
   x += 97531UL;
-  if (x == (Py_uhash_t)-1) {
+  if (x == Py_uhash_t(-1)) {
     x = -2;
   }
   return x;
@@ -103,7 +104,7 @@ int mathutils_array_parse(
 
 #if 1 /* approx 6x speedup for mathutils types */
 
-  if ((num = VectorObject_Check(value) ? ((VectorObject *)value)->vec_num : 0) ||
+  if ((num = VectorObject_Check(value) ? (reinterpret_cast<VectorObject *>(value))->vec_num : 0) ||
       (num = EulerObject_Check(value) ? 3 : 0) || (num = QuaternionObject_Check(value) ? 4 : 0) ||
       (num = ColorObject_Check(value) ? 3 : 0))
   {
@@ -134,7 +135,7 @@ int mathutils_array_parse(
       return -1;
     }
 
-    memcpy(array, ((const BaseMathObject *)value)->data, num * sizeof(float));
+    memcpy(array, (reinterpret_cast<const BaseMathObject *>(value))->data, num * sizeof(float));
   }
   else
 #endif
@@ -173,7 +174,9 @@ int mathutils_array_parse(
       return -1;
     }
 
-    num = mathutils_array_parse_fast(array, num, value_fast, error_prefix);
+    if (num != 0) {
+      num = mathutils_array_parse_fast(array, num, value_fast, error_prefix);
+    }
     Py_DECREF(value_fast);
   }
 
@@ -198,7 +201,7 @@ int mathutils_array_parse_alloc(float **array,
 
 #if 1 /* approx 6x speedup for mathutils types */
 
-  if ((num = VectorObject_Check(value) ? ((VectorObject *)value)->vec_num : 0) ||
+  if ((num = VectorObject_Check(value) ? (reinterpret_cast<VectorObject *>(value))->vec_num : 0) ||
       (num = EulerObject_Check(value) ? 3 : 0) || (num = QuaternionObject_Check(value) ? 4 : 0) ||
       (num = ColorObject_Check(value) ? 3 : 0))
   {
@@ -216,7 +219,7 @@ int mathutils_array_parse_alloc(float **array,
     }
 
     *array = static_cast<float *>(PyMem_Malloc(num * sizeof(float)));
-    memcpy(*array, ((const BaseMathObject *)value)->data, num * sizeof(float));
+    memcpy(*array, (reinterpret_cast<const BaseMathObject *>(value))->data, num * sizeof(float));
     return num;
   }
 
@@ -246,7 +249,7 @@ int mathutils_array_parse_alloc(float **array,
 
   *array = static_cast<float *>(PyMem_Malloc(num * sizeof(float)));
 
-  ret = mathutils_array_parse_fast(*array, num, value_fast, error_prefix);
+  ret = (num != 0) ? mathutils_array_parse_fast(*array, num, value_fast, error_prefix) : 0;
   Py_DECREF(value_fast);
 
   if (ret == -1) {
@@ -264,6 +267,8 @@ int mathutils_array_parse_alloc_v(float **array,
   PyObject *value_fast;
   const int array_dim_flag = array_dim;
   int i, num;
+
+  *array = nullptr;
 
   /* non list/tuple cases */
   if (!(value_fast = PySequence_Fast(value, error_prefix))) {
@@ -340,6 +345,8 @@ int mathutils_array_parse_alloc_vi(int **array,
   PyObject *value_fast;
   int i, size;
 
+  *array = nullptr;
+
   if (!(value_fast = PySequence_Fast(value, error_prefix))) {
     /* PySequence_Fast sets the error */
     return -1;
@@ -371,7 +378,8 @@ int mathutils_array_parse_alloc_vi(int **array,
 
 bool mathutils_array_parse_alloc_viseq(PyObject *value,
                                        const char *error_prefix,
-                                       blender::Array<blender::Vector<int>> &r_data)
+                                       Array<int> &r_offsets,
+                                       Array<int> &r_data)
 {
   PyObject *value_fast;
   if (!(value_fast = PySequence_Fast(value, error_prefix))) {
@@ -382,18 +390,28 @@ bool mathutils_array_parse_alloc_viseq(PyObject *value,
   const int size = PySequence_Fast_GET_SIZE(value_fast);
   if (size != 0) {
     PyObject **value_fast_items = PySequence_Fast_ITEMS(value_fast);
-    r_data.reinitialize(size);
-    for (const int64_t i : r_data.index_range()) {
-      PyObject *subseq = value_fast_items[i];
-      const int subseq_len = int(PySequence_Size(subseq));
+    r_offsets.reinitialize(size + 1);
+
+    int count = 0;
+    for (int i = 0; i < size; i++) {
+      r_offsets[i] = count;
+      const int subseq_len = int(PySequence_Size(value_fast_items[i]));
       if (subseq_len == -1) {
         PyErr_Format(
             PyExc_ValueError, "%.200s: sequence expected to have subsequences", error_prefix);
         Py_DECREF(value_fast);
         return false;
       }
-      r_data[i].resize(subseq_len);
-      blender::MutableSpan<int> group = r_data[i];
+      count += int(PySequence_Size(value_fast_items[i]));
+    }
+    r_offsets.last() = count;
+    const OffsetIndices<int> offsets(r_offsets);
+
+    r_data.reinitialize(offsets.total_size());
+
+    for (const int64_t i : offsets.index_range()) {
+      PyObject *subseq = value_fast_items[i];
+      MutableSpan<int> group = r_data.as_mutable_span().slice(offsets[i]);
       if (mathutils_int_array_parse(group.data(), group.size(), subseq, error_prefix) == -1) {
         Py_DECREF(value_fast);
         return false;
@@ -412,7 +430,9 @@ int mathutils_any_to_rotmat(float rmat[3][3], PyObject *value, const char *error
       return -1;
     }
 
-    eulO_to_mat3(rmat, ((const EulerObject *)value)->eul, ((const EulerObject *)value)->order);
+    eulO_to_mat3(rmat,
+                 (reinterpret_cast<const EulerObject *>(value))->eul,
+                 (reinterpret_cast<const EulerObject *>(value))->order);
     return 0;
   }
   if (QuaternionObject_Check(value)) {
@@ -421,7 +441,7 @@ int mathutils_any_to_rotmat(float rmat[3][3], PyObject *value, const char *error
     }
 
     float tquat[4];
-    normalize_qt_qt(tquat, ((const QuaternionObject *)value)->quat);
+    normalize_qt_qt(tquat, (reinterpret_cast<const QuaternionObject *>(value))->quat);
     quat_to_mat3(rmat, tquat);
     return 0;
   }
@@ -429,13 +449,15 @@ int mathutils_any_to_rotmat(float rmat[3][3], PyObject *value, const char *error
     if (BaseMath_ReadCallback((BaseMathObject *)value) == -1) {
       return -1;
     }
-    if (((MatrixObject *)value)->row_num < 3 || ((MatrixObject *)value)->col_num < 3) {
+    if ((reinterpret_cast<MatrixObject *>(value))->row_num < 3 ||
+        (reinterpret_cast<MatrixObject *>(value))->col_num < 3)
+    {
       PyErr_Format(
           PyExc_ValueError, "%.200s: matrix must have minimum 3x3 dimensions", error_prefix);
       return -1;
     }
 
-    matrix_as_3x3(rmat, (MatrixObject *)value);
+    matrix_as_3x3(rmat, reinterpret_cast<MatrixObject *>(value));
     normalize_m3(rmat);
     return 0;
   }
@@ -471,8 +493,8 @@ int EXPP_FloatsAreEqual(float af, float bf, int maxDiff)
 {
   /* solid, fast routine across all platforms
    * with constant time behavior */
-  const int ai = *(const int *)(&af);
-  const int bi = *(const int *)(&bf);
+  const int ai = *reinterpret_cast<const int *>(&af);
+  const int bi = *reinterpret_cast<const int *>(&bf);
   const int test = SIGNMASK(ai ^ bi);
   int diff, v1, v2;
 
@@ -539,7 +561,7 @@ uchar Mathutils_RegisterCallback(Mathutils_Callback *cb)
 int _BaseMathObject_CheckCallback(BaseMathObject *self)
 {
   Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (LIKELY(cb->check(self) != -1)) {
+  if (cb->check(self) != -1) [[likely]] {
     return 0;
   }
   return -1;
@@ -550,7 +572,7 @@ int _BaseMathObject_ReadCallback(BaseMathObject *self)
   /* NOTE: use macros to check for nullptr. */
 
   Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (LIKELY(cb->get(self, self->cb_subtype) != -1)) {
+  if (cb->get(self, self->cb_subtype) != -1) [[likely]] {
     return 0;
   }
 
@@ -563,7 +585,7 @@ int _BaseMathObject_ReadCallback(BaseMathObject *self)
 int _BaseMathObject_WriteCallback(BaseMathObject *self)
 {
   Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (LIKELY(cb->set(self, self->cb_subtype) != -1)) {
+  if (cb->set(self, self->cb_subtype) != -1) [[likely]] {
     return 0;
   }
 
@@ -576,7 +598,7 @@ int _BaseMathObject_WriteCallback(BaseMathObject *self)
 int _BaseMathObject_ReadIndexCallback(BaseMathObject *self, int index)
 {
   Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (LIKELY(cb->get_index(self, self->cb_subtype, index) != -1)) {
+  if (cb->get_index(self, self->cb_subtype, index) != -1) [[likely]] {
     return 0;
   }
 
@@ -590,7 +612,7 @@ int _BaseMathObject_ReadIndexCallback(BaseMathObject *self, int index)
 int _BaseMathObject_WriteIndexCallback(BaseMathObject *self, int index)
 {
   Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (LIKELY(cb->set_index(self, self->cb_subtype, index) != -1)) {
+  if (cb->set_index(self, self->cb_subtype, index) != -1) [[likely]] {
     return 0;
   }
 
@@ -614,21 +636,21 @@ void _BaseMathObject_RaiseNotFrozenExc(const BaseMathObject *self)
 
 int _BaseMathObject_ResizeOkOrRaiseExc(BaseMathObject *self, const char *error_prefix)
 {
-  if (UNLIKELY(self->flag & BASE_MATH_FLAG_IS_FROZEN)) {
+  if (self->flag & BASE_MATH_FLAG_IS_FROZEN) [[unlikely]] {
     PyErr_Format(PyExc_ValueError, "%s: cannot resize frozen data", error_prefix);
     return -1;
   }
-  if (UNLIKELY(self->flag & BASE_MATH_FLAG_IS_WRAP)) {
+  if (self->flag & BASE_MATH_FLAG_IS_WRAP) [[unlikely]] {
     PyErr_Format(PyExc_ValueError, "%s: cannot resize wrapped data", error_prefix);
     return -1;
   }
-  if (UNLIKELY(self->flag & BASE_MATH_FLAG_HAS_BUFFER_VIEW)) {
+  if (self->flag & BASE_MATH_FLAG_HAS_BUFFER_VIEW) [[unlikely]] {
     PyErr_Format(PyExc_BufferError,
                  "%s: cannot resize data while exported to buffer protocol",
                  error_prefix);
     return -1;
   }
-  if (UNLIKELY(self->cb_user)) {
+  if (self->cb_user) [[unlikely]] {
     PyErr_Format(PyExc_ValueError, "%s: cannot resize owned data", error_prefix);
     return -1;
   }
@@ -637,21 +659,21 @@ int _BaseMathObject_ResizeOkOrRaiseExc(BaseMathObject *self, const char *error_p
 
 int _BaseMathObject_RaiseBufferViewExc(BaseMathObject *self, Py_buffer *view, int flags)
 {
-  if (UNLIKELY(view == nullptr)) {
+  if (view == nullptr) [[unlikely]] {
     PyErr_SetString(PyExc_BufferError, "null view in get-buffer is obsolete");
     return -1;
   }
-  if (UNLIKELY(self->flag & BASE_MATH_FLAG_HAS_BUFFER_VIEW)) {
+  if (self->flag & BASE_MATH_FLAG_HAS_BUFFER_VIEW) [[unlikely]] {
     PyErr_SetString(PyExc_BufferError,
                     "Data is already exported via buffer protocol, "
                     "multiple simultaneous exports are not allowed.");
     return -1;
   }
   if (flags & PyBUF_WRITABLE) {
-    if (UNLIKELY(BaseMath_WriteCallback(self) == -1)) {
+    if (BaseMath_WriteCallback(self) == -1) [[unlikely]] {
       return -1;
     }
-    if (UNLIKELY(self->flag & BASE_MATH_FLAG_IS_FROZEN)) {
+    if (self->flag & BASE_MATH_FLAG_IS_FROZEN) [[unlikely]] {
       PyErr_SetString(PyExc_BufferError, "Data is frozen, cannot get a writable buffer");
       return -1;
     }
@@ -661,7 +683,10 @@ int _BaseMathObject_RaiseBufferViewExc(BaseMathObject *self, Py_buffer *view, in
 
 /* #BaseMathObject generic functions for all mathutils types. */
 
-char BaseMathObject_owner_doc[] = "The item this is wrapping or None  (read-only).";
+char BaseMathObject_owner_doc[] =
+    "The item this is wrapping or None (read-only).\n"
+    "\n"
+    ":type: Any";
 PyObject *BaseMathObject_owner_get(BaseMathObject *self, void * /*closure*/)
 {
   PyObject *ret = self->cb_user ? self->cb_user : Py_None;
@@ -689,13 +714,14 @@ PyObject *BaseMathObject_is_valid_get(BaseMathObject *self, void * /*closure*/)
 }
 
 char BaseMathObject_freeze_doc[] =
-    ".. function:: freeze()\n"
+    ".. method:: freeze()\n"
     "\n"
     "   Make this object immutable.\n"
     "\n"
     "   After this the object can be hashed, used in dictionaries & sets.\n"
     "\n"
-    "   :return: An instance of this object.\n";
+    "   :return: An instance of this object.\n"
+    "   :rtype: Self\n";
 PyObject *BaseMathObject_freeze(BaseMathObject *self)
 {
   if ((self->flag & BASE_MATH_FLAG_IS_WRAP) || (self->cb_user != nullptr)) {
@@ -730,8 +756,8 @@ int BaseMathObject_clear(BaseMathObject *self)
 static bool BaseMathObject_is_tracked(BaseMathObject *self)
 {
   PyObject *cb_user = self->cb_user;
-  self->cb_user = (PyObject *)uintptr_t(-1);
-  bool is_tracked = PyObject_GC_IsTracked((PyObject *)self);
+  self->cb_user = reinterpret_cast<PyObject *>(uintptr_t(-1));
+  bool is_tracked = PyObject_GC_IsTracked(reinterpret_cast<PyObject *>(self));
   self->cb_user = cb_user;
   return is_tracked;
 }
@@ -804,6 +830,8 @@ static PyModuleDef M_Mathutils_module_def = {
     /*m_free*/ nullptr,
 };
 
+}  // namespace blender
+
 /* submodules only */
 #include "mathutils_geometry.hh"
 #include "mathutils_interpolate.hh"
@@ -812,6 +840,8 @@ static PyModuleDef M_Mathutils_module_def = {
 #  include "mathutils_kdtree.hh"
 #  include "mathutils_noise.hh"
 #endif
+
+namespace blender {
 
 PyMODINIT_FUNC PyInit_mathutils()
 {
@@ -843,6 +873,7 @@ PyMODINIT_FUNC PyInit_mathutils()
   /* each type has its own new() function */
   PyModule_AddType(mod, &vector_Type);
   PyModule_AddType(mod, &matrix_Type);
+  PyModule_AddType(mod, &matrix_access_Type);
   PyModule_AddType(mod, &euler_Type);
   PyModule_AddType(mod, &quaternion_Type);
   PyModule_AddType(mod, &color_Type);
@@ -852,26 +883,26 @@ PyMODINIT_FUNC PyInit_mathutils()
   /* XXX, python doesn't do imports with this usefully yet
    * 'from mathutils.geometry import PolyFill'
    * ...fails without this. */
-  PyDict_SetItem(sys_modules, PyModule_GetNameObject(submodule), submodule);
+  PyC_Module_AddToSysModules(sys_modules, submodule);
 
   PyModule_AddObject(mod, "interpolate", (submodule = PyInit_mathutils_interpolate()));
   /* XXX, python doesn't do imports with this usefully yet
    * 'from mathutils.geometry import PolyFill'
    * ...fails without this. */
-  PyDict_SetItem(sys_modules, PyModule_GetNameObject(submodule), submodule);
+  PyC_Module_AddToSysModules(sys_modules, submodule);
 
 #ifndef MATH_STANDALONE
   /* Noise submodule */
   PyModule_AddObject(mod, "noise", (submodule = PyInit_mathutils_noise()));
-  PyDict_SetItem(sys_modules, PyModule_GetNameObject(submodule), submodule);
+  PyC_Module_AddToSysModules(sys_modules, submodule);
 
   /* BVHTree submodule */
   PyModule_AddObject(mod, "bvhtree", (submodule = PyInit_mathutils_bvhtree()));
-  PyDict_SetItem(sys_modules, PyModule_GetNameObject(submodule), submodule);
+  PyC_Module_AddToSysModules(sys_modules, submodule);
 
-  /* KDTree_3d submodule */
+  /* KDTree submodule */
   PyModule_AddObject(mod, "kdtree", (submodule = PyInit_mathutils_kdtree()));
-  PyDict_SetItem(sys_modules, PyModule_GetNameObject(submodule), submodule);
+  PyC_Module_AddToSysModules(sys_modules, submodule);
 #endif
 
   mathutils_matrix_row_cb_index = Mathutils_RegisterCallback(&mathutils_matrix_row_cb);
@@ -881,3 +912,5 @@ PyMODINIT_FUNC PyInit_mathutils()
 
   return mod;
 }
+
+}  // namespace blender

@@ -10,6 +10,10 @@ if(WITH_MEM_VALGRIND)
   add_definitions(-DWITH_MEM_VALGRIND)
 endif()
 
+if(WITH_MEM_JEMALLOC)
+  add_definitions(-DWITH_MEM_JEMALLOC)
+endif()
+
 set(INC
   PUBLIC .
 )
@@ -26,36 +30,16 @@ set(SRC
   ./intern/memory_usage.cc
 
   MEM_guardedalloc.h
+  MEM_safe_multiply.h
   ./intern/mallocn_inline.hh
   ./intern/mallocn_intern.hh
   ./intern/mallocn_intern_function_pointers.hh
-
-  # only so the header is known by cmake
-  ../atomic/atomic_ops.h
-  ../atomic/intern/atomic_ops_ext.h
-  ../atomic/intern/atomic_ops_msvc.h
-  ../atomic/intern/atomic_ops_unix.h
-  ../atomic/intern/atomic_ops_utils.h
 )
 
 set(LIB
-  PRIVATE bf::intern::atomic
+  PRIVATE bf::intern::profile
+  PRIVATE bf::dependencies::pthreads
 )
-
-if(WIN32 AND NOT UNIX)
-  list(APPEND INC_SYS
-    ${PTHREADS_INC}
-  )
-  if(DEFINED PTHREADS_LIBRARIES)
-    list(APPEND LIB
-      ${PTHREADS_LIBRARIES}
-    )
-  endif()
-endif()
-
-if(WITH_MEM_JEMALLOC)
-  add_definitions(-DWITH_MEM_JEMALLOC)
-endif()
 
 blender_add_lib(bf_intern_guardedalloc "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
 add_library(bf::intern::guardedalloc ALIAS bf_intern_guardedalloc)
@@ -64,6 +48,7 @@ if(WITH_GTESTS)
   set(TEST_SRC
     tests/guardedalloc_alignment_test.cc
     tests/guardedalloc_overflow_test.cc
+    tests/guardedalloc_safe_multiply_test.cc
     tests/guardedalloc_test_base.h
   )
   set(TEST_INC

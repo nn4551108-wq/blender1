@@ -12,11 +12,11 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_vector.h"
-#include "BLI_rect.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -26,6 +26,8 @@
 #include "BKE_screen.hh"
 
 #include "BLF_api.hh"
+
+#include "DNA_camera_types.h"
 
 #include "IMB_imbuf_types.hh"
 #include "IMB_metadata.hh"
@@ -44,13 +46,15 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
+namespace blender {
+
 /* -------------------------------------------------------------------- */
 /** \name Generic Slider
  *
  * The generic slider is supposed to be called during modal operations. It calculates a factor
  * value based on mouse position and draws a visual representation. In order to use it, you need to
  * store a reference to a #tSlider in your operator which you get by calling #ED_slider_create.
- * Then you need to update it during modal operations by calling #ED_slider_modal", which will
+ * Then you need to update it during modal operations by calling #ED_slider_modal, which will
  * update #tSlider.factor for you to use. To remove drawing and free the memory, call
  * #ED_slider_destroy.
  * \{ */
@@ -121,7 +125,7 @@ static void draw_overshoot_triangle(const uint8_t color[4],
                                     const float y)
 {
   const uint shdr_pos_2d = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+      immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   GPU_blend(GPU_BLEND_ALPHA);
   GPU_polygon_smooth(true);
@@ -177,10 +181,10 @@ static void draw_ticks(const float start_factor,
     tick_rect.ymax = line_start[1] + (tick_height / 2);
 
     if (tick_percentage < 0 || tick_percentage > 100) {
-      blender::ui::draw_roundbox_3ub_alpha(&tick_rect, true, 1, color_overshoot, 255);
+      ui::draw_roundbox_3ub_alpha(&tick_rect, true, 1, color_overshoot, 255);
     }
     else {
-      blender::ui::draw_roundbox_3ub_alpha(&tick_rect, true, 1, color_line, 255);
+      ui::draw_roundbox_3ub_alpha(&tick_rect, true, 1, color_line, 255);
     }
     tick_percentage += tick_increment;
   }
@@ -215,19 +219,18 @@ static void draw_main_line(const rctf *main_line_rect,
     right_overshoot_line_rect.ymin = main_line_rect->ymin;
     right_overshoot_line_rect.ymax = main_line_rect->ymax;
 
-    blender::ui::draw_roundbox_3ub_alpha(&left_overshoot_line_rect, true, 0, color_overshoot, 255);
-    blender::ui::draw_roundbox_3ub_alpha(
-        &right_overshoot_line_rect, true, 0, color_overshoot, 255);
+    ui::draw_roundbox_3ub_alpha(&left_overshoot_line_rect, true, 0, color_overshoot, 255);
+    ui::draw_roundbox_3ub_alpha(&right_overshoot_line_rect, true, 0, color_overshoot, 255);
 
     rctf non_overshoot_line_rect{};
     non_overshoot_line_rect.xmin = clamped_line_zero_percent;
     non_overshoot_line_rect.xmax = clamped_line_hundred_percent;
     non_overshoot_line_rect.ymin = main_line_rect->ymin;
     non_overshoot_line_rect.ymax = main_line_rect->ymax;
-    blender::ui::draw_roundbox_3ub_alpha(&non_overshoot_line_rect, true, 0, color_line, 255);
+    ui::draw_roundbox_3ub_alpha(&non_overshoot_line_rect, true, 0, color_line, 255);
   }
   else {
-    blender::ui::draw_roundbox_3ub_alpha(main_line_rect, true, 0, color_line, 255);
+    ui::draw_roundbox_3ub_alpha(main_line_rect, true, 0, color_line, 255);
   }
 }
 
@@ -259,8 +262,8 @@ static void draw_backdrop(const int fontid,
   backdrop_rect.xmax = main_line_rect->xmax + percent_string_pixel_size[0] + pad[0];
   backdrop_rect.ymin = pad[1];
   backdrop_rect.ymax = region_y_size - pad[1];
-  blender::ui::draw_roundbox_corner_set(blender::ui::CNR_ALL);
-  blender::ui::draw_roundbox_3ub_alpha(&backdrop_rect, true, 4.0f, color_bg, color_bg[3]);
+  ui::draw_roundbox_corner_set(ui::CNR_ALL);
+  ui::draw_roundbox_3ub_alpha(&backdrop_rect, true, 4.0f, color_bg, color_bg[3]);
 }
 
 /**
@@ -282,11 +285,11 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
   uint8_t color_bg[4];
 
   /* Get theme colors. */
-  blender::ui::theme::get_color_4ubv(TH_HEADER_TEXT_HI, color_handle);
-  blender::ui::theme::get_color_4ubv(TH_HEADER_TEXT, color_text);
-  blender::ui::theme::get_color_4ubv(TH_HEADER_TEXT, color_line);
-  blender::ui::theme::get_color_4ubv(TH_HEADER_TEXT, color_overshoot);
-  blender::ui::theme::get_color_4ubv(TH_HEADER, color_bg);
+  ui::theme::get_color_4ubv(TH_TEXT_HI, color_handle);
+  ui::theme::get_color_4ubv(TH_TEXT, color_text);
+  ui::theme::get_color_4ubv(TH_TEXT, color_line);
+  ui::theme::get_color_4ubv(TH_TEXT, color_overshoot);
+  ui::theme::get_color_4ubv(TH_HEADER, color_bg);
 
   color_overshoot[0] = color_overshoot[0] * 0.8;
   color_overshoot[1] = color_overshoot[1] * 0.8;
@@ -294,7 +297,7 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
   color_bg[3] = 160;
 
   /* Get the default font. */
-  const uiStyle *style = blender::ui::style_get();
+  const uiStyle *style = ui::style_get();
   const uiFontStyle *fstyle = &style->widget;
   const int fontid = fstyle->uifont_id;
   BLF_color3ubv(fontid, color_text);
@@ -362,7 +365,7 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
   handle_rect.ymin = line_y - (base_tick_height / 2);
   handle_rect.ymax = line_y + (base_tick_height / 2);
 
-  blender::ui::draw_roundbox_3ub_alpha(&handle_rect, true, 1, color_handle, 255);
+  ui::draw_roundbox_3ub_alpha(&handle_rect, true, 1, color_handle, 255);
 
   char factor_string[256];
   switch (slider->slider_mode) {
@@ -459,16 +462,16 @@ tSlider *ED_slider_create(bContext *C)
 
   /* Add draw callback. Always in header. */
   if (slider->area) {
-    LISTBASE_FOREACH (ARegion *, region, &slider->area->regionbase) {
+    for (ARegion &region : slider->area->regionbase) {
       /* Keep logic in sync with ED_area_status_text. */
-      if (region->regiontype == RGN_TYPE_HEADER && region->runtime->visible) {
-        slider->region_header = region;
+      if (region.regiontype == RGN_TYPE_HEADER && region.runtime->visible) {
+        slider->region_header = &region;
         /* Hide the area menu bar contents, as the slider will be drawn on top. Only for the header
          * since the tool header is already empty in the center.*/
         ED_area_status_text(slider->area, "");
       }
-      else if (region->regiontype == RGN_TYPE_TOOL_HEADER && region->runtime->visible) {
-        slider->region_header = region;
+      else if (region.regiontype == RGN_TYPE_TOOL_HEADER && region.runtime->visible) {
+        slider->region_header = &region;
         break;
       }
     }
@@ -519,9 +522,7 @@ bool ED_slider_modal(tSlider *slider, const wmEvent *event)
   return event_handled;
 }
 
-void ED_slider_status_string_get(const tSlider *slider,
-                                 char *status_string,
-                                 const size_t size_of_status_string)
+void ED_slider_status_string_get(const tSlider *slider, MutableCStr status_string)
 {
   /* 50 characters is enough to fit the individual setting strings. Extend if message is longer. */
   char overshoot_str[50];
@@ -559,12 +560,7 @@ void ED_slider_status_string_get(const tSlider *slider,
     increments_str[0] = '\0';
   }
 
-  BLI_snprintf_utf8(status_string,
-                    size_of_status_string,
-                    "%s | %s%s",
-                    overshoot_str,
-                    precision_str,
-                    increments_str);
+  SNPRINTF_UTF8(status_string, "%s | %s%s", overshoot_str, precision_str, increments_str);
 }
 
 void ED_slider_status_get(const tSlider *slider, WorkspaceStatus &status)
@@ -573,7 +569,7 @@ void ED_slider_status_get(const tSlider *slider, WorkspaceStatus &status)
     status.item_bool(IFACE_("Overshoot"), slider->overshoot, ICON_EVENT_E);
   }
   else {
-    status.item(IFACE_("Overshoot Disabled"), ICON_INFO);
+    status.item(IFACE_("Overshoot Disabled"), ICON_STATUS_INFO);
   }
 
   status.item_bool(IFACE_("Precision"), slider->precision, ICON_EVENT_SHIFT);
@@ -669,14 +665,14 @@ void ED_slider_property_label_set(tSlider *slider, const char *property_label)
 void ED_region_draw_mouse_line_cb(const bContext *C, ARegion *region, void *arg_info)
 {
   wmWindow *win = CTX_wm_window(C);
-  const float *mval_src = (float *)arg_info;
+  const float *mval_src = static_cast<float *>(arg_info);
   const float mval_dst[2] = {
       float(win->runtime->eventstate->xy[0] - region->winrct.xmin),
       float(win->runtime->eventstate->xy[1] - region->winrct.ymin),
   };
 
   const uint shdr_pos = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+      immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   GPU_line_width(1.0f);
 
@@ -716,8 +712,9 @@ static const char *meta_data_list[] = {
 
 BLI_INLINE bool metadata_is_valid(const ImBuf *ibuf, char *r_str, short index, int offset)
 {
-  return (IMB_metadata_get_field(
-              ibuf->metadata, meta_data_list[index], r_str + offset, MAX_METADATA_STR - offset) &&
+  return (IMB_metadata_get_field(ibuf->metadata(),
+                                 meta_data_list[index],
+                                 MutableCStr(r_str + offset, MAX_METADATA_STR - offset)) &&
           r_str[0]);
 }
 
@@ -729,7 +726,7 @@ BLI_INLINE bool metadata_is_custom_drawable(const char *field)
   if (STREQ(field, "BlenderMultiChannel")) {
     return false;
   }
-  /* Is almost always has value "scanlineimage", also useless to be seen
+  /* It almost always has the value `"scanlineimage"`, also useless to be seen
    * all the time. */
   if (STREQ(field, "type")) {
     return false;
@@ -749,7 +746,7 @@ static void metadata_custom_draw_fields(const char *field, const char *value, vo
   if (!metadata_is_custom_drawable(field)) {
     return;
   }
-  MetadataCustomDrawContext *ctx = (MetadataCustomDrawContext *)ctx_v;
+  MetadataCustomDrawContext *ctx = static_cast<MetadataCustomDrawContext *>(ctx_v);
   char temp_str[MAX_METADATA_STR];
   SNPRINTF_UTF8(temp_str, "%s: %s", field, value);
   BLF_position(ctx->fontid, ctx->xmin, ctx->ymin + ctx->current_y, 0.0f);
@@ -859,7 +856,7 @@ static void metadata_custom_count_fields(const char *field, const char * /*value
   if (!metadata_is_custom_drawable(field)) {
     return;
   }
-  MetadataCustomCountContext *ctx = (MetadataCustomCountContext *)ctx_v;
+  MetadataCustomCountContext *ctx = static_cast<MetadataCustomCountContext *>(ctx_v);
   ctx->count++;
 }
 
@@ -927,7 +924,7 @@ static void text_info_row(const char *text,
   const int font_id = BLF_default();
   float text_color[4];
 
-  blender::ui::theme::get_color_4fv(TH_TEXT_HI, text_color);
+  ui::theme::get_color_4fv(TH_TEXT_HI, text_color);
   BLF_color4fv(font_id, text_color);
 
   /* Ensure text is visible against bright background. */
@@ -937,7 +934,7 @@ static void text_info_row(const char *text,
   BLF_shadow(font_id, FontShadowType::Outline, shadow_color);
 
   BLF_position(font_id, col1, row, 0.0f);
-  BLF_draw(font_id, IFACE_(text), text_len);
+  BLF_draw(font_id, text, text_len);
   BLF_position(font_id, col2, row, 0.0f);
   char draw_text[MAX_NAME];
   SNPRINTF_UTF8(draw_text, "%d x %d", size_x, size_y);
@@ -946,39 +943,37 @@ static void text_info_row(const char *text,
   BLF_disable(font_id, BLF_SHADOW);
 }
 
-void ED_region_image_overlay_info_text_draw(const int render_size_x,
-                                            const int render_size_y,
-
-                                            const int viewer_size_x,
-                                            const int viewer_size_y,
-
-                                            const int draw_offset_x,
-                                            const int draw_offset_y)
+void ED_region_overlay_info_text_draw(const int render_size_x,
+                                      const int render_size_y,
+                                      const int viewer_size_x,
+                                      const int viewer_size_y,
+                                      const int draw_offset_x,
+                                      const int draw_offset_y)
 {
   BLF_set_default();
   const int font_id = BLF_default();
-  int overlay_lineheight = (blender::ui::style_get()->widget.points * UI_SCALE_FAC * 1.6f);
+  int overlay_lineheight = (ui::style_get()->widget.points * UI_SCALE_FAC * 1.6f);
 
-  const char render_size_name[MAX_NAME] = "Render Size";
-  const char viewer_size_name[MAX_NAME] = "Image Size";
+  const StringRef render_size_name = IFACE_("Render Size");
+  const StringRef viewer_size_name = IFACE_("Image Size");
 
-  const int render_size_width = BLF_width(font_id, render_size_name, sizeof(render_size_name));
-  const int viewer_size_width = BLF_width(font_id, viewer_size_name, sizeof(viewer_size_name));
+  const int render_size_width = BLF_width(font_id, render_size_name.data(), MAX_NAME);
+  const int viewer_size_width = BLF_width(font_id, viewer_size_name.data(), MAX_NAME);
   int longest_label = max_ii(render_size_width, viewer_size_width);
 
   int col1 = draw_offset_x;
   int col2 = draw_offset_x + longest_label + (0.5 * U.widget_unit);
 
-  text_info_row(render_size_name,
-                sizeof(render_size_name),
+  text_info_row(render_size_name.data(),
+                render_size_name.size(),
                 col1,
                 col2,
                 draw_offset_y - overlay_lineheight,
                 render_size_x,
                 render_size_y);
 
-  text_info_row(viewer_size_name,
-                sizeof(viewer_size_name),
+  text_info_row(viewer_size_name.data(),
+                viewer_size_name.size(),
                 col1,
                 col2,
                 draw_offset_y - overlay_lineheight * 2,
@@ -986,7 +981,7 @@ void ED_region_image_overlay_info_text_draw(const int render_size_x,
                 viewer_size_y);
 }
 
-void ED_region_image_render_region_draw(
+void ED_region_render_region_draw(
     int x, int y, const rcti *frame, float zoomx, float zoomy, float passepartout_alpha)
 {
   GPU_matrix_push();
@@ -998,7 +993,7 @@ void ED_region_image_render_region_draw(
   GPU_matrix_scale_2f(zoomx, zoomy);
 
   GPUVertFormat *format = immVertexFormat();
-  uint pos = GPU_vertformat_attr_add(format, "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+  uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   GPU_blend(GPU_BLEND_ALPHA);
@@ -1021,7 +1016,7 @@ void ED_region_image_render_region_draw(
   }
 
   float wire_color[3];
-  blender::ui::theme::get_color_3fv(TH_WIRE_EDIT, wire_color);
+  ui::theme::get_color_3fv(TH_TEXT, wire_color);
   immUniformColor4f(wire_color[0], wire_color[1], wire_color[2], 1);
 
   /* The bounding box must be drawn last to ensure it remains visible
@@ -1037,9 +1032,9 @@ void ED_region_image_render_region_draw(
 void ED_region_image_metadata_draw(
     int x, int y, const ImBuf *ibuf, const rctf *frame, float zoomx, float zoomy)
 {
-  const uiStyle *style = blender::ui::style_get_dpi();
+  const uiStyle *style = ui::style_get_dpi();
 
-  if (!ibuf->metadata) {
+  if (!ibuf->metadata()) {
     return;
   }
 
@@ -1063,7 +1058,7 @@ void ED_region_image_metadata_draw(
     BLI_rctf_init(&rect, frame->xmin, frame->xmax, frame->ymax, frame->ymax + box_y);
     /* draw top box */
     GPUVertFormat *format = immVertexFormat();
-    uint pos = GPU_vertformat_attr_add(format, "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+    uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
     immUniformThemeColorAlpha(TH_METADATA_BG, 1.0f);
     immRectf(pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
@@ -1072,7 +1067,7 @@ void ED_region_image_metadata_draw(
     BLF_clipping(blf_mono_font, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
     BLF_enable(blf_mono_font, BLF_CLIPPING);
 
-    blender::ui::theme::font_theme_color_set(blf_mono_font, TH_METADATA_TEXT);
+    ui::theme::font_theme_color_set(blf_mono_font, TH_METADATA_TEXT);
     metadata_draw_imbuf(ibuf, &rect, blf_mono_font, true);
 
     BLF_disable(blf_mono_font, BLF_CLIPPING);
@@ -1088,7 +1083,7 @@ void ED_region_image_metadata_draw(
     BLI_rctf_init(&rect, frame->xmin, frame->xmax, frame->ymin - box_y, frame->ymin);
     /* draw top box */
     GPUVertFormat *format = immVertexFormat();
-    uint pos = GPU_vertformat_attr_add(format, "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+    uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
     immUniformThemeColorAlpha(TH_METADATA_BG, 1.0f);
     immRectf(pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
@@ -1097,7 +1092,7 @@ void ED_region_image_metadata_draw(
     BLF_clipping(blf_mono_font, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
     BLF_enable(blf_mono_font, BLF_CLIPPING);
 
-    blender::ui::theme::font_theme_color_set(blf_mono_font, TH_METADATA_TEXT);
+    ui::theme::font_theme_color_set(blf_mono_font, TH_METADATA_TEXT);
     metadata_draw_imbuf(ibuf, &rect, blf_mono_font, false);
 
     BLF_disable(blf_mono_font, BLF_CLIPPING);
@@ -1106,4 +1101,154 @@ void ED_region_image_metadata_draw(
   GPU_matrix_pop();
 }
 
+/* -------------------------------------------------------------------- */
+/** \name Composition Guides
+ * \{ */
+
+#define M_GOLDEN_RATIO_CONJUGATE 0.618033988749895f
+
+static void drawviewborder_grid3(uint shdr_pos, rctf rect, float fac)
+{
+  float x3, y3, x4, y4;
+
+  x3 = rect.xmin + fac * (rect.xmax - rect.xmin);
+  y3 = rect.ymin + fac * (rect.ymax - rect.ymin);
+  x4 = rect.xmin + (1.0f - fac) * (rect.xmax - rect.xmin);
+  y4 = rect.ymin + (1.0f - fac) * (rect.ymax - rect.ymin);
+
+  immBegin(GPU_PRIM_LINES, 8);
+
+  immVertex2f(shdr_pos, rect.xmin, y3);
+  immVertex2f(shdr_pos, rect.xmax, y3);
+
+  immVertex2f(shdr_pos, rect.xmin, y4);
+  immVertex2f(shdr_pos, rect.xmax, y4);
+
+  immVertex2f(shdr_pos, x3, rect.ymin);
+  immVertex2f(shdr_pos, x3, rect.ymax);
+
+  immVertex2f(shdr_pos, x4, rect.ymin);
+  immVertex2f(shdr_pos, x4, rect.ymax);
+
+  immEnd();
+}
+
+/** harmonious triangle */
+static void drawviewborder_triangle(uint shdr_pos, rctf rect, const bool golden, const char dir)
+{
+  float ofs;
+  float w = rect.xmax - rect.xmin;
+  float h = rect.ymax - rect.ymin;
+
+  immBegin(GPU_PRIM_LINES, 6);
+
+  if (w > h) {
+    if (golden) {
+      ofs = w * (1.0f - M_GOLDEN_RATIO_CONJUGATE);
+    }
+    else {
+      ofs = h * (h / w);
+    }
+    if (dir == 'B') {
+      std::swap(rect.ymin, rect.ymax);
+    }
+
+    immVertex2f(shdr_pos, rect.xmin, rect.ymin);
+    immVertex2f(shdr_pos, rect.xmax, rect.ymax);
+
+    immVertex2f(shdr_pos, rect.xmax, rect.ymin);
+    immVertex2f(shdr_pos, rect.xmin + (w - ofs), rect.ymax);
+
+    immVertex2f(shdr_pos, rect.xmin, rect.ymax);
+    immVertex2f(shdr_pos, rect.xmin + ofs, rect.ymin);
+  }
+  else {
+    if (golden) {
+      ofs = h * (1.0f - M_GOLDEN_RATIO_CONJUGATE);
+    }
+    else {
+      ofs = w * (w / h);
+    }
+    if (dir == 'B') {
+      std::swap(rect.xmin, rect.xmax);
+    }
+
+    immVertex2f(shdr_pos, rect.xmin, rect.ymin);
+    immVertex2f(shdr_pos, rect.xmax, rect.ymax);
+
+    immVertex2f(shdr_pos, rect.xmax, rect.ymin);
+    immVertex2f(shdr_pos, rect.xmin, rect.ymin + ofs);
+
+    immVertex2f(shdr_pos, rect.xmin, rect.ymax);
+    immVertex2f(shdr_pos, rect.xmax, rect.ymin + (h - ofs));
+  }
+
+  immEnd();
+}
+
+void ED_draw_composition_guides(uint shdr_pos,
+                                eCompositionGuideFlags flag,
+                                const rctf *rect,
+                                const float color[4])
+{
+  immUniformColor4fv(color);
+
+  if (flag & COMPOSITION_GUIDES_CENTER) {
+    float xmid, ymid;
+
+    xmid = rect->xmin + 0.5f * (rect->xmax - rect->xmin);
+    ymid = rect->ymin + 0.5f * (rect->ymax - rect->ymin);
+
+    immBegin(GPU_PRIM_LINES, 4);
+
+    immVertex2f(shdr_pos, rect->xmin, ymid);
+    immVertex2f(shdr_pos, rect->xmax, ymid);
+
+    immVertex2f(shdr_pos, xmid, rect->ymin);
+    immVertex2f(shdr_pos, xmid, rect->ymax);
+
+    immEnd();
+  }
+
+  if (flag & COMPOSITION_GUIDES_CENTER_DIAG) {
+    immBegin(GPU_PRIM_LINES, 4);
+
+    immVertex2f(shdr_pos, rect->xmin, rect->ymin);
+    immVertex2f(shdr_pos, rect->xmax, rect->ymax);
+
+    immVertex2f(shdr_pos, rect->xmin, rect->ymax);
+    immVertex2f(shdr_pos, rect->xmax, rect->ymin);
+
+    immEnd();
+  }
+
+  if (flag & COMPOSITION_GUIDES_THIRDS) {
+    drawviewborder_grid3(shdr_pos, *rect, 1.0f / 3.0f);
+  }
+
+  if (flag & COMPOSITION_GUIDES_GOLDEN) {
+    drawviewborder_grid3(shdr_pos, *rect, 1.0f - M_GOLDEN_RATIO_CONJUGATE);
+  }
+
+  if (flag & COMPOSITION_GUIDES_GOLDEN_TRI_A) {
+    drawviewborder_triangle(shdr_pos, *rect, false, 'A');
+  }
+
+  if (flag & COMPOSITION_GUIDES_GOLDEN_TRI_B) {
+    drawviewborder_triangle(shdr_pos, *rect, false, 'B');
+  }
+
+  if (flag & COMPOSITION_GUIDES_HARMONY_TRI_A) {
+    drawviewborder_triangle(shdr_pos, *rect, true, 'A');
+  }
+
+  if (flag & COMPOSITION_GUIDES_HARMONY_TRI_B) {
+    drawviewborder_triangle(shdr_pos, *rect, true, 'B');
+  }
+}
+
+/** \} */
+
 #undef MAX_METADATA_STR
+
+}  // namespace blender

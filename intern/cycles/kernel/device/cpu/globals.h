@@ -13,8 +13,8 @@
 #  include "kernel/osl/globals.h"
 #endif
 
-#include "util/guiding.h"  // IWYU pragma: keep
-#include "util/texture.h"  // IWYU pragma: keep
+#include "util/guiding.h"      // IWYU pragma: keep
+#include "util/types_image.h"  // IWYU pragma: keep
 #include "util/unique_ptr.h"
 
 CCL_NAMESPACE_BEGIN
@@ -40,10 +40,13 @@ template<typename T> struct kernel_array {
 
 /* Constant globals shared between all threads. */
 struct KernelGlobalsCPU {
-#define KERNEL_DATA_ARRAY(type, name) kernel_array<type> name;
+#define KERNEL_DATA_ARRAY(type, name) kernel_array<const type> name;
+#define KERNEL_DATA_ARRAY_WRITABLE(type, name) kernel_array<type> name;
 #include "kernel/data_arrays.h"
 
   KernelData data = {};
+
+  KernelImageLoadRequestedCPU image_load_requested_cpu;
 
   ProfilingState profiler;
 };
@@ -81,6 +84,7 @@ struct ThreadKernelGlobalsCPU : public KernelGlobalsCPU {
 
   /* Local data structures owned by the thread. */
   unique_ptr<openpgl::cpp::PathSegmentStorage> opgl_path_segment_storage;
+  int opgl_path_segment_storage_size = 0;
   unique_ptr<openpgl::cpp::SurfaceSamplingDistribution> opgl_surface_sampling_distribution;
   unique_ptr<openpgl::cpp::VolumeSamplingDistribution> opgl_volume_sampling_distribution;
 #endif

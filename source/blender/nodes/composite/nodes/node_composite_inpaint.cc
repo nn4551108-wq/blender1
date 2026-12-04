@@ -2,16 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/** \file
- * \ingroup cmpnodes
- */
-
 #include "BLI_math_base.hh"
-#include "BLI_math_numbers.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_types.hh"
-
-#include "UI_resources.hh"
 
 #include "COM_algorithm_jump_flooding.hh"
 #include "COM_algorithm_symmetric_separable_blur_variable_size.hh"
@@ -20,22 +13,25 @@
 
 #include "node_composite_util.hh"
 
-/* **************** Inpaint/ ******************** */
-
 namespace blender::nodes::node_composite_inpaint_cc {
 
-static void cmp_node_inpaint_declare(NodeDeclarationBuilder &b)
+static void node_declare(NodeDeclarationBuilder &b)
 {
   b.use_custom_socket_order();
   b.allow_any_socket_order();
-  b.add_input<decl::Color>("Image")
+  b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .hide_value()
       .structure_type(StructureType::Dynamic);
-  b.add_output<decl::Color>("Image").structure_type(StructureType::Dynamic).align_with_previous();
+  b.add_output<decl::Color>("Image"_ustr)
+      .structure_type(StructureType::Dynamic)
+      .align_with_previous();
 
-  b.add_input<decl::Int>("Size").default_value(0).min(0).description(
-      "The size of the inpaint in pixels");
+  b.add_input<decl::Int>("Size"_ustr)
+      .default_value(0)
+      .subtype(PROP_PIXEL)
+      .min(0)
+      .description("The size of the inpaint in pixels");
 }
 
 using namespace blender::compositor;
@@ -132,13 +128,14 @@ class InpaintOperation : public NodeOperation {
     parallel_for(domain.data_size, [&](const int2 texel) {
       /* Identify if any of the 8 neighbors around the center pixel are transparent. */
       bool has_transparent_neighbors = false;
+      constexpr float alpha_threshold = 1.0f - 1e-3f;
       for (int j = -1; j <= 1; j++) {
         for (int i = -1; i <= 1; i++) {
           int2 offset = int2(i, j);
 
           /* Exempt the center pixel. */
           if (offset != int2(0)) {
-            if (input.load_pixel_extended<Color>(texel + offset).a < 1.0f) {
+            if (input.load_pixel_extended<Color>(texel + offset).a < alpha_threshold) {
               has_transparent_neighbors = true;
               break;
             }
@@ -147,7 +144,7 @@ class InpaintOperation : public NodeOperation {
       }
 
       /* The pixels at the boundary are those that are opaque and have transparent neighbors. */
-      bool is_opaque = input.load_pixel<Color>(texel).a == 1.0f;
+      bool is_opaque = input.load_pixel<Color>(texel).a >= alpha_threshold;
       bool is_boundary_pixel = is_opaque && has_transparent_neighbors;
 
       /* Encode the boundary information in the format expected by the jump flooding algorithm. */
@@ -232,7 +229,8 @@ class InpaintOperation : public NodeOperation {
       float4 color = float4(input.load_pixel<Color>(texel));
 
       /* An opaque pixel, not part of the inpainting region. */
-      if (color.w == 1.0f) {
+      constexpr float alpha_threshold = 1.0f - 1e-3f;
+      if (color.w >= alpha_threshold) {
         filled_region.store_pixel(texel, Color(color));
         smoothing_radius_image.store_pixel(texel, 0.0f);
         distance_to_boundary_image.store_pixel(texel, 0.0f);
@@ -252,7 +250,7 @@ class InpaintOperation : public NodeOperation {
        * inpainting distance since areas outside of the clamp range only indirectly affect the
        * inpainting region due to blurring and thus needn't use higher blur radii. */
       float blur_window_size = math::min(float(max_distance), distance_to_boundary) /
-                               math::numbers::sqrt2;
+                               std::numbers::sqrt2;
       bool skip_smoothing = distance_to_boundary > (max_distance * 2.0f);
       float smoothing_radius = skip_smoothing ? 0.0f : blur_window_size;
       smoothing_radius_image.store_pixel(texel, smoothing_radius);
@@ -320,7 +318,8 @@ class InpaintOperation : public NodeOperation {
       float4 color = float4(input.load_pixel<Color>(texel));
 
       /* An opaque pixel, not part of the inpainting region, write the original color. */
-      if (color.w == 1.0f) {
+      constexpr float alpha_threshold = 1.0f - 1e-3f;
+      if (color.w >= alpha_threshold) {
         output.store_pixel(texel, Color(color));
         return;
       }
@@ -345,31 +344,31 @@ class InpaintOperation : public NodeOperation {
 
   int get_max_distance()
   {
-    return math::max(0, this->get_input("Size").get_single_value_default(0));
+    const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
+    const int size = this->get_input("Size").get_single_value_default<int>();
+    return math::max(0, int(size * pixel_size));
   }
 };
 
-static NodeOperation *get_compositor_operation(Context &context, DNode node)
+static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
 {
   return new InpaintOperation(context, node);
 }
 
-}  // namespace blender::nodes::node_composite_inpaint_cc
-
-static void register_node_type_cmp_inpaint()
+static void node_register()
 {
-  namespace file_ns = blender::nodes::node_composite_inpaint_cc;
+  static bke::bNodeType ntype;
 
-  static blender::bke::bNodeType ntype;
-
-  cmp_node_type_base(&ntype, "CompositorNodeInpaint", CMP_NODE_INPAINT);
+  cmp_node_type_base(&ntype, "CompositorNodeInpaint"_ustr, CMP_NODE_INPAINT);
   ntype.ui_name = "Inpaint";
   ntype.ui_description = "Extend borders of an image into transparent or masked regions";
   ntype.enum_name_legacy = "INPAINT";
   ntype.nclass = NODE_CLASS_OP_FILTER;
-  ntype.declare = file_ns::cmp_node_inpaint_declare;
-  ntype.get_compositor_operation = file_ns::get_compositor_operation;
+  ntype.declare = node_declare;
+  ntype.get_compositor_operation = get_compositor_operation;
 
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 }
-NOD_REGISTER_NODE(register_node_type_cmp_inpaint)
+NOD_REGISTER_NODE(node_register)
+
+}  // namespace blender::nodes::node_composite_inpaint_cc

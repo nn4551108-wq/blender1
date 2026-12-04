@@ -2,22 +2,28 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 
-#include "BLI_math_base.h"
+#include "BLI_math_base_c.hh"
 
 #include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
-namespace blender::nodes::node_shader_ambient_occlusion_cc {
+namespace blender {
+
+namespace nodes::node_shader_ambient_occlusion_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Color>("Color").default_value({1.0f, 1.0f, 1.0f, 1.0f});
-  b.add_input<decl::Float>("Distance").default_value(1.0f).min(0.0f).max(1000.0f);
-  b.add_input<decl::Vector>("Normal").min(-1.0f).max(1.0f).hide_value();
-  b.add_output<decl::Color>("Color");
-  b.add_output<decl::Float>("AO");
+  b.add_input<decl::Color>("Color"_ustr).default_value({1.0f, 1.0f, 1.0f, 1.0f});
+  b.add_input<decl::Float>("Distance"_ustr).default_value(1.0f).min(0.0f).max(1000.0f);
+  b.add_input<decl::Vector>("Normal"_ustr).min(-1.0f).max(1.0f).hide_value();
+  b.add_output<decl::Color>("Color"_ustr);
+  b.add_output<decl::Float>("AO"_ustr);
 }
 
 static void node_shader_buts_ambient_occlusion(ui::Layout &layout,
@@ -36,13 +42,16 @@ static int node_shader_gpu_ambient_occlusion(GPUMaterial *mat,
                                              GPUNodeStack *out)
 {
   if (!in[2].link) {
-    GPU_link(mat, "world_normals_get", &in[2].link);
+    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[2].link);
   }
 
   GPU_material_flag_set(mat, GPU_MATFLAG_AO);
 
   float inverted = (node->custom2 & SHD_AO_INSIDE) ? 1.0f : 0.0f;
-  float f_samples = divide_ceil_u(node->custom1, 4);
+  /* 4 is a rough mapping between a stochastic method and the horizon based method (need around 4x
+   * less samples). 2 is because EEVEE does 2 horizon scan which multiplies the amount of samples
+   * by 2. */
+  float f_samples = divide_ceil_u(node->custom1, 4 * 2);
 
   return GPU_stack_link(mat,
                         node,
@@ -50,7 +59,9 @@ static int node_shader_gpu_ambient_occlusion(GPUMaterial *mat,
                         in,
                         out,
                         GPU_constant(&inverted),
-                        GPU_constant(&f_samples));
+                        GPU_constant(&f_samples),
+                        GPU_kernel_globals(),
+                        GPU_shading_data());
 }
 
 static void node_shader_init_ambient_occlusion(bNodeTree * /*ntree*/, bNode *node)
@@ -76,16 +87,16 @@ NODE_SHADER_MATERIALX_BEGIN
 #endif
 NODE_SHADER_MATERIALX_END
 
-}  // namespace blender::nodes::node_shader_ambient_occlusion_cc
+}  // namespace nodes::node_shader_ambient_occlusion_cc
 
 /* node type definition */
 void register_node_type_sh_ambient_occlusion()
 {
-  namespace file_ns = blender::nodes::node_shader_ambient_occlusion_cc;
+  namespace file_ns = nodes::node_shader_ambient_occlusion_cc;
 
-  static blender::bke::bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeAmbientOcclusion", SH_NODE_AMBIENT_OCCLUSION);
+  sh_node_type_base(&ntype, "ShaderNodeAmbientOcclusion"_ustr, SH_NODE_AMBIENT_OCCLUSION);
   ntype.ui_name = "Ambient Occlusion";
   ntype.ui_description =
       "Compute how much the hemisphere above the shading point is occluded, for example to add "
@@ -98,5 +109,7 @@ void register_node_type_sh_ambient_occlusion()
   ntype.gpu_fn = file_ns::node_shader_gpu_ambient_occlusion;
   ntype.materialx_fn = file_ns::node_shader_materialx;
 
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 }
+
+}  // namespace blender

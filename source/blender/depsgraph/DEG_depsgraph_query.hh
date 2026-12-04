@@ -12,7 +12,7 @@
 
 #include "BLI_enum_flags.hh"
 #include "BLI_function_ref.hh"
-#include "BLI_iterator.h"
+#include "BLI_iterator.hh"
 #include "BLI_set.hh"
 
 #include "DEG_depsgraph.hh"
@@ -24,12 +24,13 @@
 #include "BKE_duplilist.hh"
 #include "BKE_object_types.hh"
 
+namespace blender {
+
 struct BLI_Iterator;
 struct CustomData_MeshMasks;
 struct Depsgraph;
 struct DupliObject;
 struct ID;
-struct ListBase;
 struct PointerRNA;
 struct Scene;
 struct ViewLayer;
@@ -64,6 +65,14 @@ float DEG_get_ctime(const Depsgraph *graph);
 bool DEG_id_type_updated(const Depsgraph *depsgraph, short id_type);
 bool DEG_id_type_any_updated(const Depsgraph *depsgraph);
 
+/** Check if given ID was updated due to user input. */
+bool DEG_id_is_user_modified(const Depsgraph *graph, const ID *id);
+
+/** Check if given scene component was updated due to user input. */
+bool DEG_scene_component_is_user_modified(const Depsgraph *graph,
+                                          const Scene *scene,
+                                          eDepsSceneComponentType component_type);
+
 /** Check if given ID type is present in the depsgraph */
 bool DEG_id_type_any_exists(const Depsgraph *depsgraph, short id_type);
 
@@ -96,13 +105,13 @@ const ID *DEG_get_evaluated_id(const Depsgraph *depsgraph, const ID *id);
 
 template<typename T> T *DEG_get_evaluated(const Depsgraph *depsgraph, T *id)
 {
-  static_assert(blender::dna::is_ID_v<T>);
+  static_assert(dna::is_ID_v<T>);
   return reinterpret_cast<T *>(DEG_get_evaluated_id(depsgraph, reinterpret_cast<ID *>(id)));
 }
 
 template<typename T> const T *DEG_get_evaluated(const Depsgraph *depsgraph, const T *id)
 {
-  static_assert(blender::dna::is_ID_v<T>);
+  static_assert(dna::is_ID_v<T>);
   return reinterpret_cast<const T *>(
       DEG_get_evaluated_id(depsgraph, reinterpret_cast<const ID *>(id)));
 }
@@ -118,13 +127,13 @@ const ID *DEG_get_original_id(const ID *id);
 
 template<typename T> T *DEG_get_original(T *id)
 {
-  static_assert(blender::dna::is_ID_v<T>);
+  static_assert(dna::is_ID_v<T>);
   return reinterpret_cast<T *>(DEG_get_original_id(reinterpret_cast<ID *>(id)));
 }
 
 template<typename T> const T *DEG_get_original(const T *id)
 {
-  static_assert(blender::dna::is_ID_v<T>);
+  static_assert(dna::is_ID_v<T>);
   return reinterpret_cast<const T *>(DEG_get_original_id(reinterpret_cast<const ID *>(id)));
 }
 
@@ -148,7 +157,7 @@ bool DEG_is_original_id(const ID *id);
 
 template<typename T> bool DEG_is_original(const T *id)
 {
-  static_assert(blender::dna::is_ID_v<T>);
+  static_assert(dna::is_ID_v<T>);
   return DEG_is_original_id(reinterpret_cast<const ID *>(id));
 }
 
@@ -160,7 +169,7 @@ bool DEG_is_evaluated_id(const ID *id);
 
 template<typename T> bool DEG_is_evaluated(const T *id)
 {
-  static_assert(blender::dna::is_ID_v<T>);
+  static_assert(dna::is_ID_v<T>);
   return DEG_is_evaluated_id(reinterpret_cast<const ID *>(id));
 }
 
@@ -170,6 +179,12 @@ template<typename T> bool DEG_is_evaluated(const T *id)
  * - Nothing is tagged for update.
  */
 bool DEG_is_fully_evaluated(const Depsgraph *depsgraph);
+
+/**
+ * Check whether relations need to be rebuilt, in which case the depsgraph may still reference
+ * freed IDs.
+ */
+bool DEG_relations_need_update(const Depsgraph *depsgraph);
 
 /**
  * Check every component of the data-block is evaluated. For example, an object disabled in the
@@ -237,22 +252,20 @@ struct DEGObjectIterSettings {
    * If not empty, the iterator should only return objects that are in this list (or their
    * instances are in it). Pointers in this span should be the original data-block.
    */
-  blender::Set<const Object *> *included_objects;
+  Set<const Object *> *included_objects;
 };
 
 /**
  * Flags to get objects for draw manager and final render.
  */
 #define DEG_OBJECT_ITER_FOR_RENDER_ENGINE_FLAGS \
-  DEG_ITER_OBJECT_FLAG_LINKED_DIRECTLY | DEG_ITER_OBJECT_FLAG_LINKED_VIA_SET | \
-      DEG_ITER_OBJECT_FLAG_VISIBLE | DEG_ITER_OBJECT_FLAG_DUPLI
+  blender::DEG_ITER_OBJECT_FLAG_LINKED_DIRECTLY | blender::DEG_ITER_OBJECT_FLAG_LINKED_VIA_SET | \
+      blender::DEG_ITER_OBJECT_FLAG_VISIBLE | blender::DEG_ITER_OBJECT_FLAG_DUPLI
 
 struct DEGObjectIterData {
   DEGObjectIterSettings *settings;
   Depsgraph *graph;
   int flag;
-
-  Scene *scene;
 
   eEvaluationMode eval_mode;
 
@@ -277,7 +290,7 @@ struct DEGObjectIterData {
   /* Temporary storage to report fully populated DNA to the render engine or
    * other users of the iterator. */
   Object temp_dupli_object;
-  blender::bke::ObjectRuntime temp_dupli_object_runtime;
+  bke::ObjectRuntime temp_dupli_object_runtime;
 
   /* **** Iteration over ID nodes **** */
   size_t id_node_index;
@@ -296,7 +309,7 @@ void DEG_iterator_objects_end(BLI_Iterator *iter);
     DEGObjectIterData data_ = { \
         (settings_), \
         (settings_)->depsgraph, \
-        (int)(settings_)->flags, \
+        int((settings_)->flags), \
     }; \
 \
     ITER_BEGIN (DEG_iterator_objects_begin, \
@@ -355,7 +368,7 @@ namespace evil {
                                                        eEvaluationMode eval_mode,
                                                        bool do_matrix_setup,
                                                        Object *r_temp_object,
-                                                       ObjectRuntimeHandle *r_temp_runtime);
+                                                       bke::ObjectRuntime *r_temp_runtime);
 
 /**
  * WARNING: DON'T USE!!!
@@ -388,10 +401,15 @@ void DEG_iterator_ids_end(BLI_Iterator *iter);
 /** \name DEG traversal
  * \{ */
 
-using DEGForeachIDCallback = blender::FunctionRef<void(ID *id)>;
+using DEGForeachIDCallback = FunctionRef<void(ID *id)>;
 using DEGForeachIDComponentCallback =
-    blender::FunctionRef<void(ID *id, eDepsObjectComponentType component)>;
-
+    FunctionRef<void(ID *id, eDepsObjectComponentType component)>;
+/**
+ * Callback function where the return value indicates if traversal should continue into dependents
+ * of the component. See DEG_foreach_dependent_component.
+ */
+using DEGForeachNamedIDComponentCallback =
+    FunctionRef<bool(ID *id, eDepsObjectComponentType component, StringRef component_name)>;
 /**
  * \note Modifies runtime flags in depsgraph nodes,
  * so can not be used in parallel. Keep an eye on that!
@@ -423,8 +441,32 @@ void DEG_foreach_dependent_ID_component(const Depsgraph *depsgraph,
                                         eDepsObjectComponentType source_component_type,
                                         int flags,
                                         DEGForeachIDComponentCallback callback);
+/**
+ * Iterate the dependency graph on a component level starting at a component of the given type and
+ * name in `start_id`.
+ *
+ * \param start_component_name: can be empty. Not all components have a name. For bones this is the
+ * bone name.
+ *
+ * \note The callback determines if iteration should continue into dependent components. If true,
+ * continue iterating. False stops the code from going into that branch.
+ */
+void DEG_foreach_dependent_component(const Depsgraph *depsgraph,
+                                     const ID *start_id,
+                                     eDepsObjectComponentType start_component_type,
+                                     StringRef start_component_name,
+                                     DEGForeachNamedIDComponentCallback callback);
 
 void DEG_foreach_ID(const Depsgraph *depsgraph, DEGForeachIDCallback callback);
+
+/**
+ * Checks if the given component type of the given scene depends on time. The given scene is
+ * expected to be an original ID. A component is expected to exist for the given component type,
+ * otherwise, the function will assert.
+ */
+bool DEG_scene_component_depends_on_time(const Depsgraph &depsgraph,
+                                         const Scene &scene,
+                                         const eDepsSceneComponentType component_type);
 
 /** \} */
 
@@ -439,3 +481,5 @@ void DEG_foreach_ID(const Depsgraph *depsgraph, DEGForeachIDCallback callback);
 std::optional<double> DEG_get_last_evaluation_time(const Depsgraph *depsgraph);
 
 /** \} */
+
+}  // namespace blender

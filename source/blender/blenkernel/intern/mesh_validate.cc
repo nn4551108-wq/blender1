@@ -10,16 +10,14 @@
 #include <fmt/format.h>
 
 #include "BKE_attribute_legacy_convert.hh"
-#include "BKE_attribute_math.hh"
 #include "CLG_log.h"
 
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 
 #include "BLI_array_utils.hh"
-#include "BLI_enumerable_thread_specific.hh"
 #include "BLI_index_ranges_builder.hh"
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_ordered_edge.hh"
 
 #include "BKE_attribute.hh"
@@ -28,9 +26,11 @@
 
 #include "DEG_depsgraph.hh"
 
+namespace blender {
+
 static CLG_LogRef LOG = {"geom.mesh"};
 
-namespace blender::bke {
+namespace bke {
 
 /* Helper class to collect error messages in parallel. */
 class ErrorMessages {
@@ -43,7 +43,7 @@ class ErrorMessages {
   ErrorMessages(const bool verbose) : verbose_(verbose) {}
   ~ErrorMessages()
   {
-    std::sort(messages.begin(), messages.end());
+    std::ranges::sort(messages);
     for (const std::string &message : messages) {
       CLOG_ERROR(&LOG, "%s", message.c_str());
     }
@@ -63,7 +63,7 @@ class ErrorMessages {
     if (!verbose_) {
       return;
     }
-    this->add(fmt::format(fmt::runtime(fmt), args...));
+    this->add(fmt::format(fmt, std::forward<T>(args)...));
   }
 };
 
@@ -93,19 +93,18 @@ static IndexMask find_edges_bad_verts(const Mesh &mesh,
   const Span<int2> edges = mesh.edges();
 
   ErrorMessages errors(verbose);
-  return IndexMask::from_predicate(
-      edges.index_range(), GrainSize(4096), memory, [&](const int edge_i) {
-        const int2 edge = edges[edge_i];
-        if (edge[0] == edge[1]) {
-          errors.add("Edge {} has equal vertex indices {}", edge_i, edge[0]);
-          return true;
-        }
-        if (!verts_range.contains(edge[0]) || !verts_range.contains(edge[1])) {
-          errors.add("Edge {} has out of range vertex ({}, {})", edge_i, edge[0], edge[1]);
-          return true;
-        }
-        return false;
-      });
+  return IndexMask::from_predicate(edges.index_range(), memory, [&](const int edge_i) {
+    const int2 edge = edges[edge_i];
+    if (edge[0] == edge[1]) {
+      errors.add("Edge {} has equal vertex indices {}", edge_i, edge[0]);
+      return true;
+    }
+    if (!verts_range.contains(edge[0]) || !verts_range.contains(edge[1])) {
+      errors.add("Edge {} has out of range vertex ({}, {})", edge_i, edge[0], edge[1]);
+      return true;
+    }
+    return false;
+  });
 }
 
 using EdgeMap = VectorSet<OrderedEdge,
@@ -128,8 +127,9 @@ static IndexMask find_edges_duplicates(const Mesh &mesh,
   mask.foreach_index([&](const int edge_i) {
     const int2 edge = edges[edge_i];
     if (!unique_edges.add(edge)) {
-      errors.add(
-          fmt::runtime("Edge {} is a duplicate of {}"), edge_i, unique_edges.index_of(edge));
+      errors.add(fmt::runtime("Edge {} is a duplicate of {}"),
+                 edge_i,
+                 int(mask[unique_edges.index_of(edge)]));
       duplicate_edges[edge_i].set();
     }
   });
@@ -155,16 +155,31 @@ static IndexMask find_faces_bad_offsets(const Mesh &mesh,
     errors.add("Faces offsets do not start at 0. Considering all faces invalid");
     return IndexMask(mesh.faces_num);
   }
-  return IndexMask::from_predicate(
-      IndexRange(mesh.faces_num), GrainSize(4096), memory, [&](const int face_i) {
-        const int face_start = face_offsets[face_i];
-        const int face_size = face_offsets[face_i + 1] - face_start;
-        if (face_size < 3) {
-          errors.add("Face {} has invalid size {}", face_i, face_size);
-          return true;
+  std::atomic<bool> non_monotonic = false;
+  const IndexMask mask = IndexMask::from_batch_predicate(
+      IndexRange(mesh.faces_num),
+      memory,
+      [&](const IndexMaskSegment universe_segment, IndexRangesBuilder<int16_t> &builder) {
+        for (const int16_t i : universe_segment.base_span()) {
+          const int face_i = int(universe_segment.offset() + i);
+          const int face_start = face_offsets[face_i];
+          const int face_end = face_offsets[face_i + 1];
+          if (face_end < face_start) {
+            non_monotonic.store(true, std::memory_order_relaxed);
+            continue;
+          }
+          if (face_end - face_start < 3) {
+            errors.add("Face {} has invalid size {}", face_i, face_end - face_start);
+            builder.add(i);
+          }
         }
-        return false;
+        return universe_segment.offset();
       });
+  if (non_monotonic.load(std::memory_order_relaxed)) {
+    errors.add("Face offsets must be monotonically increasing. Considering all faces invalid");
+    return IndexMask(mesh.faces_num);
+  }
+  return mask;
 }
 
 static IndexMask find_faces_bad_verts(const Mesh &mesh,
@@ -176,16 +191,20 @@ static IndexMask find_faces_bad_verts(const Mesh &mesh,
   const OffsetIndices<int> faces(mesh.face_offsets(), offset_indices::NoSortCheck());
   const Span<int> corner_verts = mesh.corner_verts();
   ErrorMessages errors(verbose);
-  return IndexMask::from_predicate(mask, GrainSize(512), memory, [&](const int face_i) {
-    const IndexRange face = faces[face_i];
-    for (const int vert : corner_verts.slice(face)) {
-      if (!verts_range.contains(vert)) {
-        errors.add("Face {} has invalid vertex {}", face_i, vert);
-        return true;
-      }
-    }
-    return false;
-  });
+  return IndexMask::from_predicate(
+      mask,
+      memory,
+      [&](const int face_i) {
+        const IndexRange face = faces[face_i];
+        for (const int vert : corner_verts.slice(face)) {
+          if (!verts_range.contains(vert)) {
+            errors.add("Face {} has invalid vertex {}", face_i, vert);
+            return true;
+          }
+        }
+        return false;
+      },
+      exec_mode::grain_size(512));
 }
 
 static IndexMask find_faces_duplicate_verts(const Mesh &mesh,
@@ -197,17 +216,21 @@ static IndexMask find_faces_duplicate_verts(const Mesh &mesh,
   const OffsetIndices<int> faces(mesh.face_offsets(), offset_indices::NoSortCheck());
   const Span<int> corner_verts = mesh.corner_verts();
   ErrorMessages errors(verbose);
-  return IndexMask::from_predicate(mask, GrainSize(512), memory, [&](const int face_i) {
-    Set<int, 16> set;
-    const IndexRange face = faces[face_i];
-    for (const int vert : corner_verts.slice(face)) {
-      if (!set.add(vert)) {
-        errors.add("Face {} has duplicate vertex {}", face_i, vert);
-        return true;
-      }
-    }
-    return false;
-  });
+  return IndexMask::from_predicate(
+      mask,
+      memory,
+      [&](const int face_i) {
+        Set<int, 16> set;
+        const IndexRange face = faces[face_i];
+        for (const int vert : corner_verts.slice(face)) {
+          if (!set.add(vert)) {
+            errors.add("Face {} has duplicate vertex {}", face_i, vert);
+            return true;
+          }
+        }
+        return false;
+      },
+      exec_mode::grain_size(512));
 }
 
 static IndexMask find_faces_missing_edges(const Mesh &mesh,
@@ -221,27 +244,31 @@ static IndexMask find_faces_missing_edges(const Mesh &mesh,
   const Span<int> corner_verts = mesh.corner_verts();
 
   ErrorMessages errors(verbose);
-  return IndexMask::from_predicate(mask, GrainSize(1024), memory, [&](const int face_i) {
-    const IndexRange face = faces[face_i];
-    for (const int corner : face) {
-      const int corner_next = mesh::face_corner_next(face, corner);
-      const OrderedEdge actual_edge(corner_verts[corner], corner_verts[corner_next]);
-      if (!unique_edges.contains(actual_edge)) {
-        errors.add(
-            "Face {} has missing edge ({}, {})", face_i, actual_edge.v_low, actual_edge.v_high);
-        return true;
-      }
-    }
-    return false;
-  });
+  return IndexMask::from_predicate(
+      mask,
+      memory,
+      [&](const int face_i) {
+        const IndexRange face = faces[face_i];
+        for (const int corner : face) {
+          const int corner_next = mesh::face_corner_next(face, corner);
+          const OrderedEdge actual_edge(corner_verts[corner], corner_verts[corner_next]);
+          if (!unique_edges.contains(actual_edge)) {
+            errors.add("Face {} has missing edge ({}, {})",
+                       face_i,
+                       actual_edge.v_low,
+                       actual_edge.v_high);
+            return true;
+          }
+        }
+        return false;
+      },
+      exec_mode::grain_size(1024));
 }
 
-static IndexMask find_faces_bad_edges(const Mesh &mesh,
-                                      const IndexMask &mask,
-                                      const EdgeMap &unique_edges,
-                                      IndexMaskMemory &memory,
-                                      const bool verbose,
-                                      Vector<Vector<std::pair<int, int>>> &r_corner_edge_fixes)
+static bool find_faces_bad_edges(const Mesh &mesh,
+                                 const IndexMask &mask,
+                                 IndexMaskMemory &memory,
+                                 const bool verbose)
 {
   const IndexRange edges_range(mesh.edges_num);
   const Span<int2> edges = mesh.edges();
@@ -250,55 +277,135 @@ static IndexMask find_faces_bad_edges(const Mesh &mesh,
   const Span<int> corner_edges = mesh.corner_edges();
 
   ErrorMessages errors(verbose);
-  threading::EnumerableThreadSpecific<Vector<std::pair<int, int>>> all_replacements;
-  IndexMask faces_bad_edges = IndexMask::from_batch_predicate(
+  const IndexMask bad_faces = IndexMask::from_predicate(
       mask,
-      GrainSize(4096),
       memory,
-      [&](const IndexMaskSegment universe_segment, IndexRangesBuilder<int16_t> &builder) {
-        Vector<std::pair<int, int>> &replacements = all_replacements.local();
-        for (const int face_i : universe_segment) {
-          const IndexRange face = faces[face_i];
-
-          bool has_invalid_edge = false;
-          for (const int corner : face) {
-            const int corner_next = mesh::face_corner_next(face, corner);
-            const OrderedEdge actual_edge(corner_verts[corner], corner_verts[corner_next]);
-            const int actual_edge_index = unique_edges.index_of(actual_edge);
-            const int edge_index = corner_edges[corner];
-            if (!edges_range.contains(edge_index)) {
-              errors.add("Corner {} has out of range edge index {}. Expected {}",
-                         corner,
-                         edge_index,
-                         actual_edge_index);
-              replacements.append({corner, actual_edge_index});
-              has_invalid_edge = true;
-              continue;
-            }
-            if (OrderedEdge(edges[edge_index]) != actual_edge) {
-              errors.add("Corner {} has incorrect edge index {}. Expected {}",
-                         corner,
-                         edge_index,
-                         actual_edge_index);
-              replacements.append({corner, actual_edge_index});
-              has_invalid_edge = true;
-              continue;
-            }
+      [&](const int face_i) {
+        const IndexRange face = faces[face_i];
+        for (const int corner : face) {
+          const int edge_index = corner_edges[corner];
+          if (!edges_range.contains(edge_index)) {
+            errors.add("Corner {} has out of range edge index {}", corner, edge_index);
+            return true;
           }
-          if (has_invalid_edge) {
-            builder.add(face_i);
+          const int corner_next = mesh::face_corner_next(face, corner);
+          const OrderedEdge actual_edge(corner_verts[corner], corner_verts[corner_next]);
+          if (OrderedEdge(edges[edge_index]) != actual_edge) {
+            errors.add("Corner {} has incorrect edge index {}", corner, edge_index);
+            return true;
           }
         }
-        return universe_segment.offset();
-      });
+        return false;
+      },
+      exec_mode::grain_size(1024));
+  return !bad_faces.is_empty();
+}
 
-  for (Vector<std::pair<int, int>> &replacements : all_replacements) {
-    if (!replacements.is_empty()) {
-      r_corner_edge_fixes.append(std::move(replacements));
+static void fill_corner_edges(Mesh &mesh, const EdgeMap &unique_edges)
+{
+  const OffsetIndices<int> faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
+  MutableSpan<int> corner_edges = mesh.corner_edges_for_write();
+  threading::parallel_for(faces.index_range(), 1024, [&](const IndexRange range) {
+    for (const int face_i : range) {
+      const IndexRange face = faces[face_i];
+      for (const int corner : face) {
+        const int corner_next = mesh::face_corner_next(face, corner);
+        corner_edges[corner] = unique_edges.index_of(
+            OrderedEdge(corner_verts[corner], corner_verts[corner_next]));
+      }
     }
-  }
+  });
+}
 
-  return faces_bad_edges;
+IndexMask find_duplicate_faces(const OffsetIndices<int> faces,
+                               const Span<int> corner_verts,
+                               const IndexMask &mask,
+                               IndexMaskMemory &memory,
+                               MutableSpan<int> r_originals)
+{
+  Array<int> ordered_corner_verts(corner_verts.size());
+  mask.foreach_index(
+      [&](const int face_i) {
+        const IndexRange face = faces[face_i];
+        MutableSpan<int> ordered_face_verts = ordered_corner_verts.as_mutable_span().slice(face);
+        /* Order by the smallest index, then the smallest adjacent index this ensures:
+         * - Faces are only considered duplicates when they share vertices & edges.
+         * - Faces winding in opposite directions are considered duplicates.
+         * See: #150842. */
+        Span<int> face_verts = corner_verts.slice(face);
+        const int face_verts_num = face_verts.size();
+        int i_min = 0;
+        for (int i = 1; i < face_verts_num; i += 1) {
+          if (face_verts[i] < face_verts[i_min]) {
+            i_min = i;
+          }
+        }
+        /* Allow modulo after subtraction within the `face_verts_num` range. */
+        const int i_min_for_modulo = i_min + face_verts_num;
+        const int i_min_prev = (i_min_for_modulo - 1) % face_verts_num;
+        const int i_min_next = (i_min_for_modulo + 1) % face_verts_num;
+        const int sign = face_verts[i_min_next] < face_verts[i_min_prev] ? 1 : -1;
+        for (int i = 0; i < face_verts_num; i += 1) {
+          ordered_face_verts[i] = face_verts[(i_min_for_modulo + (i * sign)) % face_verts_num];
+        }
+      },
+      exec_mode::grain_size(1024));
+
+  /* Group faces by their first vertex in the order established above. */
+  Array<int> first_verts(mask.size());
+  mask.foreach_index(
+      [&](const int face_i, const int pos) {
+        first_verts[pos] = ordered_corner_verts[faces[face_i].first()];
+      },
+      exec_mode::grain_size(4096));
+  /* Compress indices of vertices to avoid empty groups for vertices not used by masked faces. */
+  Array<int> group_indices(mask.size());
+  const int groups_num = array_utils::group_ids_to_indices(
+      first_verts, first_verts.index_range(), group_indices);
+  Array<int> offset_data;
+  Array<int> index_data;
+  const OffsetIndices faces_by_first_vert =
+      offset_indices::build_groups_from_indices(
+          group_indices, groups_num, offset_data, index_data, mask)
+          .offsets;
+
+  Array<bool> duplicate_faces(faces.size(), false);
+  threading::parallel_for(faces_by_first_vert.index_range(), 1024, [&](const IndexRange range) {
+    for (const int group_index : range) {
+      MutableSpan<int> group = index_data.as_mutable_span().slice(
+          faces_by_first_vert[group_index]);
+      if (group.size() < 2) {
+        continue;
+      }
+      /* After sorting by the ordered vertices, duplicates are contiguous and the first
+       * of each group of duplicates has the lowest index. */
+      const auto face_verts = [&](const int face_i) {
+        return ordered_corner_verts.as_span().slice(faces[face_i]);
+      };
+      std::ranges::sort(group, [&](const int a, const int b) {
+        const Span<int> verts_a = face_verts(a);
+        const Span<int> verts_b = face_verts(b);
+        if (verts_a == verts_b) {
+          return a < b;
+        }
+        return std::ranges::lexicographical_compare(verts_a, verts_b);
+      });
+      int original = group[0];
+      for (const int face_i : group.drop_front(1)) {
+        if (face_verts(face_i) != face_verts(original)) {
+          original = face_i;
+          continue;
+        }
+        if (!r_originals.is_empty()) {
+          r_originals[face_i] = original;
+        }
+        duplicate_faces[face_i] = true;
+      }
+    }
+  });
+
+  return IndexMask::from_bools(mask, duplicate_faces, memory);
 }
 
 static IndexMask find_duplicate_faces(const Mesh &mesh,
@@ -307,56 +414,16 @@ static IndexMask find_duplicate_faces(const Mesh &mesh,
                                       const bool verbose)
 {
   const OffsetIndices<int> faces(mesh.face_offsets(), offset_indices::NoSortCheck());
-  const Span<int> corner_verts = mesh.corner_verts();
-
-  Array<int> ordered_corner_verts(mesh.corners_num);
-  mask.foreach_index(GrainSize(1024), [&](const int face_i) {
-    const IndexRange face = faces[face_i];
-    MutableSpan<int> ordered_face_verts = ordered_corner_verts.as_mutable_span().slice(face);
-    /* Order by the smallest index, then the smallest adjacent index this ensures:
-     * - Faces are only considered duplicates when they share vertices & edges.
-     * - Faces winding in opposite directions are considered duplicates.
-     * See: #150842. */
-    Span<int> face_verts = corner_verts.slice(face);
-    const int face_verts_num = face_verts.size();
-    int i_min = 0;
-    for (int i = 1; i < face_verts_num; i += 1) {
-      if (face_verts[i] < face_verts[i_min]) {
-        i_min = i;
-      }
-    }
-    /* Allow modulo after subtraction within the `face_verts_num` range. */
-    const int i_min_for_modulo = i_min + face_verts_num;
-    const int i_min_prev = (i_min_for_modulo - 1) % face_verts_num;
-    const int i_min_next = (i_min_for_modulo + 1) % face_verts_num;
-    const int sign = face_verts[i_min_next] < face_verts[i_min_prev] ? 1 : -1;
-    for (int i = 0; i < face_verts_num; i += 1) {
-      ordered_face_verts[i] = face_verts[(i_min_for_modulo + (i * sign)) % face_verts_num];
-    }
-  });
-
-  using FaceMap = VectorSet<Span<int>,
-                            32,
-                            DefaultProbingStrategy,
-                            DefaultHash<Span<int>>,
-                            DefaultEquality<Span<int>>,
-                            SimpleVectorSetSlot<Span<int>, int>>;
-
-  FaceMap face_hash;
-  face_hash.reserve(mesh.faces_num);
-
-  BitVector<> duplicate_faces(mesh.faces_num, false);
+  if (!verbose) {
+    return find_duplicate_faces(faces, mesh.corner_verts(), mask, memory);
+  }
+  Array<int> originals(faces.size());
+  const IndexMask duplicate_faces = find_duplicate_faces(
+      faces, mesh.corner_verts(), mask, memory, originals);
   ErrorMessages errors(verbose);
-  mask.foreach_index([&](int face_i) {
-    const IndexRange face = faces[face_i];
-    const Span<int> face_verts = ordered_corner_verts.as_span().slice(face);
-    if (!face_hash.add(face_verts)) {
-      errors.add("Face {} is a duplicate of {}", face_i, face_hash.index_of(face_verts));
-      duplicate_faces[face_i].set();
-    }
-  });
-
-  return IndexMask::from_bits(duplicate_faces, memory);
+  duplicate_faces.foreach_index(
+      [&](const int face) { errors.add("Face {} is a duplicate of {}", face, originals[face]); });
+  return duplicate_faces;
 }
 
 static void remove_invalid_faces(Mesh &mesh, const IndexMask &valid_faces)
@@ -368,25 +435,52 @@ static void remove_invalid_faces(Mesh &mesh, const IndexMask &valid_faces)
   const OffsetIndices new_faces = offset_indices::gather_selected_offsets(
       old_faces, valid_faces, new_face_offsets);
 
-  for (CustomDataLayer &layer : MutableSpan(mesh.face_data.layers, mesh.face_data.totlayer)) {
-    const eCustomDataType cd_type = eCustomDataType(layer.type);
-    if (CD_TYPE_AS_MASK(cd_type) & CD_MASK_PROP_ALL) {
-      const CPPType &type = *bke::custom_data_type_to_cpp_type(cd_type);
-      const GSpan src(type, layer.data, mesh.faces_num);
-
-      void *dst_data = MEM_malloc_arrayN(valid_faces_num, type.size, __func__);
-      GMutableSpan dst(type, dst_data, valid_faces_num);
-
-      array_utils::gather(src, valid_faces, dst);
-
-      layer.sharing_info->remove_user_and_delete_if_last();
-      layer.data = dst_data;
-      layer.sharing_info = implicit_sharing::info_for_mem_free(dst_data);
+  for (bke::Attribute &attr : mesh.attribute_storage.wrap()) {
+    const CPPType &type = attribute_type_to_cpp_type(attr.data_type());
+    switch (attr.domain()) {
+      case AttrDomain::Face: {
+        switch (attr.storage_type()) {
+          case GList::StorageType::Array: {
+            GArray<> dst_data(type, valid_faces_num, NoInitialization());
+            array_utils::gather(
+                std::get<GSpan>(attr.data().values()), valid_faces, dst_data.as_mutable_span());
+            attr.assign_data(GList(std::move(dst_data)));
+            break;
+          }
+          case GList::StorageType::Single:
+            attr.data().resize(valid_faces_num);
+            break;
+        }
+        break;
+      }
+      case AttrDomain::Corner: {
+        switch (attr.storage_type()) {
+          case GList::StorageType::Array: {
+            GArray<> dst_data(type, new_faces.total_size(), NoInitialization());
+            array_utils::gather_group_to_group(old_faces,
+                                               new_faces,
+                                               valid_faces,
+                                               std::get<GSpan>(attr.data().values()),
+                                               dst_data.as_mutable_span());
+            attr.assign_data(GList(std::move(dst_data)));
+            break;
+          }
+          case GList::StorageType::Single:
+            attr.data().resize(new_faces.total_size());
+            break;
+        }
+        break;
+      }
+      default:
+        break;
     }
-    else if (cd_type == CD_ORIGINDEX) {
-      const Span src(static_cast<const int *>(layer.data), mesh.edges_num);
+  }
 
-      int *dst_data = MEM_malloc_arrayN<int>(valid_faces_num, __func__);
+  for (CustomDataLayer &layer : MutableSpan(mesh.face_data.layers, mesh.face_data.totlayer)) {
+    if (layer.type == CD_ORIGINDEX) {
+      const Span src(static_cast<const int *>(layer.data), mesh.faces_num);
+
+      int *dst_data = MEM_new_array_uninitialized<int>(valid_faces_num, __func__);
       MutableSpan dst(dst_data, valid_faces_num);
 
       array_utils::gather(src, valid_faces, dst);
@@ -399,41 +493,31 @@ static void remove_invalid_faces(Mesh &mesh, const IndexMask &valid_faces)
 
   for (CustomDataLayer &layer : MutableSpan(mesh.corner_data.layers, mesh.corner_data.totlayer)) {
     const eCustomDataType cd_type = eCustomDataType(layer.type);
-    if (CD_TYPE_AS_MASK(cd_type) & CD_MASK_PROP_ALL) {
-      const CPPType &type = *bke::custom_data_type_to_cpp_type(cd_type);
-      const GSpan src(type, layer.data, mesh.corners_num);
-
-      void *dst_data = MEM_malloc_arrayN(new_faces.total_size(), type.size, __func__);
-      GMutableSpan dst(type, dst_data, new_faces.total_size());
-
-      bke::attribute_math::gather_group_to_group(old_faces, new_faces, valid_faces, src, dst);
-
-      layer.sharing_info->remove_user_and_delete_if_last();
-      layer.data = dst_data;
-      layer.sharing_info = implicit_sharing::info_for_mem_free(dst_data);
-    }
-    else if (ELEM(cd_type,
-                  CD_NORMAL,
-                  CD_ORIGINDEX,
-                  CD_MDISPS,
-                  CD_GRID_PAINT_MASK,
-                  CD_ORIGSPACE_MLOOP))
+    if (ELEM(layer.type,
+             CD_NORMAL,
+             CD_ORIGINDEX,
+             CD_MDISPS,
+             CD_GRID_PAINT_MASK,
+             CD_ORIGSPACE_MLOOP))
     {
       const size_t elem_size = CustomData_sizeof(cd_type);
       const void *src = layer.data;
 
-      void *dst = MEM_malloc_arrayN(new_faces.total_size(), elem_size, __func__);
+      void *dst = MEM_new_array_uninitialized(new_faces.total_size(), elem_size, __func__);
 
-      valid_faces.foreach_index(GrainSize(512), [&](const int64_t src_i, const int64_t dst_i) {
-        CustomData_copy_elements(cd_type,
-                                 POINTER_OFFSET(src, elem_size * old_faces[src_i].start()),
-                                 POINTER_OFFSET(dst, elem_size * new_faces[dst_i].start()),
-                                 new_faces[dst_i].size());
-      });
+      valid_faces.foreach_index(
+          [&](const int64_t src_i, const int64_t dst_i) {
+            CustomData_copy_elements(cd_type,
+                                     POINTER_OFFSET(src, elem_size * old_faces[src_i].start()),
+                                     POINTER_OFFSET(dst, elem_size * new_faces[dst_i].start()),
+                                     new_faces[dst_i].size());
+          },
+          exec_mode::grain_size(512));
 
       layer.sharing_info->remove_user_and_delete_if_last();
       layer.data = dst;
-      layer.sharing_info = implicit_sharing::info_for_mem_free(dst);
+      layer.sharing_info = CustomData_make_layer_sharing_info(
+          cd_type, dst, new_faces.total_size());
     }
   }
 
@@ -450,25 +534,31 @@ static void remove_invalid_faces(Mesh &mesh, const IndexMask &valid_faces)
 static void remove_invalid_edges(Mesh &mesh, const IndexMask &valid_edges)
 {
   const int valid_edges_num = valid_edges.size();
-  for (CustomDataLayer &layer : MutableSpan(mesh.edge_data.layers, mesh.edge_data.totlayer)) {
-    const eCustomDataType cd_type = eCustomDataType(layer.type);
-    if (CD_TYPE_AS_MASK(cd_type) & CD_MASK_PROP_ALL) {
-      const CPPType &type = *bke::custom_data_type_to_cpp_type(cd_type);
-      const GSpan src(type, layer.data, mesh.edges_num);
 
-      void *dst_data = MEM_malloc_arrayN(valid_edges_num, type.size, __func__);
-      GMutableSpan dst(type, dst_data, valid_edges_num);
-
-      array_utils::gather(src, valid_edges, dst);
-
-      layer.sharing_info->remove_user_and_delete_if_last();
-      layer.data = dst_data;
-      layer.sharing_info = implicit_sharing::info_for_mem_free(dst_data);
+  for (bke::Attribute &attr : mesh.attribute_storage.wrap()) {
+    if (attr.domain() != AttrDomain::Edge) {
+      continue;
     }
-    else if (cd_type == CD_ORIGINDEX) {
+    const CPPType &type = attribute_type_to_cpp_type(attr.data_type());
+    switch (attr.storage_type()) {
+      case GList::StorageType::Array: {
+        GArray<> dst_data(type, valid_edges_num, NoInitialization());
+        array_utils::gather(
+            std::get<GSpan>(attr.data().values()), valid_edges, dst_data.as_mutable_span());
+        attr.assign_data(GList(std::move(dst_data)));
+        break;
+      }
+      case GList::StorageType::Single:
+        attr.data().resize(valid_edges_num);
+        break;
+    }
+  }
+
+  for (CustomDataLayer &layer : MutableSpan(mesh.edge_data.layers, mesh.edge_data.totlayer)) {
+    if (layer.type == CD_ORIGINDEX) {
       const Span src(static_cast<const int *>(layer.data), mesh.edges_num);
 
-      int *dst_data = MEM_malloc_arrayN<int>(valid_edges_num, __func__);
+      int *dst_data = MEM_new_array_uninitialized<int>(valid_edges_num, __func__);
       MutableSpan dst(dst_data, valid_edges_num);
 
       array_utils::gather(src, valid_edges, dst);
@@ -478,15 +568,6 @@ static void remove_invalid_edges(Mesh &mesh, const IndexMask &valid_edges)
       layer.sharing_info = implicit_sharing::info_for_mem_free(dst_data);
     }
   }
-
-  Array<int> all_edges_to_valid_edges(mesh.edges_num);
-  index_mask::build_reverse_map(valid_edges, all_edges_to_valid_edges.as_mutable_span());
-  MutableSpan<int> corner_edges = mesh.corner_edges_for_write();
-  threading::parallel_for(corner_edges.index_range(), 4096, [&](const IndexRange range) {
-    for (const int i : range) {
-      corner_edges[i] = all_edges_to_valid_edges[corner_edges[i]];
-    }
-  });
 
   mesh.edges_num = valid_edges.size();
 
@@ -499,7 +580,7 @@ static bool validate_vertex_groups(const Mesh &mesh, const bool verbose, Mesh *m
   if (dverts.is_empty()) {
     return true;
   }
-  const int vertex_groups_num = BLI_listbase_count(&mesh.vertex_group_names);
+  const int vertex_groups_num = mesh.vertex_group_names.count();
   Mutex mutex;
   Vector<std::pair<int, Vector<std::string, 0>>> all_errors;
   Vector<std::pair<int, Vector<MDeformWeight, 0>>> replacements;
@@ -569,7 +650,7 @@ static bool validate_vertex_groups(const Mesh &mesh, const bool verbose, Mesh *m
   if (mesh_mut) {
     MutableSpan<MDeformVert> dverts = mesh_mut->deform_verts_for_write();
     for (auto &[vert, weights] : replacements) {
-      MEM_freeN(dverts[vert].dw);
+      MEM_delete(dverts[vert].dw);
       dverts[vert].totweight = weights.size();
       dverts[vert].dw = weights.release().data;
     }
@@ -591,7 +672,9 @@ static bool validate_material_indices(const Mesh &mesh,
   }
   if (const std::optional<int> index = material_indices.get_if_single()) {
     if (!materials_range.contains(*index)) {
-      mesh_mut->attributes_for_write().remove("material_index");
+      if (mesh_mut) {
+        mesh_mut->attributes_for_write().remove("material_index");
+      }
       return false;
     }
     return true;
@@ -599,7 +682,7 @@ static bool validate_material_indices(const Mesh &mesh,
   const VArraySpan<int> material_indices_span(material_indices);
   IndexMaskMemory memory;
   const IndexMask invalid_indices = IndexMask::from_predicate(
-      material_indices.index_range(), GrainSize(4096), memory, [&](const int face) {
+      material_indices.index_range(), memory, [&](const int face) {
         return !materials_range.contains(material_indices_span[face]);
       });
   if (invalid_indices.is_empty()) {
@@ -621,39 +704,38 @@ static bool validate_material_indices(const Mesh &mesh,
   return false;
 }
 
-static bool validate_selection_history(const Mesh &mesh, const bool verbose, Mesh *mesh_mut)
+static IndexMask find_invalid_selection_history(const Mesh &mesh, IndexMaskMemory &memory)
 {
   if (!mesh.mselect) {
-    return true;
+    return {};
   }
   const Span<MSelect> mselect(mesh.mselect, mesh.totselect);
+  return IndexMask::from_predicate(mselect.index_range(), memory, [&](const int i) {
+    const int domain_size = [&]() {
+      switch (mselect[i].type) {
+        case ME_VSEL:
+          return mesh.verts_num;
+        case ME_ESEL:
+          return mesh.edges_num;
+        case ME_FSEL:
+          return mesh.faces_num;
+      }
+      return 0;
+    }();
+    return !IndexRange(domain_size).contains(mselect[i].index);
+  });
+}
+
+static bool validate_selection_history(const Mesh &mesh, const bool verbose, Mesh *mesh_mut)
+{
   IndexMaskMemory memory;
-  const IndexMask invalid = IndexMask::from_predicate(
-      mselect.index_range(), GrainSize(4096), memory, [&](const int i) {
-        if (mselect[i].index < 0) {
-          return true;
-        }
-        const int domain_size = [&]() {
-          switch (mselect[i].type) {
-            case ME_VSEL:
-              return mesh.verts_num;
-            case ME_ESEL:
-              return mesh.edges_num;
-            case ME_FSEL:
-              return mesh.faces_num;
-          }
-          return 0;
-        }();
-        if (mselect[i].index >= domain_size) {
-          return true;
-        }
-        return false;
-      });
+  const IndexMask invalid = find_invalid_selection_history(mesh, memory);
   if (invalid.is_empty()) {
     return true;
   }
 
   if (verbose) {
+    const Span<MSelect> mselect(mesh.mselect, mesh.totselect);
     invalid.foreach_index([&](const int i) {
       CLOG_ERROR(&LOG,
                  "Selection element (%d, %d) has invalid index, must not be negative",
@@ -662,7 +744,16 @@ static bool validate_selection_history(const Mesh &mesh, const bool verbose, Mes
     });
   }
   if (mesh_mut) {
-    MEM_SAFE_FREE(mesh_mut->mselect);
+    const Span<MSelect> src(mesh_mut->mselect, mesh_mut->totselect);
+    const IndexMask valid = invalid.complement(src.index_range(), memory);
+    MSelect *dst = nullptr;
+    if (!valid.is_empty()) {
+      dst = MEM_new_array<MSelect>(valid.size(), __func__);
+      index_mask::gather_assign(src, valid, MutableSpan(dst, valid.size()));
+    }
+    MEM_delete(mesh_mut->mselect);
+    mesh_mut->mselect = dst;
+    mesh_mut->totselect = valid.size();
   }
 
   return false;
@@ -677,13 +768,12 @@ static IndexMask get_invalid_float_mask(const Span<float> values,
   }
   const int num_items = values.size() / floats_per_item;
 
-  return IndexMask::from_predicate(
-      IndexRange(num_items), GrainSize(4096), memory, [&](const int64_t index) {
-        const Span<float> item_floats = values.slice(index * floats_per_item, floats_per_item);
-        return std::any_of(item_floats.begin(), item_floats.end(), [](const float value) {
-          return !std::isfinite(value);
-        });
-      });
+  return IndexMask::from_predicate(IndexRange(num_items), memory, [&](const int64_t index) {
+    const Span<float> item_floats = values.slice(index * floats_per_item, floats_per_item);
+    return std::any_of(item_floats.begin(), item_floats.end(), [](const float value) {
+      return !std::isfinite(value);
+    });
+  });
 }
 
 static void validate_float_attribute(const bke::AttributeIter &iter,
@@ -722,9 +812,7 @@ static void validate_bool_attribute(const bke::AttributeIter &iter,
   const Span<int8_t> int_span = span.cast<int8_t>();
   IndexMaskMemory memory;
   const IndexMask invalid = IndexMask::from_predicate(
-      int_span.index_range(), GrainSize(4096), memory, [&](const int i) {
-        return !ELEM(int_span[i], 0, 1);
-      });
+      int_span.index_range(), memory, [&](const int i) { return !ELEM(int_span[i], 0, 1); });
   if (invalid.is_empty()) {
     return;
   }
@@ -778,6 +866,9 @@ static bool validate_generic_attributes(const Mesh &mesh, const bool verbose, Me
         break;
       case AttrType::String:
         break;
+      case AttrType::Float4:
+        validate_float_attribute(iter, 4, verbose, all_attributes_valid, mesh_mut);
+        break;
     }
   });
   return all_attributes_valid;
@@ -793,7 +884,7 @@ static bool validate_mdisps(const Mesh &mesh, const bool verbose, Mesh *mesh_mut
 
   IndexMaskMemory memory;
   const IndexMask invalid = IndexMask::from_predicate(
-      IndexRange(mesh.corners_num), GrainSize(4096), memory, [&](const int i) {
+      IndexRange(mesh.corners_num), memory, [&](const int i) {
         const Span<float> disps = Span(reinterpret_cast<const float3 *>(mdisps[i].disps),
                                        mdisps[i].totdisp)
                                       .cast<float>();
@@ -813,20 +904,25 @@ static bool validate_mdisps(const Mesh &mesh, const bool verbose, Mesh *mesh_mut
     if (MDisps *mdisp_mut = static_cast<MDisps *>(
             CustomData_get_layer_for_write(&mesh_mut->corner_data, CD_MDISPS, mesh.corners_num)))
     {
-      invalid.foreach_index(GrainSize(512), [&](const int i) {
-        MutableSpan<float> disps = MutableSpan(reinterpret_cast<float3 *>(mdisp_mut[i].disps),
-                                               mdisp_mut[i].totdisp)
-                                       .cast<float>();
-        for (float &disp_component : disps) {
-          disp_component = std::isfinite(disp_component) ? disp_component : 0.0f;
-        }
-      });
+      invalid.foreach_index(
+          [&](const int i) {
+            MutableSpan<float> disps = MutableSpan(reinterpret_cast<float3 *>(mdisp_mut[i].disps),
+                                                   mdisp_mut[i].totdisp)
+                                           .cast<float>();
+            for (float &disp_component : disps) {
+              disp_component = std::isfinite(disp_component) ? disp_component : 0.0f;
+            }
+          },
+          exec_mode::grain_size(512));
     }
   }
   return false;
 }
 
-static bool mesh_validate_impl(const Mesh &mesh, const bool verbose, Mesh *mesh_mut)
+static bool mesh_validate_impl(const Mesh &mesh,
+                               const bool verbose,
+                               const bool allow_missing_edges,
+                               Mesh *mesh_mut)
 {
   IndexMaskMemory memory;
 
@@ -856,37 +952,39 @@ static bool mesh_validate_impl(const Mesh &mesh, const bool verbose, Mesh *mesh_
   valid_faces = IndexMask::from_difference(valid_faces, duplicate_faces, memory);
 
   const IndexMask faces_missing_edges = find_faces_missing_edges(
-      mesh, valid_faces, unique_edges, memory, verbose);
+      mesh, valid_faces, unique_edges, memory, verbose && !allow_missing_edges);
   const IndexMask valid_and_missing_edge_faces = valid_faces;
   valid_faces = IndexMask::from_difference(valid_faces, faces_missing_edges, memory);
 
-  Vector<Vector<std::pair<int, int>>> corner_edge_fixes;
-  find_faces_bad_edges(mesh, valid_faces, unique_edges, memory, verbose, corner_edge_fixes);
+  /* When missing edges are allowed, the corner-to-edge mapping can be uninitialized.
+   * Rebuild it below after invalid topology has been removed. */
+  const bool any_corner_edges_bad = !allow_missing_edges &&
+                                    find_faces_bad_edges(mesh, valid_faces, memory, verbose);
 
-  bool valid = valid_edges.size() == mesh.edges_num && valid_faces.size() == mesh.faces_num &&
-               corner_edge_fixes.is_empty();
+  const int64_t valid_faces_count = allow_missing_edges ? valid_and_missing_edge_faces.size() :
+                                                          valid_faces.size();
+  bool valid = valid_edges.size() == mesh.edges_num && valid_faces_count == mesh.faces_num &&
+               !any_corner_edges_bad;
 
   if (mesh_mut) {
     Mesh &mesh = *mesh_mut;
-    if (!corner_edge_fixes.is_empty()) {
-      MutableSpan<int> corner_edges = mesh.corner_edges_for_write();
-      for (const Span<std::pair<int, int>> replacements : corner_edge_fixes) {
-        for (const std::pair<int, int> &replacement : replacements) {
-          corner_edges[replacement.first] = replacement.second;
-        }
-      }
-    }
-
     if (valid_and_missing_edge_faces.size() < mesh.faces_num) {
       remove_invalid_faces(mesh, valid_and_missing_edge_faces);
     }
 
-    if (valid_edges.size() < mesh.edges_num) {
+    const bool any_edges_removed = valid_edges.size() < mesh.edges_num;
+    if (any_edges_removed) {
       remove_invalid_edges(mesh, valid_edges);
     }
 
-    if (!faces_missing_edges.is_empty()) {
+    /* Regenerate edges if edges are missing or corner edges are bad. */
+    if (any_corner_edges_bad || any_edges_removed || !faces_missing_edges.is_empty()) {
       mesh_calc_edges(mesh, true, false);
+    }
+    else if (allow_missing_edges) {
+      /* All edges are present and none were removed, so the unique_edges lookup
+       * is valid; build corner-to-edge mapping directly from it. */
+      fill_corner_edges(mesh, unique_edges);
     }
   }
 
@@ -907,22 +1005,27 @@ static bool mesh_validate_impl(const Mesh &mesh, const bool verbose, Mesh *mesh_
   return false;
 }
 
-bool mesh_validate(Mesh &mesh, const bool verbose)
+bool mesh_validate(Mesh &mesh, const bool verbose, const bool allow_missing_edges)
 {
   if (verbose) {
     CLOG_INFO(&LOG, "Validating Mesh: %s", mesh.id.name + 2);
   }
-  return mesh_validate_impl(mesh, verbose, &mesh);
+  return mesh_validate_impl(mesh, verbose, allow_missing_edges, &mesh);
 }
 
 bool mesh_is_valid(const Mesh &mesh, const bool verbose)
 {
-  return mesh_validate_impl(mesh, verbose, nullptr);
+  return mesh_validate_impl(mesh, verbose, false, nullptr);
 }
 
 bool mesh_validate_material_indices(Mesh &mesh)
 {
   return validate_material_indices(mesh, false, false, &mesh);
+}
+
+bool mesh_validate_selection_history(Mesh &mesh)
+{
+  return validate_selection_history(mesh, false, &mesh);
 }
 
 IndexMask mesh_find_faces_duplicate_verts(const Mesh &mesh, IndexMaskMemory &memory)
@@ -931,4 +1034,5 @@ IndexMask mesh_find_faces_duplicate_verts(const Mesh &mesh, IndexMaskMemory &mem
   return find_faces_duplicate_verts(mesh, valid_faces, memory, false);
 }
 
-}  // namespace blender::bke
+}  // namespace bke
+}  // namespace blender

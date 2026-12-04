@@ -15,10 +15,10 @@
 #include "DNA_screen_types.h"
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_base.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_base_c.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
 #include "BKE_lib_query.hh"
@@ -45,6 +45,8 @@
 
 #include "nla_intern.hh" /* own include */
 
+namespace blender {
+
 /* ******************** default callbacks for nla space ***************** */
 
 static SpaceLink *nla_create(const ScrArea *area, const Scene *scene)
@@ -52,12 +54,12 @@ static SpaceLink *nla_create(const ScrArea *area, const Scene *scene)
   ARegion *region;
   SpaceNla *snla;
 
-  snla = MEM_callocN<SpaceNla>("initnla");
+  snla = MEM_new<SpaceNla>("initnla");
   snla->spacetype = SPACE_NLA;
 
   /* allocate DopeSheet data for NLA Editor */
-  snla->ads = MEM_callocN<bDopeSheet>("NlaEdit DopeSheet");
-  snla->ads->source = (ID *)(scene);
+  snla->ads = MEM_new<bDopeSheet>("NlaEdit DopeSheet");
+  snla->ads->source = id_cast<ID *>(const_cast<Scene *>((scene)));
 
   /* set auto-snapping settings */
   snla->flag = SNLA_SHOW_MARKERS;
@@ -131,19 +133,18 @@ static void nla_free(SpaceLink *sl)
   SpaceNla *snla = reinterpret_cast<SpaceNla *>(sl);
 
   if (snla->ads) {
-    BLI_freelistN(&snla->ads->chanbase);
-    MEM_freeN(snla->ads);
+    MEM_delete(snla->ads);
   }
 }
 
 /* spacetype; init callback */
 static void nla_init(wmWindowManager *wm, ScrArea *area)
 {
-  SpaceNla *snla = static_cast<SpaceNla *>(area->spacedata.first);
+  SpaceNla *snla = area->spacedata.first_as<SpaceNla>();
 
   /* init dope-sheet data if non-existent (i.e. for old files). */
   if (snla->ads == nullptr) {
-    snla->ads = MEM_callocN<bDopeSheet>("NlaEdit DopeSheet");
+    snla->ads = MEM_new<bDopeSheet>("NlaEdit DopeSheet");
     wmWindow *win = WM_window_find_by_area(wm, area);
     snla->ads->source = win ? reinterpret_cast<ID *>(WM_window_get_active_scene(win)) : nullptr;
   }
@@ -153,10 +154,10 @@ static void nla_init(wmWindowManager *wm, ScrArea *area)
 
 static SpaceLink *nla_duplicate(SpaceLink *sl)
 {
-  SpaceNla *snlan = static_cast<SpaceNla *>(MEM_dupallocN(sl));
+  SpaceNla *snlan = MEM_dupalloc(reinterpret_cast<SpaceNla *>(sl));
 
   /* clear or remove stuff from old */
-  snlan->ads = static_cast<bDopeSheet *>(MEM_dupallocN(snlan->ads));
+  snlan->ads = MEM_dupalloc(snlan->ads);
 
   return reinterpret_cast<SpaceLink *>(snlan);
 }
@@ -169,7 +170,7 @@ static void nla_track_region_init(wmWindowManager *wm, ARegion *region)
   /* ensure the 2d view sync works - main region has bottom scroller */
   region->v2d.scroll = V2D_SCROLL_BOTTOM;
 
-  view2d_region_reinit(&region->v2d, blender::ui::V2D_COMMONVIEW_LIST, region->winx, region->winy);
+  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_LIST, region->winx, region->winy);
 
   /* own keymap */
   /* own tracks map first to override some track keymaps */
@@ -194,9 +195,9 @@ static void nla_track_region_draw(const bContext *C, ARegion *region)
   }
 
   /* clear and setup matrix */
-  blender::ui::theme::frame_buffer_clear(TH_BACK);
+  ui::theme::frame_buffer_clear(TH_BACK);
 
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac.sl);
   View2D *v2d = &region->v2d;
@@ -215,9 +216,9 @@ static void nla_track_region_draw(const bContext *C, ARegion *region)
     height += (UI_MARKER_MARGIN_Y - NLATRACK_STEP(snla));
   }
   v2d->tot.ymin = -height;
-  blender::ui::view2d_curRect_clamp_y(v2d);
+  ui::view2d_curRect_clamp_y(v2d);
 
-  blender::ui::view2d_view_ortho(v2d);
+  ui::view2d_view_ortho(v2d);
 
   draw_nla_track_list(C, &ac, region, anim_data);
 
@@ -225,11 +226,11 @@ static void nla_track_region_draw(const bContext *C, ARegion *region)
   ED_time_scrub_channel_search_draw(C, region, ac.ads);
 
   /* reset view matrix */
-  blender::ui::view2d_view_restore(C);
+  ui::view2d_view_restore(C);
 
   /* scrollers */
   if (region->winy > UI_ANIM_MINY) {
-    blender::ui::view2d_scrollers_draw(v2d, nullptr);
+    ui::view2d_scrollers_draw(v2d, nullptr);
   }
 
   ANIM_animdata_freelist(&anim_data);
@@ -240,8 +241,7 @@ static void nla_main_region_init(wmWindowManager *wm, ARegion *region)
 {
   wmKeyMap *keymap;
 
-  view2d_region_reinit(
-      &region->v2d, blender::ui::V2D_COMMONVIEW_CUSTOM, region->winx, region->winy);
+  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_CUSTOM, region->winx, region->winy);
 
   /* own keymap */
   keymap = WM_keymap_ensure(wm->runtime->defaultconf, "NLA Editor", SPACE_NLA, RGN_TYPE_WINDOW);
@@ -261,14 +261,13 @@ static void nla_main_region_draw(const bContext *C, ARegion *region)
   const int min_height = UI_ANIM_MINY;
 
   /* clear and setup matrix */
-  blender::ui::theme::frame_buffer_clear(TH_BACK);
+  ui::theme::frame_buffer_clear(TH_BACK);
 
-  blender::ui::view2d_view_ortho(v2d);
+  ui::view2d_view_ortho(v2d);
 
   /* time grid */
   if (region->winy > min_height) {
-    blender::ui::view2d_draw_lines_x__discrete_frames_or_seconds(
-        v2d, scene, snla->flag & SNLA_DRAWTIME, true);
+    ui::view2d_draw_lines_x_frames(v2d, scene, snla->flag & SNLA_DRAWTIME, false, true);
   }
 
   ED_region_draw_cb_draw(C, region, REGION_DRAW_PRE_VIEW);
@@ -284,26 +283,26 @@ static void nla_main_region_draw(const bContext *C, ARegion *region)
     draw_nla_main_data(&ac, snla, region);
 
     /* Text draw cached, in pixel-space now. */
-    blender::ui::view2d_text_cache_draw(region);
+    ui::view2d_text_cache_draw(region);
   }
 
   /* markers */
-  blender::ui::view2d_view_orthoSpecial(region, v2d, true);
+  ui::view2d_view_orthoSpecial(region, v2d, true);
   int marker_draw_flag = DRAW_MARKERS_MARGIN;
   if (ED_markers_region_visible(CTX_wm_area(C), region)) {
     ED_markers_draw(C, marker_draw_flag);
   }
 
   /* preview range */
-  blender::ui::view2d_view_ortho(v2d);
+  ui::view2d_view_ortho(v2d);
   ANIM_draw_previewrange(scene, v2d, 0);
 
   /* callback */
-  blender::ui::view2d_view_ortho(v2d);
+  ui::view2d_view_ortho(v2d);
   ED_region_draw_cb_draw(C, region, REGION_DRAW_POST_VIEW);
 
   /* reset view matrix */
-  blender::ui::view2d_view_restore(C);
+  ui::view2d_view_restore(C);
 
   const int fps = round_db_to_int(scene->frames_per_second());
   ED_time_scrub_draw(region, scene, snla->flag & SNLA_DRAWTIME, true, fps);
@@ -322,7 +321,7 @@ static void nla_main_region_draw_overlay(const bContext *C, ARegion *region)
 
   /* scrollers */
   if (region->winy >= UI_ANIM_MINY) {
-    blender::ui::view2d_scrollers_draw(v2d, nullptr);
+    ui::view2d_scrollers_draw(v2d, nullptr);
   }
 }
 
@@ -392,6 +391,7 @@ static void nla_region_listener(const wmRegionListenerParams *params)
         case ND_MARKERS:
         case ND_LAYER_CONTENT:
         case ND_OB_SELECT:
+        case ND_WORLD:
           ED_region_tag_redraw(region);
           break;
       }
@@ -433,6 +433,7 @@ static void nla_main_region_listener(const wmRegionListenerParams *params)
         case ND_MARKERS:
         case ND_LAYER_CONTENT:
         case ND_OB_SELECT:
+        case ND_WORLD:
           ED_region_tag_redraw(region);
           break;
       }
@@ -517,6 +518,7 @@ static void nla_track_region_listener(const wmRegionListenerParams *params)
         case ND_LAYER_CONTENT:
         case ND_FRAME:
         case ND_OB_SELECT:
+        case ND_WORLD:
           ED_region_tag_redraw(region);
           break;
       }
@@ -559,7 +561,7 @@ static void nla_track_region_message_subscribe(const wmRegionMessageSubscribePar
   {
     wmMsgParams_RNA msg_key_params = {{}};
     StructRNA *type_array[] = {
-        &RNA_DopeSheet,
+        RNA_DopeSheet,
     };
 
     for (int i = 0; i < ARRAY_SIZE(type_array); i++) {
@@ -611,9 +613,7 @@ static void nla_listener(const wmSpaceTypeListenerParams *params)
   }
 }
 
-static void nla_id_remap(ScrArea * /*area*/,
-                         SpaceLink *slink,
-                         const blender::bke::id::IDRemapper &mappings)
+static void nla_id_remap(ScrArea * /*area*/, SpaceLink *slink, const bke::id::IDRemapper &mappings)
 {
   SpaceNla *snla = reinterpret_cast<SpaceNla *>(slink);
 
@@ -644,13 +644,14 @@ static void nla_space_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
   BLO_read_struct(reader, bDopeSheet, &snla->ads);
 }
 
-static void nla_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void nla_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
+  BlendWriter *writer = screen_writer.writer;
   SpaceNla *snla = reinterpret_cast<SpaceNla *>(sl);
 
-  BLO_write_struct(writer, SpaceNla, snla);
+  writer->write_struct_cast<SpaceNla>(snla);
   if (snla->ads) {
-    BLO_write_struct(writer, bDopeSheet, snla->ads);
+    writer->write_struct(snla->ads);
   }
 }
 
@@ -661,6 +662,7 @@ void ED_spacetype_nla()
 
   st->spaceid = SPACE_NLA;
   STRNCPY_UTF8(st->name, "NLA");
+  st->struct_size = sizeof(SpaceNla);
 
   st->create = nla_create;
   st->free = nla_free;
@@ -676,7 +678,7 @@ void ED_spacetype_nla()
   st->blend_write = nla_space_blend_write;
 
   /* regions: main window */
-  art = MEM_callocN<ARegionType>("spacetype nla region");
+  art = MEM_new_zeroed<ARegionType>("spacetype nla region");
   art->regionid = RGN_TYPE_WINDOW;
   art->init = nla_main_region_init;
   art->draw = nla_main_region_draw;
@@ -688,7 +690,7 @@ void ED_spacetype_nla()
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: header */
-  art = MEM_callocN<ARegionType>("spacetype nla region");
+  art = MEM_new_zeroed<ARegionType>("spacetype nla region");
   art->regionid = RGN_TYPE_HEADER;
   art->prefsizey = HEADERY;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
@@ -699,10 +701,10 @@ void ED_spacetype_nla()
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: footer */
-  art = MEM_callocN<ARegionType>("spacetype nla region");
+  art = MEM_new_zeroed<ARegionType>("spacetype nla region");
   art->regionid = RGN_TYPE_FOOTER;
   art->prefsizey = HEADERY;
-  art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FOOTER;
+  art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FOOTER | ED_KEYMAP_FRAMES;
 
   art->init = nla_header_region_init;
   art->draw = nla_header_region_draw;
@@ -711,7 +713,7 @@ void ED_spacetype_nla()
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: tracks */
-  art = MEM_callocN<ARegionType>("spacetype nla region");
+  art = MEM_new_zeroed<ARegionType>("spacetype nla region");
   art->regionid = RGN_TYPE_CHANNELS;
   art->prefsizex = 200;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES;
@@ -724,8 +726,9 @@ void ED_spacetype_nla()
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: UI buttons */
-  art = MEM_callocN<ARegionType>("spacetype nla region");
+  art = MEM_new_zeroed<ARegionType>("spacetype nla region");
   art->regionid = RGN_TYPE_UI;
+  art->flag = ARegionTypeFlag::UsePanelCategoriesSearch;
   art->prefsizex = UI_SIDEBAR_PANEL_WIDTH;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->listener = nla_region_listener;
@@ -736,8 +739,10 @@ void ED_spacetype_nla()
 
   nla_buttons_register(art);
 
-  art = blender::ui::ED_area_type_hud(st->spaceid);
+  art = ui::ED_area_type_hud(st->spaceid);
   BLI_addhead(&st->regiontypes, art);
 
   BKE_spacetype_register(std::move(st));
 }
+
+}  // namespace blender

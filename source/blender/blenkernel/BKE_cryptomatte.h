@@ -8,17 +8,21 @@
 
 #pragma once
 
-#include "BLI_sys_types.h"
+#include "BLI_span.hh"
+#include "BLI_sys_types.hh"
 #include "DNA_layer_types.h"
+
+namespace blender {
 
 /* Forward declarations. */
 struct CryptomatteSession;
+struct Main;
 struct Material;
 struct Object;
 struct RenderResult;
 struct Scene;
 
-struct CryptomatteSession *BKE_cryptomatte_init(void);
+struct CryptomatteSession *BKE_cryptomatte_init();
 struct CryptomatteSession *BKE_cryptomatte_init_from_render_result(
     const struct RenderResult *render_result);
 /* Initializes a cryptomatte session from the view layers of the given scene. If build_meta_data is
@@ -47,12 +51,14 @@ float BKE_cryptomatte_hash_to_float(uint32_t cryptomatte_hash);
  */
 bool BKE_cryptomatte_find_name(const struct CryptomatteSession *session,
                                float encoded_hash,
-                               char *r_name,
-                               int name_maxncpy);
+                               MutableCStr r_name);
 
-char *BKE_cryptomatte_entries_to_matte_id(struct NodeCryptomatte *node_storage);
+[[nodiscard]] char *BKE_cryptomatte_entries_to_matte_id(struct NodeCryptomatte *node_storage)
+    ATTR_MALLOC;
 void BKE_cryptomatte_matte_id_to_entries(struct NodeCryptomatte *node_storage,
                                          const char *matte_id);
 
 void BKE_cryptomatte_store_metadata(const struct CryptomatteSession *session,
                                     struct RenderResult *render_result);
+
+}  // namespace blender

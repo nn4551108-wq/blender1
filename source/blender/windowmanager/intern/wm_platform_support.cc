@@ -10,11 +10,11 @@
 
 #include <cstring>
 
-#include "BLI_dynstr.h"
-#include "BLI_fileops.h"
-#include "BLI_linklist.h"
+#include "BLI_dynstr.hh"
+#include "BLI_fileops.hh"
+#include "BLI_linklist.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BLT_translation.hh"
 
@@ -25,6 +25,8 @@
 #include "GPU_platform.hh"
 
 #include "CLG_log.h"
+
+namespace blender {
 
 #define WM_PLATFORM_SUPPORT_TEXT_SIZE 1024
 
@@ -45,7 +47,7 @@ static bool wm_platform_support_check_approval(const char *platform_support_key,
 
   bool result = false;
   char filepath[FILE_MAX];
-  BLI_path_join(filepath, sizeof(filepath), cfgdir->c_str(), BLENDER_PLATFORM_SUPPORT_FILE);
+  BLI_path_join(filepath, cfgdir->c_str(), BLENDER_PLATFORM_SUPPORT_FILE);
   LinkNode *lines = BLI_file_read_as_lines(filepath);
   for (LinkNode *line_node = lines; line_node; line_node = line_node->next) {
     const char *line = static_cast<char *>(line_node->link);
@@ -252,3 +254,5 @@ bool WM_platform_support_perform_checks()
 
   return result;
 }
+
+}  // namespace blender

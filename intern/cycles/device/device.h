@@ -15,9 +15,9 @@
 #include "util/profiling.h"
 #include "util/stats.h"
 #include "util/string.h"
-#include "util/texture.h"
 #include "util/thread.h"
 #include "util/types.h"
+#include "util/types_image.h"
 #include "util/unique_ptr.h"
 #include "util/vector.h"
 
@@ -85,7 +85,7 @@ class DeviceInfo {
   int num = 0;
   bool display_device = false;          /* GPU is used as a display device. */
   bool has_nanovdb = false;             /* Support NanoVDB volumes. */
-  bool has_mnee = true;                 /* Support MNEE. */
+  bool has_mnee_ = true;                /* Support MNEE. */
   bool has_osl = false;                 /* Support Open Shading Language. */
   bool has_guiding = false;             /* Support path guiding. */
   bool has_profiling = false;           /* Supports runtime collection of profiling info. */
@@ -96,6 +96,14 @@ class DeviceInfo {
   /* Indicate that device execution has been optimized by Blender or vendor developers.
    * For LTS versions, this helps communicate that newer versions may have better performance. */
   bool has_execution_optimization = true;
+  /* True if device's driver is above the minimal Blender required version, false otherwise.
+   * Needed for properly communicating this fact back to the user, who then can choose to upgrade
+   * the driver or do nothing.
+   *
+   * Default value is chosen to be true intentionally - assume compliant unless proven otherwise,
+   * especially since CPU devices do not have any minimal versions, as well as some GPU backends,
+   * for example CUDA. */
+  bool meets_driver_requirement = true;
 
   KernelOptimizationLevel kernel_optimization_level =
       KERNEL_OPTIMIZATION_LEVEL_FULL;         /* Optimization level applied to path tracing
@@ -119,6 +127,26 @@ class DeviceInfo {
   {
     return !(*this == info);
   }
+
+  bool has_mnee() const
+  {
+    if (!has_mnee_) {
+      return false;
+    }
+
+    /* Shadow caustics not supported on HIP without hardware ray-tracing, see #160089.
+     * This is a more complex condition that can't be determined in device_hip_info,
+     * so there is a helper for it here. */
+    if (type == DEVICE_HIP && !use_hardware_raytracing) {
+      return false;
+    }
+    for (const DeviceInfo &info : multi_devices) {
+      if (info.type == DEVICE_HIP && !info.use_hardware_raytracing) {
+        return false;
+      }
+    }
+    return true;
+  }
 };
 
 /* Device */
@@ -133,6 +161,7 @@ class Device {
   }
 
   string error_msg;
+  KernelImageLoadRequestedGPU image_load_requested_gpu_;
 
   virtual device_ptr mem_alloc_sub_ptr(device_memory & /*mem*/, size_t /*offset*/, size_t /*size*/)
   {
@@ -157,7 +186,7 @@ class Device {
     return !error_message().empty();
   }
   virtual void set_error(const string &error);
-  virtual BVHLayoutMask get_bvh_layout_mask(const uint kernel_features) const = 0;
+  virtual BVHLayoutMask get_bvh_layout_mask(uint64_t kernel_features) const = 0;
 
   /* statistics */
   Stats &stats;
@@ -168,7 +197,7 @@ class Device {
   virtual void const_copy_to(const char *name, void *host, const size_t size) = 0;
 
   /* load/compile kernels, must be called before adding tasks */
-  virtual bool load_kernels(uint /*kernel_features*/)
+  virtual bool load_kernels(const uint64_t /*kernel_features*/)
   {
     return true;
   }
@@ -198,11 +227,26 @@ class Device {
 
   /* Get CPU kernel functions for native instruction set. */
   static const CPUKernels &get_cpu_kernels();
-  /* Get kernel globals to pass to kernels. */
-  virtual void get_cpu_kernel_thread_globals(
-      vector<ThreadKernelGlobalsCPU> & /*kernel_thread_globals*/);
+  /* Acquire thread globals for CPU kernel execution. Creates them if needed,
+   * and updates all data pointers from the device's kernel globals. */
+  virtual vector<ThreadKernelGlobalsCPU> *acquire_cpu_kernel_thread_globals();
+  /* Release thread globals, allowing them to be destroyed. */
+  virtual void release_cpu_kernel_thread_globals();
   /* Get OpenShadingLanguage memory buffer. */
   virtual OSLGlobals *get_cpu_osl_memory();
+
+  /* Image Cache. */
+  virtual void set_image_cache_func(KernelImageLoadRequestedCPU /*image_load_requested_cpu*/,
+                                    KernelImageLoadRequestedGPU image_load_requested_gpu)
+  {
+    image_load_requested_gpu_ = image_load_requested_gpu;
+  }
+  void image_load_requested_gpu(DeviceQueue &queue)
+  {
+    if (image_load_requested_gpu_) {
+      image_load_requested_gpu_(queue);
+    }
+  }
 
   /* Acceleration structure building. */
   virtual void build_bvh(BVH *bvh, Progress &progress, bool refit);
@@ -230,7 +274,18 @@ class Device {
      * is valid or not (since it may not have been allocated yet). */
     return sub_device == this;
   }
+
+  /* Return the real device pointer for mem on the given sub_device. */
+  virtual device_ptr mem_device_ptr(const device_memory &mem, Device *sub_device);
+
   virtual bool check_peer_access(Device * /*peer_device*/)
+  {
+    return false;
+  }
+
+  /* Return true if all devices have unified image memory, where a host write to an image
+   * is immediately visible to the device. */
+  virtual bool has_unified_image_memory_all() const
   {
     return false;
   }
@@ -267,6 +322,10 @@ class Device {
 
   /* Returns path guiding device handle. */
   virtual void *get_guiding_device() const;
+
+  /* Read back a device_memory byte buffer from device and OR values into the host buffer.
+   * The host buffer is not zeroed as part of this. */
+  virtual void mem_or_from_device(device_memory &mem);
 
   /* Sub-devices */
 
@@ -320,12 +379,12 @@ class Device {
   /* Indicted whether device types and devices lists were initialized. */
   static bool need_types_update, need_devices_update;
   static thread_mutex device_mutex;
-  static vector<DeviceInfo> cuda_devices;
-  static vector<DeviceInfo> optix_devices;
-  static vector<DeviceInfo> cpu_devices;
-  static vector<DeviceInfo> hip_devices;
-  static vector<DeviceInfo> metal_devices;
-  static vector<DeviceInfo> oneapi_devices;
+  static vector<DeviceInfo> &cuda_devices();
+  static vector<DeviceInfo> &optix_devices();
+  static vector<DeviceInfo> &cpu_devices();
+  static vector<DeviceInfo> &hip_devices();
+  static vector<DeviceInfo> &metal_devices();
+  static vector<DeviceInfo> &oneapi_devices();
   static uint devices_initialized_mask;
 };
 
@@ -333,7 +392,8 @@ class Device {
 class GPUDevice : public Device {
  protected:
   GPUDevice(const DeviceInfo &info_, Stats &stats_, Profiler &profiler_, bool headless_)
-      : Device(info_, stats_, profiler_, headless_), texture_info(this, "texture_info", MEM_GLOBAL)
+      : Device(info_, stats_, profiler_, headless_),
+        image_info(this, "image_info", MEM_GLOBAL, MEM_FLAG_NO_HOST_FALLBACK)
   {
   }
 
@@ -341,12 +401,13 @@ class GPUDevice : public Device {
   ~GPUDevice() noexcept(false) override;
 
   /* For GPUs that can use bindless textures in some way or another. */
-  device_vector<TextureInfo> texture_info;
-  thread_mutex texture_info_mutex;
-  bool need_texture_info = false;
-  /* Returns true if the texture info was copied to the device (meaning, some more
+  device_vector<KernelImageInfo> image_info;
+  thread_mutex image_info_mutex;
+  thread_mutex image_info_resize_mutex;
+  bool need_image_info = false;
+  /* Returns true if the image info was copied to the device (meaning, some more
    * re-initialization might be needed). */
-  virtual bool load_texture_info();
+  virtual bool load_image_info(DeviceQueue *queue);
 
  protected:
   /* Memory allocation, only accessed through device_memory. */
@@ -355,10 +416,10 @@ class GPUDevice : public Device {
   bool can_map_host = false;
   size_t map_host_used = 0;
   size_t map_host_limit = 0;
-  size_t device_texture_headroom = 0;
+  size_t device_image_headroom = 0;
   size_t device_working_headroom = 0;
   using texMemObject = unsigned long long;
-  using arrayMemObject = unsigned long long;
+  using arrayMemObject = uintptr_t;
   struct Mem {
     Mem() = default;
 
@@ -368,8 +429,6 @@ class GPUDevice : public Device {
   using MemMap = map<device_memory *, Mem>;
   MemMap device_mem_map;
   thread_mutex device_mem_map_mutex;
-  /* Simple counter which will try to track amount of used device memory */
-  size_t device_mem_in_use = 0;
 
   virtual void init_host_memory(const size_t preferred_texture_headroom = 0,
                                 const size_t preferred_working_headroom = 0);
@@ -392,7 +451,7 @@ class GPUDevice : public Device {
 
   /* Shared memory. */
   virtual bool shared_alloc(void *&shared_pointer, const size_t size) = 0;
-  virtual void shared_free(void *shared_pointer) = 0;
+  virtual void shared_free(void *shared_pointer, const size_t size) = 0;
   bool is_shared(const void *shared_pointer,
                  const device_ptr device_pointer,
                  Device *sub_device) override;
@@ -404,6 +463,9 @@ class GPUDevice : public Device {
   virtual void copy_host_to_device(void *device_pointer,
                                    void *host_pointer,
                                    const size_t size) = 0;
+
+  /* Update image info on the host, growing buffer if needed. */
+  void image_info_update(uint image_info_id, const KernelImageInfo &info);
 };
 
 CCL_NAMESPACE_END

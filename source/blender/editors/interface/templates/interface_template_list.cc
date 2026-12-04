@@ -9,14 +9,14 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "BLI_fnmatch.h"
+#include "BLI_fnmatch.hh"
 #include "BLI_function_ref.hh"
-#include "BLI_listbase.h"
-#include "BLI_math_base.h"
-#include "BLI_string.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_base_c.hh"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_screen.hh"
@@ -40,14 +40,17 @@
 namespace blender::ui {
 
 /**
- * The validated data that was passed to #template_list (typically through Python).
- * Populated through #ui_template_list_data_retrieve().
+ * The validated data that was passed to #template_uilist (typically through Python).
+ * Populated through #template_uilist_data_retrieve().
  */
 struct TemplateListInputData {
   PointerRNA dataptr;
   PropertyRNA *prop;
   PointerRNA active_dataptr;
+  /** Null for lists that store their active item in the region, see #active_item_state. */
   PropertyRNA *activeprop;
+  /** The active item stored in the region when there is no #activeprop, the buttons bind to it. */
+  uiActiveItemState *active_item_state;
   const char *item_dyntip_propname;
 
   /* Index as stored in the input property. I.e. the index before sorting. */
@@ -117,7 +120,7 @@ static void uilist_draw_item_default(uiList *ui_list,
 
 static void uilist_draw_filter_default(uiList *ui_list, const bContext * /*C*/, Layout &layout)
 {
-  PointerRNA listptr = RNA_pointer_create_discrete(nullptr, &RNA_UIList, ui_list);
+  PointerRNA listptr = RNA_pointer_create_discrete(nullptr, RNA_UIList, ui_list);
 
   Layout &row = layout.row(false);
 
@@ -158,15 +161,15 @@ uiListNameFilter::uiListNameFilter(uiList &list)
       filter_ = storage_.filter_buff;
     }
     else {
-      filter_ = storage_.filter_dyn = MEM_malloc_arrayN<char>((slen + 3), "filter_dyn");
+      filter_ = storage_.filter_dyn = MEM_new_array_uninitialized<char>((slen + 3), "filter_dyn");
     }
-    BLI_strncpy_ensure_pad(filter_, filter_raw, '*', slen + 3);
+    BLI_strncpy_ensure_pad(MutableCStr(filter_, slen + 3), filter_raw, '*');
   }
 }
 
 uiListNameFilter::~uiListNameFilter()
 {
-  MEM_SAFE_FREE(storage_.filter_dyn);
+  MEM_SAFE_DELETE(storage_.filter_dyn);
 }
 
 eUIListFilterResult uiListNameFilter::operator()(const PointerRNA & /*itemptr*/,
@@ -201,12 +204,12 @@ static int cmpstringp(const void *p1, const void *p2)
                         static_cast<const StringCmp *>(p2)->name);
 }
 
-void list_filter_and_sort_items(uiList *ui_list,
-                                const bContext * /*C*/,
-                                uiListItemFilterFn item_filter_fn,
-                                PointerRNA *dataptr,
-                                const char *propname,
-                                uiListItemGetNameFn get_name_fn)
+void uilist_filter_and_sort_items(uiList *ui_list,
+                                  const bContext * /*C*/,
+                                  uiListItemFilterFn item_filter_fn,
+                                  PointerRNA *dataptr,
+                                  const char *propname,
+                                  uiListItemGetNameFn get_name_fn)
 {
   uiListDyn *dyn_data = ui_list->dyn_data;
   PropertyRNA *prop = RNA_struct_find_property(dataptr, propname);
@@ -223,11 +226,11 @@ void list_filter_and_sort_items(uiList *ui_list,
     int order_idx = 0, i = 0;
 
     if (order_by_name) {
-      names = MEM_calloc_arrayN<StringCmp>(len, "StringCmp");
+      names = MEM_new_array_zeroed<StringCmp>(len, "StringCmp");
     }
 
     if (item_filter_fn) {
-      dyn_data->items_filter_flags = MEM_calloc_arrayN<int>(len, "items_filter_flags");
+      dyn_data->items_filter_flags = MEM_new_array_zeroed<int>(len, "items_filter_flags");
       dyn_data->items_shown = 0;
     }
 
@@ -239,7 +242,7 @@ void list_filter_and_sort_items(uiList *ui_list,
         namebuf = BLI_strdup(get_name_fn(itemptr, i).c_str());
       }
       else {
-        namebuf = RNA_struct_name_get_alloc(&itemptr, nullptr, 0, nullptr);
+        namebuf = RNA_struct_name_get_alloc(&itemptr, std::nullopt, nullptr);
       }
 
       const char *name = namebuf ? namebuf : "";
@@ -270,12 +273,12 @@ void list_filter_and_sort_items(uiList *ui_list,
 
       if (do_order) {
         names[order_idx].org_idx = order_idx;
-        STRNCPY(names[order_idx++].name, name);
+        STRNCPY_UTF8(names[order_idx++].name, name);
       }
 
       /* free name */
       if (namebuf) {
-        MEM_freeN(namebuf);
+        MEM_delete(namebuf);
       }
       i++;
     }
@@ -290,19 +293,20 @@ void list_filter_and_sort_items(uiList *ui_list,
        */
       qsort(names, order_idx, sizeof(StringCmp), cmpstringp);
 
-      dyn_data->items_filter_neworder = MEM_malloc_arrayN<int>(order_idx, "items_filter_neworder");
+      dyn_data->items_filter_neworder = MEM_new_array_uninitialized<int>(order_idx,
+                                                                         "items_filter_neworder");
       for (new_idx = 0; new_idx < order_idx; new_idx++) {
         dyn_data->items_filter_neworder[names[new_idx].org_idx] = new_idx;
       }
     }
 
     if (names) {
-      MEM_freeN(names);
+      MEM_delete(names);
     }
   }
 }
 
-bool list_item_index_is_filtered_visible(const uiList *ui_list, const int item_idx)
+bool uilist_item_index_is_filtered_visible(const uiList *ui_list, const int item_idx)
 {
   const uiListDyn *dyn_data = ui_list->dyn_data;
 
@@ -328,11 +332,11 @@ static void uilist_filter_items_default(uiList *ui_list,
 {
   if (ui_list->filter_byname[0]) {
     uiListNameFilter name_filter(*ui_list);
-    list_filter_and_sort_items(ui_list, C, name_filter, dataptr, propname);
+    uilist_filter_and_sort_items(ui_list, C, name_filter, dataptr, propname);
   }
   /* Optimization: Skip filtering entirely when there is no filter string set. */
   else {
-    list_filter_and_sort_items(ui_list, C, nullptr, dataptr, propname);
+    uilist_filter_and_sort_items(ui_list, C, nullptr, dataptr, propname);
   }
 }
 
@@ -343,8 +347,8 @@ static void uilist_free_dyn_data(uiList *ui_list)
     return;
   }
 
-  MEM_SAFE_FREE(dyn_data->items_filter_flags);
-  MEM_SAFE_FREE(dyn_data->items_filter_neworder);
+  MEM_SAFE_DELETE(dyn_data->items_filter_flags);
+  MEM_SAFE_DELETE(dyn_data->items_filter_neworder);
 }
 
 /**
@@ -353,15 +357,15 @@ static void uilist_free_dyn_data(uiList *ui_list)
  *
  * \return false if the input data isn't valid. Will also raise an RNA warning in that case.
  */
-static bool ui_template_list_data_retrieve(const StringRef listtype_name,
-                                           const char *list_id,
-                                           PointerRNA *dataptr,
-                                           const StringRefNull propname,
-                                           PointerRNA *active_dataptr,
-                                           const StringRefNull active_propname,
-                                           const char *item_dyntip_propname,
-                                           TemplateListInputData *r_input_data,
-                                           uiListType **r_list_type)
+static bool template_uilist_data_retrieve(const StringRef listtype_name,
+                                          const char *list_id,
+                                          PointerRNA *dataptr,
+                                          const StringRefNull propname,
+                                          PointerRNA *active_dataptr,
+                                          const StringRefNull active_propname,
+                                          const char *item_dyntip_propname,
+                                          TemplateListInputData *r_input_data,
+                                          uiListType **r_list_type)
 {
   *r_input_data = {};
 
@@ -372,28 +376,20 @@ static bool ui_template_list_data_retrieve(const StringRef listtype_name,
     return false;
   }
 
-  if (!active_dataptr->data) {
-    RNA_warning("No active data");
+  const bool use_active_prop = !active_propname.is_empty();
+  if (bool(*active_dataptr) != use_active_prop) {
+    RNA_warning("Expected both an active data & property, or neither");
     return false;
   }
 
   r_input_data->dataptr = *dataptr;
-  if (dataptr->data) {
+  if (*dataptr) {
     r_input_data->prop = RNA_struct_find_property(dataptr, propname.c_str());
     if (!r_input_data->prop) {
       RNA_warning(
           "Property not found: %s.%s", RNA_struct_identifier(dataptr->type), propname.c_str());
       return false;
     }
-  }
-
-  r_input_data->active_dataptr = *active_dataptr;
-  r_input_data->activeprop = RNA_struct_find_property(active_dataptr, active_propname.c_str());
-  if (!r_input_data->activeprop) {
-    RNA_warning("Property not found: %s.%s",
-                RNA_struct_identifier(active_dataptr->type),
-                active_propname.c_str());
-    return false;
   }
 
   if (r_input_data->prop) {
@@ -404,10 +400,22 @@ static bool ui_template_list_data_retrieve(const StringRef listtype_name,
     }
   }
 
-  const PropertyType activetype = RNA_property_type(r_input_data->activeprop);
-  if (activetype != PROP_INT) {
-    RNA_warning("Expected an integer active data property");
-    return false;
+  if (use_active_prop) {
+    r_input_data->active_dataptr = *active_dataptr;
+    r_input_data->activeprop = RNA_struct_find_property(active_dataptr, active_propname.c_str());
+    if (!r_input_data->activeprop) {
+      RNA_warning("Property not found: %s.%s",
+                  RNA_struct_identifier(active_dataptr->type),
+                  active_propname.c_str());
+      return false;
+    }
+    const PropertyType activetype = RNA_property_type(r_input_data->activeprop);
+    if (activetype != PROP_INT) {
+      RNA_warning("Expected an integer active data property");
+      return false;
+    }
+    r_input_data->active_item_idx = RNA_property_int_get(&r_input_data->active_dataptr,
+                                                         r_input_data->activeprop);
   }
 
   /* Find the uiList type. */
@@ -416,18 +424,40 @@ static bool ui_template_list_data_retrieve(const StringRef listtype_name,
     return false;
   }
 
-  r_input_data->active_item_idx = RNA_property_int_get(&r_input_data->active_dataptr,
-                                                       r_input_data->activeprop);
   r_input_data->item_dyntip_propname = item_dyntip_propname;
 
   return true;
 }
 
-static void ui_template_list_collect_items(PointerRNA *list_ptr,
-                                           PropertyRNA *list_prop,
-                                           const uiList *ui_list,
-                                           int activei,
-                                           TemplateListItems *r_items)
+/**
+ * Take the active item from the region. The stored index is clamped to the collection so the
+ * buttons (which bind to it) agree with the items drawn & removing the active item makes the
+ * item that took its place active.
+ */
+static void template_uilist_active_item_state_retrieve(const bContext *C,
+                                                       const uiList *ui_list,
+                                                       TemplateListInputData *input_data)
+{
+  ARegion *region = region_active_item_state_region(*C);
+  uiActiveItemState *state = BKE_region_active_item_state_ensure(region, ui_list->list_id);
+  /* The buttons bind to the index, so a script's change needs no applying. */
+  state->flag &= ~UI_ACTIVE_ITEM_STATE_FLAG_PENDING;
+
+  if (input_data->dataptr && input_data->prop) {
+    const int items_len = RNA_property_collection_length(&input_data->dataptr, input_data->prop);
+    if (items_len > 0) {
+      CLAMP(state->active_index, 0, items_len - 1);
+    }
+  }
+  input_data->active_item_idx = state->active_index;
+  input_data->active_item_state = state;
+}
+
+static void template_uilist_collect_items(PointerRNA *list_ptr,
+                                          PropertyRNA *list_prop,
+                                          const uiList *ui_list,
+                                          int activei,
+                                          TemplateListItems *r_items)
 {
   const uiListDyn *dyn_data = ui_list->dyn_data;
   const bool order_reverse = (ui_list->filter_sort_flag & UILST_FLT_SORT_REVERSE) != 0;
@@ -436,7 +466,7 @@ static void ui_template_list_collect_items(PointerRNA *list_ptr,
   bool activei_mapping_pending = true;
 
   RNA_PROP_BEGIN (list_ptr, itemptr, list_prop) {
-    if (list_item_index_is_filtered_visible(ui_list, i)) {
+    if (uilist_item_index_is_filtered_visible(ui_list, i)) {
       int new_order_idx;
       if (dyn_data->items_filter_neworder) {
         new_order_idx = dyn_data->items_filter_neworder[reorder_i++];
@@ -486,16 +516,16 @@ static void ui_template_list_collect_items(PointerRNA *list_ptr,
 /**
  * Create the UI-list representation of the list items, sorted and filtered if needed.
  */
-static void ui_template_list_collect_display_items(const bContext *C,
-                                                   uiList *ui_list,
-                                                   TemplateListInputData *input_data,
-                                                   const uiListFilterItemsFunc filter_items_fn,
-                                                   TemplateListItems *r_items)
+static void template_uilist_collect_display_items(const bContext *C,
+                                                  uiList *ui_list,
+                                                  TemplateListInputData *input_data,
+                                                  const uiListFilterItemsFunc filter_items_fn,
+                                                  TemplateListItems *r_items)
 {
   uiListDyn *dyn_data = ui_list->dyn_data;
 
   /* Filter list items! (not for compact layout, though) */
-  if (input_data->dataptr.data && input_data->prop) {
+  if (input_data->dataptr && input_data->prop) {
     int items_shown;
 #if 0
     int prev_ii = -1, prev_i;
@@ -516,7 +546,7 @@ static void ui_template_list_collect_display_items(const bContext *C,
       r_items->item_vec.resize(items_shown);
       // printf("%s: items shown: %d.\n", __func__, items_shown);
 
-      ui_template_list_collect_items(
+      template_uilist_collect_items(
           &input_data->dataptr, input_data->prop, ui_list, input_data->active_item_idx, r_items);
     }
   }
@@ -597,13 +627,13 @@ static void uilist_resize_update(bContext *C, uiList *ui_list)
   ED_region_tag_refresh_ui(CTX_wm_region_popup(C));
 }
 
-static void *uilist_item_use_dynamic_tooltip(PointerRNA *itemptr, const char *propname)
+static std::string *uilist_item_use_dynamic_tooltip(PointerRNA *itemptr, const char *propname)
 {
-  if (propname && propname[0] && itemptr && itemptr->data) {
+  if (propname && propname[0] && itemptr && *itemptr) {
     PropertyRNA *prop = RNA_struct_find_property(itemptr, propname);
 
     if (prop && (RNA_property_type(prop) == PROP_STRING)) {
-      return RNA_property_string_get_alloc(itemptr, prop, nullptr, 0, nullptr);
+      return MEM_new<std::string>(__func__, RNA_property_string_get(itemptr, prop));
     }
   }
   return nullptr;
@@ -611,8 +641,7 @@ static void *uilist_item_use_dynamic_tooltip(PointerRNA *itemptr, const char *pr
 
 static std::string uilist_item_tooltip_func(bContext * /*C*/, void *argN, const StringRef tip)
 {
-  char *dyn_tooltip = static_cast<char *>(argN);
-  std::string tooltip_string = dyn_tooltip;
+  std::string tooltip_string = *static_cast<const std::string *>(argN);
   if (!tip.is_empty()) {
     tooltip_string += '\n';
     tooltip_string += tip;
@@ -623,12 +652,12 @@ static std::string uilist_item_tooltip_func(bContext * /*C*/, void *argN, const 
 /**
  * \note that \a layout_type may be null.
  */
-static uiList *ui_list_ensure(const bContext *C,
-                              uiListType *ui_list_type,
-                              const char *list_id,
-                              int layout_type,
-                              bool sort_reverse,
-                              bool sort_lock)
+static uiList *uilist_ensure(const bContext *C,
+                             uiListType *ui_list_type,
+                             const char *list_id,
+                             euiList_LayoutType layout_type,
+                             bool sort_reverse,
+                             bool sort_lock)
 {
   /* Allows to work in popups. */
   ARegion *region = CTX_wm_region_popup(C);
@@ -645,7 +674,7 @@ static uiList *ui_list_ensure(const bContext *C,
       BLI_findstring(&region->ui_lists, full_list_id, offsetof(uiList, list_id)));
 
   if (!ui_list) {
-    ui_list = MEM_callocN<uiList>("uiList");
+    ui_list = MEM_new<uiList>("uiList");
     STRNCPY_UTF8(ui_list->list_id, full_list_id);
     BLI_addtail(&region->ui_lists, ui_list);
     ui_list->list_grip = -UI_LIST_AUTO_SIZE_THRESHOLD; /* Force auto size by default. */
@@ -658,7 +687,7 @@ static uiList *ui_list_ensure(const bContext *C,
   }
 
   if (!ui_list->dyn_data) {
-    ui_list->dyn_data = MEM_callocN<uiListDyn>("uiList.dyn_data");
+    ui_list->dyn_data = MEM_new<uiListDyn>("uiList.dyn_data");
   }
   uiListDyn *dyn_data = ui_list->dyn_data;
   /* Note that this isn't a `uiListType` callback, it's stored in the runtime list data. Otherwise
@@ -670,23 +699,25 @@ static uiList *ui_list_ensure(const bContext *C,
   ui_list->layout_type = layout_type;
 
   /* Reset filtering data. */
-  MEM_SAFE_FREE(dyn_data->items_filter_flags);
-  MEM_SAFE_FREE(dyn_data->items_filter_neworder);
+  MEM_SAFE_DELETE(dyn_data->items_filter_flags);
+  MEM_SAFE_DELETE(dyn_data->items_filter_neworder);
   dyn_data->items_len = dyn_data->items_shown = -1;
 
   return ui_list;
 }
 
-static void ui_template_list_layout_draw(const bContext *C,
-                                         uiList *ui_list,
-                                         Layout &layout,
-                                         TemplateListInputData *input_data,
-                                         TemplateListItems *items,
-                                         const TemplateListLayoutDrawData *layout_data,
-                                         const TemplateListFlags flags)
+static void template_uilist_layout_draw(const bContext *C,
+                                        uiList *ui_list,
+                                        Layout &layout,
+                                        TemplateListInputData *input_data,
+                                        TemplateListItems *items,
+                                        const TemplateListLayoutDrawData *layout_data,
+                                        const TemplateListFlags flags)
 {
   uiListDyn *dyn_data = ui_list->dyn_data;
-  const char *active_propname = RNA_property_identifier(input_data->activeprop);
+  const char *active_propname = input_data->activeprop ?
+                                    RNA_property_identifier(input_data->activeprop) :
+                                    "";
 
   Layout *glob = nullptr, *box, *row, *col, *sub, *overlap;
   char numstr[32];
@@ -696,7 +727,7 @@ static void ui_template_list_layout_draw(const bContext *C,
   Block *block = layout.block();
 
   /* get icon */
-  if (input_data->dataptr.data && input_data->prop) {
+  if (input_data->dataptr && input_data->prop) {
     StructRNA *ptype = RNA_property_pointer_type(&input_data->dataptr, input_data->prop);
     rnaicon = RNA_struct_ui_icon(ptype);
   }
@@ -705,7 +736,9 @@ static void ui_template_list_layout_draw(const bContext *C,
   switch (ui_list->layout_type) {
     case UILST_LAYOUT_DEFAULT: {
       /* layout */
-      box = &layout.list_box(ui_list, &input_data->active_dataptr, input_data->activeprop);
+      box = input_data->activeprop ?
+                &layout.list_box(ui_list, &input_data->active_dataptr, input_data->activeprop) :
+                &layout.list_box(ui_list, &input_data->active_item_state->active_index);
       glob = &box->column(true);
       row = &glob->row(false);
       col = &row->column(true);
@@ -715,14 +748,14 @@ static void ui_template_list_layout_draw(const bContext *C,
       uilist_prepare(ui_list, items, &adjusted_layout_data, &visual_info);
 
       int i = 0;
-      if (input_data->dataptr.data && input_data->prop) {
+      if (input_data->dataptr && input_data->prop) {
 
         const bool editable = (RNA_property_flag(input_data->prop) & PROP_EDITABLE);
 
         /* create list items */
         for (i = visual_info.start_idx; i < visual_info.end_idx; i++) {
           PointerRNA *itemptr = &items->item_vec[i].item;
-          void *dyntip_data;
+          std::string *dyntip_data;
           const int org_i = items->item_vec[i].org_idx;
           const int flt_flag = items->item_vec[i].flt_flag;
           Block *subblock = col->block();
@@ -734,26 +767,43 @@ static void ui_template_list_layout_draw(const bContext *C,
           /* list item behind label & other buttons */
           overlap->row(false);
 
-          but = uiDefButR_prop(subblock,
-                               ButtonType::ListRow,
-                               "",
-                               0,
-                               0,
-                               UI_UNIT_X * 10,
-                               UI_UNIT_Y,
-                               &input_data->active_dataptr,
-                               input_data->activeprop,
-                               0,
-                               0,
-                               org_i,
-                               editable ? TIP_("Select List Item "
-                                               "(Double click to rename)") :
-                                          TIP_("Select List Item"));
+          const char *row_tip = editable ? TIP_("Select List Item (Double click to rename)") :
+                                           TIP_("Select List Item");
+          if (input_data->activeprop) {
+            but = uiDefButR_prop(subblock,
+                                 ButtonType::ListRow,
+                                 "",
+                                 0,
+                                 0,
+                                 UI_UNIT_X * 10,
+                                 UI_UNIT_Y,
+                                 &input_data->active_dataptr,
+                                 input_data->activeprop,
+                                 0,
+                                 0,
+                                 org_i,
+                                 row_tip);
+          }
+          else {
+            but = uiDefButV(subblock,
+                            ButtonType::ListRow,
+                            "",
+                            0,
+                            0,
+                            UI_UNIT_X * 10,
+                            UI_UNIT_Y,
+                            &input_data->active_item_state->active_index,
+                            0,
+                            org_i,
+                            row_tip);
+            /* The active item is UI state, not part of undo. */
+            button_flag_disable(but, BUT_UNDO);
+          }
 
           if ((dyntip_data = uilist_item_use_dynamic_tooltip(itemptr,
                                                              input_data->item_dyntip_propname)))
           {
-            button_func_tooltip_set(but, uilist_item_tooltip_func, dyntip_data, MEM_freeN);
+            button_func_tooltip_set(but, uilist_item_tooltip_func, dyntip_data);
           }
 
           Layout &item_row = overlap->row(true);
@@ -798,7 +848,7 @@ static void ui_template_list_layout_draw(const bContext *C,
       /* Add scroll-bar. */
       if (items->item_vec.size() > visual_info.visual_items) {
         row->column(false);
-        but = uiDefButI(block,
+        but = uiDefButV(block,
                         ButtonType::Scroll,
                         "",
                         0,
@@ -817,7 +867,7 @@ static void ui_template_list_layout_draw(const bContext *C,
     case UILST_LAYOUT_COMPACT:
       row = &layout.row(true);
 
-      if ((input_data->dataptr.data && input_data->prop) && (dyn_data->items_shown > 0) &&
+      if ((input_data->dataptr && input_data->prop) && (dyn_data->items_shown > 0) &&
           (items->active_item_idx >= 0) && (items->active_item_idx < dyn_data->items_shown))
       {
         PointerRNA *itemptr = &items->item_vec[items->active_item_idx].item;
@@ -845,20 +895,36 @@ static void ui_template_list_layout_draw(const bContext *C,
 
       /* next/prev button */
       SNPRINTF_UTF8(numstr, "%d :", dyn_data->items_shown);
-      but = uiDefIconTextButR_prop(block,
-                                   ButtonType::Num,
-                                   ICON_NONE,
-                                   numstr,
-                                   0,
-                                   0,
-                                   UI_UNIT_X * 5,
-                                   UI_UNIT_Y,
-                                   &input_data->active_dataptr,
-                                   input_data->activeprop,
-                                   0,
-                                   0,
-                                   0,
-                                   "");
+      if (input_data->activeprop) {
+        but = uiDefIconTextButR_prop(block,
+                                     ButtonType::Num,
+                                     ICON_NONE,
+                                     numstr,
+                                     0,
+                                     0,
+                                     UI_UNIT_X * 5,
+                                     UI_UNIT_Y,
+                                     &input_data->active_dataptr,
+                                     input_data->activeprop,
+                                     0,
+                                     0,
+                                     0,
+                                     "");
+      }
+      else {
+        but = uiDefButV(block,
+                        ButtonType::Num,
+                        numstr,
+                        0,
+                        0,
+                        UI_UNIT_X * 5,
+                        UI_UNIT_Y,
+                        &input_data->active_item_state->active_index,
+                        0,
+                        std::max(dyn_data->items_len - 1, 0),
+                        "");
+        button_flag_disable(but, BUT_UNDO);
+      }
       if (dyn_data->items_shown == 0) {
         button_flag_enable(but, BUT_DISABLED);
       }
@@ -889,22 +955,22 @@ static void ui_template_list_layout_draw(const bContext *C,
     block_emboss_set(subblock, EmbossType::None);
 
     if (ui_list->filter_flag & UILST_FLT_SHOW) {
-      but = uiDefIconButBitI(subblock,
-                             ButtonType::Toggle,
-                             UILST_FLT_SHOW,
-                             ICON_DISCLOSURE_TRI_DOWN,
-                             0,
-                             0,
-                             UI_UNIT_X,
-                             UI_UNIT_Y * 0.5f,
-                             &(ui_list->filter_flag),
-                             0,
-                             0,
-                             TIP_("Hide filtering options"));
+      but = uiDefIconButBit(subblock,
+                            ButtonType::Toggle,
+                            UILST_FLT_SHOW,
+                            ICON_DISCLOSURE_TRI_DOWN,
+                            0,
+                            0,
+                            UI_UNIT_X,
+                            UI_UNIT_Y * 0.5f,
+                            &ui_list->filter_flag,
+                            0,
+                            0,
+                            TIP_("Hide filtering options"));
       button_flag_disable(but, BUT_UNDO); /* skip undo on screen buttons */
 
       if (add_grip_but) {
-        but = uiDefIconButI(subblock,
+        but = uiDefIconButV(subblock,
                             ButtonType::Grip,
                             ICON_GRIP,
                             0,
@@ -937,22 +1003,22 @@ static void ui_template_list_layout_draw(const bContext *C,
       layout_data->draw_filter(ui_list, C, *col);
     }
     else {
-      but = uiDefIconButBitI(subblock,
-                             ButtonType::Toggle,
-                             UILST_FLT_SHOW,
-                             ICON_DISCLOSURE_TRI_RIGHT,
-                             0,
-                             0,
-                             UI_UNIT_X,
-                             UI_UNIT_Y * 0.5f,
-                             &(ui_list->filter_flag),
-                             0,
-                             0,
-                             TIP_("Show filtering options"));
+      but = uiDefIconButBit(subblock,
+                            ButtonType::Toggle,
+                            UILST_FLT_SHOW,
+                            ICON_DISCLOSURE_TRI_RIGHT,
+                            0,
+                            0,
+                            UI_UNIT_X,
+                            UI_UNIT_Y * 0.5f,
+                            &ui_list->filter_flag,
+                            0,
+                            0,
+                            TIP_("Show filtering options"));
       button_flag_disable(but, BUT_UNDO); /* skip undo on screen buttons */
 
       if (add_grip_but) {
-        but = uiDefIconButI(subblock,
+        but = uiDefIconButV(subblock,
                             ButtonType::Grip,
                             ICON_GRIP,
                             0,
@@ -971,31 +1037,31 @@ static void ui_template_list_layout_draw(const bContext *C,
   }
 }
 
-void template_list(Layout *layout,
-                   const bContext *C,
-                   const char *listtype_name,
-                   const char *list_id,
-                   PointerRNA *dataptr,
-                   const StringRefNull propname,
-                   PointerRNA *active_dataptr,
-                   const StringRefNull active_propname,
-                   const char *item_dyntip_propname,
-                   int rows,
-                   int maxrows,
-                   int layout_type,
-                   enum TemplateListFlags flags)
+void template_uilist(Layout *layout,
+                     const bContext *C,
+                     const char *listtype_name,
+                     const char *list_id,
+                     PointerRNA *dataptr,
+                     const StringRefNull propname,
+                     PointerRNA *active_dataptr,
+                     const StringRefNull active_propname,
+                     const char *item_dyntip_propname,
+                     int rows,
+                     int maxrows,
+                     int layout_type,
+                     enum TemplateListFlags flags)
 {
   TemplateListInputData input_data = {};
   uiListType *ui_list_type;
-  if (!ui_template_list_data_retrieve(listtype_name,
-                                      list_id,
-                                      dataptr,
-                                      propname,
-                                      active_dataptr,
-                                      active_propname,
-                                      item_dyntip_propname,
-                                      &input_data,
-                                      &ui_list_type))
+  if (!template_uilist_data_retrieve(listtype_name,
+                                     list_id,
+                                     dataptr,
+                                     propname,
+                                     active_dataptr,
+                                     active_propname,
+                                     item_dyntip_propname,
+                                     &input_data,
+                                     &ui_list_type))
   {
     return;
   }
@@ -1007,12 +1073,16 @@ void template_list(Layout *layout,
   uiListFilterItemsFunc filter_items = ui_list_type->filter_items ? ui_list_type->filter_items :
                                                                     uilist_filter_items_default;
 
-  uiList *ui_list = ui_list_ensure(C,
-                                   ui_list_type,
-                                   list_id,
-                                   layout_type,
-                                   flags & TEMPLATE_LIST_SORT_REVERSE,
-                                   flags & TEMPLATE_LIST_SORT_LOCK);
+  uiList *ui_list = uilist_ensure(C,
+                                  ui_list_type,
+                                  list_id,
+                                  euiList_LayoutType(layout_type),
+                                  flags & TEMPLATE_LIST_SORT_REVERSE,
+                                  flags & TEMPLATE_LIST_SORT_LOCK);
+
+  if (input_data.activeprop == nullptr) {
+    template_uilist_active_item_state_retrieve(C, ui_list, &input_data);
+  }
 
   /* When active item changed since last draw, scroll to it. */
   if (input_data.active_item_idx != ui_list->list_last_activei) {
@@ -1021,7 +1091,7 @@ void template_list(Layout *layout,
   }
 
   TemplateListItems items;
-  ui_template_list_collect_display_items(C, ui_list, &input_data, filter_items, &items);
+  template_uilist_collect_display_items(C, ui_list, &input_data, filter_items, &items);
 
   TemplateListLayoutDrawData layout_data;
   layout_data.draw_item = draw_item;
@@ -1029,11 +1099,10 @@ void template_list(Layout *layout,
   layout_data.rows = rows;
   layout_data.maxrows = maxrows;
 
-  ui_template_list_layout_draw(C, ui_list, *layout, &input_data, &items, &layout_data, flags);
+  template_uilist_layout_draw(C, ui_list, *layout, &input_data, &items, &layout_data, flags);
 }
 
 /* -------------------------------------------------------------------- */
-
 /** \name List-types Registration
  * \{ */
 

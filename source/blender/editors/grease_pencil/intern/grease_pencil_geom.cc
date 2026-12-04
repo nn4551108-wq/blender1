@@ -11,16 +11,17 @@
 #include "BLI_array_utils.hh"
 #include "BLI_enumerable_thread_specific.hh"
 #include "BLI_kdopbvh.hh"
-#include "BLI_kdtree.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_offset_indices.hh"
-#include "BLI_rect.h"
+#include "BLI_rect.hh"
 #include "BLI_stack.hh"
 #include "BLI_task.hh"
 
 #include "BKE_attribute.hh"
 #include "BKE_curves.hh"
 #include "BKE_curves_utils.hh"
+#include "BKE_deform.hh"
 #include "BKE_grease_pencil.hh"
 
 #include "DNA_curves_types.h"
@@ -31,12 +32,15 @@
 #include "ED_view3d.hh"
 
 #include "GEO_merge_curves.hh"
+#include "GEO_resample_curves.hh"
+
+namespace blender {
 
 extern "C" {
 #include "curve_fit_nd.h"
 }
 
-namespace blender::ed::greasepencil {
+namespace ed::greasepencil {
 
 int64_t ramer_douglas_peucker_simplify(
     const IndexRange range,
@@ -101,7 +105,7 @@ Array<float2> polyline_fit_curve(Span<float2> points,
 
   Array<int32_t> indices(corner_mask.size());
   corner_mask.to_indices(indices.as_mutable_span());
-  uint *indicies_ptr = corner_mask.is_empty() ? nullptr : reinterpret_cast<uint *>(indices.data());
+  uint *indices_ptr = corner_mask.is_empty() ? nullptr : reinterpret_cast<uint *>(indices.data());
 
   float *cubic_array;
   uint cubic_array_len;
@@ -109,8 +113,8 @@ Array<float2> polyline_fit_curve(Span<float2> points,
                                            points.size(),
                                            2,
                                            error_threshold,
-                                           CURVE_FIT_CALC_HIGH_QUALIY,
-                                           indicies_ptr,
+                                           CURVE_FIT_CALC_HIGH_QUALITY,
+                                           indices_ptr,
                                            indices.size(),
                                            &cubic_array,
                                            &cubic_array_len,
@@ -181,18 +185,19 @@ int curve_merge_by_distance(const IndexRange points,
                             const float merge_distance,
                             MutableSpan<int> r_merge_indices)
 {
-  /* We use a KDTree_1d here, because we can only merge neighboring points in the curves. */
-  KDTree_1d *tree = kdtree_1d_new(selection.size());
+  /* We use a 1D KDTree here, because we can only merge neighboring points in the curves. */
+  Array<float> selected_distances(selection.size());
   /* The selection is an IndexMask of the points just in this curve. */
-  selection.foreach_index_optimized<int64_t>([&](const int64_t i, const int64_t pos) {
-    kdtree_1d_insert(tree, pos, &distances[i - points.first()]);
+  selection.foreach_index([&](const int64_t i, const int64_t pos) {
+    selected_distances[pos] = distances[i - points.first()];
   });
-  kdtree_1d_balance(tree);
+  const KDTree<float> tree(selected_distances);
 
+  /* Visit points in curve order, so clusters start at their first point and span at most the merge
+   * distance, independent of the tree layout. */
   Array<int> selection_merge_indices(selection.size(), -1);
-  const int duplicate_count = kdtree_1d_calc_duplicates_fast(
-      tree, merge_distance, false, selection_merge_indices.data());
-  kdtree_1d_free(tree);
+  const int duplicate_count = kdtree::calc_duplicates(
+      tree, merge_distance, IndexMask(selection.size()), selection_merge_indices);
 
   array_utils::fill_index_range<int>(r_merge_indices);
 
@@ -207,12 +212,12 @@ int curve_merge_by_distance(const IndexRange points,
   return duplicate_count;
 }
 
-blender::bke::CurvesGeometry curves_merge_by_distance(const bke::CurvesGeometry &src_curves,
-                                                      const float merge_distance,
-                                                      const IndexMask &selection,
-                                                      const bke::AttributeFilter &attribute_filter)
+bke::CurvesGeometry curves_merge_by_distance(const bke::CurvesGeometry &src_curves,
+                                             const float merge_distance,
+                                             const IndexMask &selection,
+                                             const bke::AttributeFilter &attribute_filter)
 {
-  /* NOTE: The code here is an adapted version of #blender::geometry::point_merge_by_distance. */
+  /* NOTE: The code here is an adapted version of #geometry::point_merge_by_distance. */
 
   const int src_point_size = src_curves.points_num();
   if (src_point_size == 0) {
@@ -223,6 +228,9 @@ blender::bke::CurvesGeometry curves_merge_by_distance(const bke::CurvesGeometry 
   src_curves.ensure_evaluated_lengths();
 
   bke::CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
+
+  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+
   MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
 
   std::atomic<int> total_duplicate_count = 0;
@@ -309,35 +317,25 @@ blender::bke::CurvesGeometry curves_merge_by_distance(const bke::CurvesGeometry 
     if (iter.domain != bke::AttrDomain::Point) {
       return;
     }
-
     bke::GAttributeReader src_attribute = iter.get();
-    bke::attribute_math::convert_to_static_type(src_attribute.varray.type(), [&](auto dummy) {
-      using T = decltype(dummy);
-      if constexpr (!std::is_void_v<bke::attribute_math::DefaultMixer<T>>) {
-        bke::SpanAttributeWriter<T> dst_attribute =
-            dst_attributes.lookup_or_add_for_write_only_span<T>(iter.name, bke::AttrDomain::Point);
-        BLI_assert(dst_attribute);
-        VArraySpan<T> src = src_attribute.varray.typed<T>();
-
-        threading::parallel_for(dst_curves.points_range(), 1024, [&](IndexRange range) {
-          for (const int dst_point_i : range) {
-            /* Create a separate mixer for every point to avoid allocating temporary buffers
-             * in the mixer the size of the result curves and to improve memory locality. */
-            bke::attribute_math::DefaultMixer<T> mixer{dst_attribute.span.slice(dst_point_i, 1)};
-
-            Span<int> src_merge_indices = merge_map_indices.as_span().slice(
-                map_offsets[dst_point_i]);
-            for (const int src_point_i : src_merge_indices) {
-              mixer.mix_in(0, src[src_point_i]);
-            }
-
-            mixer.finalize();
-          }
-        });
-
-        dst_attribute.finish();
+    const CommonVArrayInfo info = src_attribute.varray.common_info();
+    if (info.type == CommonVArrayInfo::Type::Single) {
+      const bke::AttributeInitValue init(GPointer(src_attribute.varray.type(), info.data));
+      if (dst_attributes.add(iter.name, iter.domain, iter.data_type, init)) {
+        return;
       }
-    });
+    }
+
+    if (bke::GSpanAttributeWriter dst_attribute = dst_attributes.lookup_or_add_for_write_only_span(
+            iter.name, bke::AttrDomain::Point, iter.data_type))
+    {
+      bke::attribute_math::mix_groups(GVArraySpan(src_attribute.varray),
+                                      map_offsets,
+                                      merge_map_indices,
+                                      std::nullopt,
+                                      dst_attribute.span);
+      dst_attribute.finish();
+    }
   });
 
   if (dst_curves.nurbs_has_custom_knots()) {
@@ -359,12 +357,10 @@ bke::CurvesGeometry curves_merge_endpoints_by_distance(
   const Span<float3> src_positions = src_curves.positions();
   const float merge_distance_squared = merge_distance * merge_distance;
 
-  Array<float2> screen_start_points(src_curves.curves_num());
-  Array<float2> screen_end_points(src_curves.curves_num());
+  /* Screen space start and end points of each curve, interleaved. */
+  Array<float2> screen_points(2 * src_curves.curves_num());
   const VArray<bool> cyclic = *src_curves.attributes().lookup_or_default<bool>(
       "cyclic", bke::AttrDomain::Curve, false);
-  /* For comparing screen space positions use a 2D KDTree. Each curve adds 2 points. */
-  KDTree_2d *tree = kdtree_2d_new(2 * src_curves.curves_num());
 
   threading::parallel_for(src_curves.curves_range(), 1024, [&](const IndexRange range) {
     for (const int src_i : range) {
@@ -375,70 +371,66 @@ bke::CurvesGeometry curves_merge_endpoints_by_distance(
       const float3 end_world = math::transform_point(layer_to_world, end_pos);
 
       ED_view3d_project_float_global(
-          &region, start_world, screen_start_points[src_i], V3D_PROJ_TEST_NOP);
+          &region, start_world, screen_points[src_i * 2], V3D_PROJ_TEST_NOP);
       ED_view3d_project_float_global(
-          &region, end_world, screen_end_points[src_i], V3D_PROJ_TEST_NOP);
+          &region, end_world, screen_points[src_i * 2 + 1], V3D_PROJ_TEST_NOP);
     }
   });
-  /* Note: KDTree insertion is not thread-safe, don't parallelize this. */
+  /* For comparing screen space positions use a 2D KDTree. Each non-cyclic curve adds 2 points. */
+  Vector<int> tree_indices;
   for (const int src_i : src_curves.curves_range()) {
     if (cyclic[src_i] == true) {
       continue;
     }
-    kdtree_2d_insert(tree, src_i * 2, screen_start_points[src_i]);
-    kdtree_2d_insert(tree, src_i * 2 + 1, screen_end_points[src_i]);
+    tree_indices.append(src_i * 2);
+    tree_indices.append(src_i * 2 + 1);
   }
-  kdtree_2d_balance(tree);
+  const KDTree<float2> tree(screen_points, tree_indices.as_span());
 
   Array<int> connect_to_curve(src_curves.curves_num(), -1);
   Array<bool> flip_direction(src_curves.curves_num(), false);
-  selection.foreach_index(GrainSize(512), [&](const int src_i) {
-    const float2 &start_co = screen_start_points[src_i];
-    const float2 &end_co = screen_end_points[src_i];
-    /* Index of KDTree points so they can be ignored. */
-    const int start_index = src_i * 2;
-    const int end_index = src_i * 2 + 1;
+  selection.foreach_index(
+      [&](const int src_i) {
+        /* Index of KDTree points so they can be ignored. */
+        const int start_index = src_i * 2;
+        const int end_index = src_i * 2 + 1;
+        const float2 &start_co = screen_points[start_index];
+        const float2 &end_co = screen_points[end_index];
 
-    KDTreeNearest_2d nearest_start, nearest_end;
-    const bool is_start_ok = (kdtree_find_nearest_cb_cpp<2>(
-                                  tree,
-                                  start_co,
-                                  &nearest_start,
-                                  [&](const int other, const float * /*co*/, const float dist_sq) {
-                                    if (start_index == other || dist_sq > merge_distance_squared) {
-                                      return 0;
-                                    }
-                                    return 1;
-                                  }) != -1);
-    const bool is_end_ok = (kdtree_find_nearest_cb_cpp<2>(
-                                tree,
-                                end_co,
-                                &nearest_end,
-                                [&](const int other, const float * /*co*/, const float dist_sq) {
-                                  if (end_index == other || dist_sq > merge_distance_squared) {
-                                    return 0;
-                                  }
-                                  return 1;
-                                }) != -1);
+        float start_dist_sq;
+        const int nearest_start = tree.find_nearest_filtered(
+            start_co,
+            [&](const int other) { return other != start_index; },
+            std::numeric_limits<float>::max(),
+            &start_dist_sq);
+        const bool is_start_ok = nearest_start != -1 && start_dist_sq <= merge_distance_squared;
 
-    if (is_start_ok) {
-      const int curve_index = nearest_start.index / 2;
-      const bool is_end_point = bool(nearest_start.index % 2);
-      if (connect_to_curve[curve_index] < 0) {
-        connect_to_curve[curve_index] = src_i;
-        flip_direction[curve_index] = !is_end_point;
-      }
-    }
-    if (is_end_ok) {
-      const int curve_index = nearest_end.index / 2;
-      const bool is_end_point = bool(nearest_end.index % 2);
-      if (connect_to_curve[src_i] < 0) {
-        connect_to_curve[src_i] = curve_index;
-        flip_direction[curve_index] = is_end_point;
-      }
-    }
-  });
-  kdtree_2d_free(tree);
+        float end_dist_sq;
+        const int nearest_end = tree.find_nearest_filtered(
+            end_co,
+            [&](const int other) { return other != end_index; },
+            std::numeric_limits<float>::max(),
+            &end_dist_sq);
+        const bool is_end_ok = nearest_end != -1 && end_dist_sq <= merge_distance_squared;
+
+        if (is_start_ok) {
+          const int curve_index = nearest_start / 2;
+          const bool is_end_point = bool(nearest_start % 2);
+          if (connect_to_curve[curve_index] < 0) {
+            connect_to_curve[curve_index] = src_i;
+            flip_direction[curve_index] = !is_end_point;
+          }
+        }
+        if (is_end_ok) {
+          const int curve_index = nearest_end / 2;
+          const bool is_end_point = bool(nearest_end % 2);
+          if (connect_to_curve[src_i] < 0) {
+            connect_to_curve[src_i] = curve_index;
+            flip_direction[curve_index] = is_end_point;
+          }
+        }
+      },
+      exec_mode::grain_size(512));
 
   return geometry::curves_merge_endpoints(
       src_curves, connect_to_curve, flip_direction, attribute_filter);
@@ -597,13 +589,10 @@ static void generate_corner(const float3 &pt_a,
       r_src_indices.append_n_times(src_point_index, 2);
       return;
     }
-    else {
-      const float3 miter_point = pt_b + miter * radius / miter_invscale;
-
-      r_perimeter.append(miter_point);
-      r_src_indices.append(src_point_index);
-      return;
-    }
+    const float3 miter_point = pt_b + miter * radius / miter_invscale;
+    r_perimeter.append(miter_point);
+    r_src_indices.append(src_point_index);
+    return;
   }
 
   /* Avoid division by tiny values for steep angles. */
@@ -764,9 +753,13 @@ bke::CurvesGeometry create_curves_outline(const bke::greasepencil::Drawing &draw
                                           const int material_index)
 {
   const bke::CurvesGeometry &src_curves = drawing.strokes();
-  Span<float3> src_positions = src_curves.positions();
-  bke::AttributeAccessor src_attributes = src_curves.attributes();
-  const VArray<float> src_radii = drawing.radii();
+
+  /* TODO: Create outline directly from non-poly curves. */
+  const bke::CurvesGeometry eval_curves = geometry::resample_to_evaluated(src_curves, strokes);
+
+  const Span<float3> src_positions = eval_curves.positions();
+  bke::AttributeAccessor src_attributes = eval_curves.attributes();
+  const VArray<float> src_radii = eval_curves.radius();
   const VArray<bool> src_cyclic = *src_attributes.lookup_or_default(
       "cyclic", bke::AttrDomain::Curve, false);
   const VArray<int8_t> src_start_caps = *src_attributes.lookup_or_default<int8_t>(
@@ -777,6 +770,8 @@ bke::CurvesGeometry create_curves_outline(const bke::greasepencil::Drawing &draw
       "material_index", bke::AttrDomain::Curve, 0);
   const VArray<float> miter_angles = *src_attributes.lookup_or_default<float>(
       "miter_angle", bke::AttrDomain::Point, GP_STROKE_MITER_ANGLE_ROUND);
+  const VArray<int> src_fill_ids = *src_attributes.lookup_or_default(
+      "fill_id", bke::AttrDomain::Curve, 0);
 
   /* Transform positions and radii. */
   Array<float3> transformed_positions(src_positions.size());
@@ -792,39 +787,38 @@ bke::CurvesGeometry create_curves_outline(const bke::greasepencil::Drawing &draw
 
   const float4x4 transform_inv = math::invert(transform);
   threading::EnumerableThreadSpecific<PerimeterData> thread_data;
-  strokes.foreach_index(GrainSize(256), [&](const int64_t curve_i) {
-    PerimeterData &data = thread_data.local();
+  strokes.foreach_index(
+      [&](const int64_t curve_i) {
+        PerimeterData &data = thread_data.local();
 
-    const bool is_cyclic_curve = src_cyclic[curve_i];
-    /* NOTE: Cyclic curves would better be represented by a cyclic perimeter without end caps, but
-     * we always generate caps for compatibility with GPv2. Fill materials cannot create holes, so
-     * a cyclic outline does not work well. */
-    const bool use_caps = true /*!is_cyclic_curve*/;
+        const bool is_cyclic_curve = src_cyclic[curve_i];
+        const bool use_caps = !is_cyclic_curve;
 
-    const int prev_point_num = data.positions.size();
-    const int prev_curve_num = data.point_counts.size();
-    const IndexRange points = src_curves.points_by_curve()[curve_i];
+        const int prev_point_num = data.positions.size();
+        const int prev_curve_num = data.point_counts.size();
+        const IndexRange points = eval_curves.points_by_curve()[curve_i];
 
-    generate_stroke_perimeter(transformed_positions,
-                              transformed_radii,
-                              points,
-                              corner_subdivisions,
-                              is_cyclic_curve,
-                              use_caps,
-                              eGPDstroke_Caps(src_start_caps[curve_i]),
-                              eGPDstroke_Caps(src_end_caps[curve_i]),
-                              miter_angles,
-                              outline_offset,
-                              data.positions,
-                              data.point_counts,
-                              data.point_indices);
+        generate_stroke_perimeter(transformed_positions,
+                                  transformed_radii,
+                                  points,
+                                  corner_subdivisions,
+                                  is_cyclic_curve,
+                                  use_caps,
+                                  eGPDstroke_Caps(src_start_caps[curve_i]),
+                                  eGPDstroke_Caps(src_end_caps[curve_i]),
+                                  miter_angles,
+                                  outline_offset,
+                                  data.positions,
+                                  data.point_counts,
+                                  data.point_indices);
 
-    /* Transform perimeter positions back into object space. */
-    math::transform_points(transform_inv,
-                           data.positions.as_mutable_span().drop_front(prev_point_num));
+        /* Transform perimeter positions back into object space. */
+        math::transform_points(transform_inv,
+                               data.positions.as_mutable_span().drop_front(prev_point_num));
 
-    data.curve_indices.append_n_times(curve_i, data.point_counts.size() - prev_curve_num);
-  });
+        data.curve_indices.append_n_times(curve_i, data.point_counts.size() - prev_curve_num);
+      },
+      exec_mode::grain_size(256));
 
   int dst_curve_num = 0;
   int dst_point_num = 0;
@@ -841,17 +835,23 @@ bke::CurvesGeometry create_curves_outline(const bke::greasepencil::Drawing &draw
   }
 
   bke::MutableAttributeAccessor dst_attributes = dst_curves.attributes_for_write();
-  bke::SpanAttributeWriter<bool> dst_cyclic = dst_attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> dst_cyclic = dst_attributes.ensure_for_write_span<bool>(
       "cyclic", bke::AttrDomain::Curve);
-  bke::SpanAttributeWriter<int> dst_material = dst_attributes.lookup_or_add_for_write_span<int>(
+  bke::SpanAttributeWriter<int> dst_material = dst_attributes.ensure_for_write_span<int>(
       "material_index", bke::AttrDomain::Curve);
-  bke::SpanAttributeWriter<float> dst_radius = dst_attributes.lookup_or_add_for_write_span<float>(
+  bke::SpanAttributeWriter<float> dst_radius = dst_attributes.ensure_for_write_span<float>(
       "radius", bke::AttrDomain::Point);
+  bke::SpanAttributeWriter<int> dst_fill_ids = dst_attributes.ensure_for_write_span<int>(
+      "fill_id", bke::AttrDomain::Curve);
   const MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
   const MutableSpan<float3> dst_positions = dst_curves.positions_for_write();
   /* Source indices for attribute mapping. */
   Array<int> dst_curve_map(dst_curve_num);
   Array<int> dst_point_map(dst_point_num);
+
+  /* Start at `1` for the new geometry. */
+  int fill_id_to_set = 1;
+  Map<int, int> fill_src_id_to_dst_id;
 
   IndexRange curves;
   IndexRange points;
@@ -873,6 +873,27 @@ bke::CurvesGeometry create_curves_outline(const bke::greasepencil::Drawing &draw
       }
     }
 
+    for (const int i : curves.index_range()) {
+      const int dst_curve_i = curves[i];
+      const int src_curve_i = data.curve_indices[i];
+      const int src_fill_id = src_fill_ids[src_curve_i];
+
+      if (src_fill_id == 0) {
+        dst_fill_ids.span[dst_curve_i] = fill_id_to_set;
+        fill_id_to_set++;
+      }
+      else {
+        if (const std::optional<int> dst_fill_id = fill_src_id_to_dst_id.lookup_try(src_fill_id)) {
+          dst_fill_ids.span[dst_curve_i] = *dst_fill_id;
+        }
+        else {
+          dst_fill_ids.span[dst_curve_i] = fill_id_to_set;
+          fill_src_id_to_dst_id.add(src_fill_id, fill_id_to_set);
+          fill_id_to_set++;
+        }
+      }
+    }
+
     /* Append point data. */
     dst_positions.slice(points).copy_from(data.positions);
     dst_point_map.as_mutable_span().slice(points).copy_from(data.point_indices);
@@ -886,16 +907,18 @@ bke::CurvesGeometry create_curves_outline(const bke::greasepencil::Drawing &draw
                          bke::attribute_filter_from_skip_ref({"position", "radius"}),
                          dst_point_map,
                          dst_attributes);
-  bke::gather_attributes(src_attributes,
-                         bke::AttrDomain::Curve,
-                         bke::AttrDomain::Curve,
-                         bke::attribute_filter_from_skip_ref({"cyclic", "material_index"}),
-                         dst_curve_map,
-                         dst_attributes);
+  bke::gather_attributes(
+      src_attributes,
+      bke::AttrDomain::Curve,
+      bke::AttrDomain::Curve,
+      bke::attribute_filter_from_skip_ref({"cyclic", "material_index", "fill_id"}),
+      dst_curve_map,
+      dst_attributes);
 
   dst_cyclic.finish();
   dst_material.finish();
   dst_radius.finish();
+  dst_fill_ids.finish();
   dst_curves.update_curve_types();
 
   return dst_curves;
@@ -1092,32 +1115,34 @@ void find_curve_intersections(const bke::CurvesGeometry &curves,
     r_last_intersect_factors->fill(-1.0f);
   }
 
-  curve_mask.foreach_index(GrainSize(1024), [&](const int i_curve) {
-    const bool is_cyclic = cyclic[i_curve];
-    const IndexRange points = points_by_curve[i_curve];
+  curve_mask.foreach_index(
+      [&](const int i_curve) {
+        const bool is_cyclic = cyclic[i_curve];
+        const IndexRange points = points_by_curve[i_curve];
 
-    for (const int i_point : points) {
-      const int i_prev_point = (i_point == points.first() ? (is_cyclic ? points.last() : -1) :
-                                                            i_point - 1);
-      const int i_next_point = (i_point == points.last() ? (is_cyclic ? points.first() : -1) :
-                                                           i_point + 1);
-      float lambda;
-      /* Find first intersections by raycast from each point to the next. */
-      if (do_raycast(i_prev_point, i_point, i_next_point, lambda)) {
-        r_hits[i_point] = true;
-        if (r_first_intersect_factors) {
-          (*r_first_intersect_factors)[i_point] = lambda;
+        for (const int i_point : points) {
+          const int i_prev_point = (i_point == points.first() ? (is_cyclic ? points.last() : -1) :
+                                                                i_point - 1);
+          const int i_next_point = (i_point == points.last() ? (is_cyclic ? points.first() : -1) :
+                                                               i_point + 1);
+          float lambda;
+          /* Find first intersections by raycast from each point to the next. */
+          if (do_raycast(i_prev_point, i_point, i_next_point, lambda)) {
+            r_hits[i_point] = true;
+            if (r_first_intersect_factors) {
+              (*r_first_intersect_factors)[i_point] = lambda;
+            }
+          }
+          /* Find last intersections by raycast from each point to the previous. */
+          if (do_raycast(i_next_point, i_point, i_prev_point, lambda)) {
+            /* Note: factor = (1 - lambda) because of reverse raycast. */
+            if (r_last_intersect_factors) {
+              (*r_last_intersect_factors)[i_point] = 1.0f - lambda;
+            }
+          }
         }
-      }
-      /* Find last intersections by raycast from each point to the previous. */
-      if (do_raycast(i_next_point, i_point, i_prev_point, lambda)) {
-        /* Note: factor = (1 - lambda) because of reverse raycast. */
-        if (r_last_intersect_factors) {
-          (*r_last_intersect_factors)[i_point] = 1.0f - lambda;
-        }
-      }
-    }
-  });
+      },
+      exec_mode::grain_size(1024));
 }
 
 CurveSegmentsData find_curve_segments(const bke::CurvesGeometry &curves,
@@ -1150,15 +1175,17 @@ CurveSegmentsData find_curve_segments(const bke::CurvesGeometry &curves,
   result.segment_offsets.reinitialize(curves.curves_num() + 1);
   /* Only segments with hits are written to, initialize all to zero. */
   result.segment_offsets.fill(0);
-  curve_mask.foreach_index(GrainSize(512), [&](const int curve_i) {
-    const IndexRange points = points_by_curve[curve_i];
-    const IndexMask curve_hit_mask = hit_mask.slice_content(points);
-    const bool is_cyclic = cyclic[curve_i];
+  curve_mask.foreach_index(
+      [&](const int curve_i) {
+        const IndexRange points = points_by_curve[curve_i];
+        const IndexMask curve_hit_mask = hit_mask.slice_content(points);
+        const bool is_cyclic = cyclic[curve_i];
 
-    /* Each hit splits a segment in two. Non-cyclic curves add the curve start point as a segment
-     * start point. */
-    result.segment_offsets[curve_i] = (is_cyclic ? 0 : 1) + curve_hit_mask.size();
-  });
+        /* Each hit splits a segment in two. Non-cyclic curves add the curve start point as a
+         * segment start point. */
+        result.segment_offsets[curve_i] = (is_cyclic ? 0 : 1) + curve_hit_mask.size();
+      },
+      exec_mode::grain_size(512));
   const OffsetIndices segments_by_curve = offset_indices::accumulate_counts_to_offsets(
       result.segment_offsets);
 
@@ -1166,31 +1193,34 @@ CurveSegmentsData find_curve_segments(const bke::CurvesGeometry &curves,
   result.segment_start_points.reinitialize(num_segments);
   result.segment_start_fractions.reinitialize(num_segments);
 
-  curve_mask.foreach_index(GrainSize(512), [&](const int curve_i) {
-    const IndexRange points = points_by_curve[curve_i];
-    const IndexMask curve_hit_mask = hit_mask.slice_content(points);
-    const bool is_cyclic = cyclic[curve_i];
-    const IndexRange segments = segments_by_curve[curve_i];
-    const int hit_segments_start = (is_cyclic ? 0 : 1);
+  curve_mask.foreach_index(
+      [&](const int curve_i) {
+        const IndexRange points = points_by_curve[curve_i];
+        const IndexMask curve_hit_mask = hit_mask.slice_content(points);
+        const bool is_cyclic = cyclic[curve_i];
+        const IndexRange segments = segments_by_curve[curve_i];
+        const int hit_segments_start = (is_cyclic ? 0 : 1);
 
-    if (segments.is_empty()) {
-      return;
-    }
+        if (segments.is_empty()) {
+          return;
+        }
 
-    /* Add curve start a segment. */
-    if (!is_cyclic) {
-      result.segment_start_points[segments[0]] = points.first();
-      result.segment_start_fractions[segments[0]] = 0.0f;
-    }
+        /* Add curve start a segment. */
+        if (!is_cyclic) {
+          result.segment_start_points[segments[0]] = points.first();
+          result.segment_start_fractions[segments[0]] = 0.0f;
+        }
 
-    curve_hit_mask.foreach_index([&](const int point_i, const int hit_i) {
-      result.segment_start_points[segments[hit_segments_start + hit_i]] = point_i;
-      result.segment_start_fractions[segments[hit_segments_start + hit_i]] =
-          first_hit_factors[point_i];
-    });
-  });
+        curve_hit_mask.foreach_index([&](const int point_i, const int hit_i) {
+          result.segment_start_points[segments[hit_segments_start + hit_i]] = point_i;
+          result.segment_start_fractions[segments[hit_segments_start + hit_i]] =
+              first_hit_factors[point_i];
+        });
+      },
+      exec_mode::grain_size(512));
 
   return result;
 }
 
-}  // namespace blender::ed::greasepencil
+}  // namespace ed::greasepencil
+}  // namespace blender

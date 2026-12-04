@@ -5,7 +5,7 @@
 #include "usd_reader_volume.hh"
 
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BKE_main.hh"
 #include "BKE_object.hh"
@@ -24,12 +24,12 @@ void USDVolumeReader::create_object(Main *bmain)
   Volume *volume = BKE_volume_add(bmain, name_.c_str());
 
   object_ = BKE_object_add_only_object(bmain, OB_VOLUME, name_.c_str());
-  object_->data = volume;
+  object_->data = id_cast<ID *>(volume);
 }
 
 void USDVolumeReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
 {
-  Volume *volume = static_cast<Volume *>(object_->data);
+  Volume *volume = id_cast<Volume *>(object_->data);
 
   pxr::UsdVolVolume::FieldMap fields = volume_.GetFieldPaths();
 
@@ -64,7 +64,7 @@ void USDVolumeReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
           const int start = int(filePathTimes.front());
           const int end = int(filePathTimes.back());
           const int offset = BLI_path_sequence_decode(
-              volume->filepath, nullptr, 0, nullptr, 0, nullptr);
+              volume->filepath, std::nullopt, std::nullopt, nullptr);
 
           volume->is_sequence = char(true);
           volume->frame_start = start;

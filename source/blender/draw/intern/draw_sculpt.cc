@@ -19,7 +19,9 @@
 #include "BKE_customdata.hh"
 #include "BKE_material.hh"
 #include "BKE_object.hh"
+#include "BKE_object_types.hh"
 #include "BKE_paint.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "BLI_math_matrix.hh"
 
@@ -52,8 +54,9 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
                                                  const Span<pbvh::AttributeRequest> attrs)
 {
   /* pbvh::Tree should always exist for non-empty meshes, created by depsgraph eval. */
-  bke::pbvh::Tree *pbvh = ob->sculpt ? const_cast<bke::pbvh::Tree *>(bke::object::pbvh_get(*ob)) :
-                                       nullptr;
+  bke::pbvh::Tree *pbvh = ob->runtime->sculpt_session ?
+                              const_cast<bke::pbvh::Tree *>(bke::object::pbvh_get(*ob)) :
+                              nullptr;
   if (!pbvh) {
     return {};
   }
@@ -61,7 +64,7 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
   /* TODO(Miguel Pozo): Don't use global context. */
   const DRWContext *drwctx = DRW_context_get();
   RegionView3D *rv3d = drwctx->rv3d;
-  const bool navigating = rv3d && (rv3d->rflag & RV3D_NAVIGATING);
+  const bool navigating = rv3d && (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING);
 
   Paint *paint = nullptr;
   if (drwctx->evil_C != nullptr) {
@@ -87,7 +90,7 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
 
   /* Update draw buffers only for visible nodes while painting.
    * But do update them otherwise so navigating stays smooth. */
-  bool update_only_visible = rv3d && !(rv3d->rflag & RV3D_PAINTING);
+  bool update_only_visible = rv3d && !(rv3d->runtime->tags & bke::RV3D_TAG_PAINTING);
   if (paint && (paint->flags & PAINT_SCULPT_DELAY_UPDATES)) {
     update_only_visible = true;
   }
@@ -103,10 +106,13 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
                bke::pbvh::node_frustum_contain_aabb(node, draw_frustum_planes);
       });
 
+  /* In the future we expect that update_only_visible nodes will be removed to support GPU driven
+   * pipelines better. Only visible nodes is an CPU based optimization but does not provide the GPU
+   * with the actual data it needs. */
   const IndexMask nodes_to_update = update_only_visible ? visible_nodes :
                                                           bke::pbvh::all_leaf_nodes(*pbvh, memory);
 
-  Span<gpu::Batch *> batches;
+  Span<Batch *> batches;
   if (use_wire) {
     batches = draw_data.ensure_lines_batches(*ob, {{}, fast_mode}, nodes_to_update);
   }
@@ -117,40 +123,24 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
   const Span<int> material_indices = draw_data.ensure_material_indices(*ob);
 
   const int max_material = std::max(0, BKE_object_material_count_eval(ob) - 1);
-  Vector<SculptBatch> result_batches(visible_nodes.size());
+  Vector<SculptBatch> result_batches;
+  result_batches.reserve(visible_nodes.size());
   visible_nodes.foreach_index([&](const int i, const int pos) {
-    result_batches[pos] = {};
-    result_batches[pos].batch = batches[i];
-    result_batches[pos].material_slot = material_indices.is_empty() ?
-                                            0 :
-                                            std::clamp(material_indices[i], 0, max_material);
-    result_batches[pos].debug_index = pos;
+    /* Skip nodes without any visible geometry, for example when all faces are hidden but some
+     * vertices are not. */
+    if (batches[i] == nullptr || batches[i]->gpu_batch()->elem_() == nullptr) {
+      return;
+    }
+    SculptBatch batch = {};
+    batch.batch = batches[i];
+    batch.material_slot = material_indices.is_empty() ?
+                              0 :
+                              std::clamp(material_indices[i], 0, max_material);
+    batch.debug_index = pos;
+    result_batches.append(batch);
   });
 
   return result_batches;
-}
-
-static const CustomData *get_cdata(const BMesh &bm, const bke::AttrDomain domain)
-{
-  switch (domain) {
-    case bke::AttrDomain::Point:
-      return &bm.vdata;
-    case bke::AttrDomain::Corner:
-      return &bm.ldata;
-    case bke::AttrDomain::Face:
-      return &bm.pdata;
-    default:
-      return nullptr;
-  }
-}
-
-static bool bmesh_attribute_exists(const BMesh &bm,
-                                   const bke::AttributeMetaData &meta_data,
-                                   const StringRef name)
-{
-  const CustomData *cdata = get_cdata(bm, meta_data.domain);
-  return cdata && CustomData_get_offset_named(
-                      cdata, *bke::attr_type_to_custom_data_type(meta_data.data_type), name) != -1;
 }
 
 Vector<SculptBatch> sculpt_batches_get(const Object *ob, SculptBatchFeature features)
@@ -167,25 +157,9 @@ Vector<SculptBatch> sculpt_batches_get(const Object *ob, SculptBatchFeature feat
   }
 
   const Mesh *mesh = BKE_object_get_original_mesh(ob);
-  const bke::AttributeAccessor attributes = mesh->attributes();
-  const SculptSession &ss = *ob->sculpt;
-
-  /* If Dyntopo is enabled, the source of truth for an attribute existing or not is the BMesh, not
-   * the Mesh. */
   if (features & SCULPT_BATCH_VERTEX_COLOR) {
     if (const char *name = mesh->active_color_attribute) {
-      if (const std::optional<bke::AttributeMetaData> meta_data = attributes.lookup_meta_data(
-              name))
-      {
-        if (ss.bm) {
-          if (bmesh_attribute_exists(*ss.bm, *meta_data, name)) {
-            attrs.append(pbvh::GenericRequest(name));
-          }
-        }
-        else {
-          attrs.append(pbvh::GenericRequest(name));
-        }
-      }
+      attrs.append(pbvh::GenericRequest(name));
     }
   }
 

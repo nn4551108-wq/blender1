@@ -15,14 +15,14 @@
 #include "DNA_scene_types.h"
 
 #include "BLI_array.hh"
-#include "BLI_bitmap.h"
-#include "BLI_linklist_stack.h"
-#include "BLI_listbase.h"
+#include "BLI_bitmap.hh"
+#include "BLI_linklist_stack.hh"
+#include "BLI_listbase.hh"
 #include "BLI_math_base.hh"
-#include "BLI_math_vector.h"
-#include "BLI_task.h"
+#include "BLI_math_vector_c.hh"
 #include "BLI_task.hh"
-#include "BLI_utildefines.h"
+#include "BLI_task_c.hh"
+#include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_customdata.hh"
@@ -30,13 +30,10 @@
 #include "BKE_global.hh"
 #include "BKE_mesh.hh"
 
+#include "bmesh_iterators_parallel.hh"
 #include "intern/bmesh_private.hh"
 
-using blender::Array;
-using blender::float3;
-using blender::IndexRange;
-using blender::MutableSpan;
-using blender::Span;
+namespace blender {
 
 /* Smooth angle to use when tagging edges is disabled entirely. */
 #define EDGE_TAG_FROM_SPLIT_ANGLE_BYPASS -FLT_MAX
@@ -80,10 +77,51 @@ BLI_INLINE void bm_vert_calc_normals_accum_loop(const BMLoop *l_iter,
   if ((l_iter->prev->e->v1 == l_iter->prev->v) ^ (l_iter->e->v1 == l_iter->v)) {
     dotprod = -dotprod;
   }
-  const float fac = blender::math::safe_acos_approx(-dotprod);
+  const float fac = math::safe_acos_approx(-dotprod);
   /* Shouldn't happen as normalizing edge-vectors cause degenerate values to be zeroed out. */
   BLI_assert(!isnan(fac));
   madd_v3_v3fl(v_no, f_no, fac);
+}
+
+BLI_INLINE void bm_vert_calc_normals_accum(const BMVert *v, float v_no[3])
+{
+  BMEdge *e_first = v->e;
+  if (e_first != nullptr) {
+    float e1diff[3], e2diff[3];
+    BMEdge *e_iter = e_first;
+    do {
+      BMLoop *l_first = e_iter->l;
+      if (l_first != nullptr) {
+        sub_v3_v3v3(e2diff, e_iter->v1->co, e_iter->v2->co);
+        normalize_v3(e2diff);
+
+        BMLoop *l_iter = l_first;
+        do {
+          if (l_iter->v == v) {
+            BMEdge *e_prev = l_iter->prev->e;
+            sub_v3_v3v3(e1diff, e_prev->v1->co, e_prev->v2->co);
+            normalize_v3(e1diff);
+
+            bm_vert_calc_normals_accum_loop(l_iter, e1diff, e2diff, l_iter->f->no, v_no);
+          }
+        } while ((l_iter = l_iter->radial_next) != l_first);
+      }
+    } while ((e_iter = BM_DISK_EDGE_NEXT(e_iter, v)) != e_first);
+  }
+}
+
+static bool bm_vert_calc_normals_from_coincident_verts(BMVert *v, float v_no[3])
+{
+  BMIter iter;
+  BMEdge *e_iter;
+
+  BM_ITER_ELEM (e_iter, &iter, v, BM_EDGES_OF_VERT) {
+    const BMVert *v_other = BM_edge_other_vert(e_iter, v);
+    if (equals_v3v3(v->co, v_other->co)) {
+      bm_vert_calc_normals_accum(v_other, v_no);
+    }
+  }
+  return normalize_v3(v_no) != 0.0f;
 }
 
 static void bm_vert_calc_normals_impl(BMVert *v)
@@ -118,32 +156,13 @@ static void bm_vert_calc_normals_impl(BMVert *v)
   float *v_no = v->no;
   zero_v3(v_no);
 
-  BMEdge *e_first = v->e;
-  if (e_first != nullptr) {
-    float e1diff[3], e2diff[3];
-    BMEdge *e_iter = e_first;
-    do {
-      BMLoop *l_first = e_iter->l;
-      if (l_first != nullptr) {
-        sub_v3_v3v3(e2diff, e_iter->v1->co, e_iter->v2->co);
-        normalize_v3(e2diff);
+  bm_vert_calc_normals_accum(v, v_no);
+  if (normalize_v3(v_no) != 0.0f) [[likely]] {
+    return;
+  }
 
-        BMLoop *l_iter = l_first;
-        do {
-          if (l_iter->v == v) {
-            BMEdge *e_prev = l_iter->prev->e;
-            sub_v3_v3v3(e1diff, e_prev->v1->co, e_prev->v2->co);
-            normalize_v3(e1diff);
-
-            bm_vert_calc_normals_accum_loop(l_iter, e1diff, e2diff, l_iter->f->no, v_no);
-          }
-        } while ((l_iter = l_iter->radial_next) != l_first);
-      }
-    } while ((e_iter = BM_DISK_EDGE_NEXT(e_iter, v)) != e_first);
-
-    if (LIKELY(normalize_v3(v_no) != 0.0f)) {
-      return;
-    }
+  if (bm_vert_calc_normals_from_coincident_verts(v, v_no)) {
+    return;
   }
   /* Fallback normal. */
   normalize_v3_v3(v_no, v->co);
@@ -153,7 +172,7 @@ static void bm_vert_calc_normals_cb(void * /*userdata*/,
                                     MempoolIterData *mp_v,
                                     const TaskParallelTLS *__restrict /*tls*/)
 {
-  BMVert *v = (BMVert *)mp_v;
+  BMVert *v = reinterpret_cast<BMVert *>(mp_v);
   bm_vert_calc_normals_impl(v);
 }
 
@@ -192,7 +211,7 @@ static void bm_vert_calc_normals_with_coords(BMVert *v, BMVertsCalcNormalsWithCo
       }
     } while ((e_iter = BM_DISK_EDGE_NEXT(e_iter, v)) != e_first);
 
-    if (LIKELY(normalize_v3(v_no) != 0.0f)) {
+    if (normalize_v3(v_no) != 0.0f) [[likely]] {
       return;
     }
   }
@@ -206,7 +225,7 @@ static void bm_vert_calc_normals_with_coords_cb(void *userdata,
 {
   BMVertsCalcNormalsWithCoordsData *data = static_cast<BMVertsCalcNormalsWithCoordsData *>(
       userdata);
-  BMVert *v = (BMVert *)mp_v;
+  BMVert *v = reinterpret_cast<BMVert *>(mp_v);
   bm_vert_calc_normals_with_coords(v, data);
 }
 
@@ -238,7 +257,7 @@ static void bm_face_calc_normals_cb(void * /*userdata*/,
                                     MempoolIterData *mp_f,
                                     const TaskParallelTLS *__restrict /*tls*/)
 {
-  BMFace *f = (BMFace *)mp_f;
+  BMFace *f = reinterpret_cast<BMFace *>(mp_f);
 
   BM_face_calc_normal(f, f->no);
 }
@@ -275,10 +294,9 @@ void BM_mesh_normals_update_with_partial_ex(BMesh * /*bm*/,
                                             const BMPartialUpdate *bmpinfo,
                                             const BMeshNormalsUpdate_Params *params)
 {
-  using namespace blender;
   BLI_assert(bmpinfo->params.do_normals);
   /* While harmless, exit early if there is nothing to do. */
-  if (UNLIKELY(bmpinfo->verts.is_empty() && bmpinfo->faces.is_empty())) {
+  if (bmpinfo->verts.is_empty() && bmpinfo->faces.is_empty()) [[unlikely]] {
     return;
   }
 
@@ -465,7 +483,7 @@ static int bm_mesh_loops_calc_normals_for_loop(BMesh *bm,
                                                const int cd_loop_clnors_offset,
                                                const bool has_clnors,
                                                /* Cache. */
-                                               blender::Vector<blender::float3, 16> *edge_vectors,
+                                               Vector<float3, 16> *edge_vectors,
                                                /* Iterate. */
                                                BMLoop *l_curr,
                                                /* Result. */
@@ -491,7 +509,7 @@ static int bm_mesh_loops_calc_normals_for_loop(BMesh *bm,
 
   /* NOTE: In theory, we could make bm_mesh_loop_check_cyclic_smooth_fan() store
    * mlfan_pivot's in a stack, to avoid having to fan again around
-   * the vert during actual computation of clnor & clnorspace. However, this would complicate
+   * the vert during actual computation of `clnor` & `clnorspace`. However, this would complicate
    * the code, add more memory usage, and
    * BM_vert_step_fan_loop() is quite cheap in term of CPU cycles,
    * so really think it's not worth it. */
@@ -637,7 +655,7 @@ static int bm_mesh_loops_calc_normals_for_loop(BMesh *bm,
         /* Code similar to accumulate_vertex_normals_poly_v3. */
         /* Calculate angle between the two face edges incident on this vertex. */
         const BMFace *f = lfan_pivot->f;
-        const float fac = blender::math::safe_acos_approx(dot_v3v3(vec_next, vec_curr));
+        const float fac = math::safe_acos_approx(dot_v3v3(vec_next, vec_curr));
         const float3 &no = !fnos.is_empty() ? fnos[BM_elem_index_get(f)] : float3(f->no);
         /* Accumulate */
         madd_v3_v3fl(lnor, no, fac);
@@ -693,7 +711,7 @@ static int bm_mesh_loops_calc_normals_for_loop(BMesh *bm,
 
       /* If we are generating lnor spacearr, we can now define the one for this fan. */
       if (r_lnors_spacearr) {
-        if (UNLIKELY(lnor_len == 0.0f)) {
+        if (lnor_len == 0.0f) [[unlikely]] {
           /* Use vertex normal as fallback! */
           copy_v3_v3(lnor, r_lnos[lfan_pivot_index]);
           lnor_len = 1.0f;
@@ -731,7 +749,7 @@ static int bm_mesh_loops_calc_normals_for_loop(BMesh *bm,
       }
 
       /* In case we get a zero normal here, just use vertex normal already set! */
-      if (LIKELY(lnor_len != 0.0f)) {
+      if (lnor_len != 0.0f) [[likely]] {
         /* Copy back the final computed normal into all related loop-normals. */
         float *nor;
 
@@ -865,20 +883,19 @@ static void bm_edge_tag_from_smooth_and_set_sharp(const Span<float3> fnos,
  * operating on vertices this is needed for multi-threading
  * so there is a guarantee that each thread has isolated loops.
  */
-static void bm_mesh_loops_calc_normals_for_vert_with_clnors(
-    BMesh *bm,
-    const Span<float3> vcos,
-    const Span<float3> fnos,
-    MutableSpan<float3> r_lnos,
-    const short (*clnors_data)[2],
-    const int cd_loop_clnors_offset,
-    const bool do_rebuild,
-    const float split_angle_cos,
-    /* TLS */
-    MLoopNorSpaceArray *r_lnors_spacearr,
-    blender::Vector<blender::float3, 16> *edge_vectors,
-    /* Iterate over. */
-    BMVert *v)
+static void bm_mesh_loops_calc_normals_for_vert_with_clnors(BMesh *bm,
+                                                            const Span<float3> vcos,
+                                                            const Span<float3> fnos,
+                                                            MutableSpan<float3> r_lnos,
+                                                            const short (*clnors_data)[2],
+                                                            const int cd_loop_clnors_offset,
+                                                            const bool do_rebuild,
+                                                            const float split_angle_cos,
+                                                            /* TLS */
+                                                            MLoopNorSpaceArray *r_lnors_spacearr,
+                                                            Vector<float3, 16> *edge_vectors,
+                                                            /* Iterate over. */
+                                                            BMVert *v)
 {
   /* Respecting face order is necessary so the initial starting loop is consistent
    * with looping over loops of all faces.
@@ -931,7 +948,7 @@ static void bm_mesh_loops_calc_normals_for_vert_with_clnors(
       } while ((l_curr = l_curr->radial_next) != e_curr_iter->l);
     } while ((e_curr_iter = BM_DISK_EDGE_NEXT(e_curr_iter, v)) != v->e);
 
-    if (UNLIKELY(loops_of_vert == nullptr)) {
+    if (loops_of_vert == nullptr) [[unlikely]] {
       return;
     }
 
@@ -996,7 +1013,7 @@ static void bm_mesh_loops_calc_normals_for_vert_without_clnors(
     const float split_angle_cos,
     /* TLS */
     MLoopNorSpaceArray *r_lnors_spacearr,
-    blender::Vector<blender::float3, 16> *edge_vectors,
+    Vector<float3, 16> *edge_vectors,
     /* Iterate over. */
     BMVert *v)
 {
@@ -1083,7 +1100,7 @@ static void bm_mesh_loops_calc_normals__single_threaded(BMesh *bm,
 
   MLoopNorSpaceArray _lnors_spacearr = {nullptr};
 
-  std::unique_ptr<blender::Vector<blender::float3, 16>> edge_vectors = nullptr;
+  std::unique_ptr<Vector<float3, 16>> edge_vectors = nullptr;
 
   {
     char htype = 0;
@@ -1100,7 +1117,7 @@ static void bm_mesh_loops_calc_normals__single_threaded(BMesh *bm,
   }
   if (r_lnors_spacearr) {
     BKE_lnor_spacearr_init(r_lnors_spacearr, bm->totloop, MLNOR_SPACEARR_BMLOOP_PTR);
-    edge_vectors = std::make_unique<blender::Vector<blender::float3, 16>>();
+    edge_vectors = std::make_unique<Vector<float3, 16>>();
   }
 
   /* Clear all loops' tags (means none are to be skipped for now). */
@@ -1174,7 +1191,7 @@ struct BMLoopsCalcNormalsWithCoordsData {
 };
 
 struct BMLoopsCalcNormalsWithCoords_TLS {
-  blender::Vector<blender::float3, 16> *edge_vectors;
+  Vector<float3, 16> *edge_vectors;
 
   /** Copied from #BMLoopsCalcNormalsWithCoordsData.r_lnors_spacearr when it's not nullptr. */
   MLoopNorSpaceArray *lnors_spacearr;
@@ -1187,7 +1204,7 @@ static void bm_mesh_loops_calc_normals_for_vert_init_fn(const void *__restrict u
   const auto *data = static_cast<const BMLoopsCalcNormalsWithCoordsData *>(userdata);
   auto *tls_data = static_cast<BMLoopsCalcNormalsWithCoords_TLS *>(chunk);
   if (data->r_lnors_spacearr) {
-    tls_data->edge_vectors = MEM_new<blender::Vector<blender::float3, 16>>(__func__);
+    tls_data->edge_vectors = MEM_new<Vector<float3, 16>>(__func__);
     BKE_lnor_spacearr_tls_init(data->r_lnors_spacearr, &tls_data->lnors_spacearr_buf);
     tls_data->lnors_spacearr = &tls_data->lnors_spacearr_buf;
   }
@@ -1222,7 +1239,7 @@ static void bm_mesh_loops_calc_normals_for_vert_free_fn(const void *__restrict u
 static void bm_mesh_loops_calc_normals_for_vert_with_clnors_fn(
     void *userdata, MempoolIterData *mp_v, const TaskParallelTLS *__restrict tls)
 {
-  BMVert *v = (BMVert *)mp_v;
+  BMVert *v = reinterpret_cast<BMVert *>(mp_v);
   if (v->e == nullptr) {
     return;
   }
@@ -1247,7 +1264,7 @@ static void bm_mesh_loops_calc_normals_for_vert_with_clnors_fn(
 static void bm_mesh_loops_calc_normals_for_vert_without_clnors_fn(
     void *userdata, MempoolIterData *mp_v, const TaskParallelTLS *__restrict tls)
 {
-  BMVert *v = (BMVert *)mp_v;
+  BMVert *v = reinterpret_cast<BMVert *>(mp_v);
   if (v->e == nullptr) {
     return;
   }
@@ -1471,7 +1488,7 @@ static bool bm_mesh_loops_split_lnor_fans(BMesh *bm,
     }
   }
 
-  MEM_freeN(done_loops);
+  MEM_delete(done_loops);
   return changed;
 }
 
@@ -1509,7 +1526,7 @@ static void bm_mesh_loops_assign_normal_data(BMesh *bm,
       LinkNode *loops = lnors_spacearr->lspacearr[i]->loops;
 
       if (lnors_spacearr->lspacearr[i]->flags & MLNOR_SPACE_IS_SINGLE) {
-        BMLoop *ml = (BMLoop *)loops;
+        BMLoop *ml = reinterpret_cast<BMLoop *>(loops);
         const int lidx = BM_elem_index_get(ml);
 
         BLI_assert(lidx == i);
@@ -1557,7 +1574,7 @@ static void bm_mesh_loops_assign_normal_data(BMesh *bm,
     }
   }
 
-  MEM_freeN(done_loops);
+  MEM_delete(done_loops);
 }
 
 /**
@@ -1604,8 +1621,7 @@ static void bm_mesh_loops_custom_normals_set(BMesh *bm,
   float (*custom_lnors)[3] = new_lnors;
 
   if (new_lnors == nullptr) {
-    custom_lnors = static_cast<float (*)[3]>(
-        MEM_mallocN(sizeof(*new_lnors) * bm->totloop, __func__));
+    custom_lnors = MEM_new_array_uninitialized<float[3]>(bm->totloop, __func__);
 
     BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
       BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
@@ -1649,7 +1665,7 @@ static void bm_mesh_loops_custom_normals_set(BMesh *bm,
       bm, r_lnors_spacearr, r_clnors_data, cd_loop_clnors_offset, custom_lnors);
 
   if (custom_lnors != new_lnors) {
-    MEM_freeN(custom_lnors);
+    MEM_delete(custom_lnors);
   }
 }
 
@@ -1805,7 +1821,7 @@ void BM_lnorspace_invalidate(BMesh *bm, const bool do_invalidate_all)
     }
   }
 
-  MEM_freeN(done_verts);
+  MEM_delete(done_verts);
   bm->spacearr_dirty |= BM_SPACEARR_DIRTY;
 }
 
@@ -1940,7 +1956,7 @@ static void bm_lnorspace_ensure_from_free_normals(BMesh *bm)
 void BM_lnorspace_update(BMesh *bm)
 {
   if (bm->lnor_spacearr == nullptr) {
-    bm->lnor_spacearr = MEM_callocN<MLoopNorSpaceArray>(__func__);
+    bm->lnor_spacearr = MEM_new_zeroed<MLoopNorSpaceArray>(__func__);
   }
   if (bm->lnor_spacearr->lspacearr == nullptr) {
     bm_lnorspace_ensure_from_free_normals(bm);
@@ -1969,7 +1985,7 @@ void BM_lnorspace_err(BMesh *bm)
   bm->spacearr_dirty |= BM_SPACEARR_DIRTY_ALL;
   bool clear = true;
 
-  MLoopNorSpaceArray *temp = MEM_callocN<MLoopNorSpaceArray>(__func__);
+  MLoopNorSpaceArray *temp = MEM_new_zeroed<MLoopNorSpaceArray>(__func__);
   temp->lspacearr = nullptr;
 
   BKE_lnor_spacearr_init(temp, bm->totloop, MLNOR_SPACEARR_BMLOOP_PTR);
@@ -1981,6 +1997,12 @@ void BM_lnorspace_err(BMesh *bm)
       bm, {}, {}, {}, true, lnors, temp, nullptr, cd_loop_clnors_offset, true);
 
   for (int i = 0; i < bm->totloop; i++) {
+    /* Degenerate faces can produce non-finite normals which can't be usefully compared.
+     * Skip them as the comparison is likely to fail and assert, see #160015. */
+    if (!is_finite_v3(temp->lspacearr[i]->vec_lnor)) {
+      continue;
+    }
+
     int j = 0;
     j += compare_ff(
         temp->lspacearr[i]->ref_alpha, bm->lnor_spacearr->lspacearr[i]->ref_alpha, 1e-4f);
@@ -1999,7 +2021,7 @@ void BM_lnorspace_err(BMesh *bm)
     }
   }
   BKE_lnor_spacearr_free(temp);
-  MEM_freeN(temp);
+  MEM_delete(temp);
   BLI_assert(clear);
 
   bm->spacearr_dirty &= ~BM_SPACEARR_DIRTY_ALL;
@@ -2169,32 +2191,35 @@ static int bm_loop_normal_mark_indiv(BMesh *bm, BLI_bitmap *loops, const bool do
      * but it is not designed to be used with huge selection sets,
      * rather with only a few items selected at most. */
     /* Goes from last selected to the first selected element. */
-    LISTBASE_FOREACH_BACKWARD (BMEditSelection *, ese, &bm->selected) {
-      if (ese->htype == BM_FACE) {
+    for (BMEditSelection &ese : bm->selected.items_reversed()) {
+      if (ese.htype == BM_FACE) {
         /* If current face is selected,
          * then any verts to be edited must have been selected before it. */
-        for (BMEditSelection *ese_prev = ese->prev; ese_prev; ese_prev = ese_prev->prev) {
+        for (BMEditSelection *ese_prev = ese.prev; ese_prev; ese_prev = ese_prev->prev) {
           if (ese_prev->htype == BM_VERT) {
             bm_loop_normal_mark_indiv_do_loop(
-                BM_face_vert_share_loop((BMFace *)ese->ele, (BMVert *)ese_prev->ele),
+                BM_face_vert_share_loop(reinterpret_cast<BMFace *>(ese.ele),
+                                        reinterpret_cast<BMVert *>(ese_prev->ele)),
                 loops,
                 bm->lnor_spacearr,
                 &totloopsel,
                 do_all_loops_of_vert);
           }
           else if (ese_prev->htype == BM_EDGE) {
-            BMEdge *e = (BMEdge *)ese_prev->ele;
-            bm_loop_normal_mark_indiv_do_loop(BM_face_vert_share_loop((BMFace *)ese->ele, e->v1),
-                                              loops,
-                                              bm->lnor_spacearr,
-                                              &totloopsel,
-                                              do_all_loops_of_vert);
+            BMEdge *e = reinterpret_cast<BMEdge *>(ese_prev->ele);
+            bm_loop_normal_mark_indiv_do_loop(
+                BM_face_vert_share_loop(reinterpret_cast<BMFace *>(ese.ele), e->v1),
+                loops,
+                bm->lnor_spacearr,
+                &totloopsel,
+                do_all_loops_of_vert);
 
-            bm_loop_normal_mark_indiv_do_loop(BM_face_vert_share_loop((BMFace *)ese->ele, e->v2),
-                                              loops,
-                                              bm->lnor_spacearr,
-                                              &totloopsel,
-                                              do_all_loops_of_vert);
+            bm_loop_normal_mark_indiv_do_loop(
+                BM_face_vert_share_loop(reinterpret_cast<BMFace *>(ese.ele), e->v2),
+                loops,
+                bm->lnor_spacearr,
+                &totloopsel,
+                do_all_loops_of_vert);
           }
         }
       }
@@ -2251,9 +2276,9 @@ BMLoopNorEditDataArray *BM_loop_normal_editdata_array_init_with_htype(
 
   BLI_assert(bm->spacearr_dirty == 0);
 
-  BMLoopNorEditDataArray *lnors_ed_arr = MEM_callocN<BMLoopNorEditDataArray>(__func__);
-  lnors_ed_arr->lidx_to_lnor_editdata = MEM_calloc_arrayN<BMLoopNorEditData *>(bm->totloop,
-                                                                               __func__);
+  BMLoopNorEditDataArray *lnors_ed_arr = MEM_new_zeroed<BMLoopNorEditDataArray>(__func__);
+  lnors_ed_arr->lidx_to_lnor_editdata = MEM_new_array_zeroed<BMLoopNorEditData *>(bm->totloop,
+                                                                                  __func__);
 
   BM_data_layer_ensure_named(bm, &bm->ldata, CD_PROP_INT16_2D, "custom_normal");
   const int cd_custom_normal_offset = CustomData_get_offset_named(
@@ -2287,7 +2312,7 @@ BMLoopNorEditDataArray *BM_loop_normal_editdata_array_init_with_htype(
 
   if (totloopsel) {
     BMLoopNorEditData *lnor_ed = lnors_ed_arr->lnor_editdata =
-        MEM_malloc_arrayN<BMLoopNorEditData>(totloopsel, __func__);
+        MEM_new_array_uninitialized<BMLoopNorEditData>(totloopsel, __func__);
 
     BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
       BM_ITER_ELEM (l, &liter, v, BM_LOOPS_OF_VERT) {
@@ -2301,7 +2326,7 @@ BMLoopNorEditDataArray *BM_loop_normal_editdata_array_init_with_htype(
     lnors_ed_arr->totloop = totloopsel;
   }
 
-  MEM_freeN(loops);
+  MEM_delete(loops);
   lnors_ed_arr->cd_custom_normal_offset = cd_custom_normal_offset;
   return lnors_ed_arr;
 }
@@ -2314,9 +2339,9 @@ BMLoopNorEditDataArray *BM_loop_normal_editdata_array_init(BMesh *bm,
 
 void BM_loop_normal_editdata_array_free(BMLoopNorEditDataArray *lnors_ed_arr)
 {
-  MEM_SAFE_FREE(lnors_ed_arr->lnor_editdata);
-  MEM_SAFE_FREE(lnors_ed_arr->lidx_to_lnor_editdata);
-  MEM_freeN(lnors_ed_arr);
+  MEM_SAFE_DELETE(lnors_ed_arr->lnor_editdata);
+  MEM_SAFE_DELETE(lnors_ed_arr->lidx_to_lnor_editdata);
+  MEM_delete(lnors_ed_arr);
 }
 
 /** \} */
@@ -2377,7 +2402,7 @@ void BM_custom_loop_normals_from_vector_layer(BMesh *bm, bool add_sharp_edges)
   }
 
   if (bm->lnor_spacearr == nullptr) {
-    bm->lnor_spacearr = MEM_callocN<MLoopNorSpaceArray>(__func__);
+    bm->lnor_spacearr = MEM_new_zeroed<MLoopNorSpaceArray>(__func__);
   }
 
   bm_mesh_loops_custom_normals_set(bm,
@@ -2394,3 +2419,5 @@ void BM_custom_loop_normals_from_vector_layer(BMesh *bm, bool add_sharp_edges)
 }
 
 /** \} */
+
+}  // namespace blender

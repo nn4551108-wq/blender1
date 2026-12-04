@@ -10,14 +10,16 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_alloca.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
+#include "BLI_array.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "bmesh.hh"
 
 #include "intern/bmesh_operators_private.hh" /* own include */
+
+namespace blender {
 
 /* local flag define */
 #define DUPE_INPUT 1 /* input from operator */
@@ -35,7 +37,7 @@ static BMVert *bmo_vert_copy(BMOperator *op,
                              BMesh *bm_dst,
                              const std::optional<BMCustomDataCopyMap> &cd_vert_map,
                              BMVert *v_src,
-                             blender::Map<BMVert *, BMVert *> &vhash)
+                             Map<BMVert *, BMVert *> &vhash)
 {
   BMVert *v_dst;
 
@@ -73,8 +75,8 @@ static BMEdge *bmo_edge_copy(BMOperator *op,
                              BMesh *bm_src,
                              const std::optional<BMCustomDataCopyMap> &cd_edge_map,
                              BMEdge *e_src,
-                             blender::Map<BMVert *, BMVert *> &vhash,
-                             blender::Map<BMEdge *, BMEdge *> &ehash,
+                             Map<BMVert *, BMVert *> &vhash,
+                             Map<BMEdge *, BMEdge *> &ehash,
                              const bool use_edge_flip_from_face)
 {
   BMEdge *e_dst;
@@ -148,12 +150,12 @@ static BMFace *bmo_face_copy(BMOperator *op,
                              const std::optional<BMCustomDataCopyMap> &cd_face_map,
                              const std::optional<BMCustomDataCopyMap> &cd_loop_map,
                              BMFace *f_src,
-                             blender::Map<BMVert *, BMVert *> &vhash,
-                             blender::Map<BMEdge *, BMEdge *> &ehash)
+                             Map<BMVert *, BMVert *> &vhash,
+                             Map<BMEdge *, BMEdge *> &ehash)
 {
   BMFace *f_dst;
-  BMVert **vtar = BLI_array_alloca(vtar, f_src->len);
-  BMEdge **edar = BLI_array_alloca(edar, f_src->len);
+  Array<BMVert *, BM_DEFAULT_NGON_STACK_SIZE> vtar(f_src->len);
+  Array<BMEdge *, BM_DEFAULT_NGON_STACK_SIZE> edar(f_src->len);
   BMLoop *l_iter_src, *l_iter_dst, *l_first_src;
   int i;
 
@@ -169,7 +171,7 @@ static BMFace *bmo_face_copy(BMOperator *op,
   } while ((l_iter_src = l_iter_src->next) != l_first_src);
 
   /* create new face */
-  f_dst = BM_face_create(bm_dst, vtar, edar, f_src->len, nullptr, BM_CREATE_SKIP_CD);
+  f_dst = BM_face_create(bm_dst, vtar.data(), edar.data(), f_src->len, nullptr, BM_CREATE_SKIP_CD);
   BMO_slot_map_elem_insert(op, slot_facemap_out, f_src, f_dst);
   BMO_slot_map_elem_insert(op, slot_facemap_out, f_dst, f_src);
 
@@ -223,8 +225,8 @@ static void bmo_mesh_copy(BMOperator *op, BMesh *bm_dst, BMesh *bm_src)
   BMOpSlot *slot_face_map_out = BMO_slot_get(op->slots_out, "face_map.out");
 
   /* initialize pointer hashes */
-  blender::Map<BMVert *, BMVert *> vhash;
-  blender::Map<BMEdge *, BMEdge *> ehash;
+  Map<BMVert *, BMVert *> vhash;
+  Map<BMEdge *, BMEdge *> ehash;
 
   const std::optional<BMCustomDataCopyMap> cd_vert_map =
       (bm_src == bm_dst) ? std::nullopt :
@@ -384,7 +386,7 @@ void bmo_duplicate_exec(BMesh *bm, BMOperator *op)
   /* First copy the input buffers to output buffers - original data */
   BMO_slot_copy(dupeop, slots_in, "geom", dupeop, slots_out, "geom_orig.out");
 
-  /* Now alloc the new output buffers */
+  /* Now allocation the new output buffers. */
   BMO_slot_buffer_from_enabled_flag(
       bm, dupeop, dupeop->slots_out, "geom.out", BM_ALL_NOLOOP, DUPE_NEW);
 }
@@ -392,7 +394,7 @@ void bmo_duplicate_exec(BMesh *bm, BMOperator *op)
 #if 0 /* UNUSED */
 /**
  * executes the duplicate operation, feeding elements of
- * type flag etypeflag and header flag to it.
+ * type flag `etypeflag` and header flag to it.
  * \note to get more useful information (such as the mapping from
  * original to new elements) you should run the dupe op manually.
  */
@@ -558,22 +560,42 @@ void bmo_spin_exec(BMesh *bm, BMOperator *op)
   const bool do_dupli = BMO_slot_bool_get(op->slots_in, "use_duplicate");
   const bool use_normal_flip = BMO_slot_bool_get(op->slots_in, "use_normal_flip");
   /* Caller needs to perform other sanity checks (such as the spin being 360d). */
-  const bool use_merge = BMO_slot_bool_get(op->slots_in, "use_merge") && steps >= 3;
+  const bool use_merge = BMO_slot_bool_get(op->slots_in, "use_merge") &&
+                         /* Don't create duplicate geometry. */
+                         (steps >= 3) &&
+                         /* Only the "extrude" code path supports merging. */
+                         (do_dupli == false);
 
   BMVert **vtable = nullptr;
+  float (*vtable_coords)[3] = nullptr;
+
+  /* When merging, store the original vertices to splice them back together. */
   if (use_merge) {
-    vtable = MEM_malloc_arrayN<BMVert *>(bm->totvert, __func__);
+    vtable = MEM_new_array_uninitialized<BMVert *>(bm->totvert, __func__);
+  }
+
+  /* When extruding, always restore the original location before rotating. */
+  if (do_dupli == false) {
+    vtable_coords = MEM_new_array_uninitialized<float[3]>(bm->totvert, __func__);
+  }
+
+  if (vtable || vtable_coords) {
     int i = 0;
     BMIter iter;
     BMVert *v;
     BM_ITER_MESH_INDEX (v, &iter, bm, BM_VERTS_OF_MESH, i) {
-      vtable[i] = v;
+      if (vtable) {
+        vtable[i] = v;
+      }
+      if (vtable_coords) {
+        copy_v3_v3(vtable_coords[i], v->co);
+      }
       /* Evil! store original index in normal,
        * this is duplicated into every other vertex.
        * So we can read the original from the final.
        *
        * The normals must be recalculated anyway. */
-      *((int *)&v->no[0]) = i;
+      *(reinterpret_cast<int *>(&v->no[0])) = i;
     }
   }
 
@@ -590,7 +612,7 @@ void bmo_spin_exec(BMesh *bm, BMOperator *op)
     if (do_dupli) {
       /* For duplicate mode, duplicate from original geometry
        * and rotate by total angle for this step. */
-      BMO_op_initf(bm, &dupop, op->flag, "duplicate geom=%S", op, "geom");
+      BMO_op_initf(bm, &dupop, op->flag, "duplicate geom=%s", op, "geom");
       BMO_op_exec(bm, &dupop);
       BMO_op_callf(bm,
                    op->flag,
@@ -622,19 +644,28 @@ void bmo_spin_exec(BMesh *bm, BMOperator *op)
                    true);
       BMO_op_exec(bm, &extop);
       if ((use_merge && (a == steps - 1)) == false) {
-        /* For extrude mode, we need to rotate the extruded geometry.
-         * The extruded geometry is at the position of the previous step,
-         * so we rotate it by phi to get to the current step position. */
-        const float step_angle_prev = angle_total * (float(a) / float(steps));
-        const float step_angle_curr = angle_total * (float(a + 1) / float(steps));
-        const float step_angle_delta = step_angle_curr - step_angle_prev;
-        float rmat_delta[3][3];
-        axis_angle_normalized_to_mat3(rmat_delta, axis, step_angle_delta);
+
+        /* Reset each new vert's location to its un-rotated origin so the rotate below
+         * runs as a single fresh rotation from the original position
+         * (avoids precision loss from chained rotations, see: #148890). */
+        if (a != 0) {
+          BMOpSlot *slot_geom_out = BMO_slot_get(extop.slots_out, "geom.out");
+          BMElem **elem_array = reinterpret_cast<BMElem **>(slot_geom_out->data.buf);
+          const int elem_array_len = slot_geom_out->len;
+          for (int i = 0; i < elem_array_len; i++) {
+            if (elem_array[i]->head.htype == BM_VERT) {
+              BMVert *v_src = reinterpret_cast<BMVert *>(elem_array[i]);
+              const int index = *(reinterpret_cast<const int *>(&v_src->no[0]));
+              copy_v3_v3(v_src->co, vtable_coords[index]);
+            }
+          }
+        }
+
         BMO_op_callf(bm,
                      op->flag,
                      "rotate cent=%v matrix=%m3 space=%s verts=%S",
                      cent,
-                     rmat_delta,
+                     rmat,
                      op,
                      "space",
                      &extop,
@@ -644,12 +675,12 @@ void bmo_spin_exec(BMesh *bm, BMOperator *op)
       else {
         /* Merge first/last vertices and edges (maintaining 'geom.out' state). */
         BMOpSlot *slot_geom_out = BMO_slot_get(extop.slots_out, "geom.out");
-        BMElem **elem_array = (BMElem **)slot_geom_out->data.buf;
+        BMElem **elem_array = reinterpret_cast<BMElem **>(slot_geom_out->data.buf);
         int elem_array_len = slot_geom_out->len;
         for (int i = 0; i < elem_array_len;) {
           if (elem_array[i]->head.htype == BM_VERT) {
-            BMVert *v_src = (BMVert *)elem_array[i];
-            BMVert *v_dst = vtable[*((const int *)&v_src->no[0])];
+            BMVert *v_src = reinterpret_cast<BMVert *>(elem_array[i]);
+            BMVert *v_dst = vtable[*(reinterpret_cast<const int *>(&v_src->no[0]))];
             BM_vert_splice(bm, v_dst, v_src);
             elem_array_len--;
             elem_array[i] = elem_array[elem_array_len];
@@ -660,7 +691,7 @@ void bmo_spin_exec(BMesh *bm, BMOperator *op)
         }
         for (int i = 0; i < elem_array_len;) {
           if (elem_array[i]->head.htype == BM_EDGE) {
-            BMEdge *e_src = (BMEdge *)elem_array[i];
+            BMEdge *e_src = reinterpret_cast<BMEdge *>(elem_array[i]);
             BMEdge *e_dst = BM_edge_find_double(e_src);
             if (e_dst != nullptr) {
               BM_edge_splice(bm, e_dst, e_src);
@@ -674,7 +705,7 @@ void bmo_spin_exec(BMesh *bm, BMOperator *op)
         /* Full copies of faces may cause overlap. */
         for (int i = 0; i < elem_array_len;) {
           if (elem_array[i]->head.htype == BM_FACE) {
-            BMFace *f_src = (BMFace *)elem_array[i];
+            BMFace *f_src = reinterpret_cast<BMFace *>(elem_array[i]);
             BMFace *f_dst = BM_face_find_double(f_src);
             if (f_dst != nullptr) {
               BM_face_kill(bm, f_src);
@@ -691,11 +722,13 @@ void bmo_spin_exec(BMesh *bm, BMOperator *op)
     }
 
     if (use_dvec) {
-      mul_m3_v3(rmat, dvec);
+      float dvec_step[3];
+      mul_v3_m3v3(dvec_step, rmat, dvec);
+      mul_v3_fl(dvec_step, float(a + 1));
       BMO_op_callf(bm,
                    op->flag,
                    "translate vec=%v space=%s verts=%S",
-                   dvec,
+                   dvec_step,
                    op,
                    "space",
                    op,
@@ -704,6 +737,11 @@ void bmo_spin_exec(BMesh *bm, BMOperator *op)
   }
 
   if (vtable) {
-    MEM_freeN(vtable);
+    MEM_delete(vtable);
+  }
+  if (vtable_coords) {
+    MEM_delete(vtable_coords);
   }
 }
+
+}  // namespace blender

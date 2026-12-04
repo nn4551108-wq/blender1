@@ -7,6 +7,7 @@
 #include "graph/node.h"
 #include "graph/node_type.h"
 
+#include "kernel/svm/types.h"
 #include "kernel/types.h"
 
 #include "util/map.h"
@@ -57,17 +58,14 @@ enum ShaderNodeSpecialType {
   SHADER_SPECIAL_TYPE_BUMP,
   SHADER_SPECIAL_TYPE_OUTPUT_AOV,
   SHADER_SPECIAL_TYPE_LIGHT_PATH,
+  SHADER_SPECIAL_TYPE_SCENE_TIME,
 };
 
-/* Input
- *
- * Input socket for a shader node. May be linked to an output or not. If not
- * linked, it will either get a fixed default value, or e.g. a texture
- * coordinate. */
+/* Base class for ShaderInput and ShaderOutput. */
 
-class ShaderInput {
+class ShaderIO {
  public:
-  ShaderInput(const SocketType &socket_type_, ShaderNode *parent_)
+  ShaderIO(const SocketType &socket_type_, ShaderNode *parent_)
       : socket_type(socket_type_), parent(parent_)
 
   {
@@ -77,15 +75,33 @@ class ShaderInput {
   {
     return socket_type.ui_name;
   }
-  int flags() const
-  {
-    return socket_type.flags;
-  }
   SocketType::Type type() const
   {
     return socket_type.type;
   }
 
+  const SocketType &socket_type;
+  ShaderNode *parent;
+
+  virtual void disconnect() {};
+
+  int stack_offset = SVM_STACK_INVALID; /* for SVM compiler */
+};
+
+/* Input
+ *
+ * Input socket for a shader node. May be linked to an output or not. If not
+ * linked, it will either get a fixed default value, or e.g. a texture
+ * coordinate. */
+
+class ShaderInput final : public ShaderIO {
+ public:
+  using ShaderIO::ShaderIO;
+
+  int flags() const
+  {
+    return socket_type.flags;
+  }
   void set(const float f)
   {
     ((Node *)parent)->set(socket_type, f);
@@ -99,12 +115,9 @@ class ShaderInput {
     ((Node *)parent)->set(socket_type, f);
   }
 
-  void disconnect();
+  void disconnect() override;
 
-  const SocketType &socket_type;
-  ShaderNode *parent;
   ShaderOutput *link = nullptr;
-  int stack_offset = SVM_STACK_INVALID; /* for SVM compiler */
 
   /* Keeps track of whether a constant was folded in this socket, to avoid over-optimizing when the
    * link is null. */
@@ -115,28 +128,13 @@ class ShaderInput {
  *
  * Output socket for a shader node. */
 
-class ShaderOutput {
+class ShaderOutput final : public ShaderIO {
  public:
-  ShaderOutput(const SocketType &socket_type_, ShaderNode *parent_)
-      : socket_type(socket_type_), parent(parent_)
-  {
-  }
+  using ShaderIO::ShaderIO;
 
-  ustring name() const
-  {
-    return socket_type.ui_name;
-  }
-  SocketType::Type type() const
-  {
-    return socket_type.type;
-  }
+  void disconnect() override;
 
-  void disconnect();
-
-  const SocketType &socket_type;
-  ShaderNode *parent;
   vector<ShaderInput *> links;
-  int stack_offset = SVM_STACK_INVALID; /* for SVM compiler */
 };
 
 /* Node
@@ -159,6 +157,7 @@ class ShaderNode : public Node {
 
   virtual ShaderNode *clone(ShaderGraph *graph) const = 0;
   virtual void attributes(Shader *shader, AttributeRequestSet *attributes);
+  virtual void global_attributes(Shader *shader, AttributeRequestSet *attributes);
   virtual void compile(SVMCompiler &compiler) = 0;
   virtual void compile(OSLCompiler &compiler) = 0;
 
@@ -183,6 +182,10 @@ class ShaderNode : public Node {
     return false;
   }
   virtual bool has_surface_bssrdf()
+  {
+    return false;
+  }
+  virtual bool has_dispersion()
   {
     return false;
   }
@@ -211,6 +214,22 @@ class ShaderNode : public Node {
   {
     return false;
   }
+  virtual ShaderNodeType shader_node_type() const
+  {
+    return NODE_NONE;
+  }
+  virtual bool is_texture_node_and_needs_derivatives(const SVMCompiler & /*compiler*/)
+  {
+    return false;
+  }
+  bool need_derivatives() const
+  {
+    return need_derivatives_;
+  }
+  void set_need_derivatives(const bool need_derivatives = true)
+  {
+    need_derivatives_ = need_derivatives;
+  }
 
   unique_ptr_vector<ShaderInput> inputs;
   unique_ptr_vector<ShaderOutput> outputs;
@@ -233,7 +252,7 @@ class ShaderNode : public Node {
    * so it's possible to disable huge nodes inside of the required
    * nodes group.
    */
-  virtual uint get_feature()
+  virtual uint64_t get_feature()
   {
     return bump == SHADER_BUMP_NONE ? 0 : KERNEL_FEATURE_NODE_BUMP;
   }
@@ -255,7 +274,12 @@ class ShaderNode : public Node {
    */
   virtual bool equals(const ShaderNode &other);
 
+  /* Helps to avoid adding input link to the node after the node is already added to SVM. */
+  bool added_to_svm = false;
+
  protected:
+  bool need_derivatives_ = false;
+
   /* Disconnect the input with the given name if it is connected.
    * Used to optimize away unused inputs. */
   void disconnect_unused_input(const char *name);
@@ -318,6 +342,9 @@ class ShaderGraph : public NodeOwner {
   size_t num_node_ids;
   bool finalized;
   bool simplified;
+  /* If shader nodes has volume node created from a surface BSDF, and the surface output is already
+   * connected to the volume input. */
+  bool interior_medium_connected;
   string displacement_hash;
 
   ShaderGraph();
@@ -336,10 +363,11 @@ class ShaderGraph : public NodeOwner {
   void compute_displacement_hash();
   void simplify(Scene *scene);
   void finalize(Scene *scene, bool do_bump = false, bool bump_in_object_space = false);
+  bool has_volume_connected();
 
   int get_num_closures();
 
-  void dump_graph(const char *filename);
+  void dump_graph(const char *filename, const bool verbose = false);
 
   /* Create node from class and add it to the shader graph. */
   template<typename T, typename... Args> T *create_node(Args &&...args)

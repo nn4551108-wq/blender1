@@ -2,11 +2,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/** \file
- * \ingroup cmpnodes
- */
-
-#include "BLI_math_color.h"
+#include "BLI_math_color_c.hh"
 #include "BLI_math_vector_types.hh"
 
 #include "DNA_scene_types.h"
@@ -25,37 +21,41 @@
 
 namespace blender::nodes::node_composite_keying_cc {
 
-static void cmp_node_keying_declare(NodeDeclarationBuilder &b)
+static void node_declare(NodeDeclarationBuilder &b)
 {
   b.use_custom_socket_order();
   b.allow_any_socket_order();
 
-  b.add_input<decl::Color>("Image")
+  b.add_input<decl::Color>("Image"_ustr)
       .default_value({0.8f, 0.8f, 0.8f, 1.0f})
       .hide_value()
       .structure_type(StructureType::Dynamic);
-  b.add_output<decl::Color>("Image").structure_type(StructureType::Dynamic).align_with_previous();
+  b.add_output<decl::Color>("Image"_ustr)
+      .structure_type(StructureType::Dynamic)
+      .align_with_previous();
 
-  b.add_output<decl::Float>("Matte").structure_type(StructureType::Dynamic);
-  b.add_output<decl::Float>("Edges")
+  b.add_output<decl::Float>("Matte"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Float>("Edges"_ustr)
       .structure_type(StructureType::Dynamic)
       .translation_context(BLT_I18NCONTEXT_ID_IMAGE);
 
-  b.add_input<decl::Color>("Key Color")
+  b.add_input<decl::Color>("Key Color"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .structure_type(StructureType::Dynamic);
 
-  PanelDeclarationBuilder &preprocess_panel = b.add_panel("Preprocess").default_closed(true);
-  preprocess_panel.add_input<decl::Int>("Blur Size", "Preprocess Blur Size")
+  PanelDeclarationBuilder &preprocess_panel = b.add_panel("Preprocess"_ustr).default_closed(true);
+  preprocess_panel.add_input<decl::Int>("Blur Size"_ustr, "Preprocess Blur Size"_ustr)
       .default_value(0)
+      .subtype(PROP_PIXEL)
       .min(0)
       .description(
           "Blur the color of the input image in YCC color space before keying while leaving the "
           "luminance intact using a Gaussian blur of the given size");
 
-  PanelDeclarationBuilder &key_panel = b.add_panel("Key").default_closed(true).translation_context(
-      BLT_I18NCONTEXT_ID_NODETREE);
-  key_panel.add_input<decl::Float>("Balance", "Key Balance")
+  PanelDeclarationBuilder &key_panel = b.add_panel("Key"_ustr)
+                                           .default_closed(true)
+                                           .translation_context(BLT_I18NCONTEXT_ID_NODETREE);
+  key_panel.add_input<decl::Float>("Balance"_ustr, "Key Balance"_ustr)
       .default_value(0.5f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
@@ -65,8 +65,8 @@ static void cmp_node_keying_declare(NodeDeclarationBuilder &b)
           "against. 0 means the latter channel of the two is used, while 1 means the former of "
           "the two is used");
 
-  PanelDeclarationBuilder &tweak_panel = b.add_panel("Tweak").default_closed(true);
-  tweak_panel.add_input<decl::Float>("Black Level")
+  PanelDeclarationBuilder &tweak_panel = b.add_panel("Tweak"_ustr).default_closed(true);
+  tweak_panel.add_input<decl::Float>("Black Level"_ustr)
       .default_value(0.0f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
@@ -74,7 +74,7 @@ static void cmp_node_keying_declare(NodeDeclarationBuilder &b)
       .description(
           "The matte gets remapped such matte values lower than the black level become black. "
           "Pixels at the identified edges are excluded from the remapping to preserve details");
-  tweak_panel.add_input<decl::Float>("White Level")
+  tweak_panel.add_input<decl::Float>("White Level"_ustr)
       .default_value(1.0f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
@@ -83,17 +83,18 @@ static void cmp_node_keying_declare(NodeDeclarationBuilder &b)
           "The matte gets remapped such matte values higher than the white level become white. "
           "Pixels at the identified edges are excluded from the remapping to preserve details");
 
-  PanelDeclarationBuilder &edges_panel =
-      tweak_panel.add_panel("Edges").default_closed(true).translation_context(
-          BLT_I18NCONTEXT_ID_IMAGE);
-  edges_panel.add_input<decl::Int>("Size", "Edge Search Size")
+  PanelDeclarationBuilder &edges_panel = tweak_panel.add_panel("Edges"_ustr)
+                                             .default_closed(true)
+                                             .translation_context(BLT_I18NCONTEXT_ID_IMAGE);
+  edges_panel.add_input<decl::Int>("Size"_ustr, "Edge Search Size"_ustr)
+      .subtype(PROP_PIXEL)
       .default_value(3)
       .min(0)
       .description(
           "Size of the search window used to identify edges. Higher search size corresponds to "
           "less noisy and higher quality edges, not necessarily bigger edges. Edge tolerance can "
           "be used to expend the size of the edges");
-  edges_panel.add_input<decl::Float>("Tolerance", "Edge Tolerance")
+  edges_panel.add_input<decl::Float>("Tolerance"_ustr, "Edge Tolerance"_ustr)
       .default_value(0.1f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
@@ -102,15 +103,15 @@ static void cmp_node_keying_declare(NodeDeclarationBuilder &b)
           "Pixels are considered part of the edges if more than 10% of the neighbouring pixels "
           "have matte values that differ from the pixel's matte value by this tolerance");
 
-  PanelDeclarationBuilder &mask_panel = b.add_panel("Mask").default_closed(true);
-  mask_panel.add_input<decl::Float>("Garbage Matte")
+  PanelDeclarationBuilder &mask_panel = b.add_panel("Mask"_ustr).default_closed(true);
+  mask_panel.add_input<decl::Float>("Garbage Matte"_ustr)
       .default_value(0.0f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
       .max(1.0f)
       .structure_type(StructureType::Dynamic)
       .description("Areas in the garbage matte mask are excluded from the matte");
-  mask_panel.add_input<decl::Float>("Core Matte")
+  mask_panel.add_input<decl::Float>("Core Matte"_ustr)
       .default_value(0.0f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
@@ -118,36 +119,40 @@ static void cmp_node_keying_declare(NodeDeclarationBuilder &b)
       .structure_type(StructureType::Dynamic)
       .description("Areas in the core matte mask are included in the matte");
 
-  PanelDeclarationBuilder &postprocess_panel = b.add_panel("Postprocess").default_closed(true);
-  postprocess_panel.add_input<decl::Int>("Blur Size", "Postprocess Blur Size")
+  PanelDeclarationBuilder &postprocess_panel =
+      b.add_panel("Postprocess"_ustr).default_closed(true);
+  postprocess_panel.add_input<decl::Int>("Blur Size"_ustr, "Postprocess Blur Size"_ustr)
+      .subtype(PROP_PIXEL)
       .default_value(0)
       .min(0)
       .description("Blur the computed matte using a Gaussian blur of the given size");
-  postprocess_panel.add_input<decl::Int>("Dilate Size", "Postprocess Dilate Size")
+  postprocess_panel.add_input<decl::Int>("Dilate Size"_ustr, "Postprocess Dilate Size"_ustr)
+      .subtype(PROP_PIXEL)
       .default_value(0)
       .description(
           "Dilate or erode the computed matte using a circular structuring element of the "
           "specified size. Negative sizes means erosion while positive means dilation");
-  postprocess_panel.add_input<decl::Int>("Feather Size", "Postprocess Feather Size")
+  postprocess_panel.add_input<decl::Int>("Feather Size"_ustr, "Postprocess Feather Size"_ustr)
+      .subtype(PROP_PIXEL)
       .default_value(0)
       .description(
           "Dilate or erode the computed matte using an inverse distance operation evaluated at "
           "the given falloff of the specified size. Negative sizes means erosion while positive "
           "means dilation");
-  postprocess_panel.add_input<decl::Menu>("Feather Falloff")
+  postprocess_panel.add_input<decl::Menu>("Feather Falloff"_ustr)
       .default_value(PROP_SMOOTH)
       .static_items(rna_enum_proportional_falloff_curve_only_items)
       .optional_label()
       .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY);
 
-  PanelDeclarationBuilder &despill_panel = b.add_panel("Despill").default_closed(true);
-  despill_panel.add_input<decl::Float>("Strength", "Despill Strength")
+  PanelDeclarationBuilder &despill_panel = b.add_panel("Despill"_ustr).default_closed(true);
+  despill_panel.add_input<decl::Float>("Strength"_ustr, "Despill Strength"_ustr)
       .default_value(1.0f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
       .max(1.0f)
       .description("Specifies the strength of the despill");
-  despill_panel.add_input<decl::Float>("Balance", "Despill Balance")
+  despill_panel.add_input<decl::Float>("Balance"_ustr, "Despill Balance"_ustr)
       .default_value(0.5f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
@@ -158,10 +163,10 @@ static void cmp_node_keying_declare(NodeDeclarationBuilder &b)
           "of the two is used, while 1 means the former of the two is used");
 }
 
-static void node_composit_init_keying(bNodeTree * /*ntree*/, bNode *node)
+static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, only kept for forward compatibility. */
-  NodeKeyingData *data = MEM_callocN<NodeKeyingData>(__func__);
+  NodeKeyingData *data = MEM_new<NodeKeyingData>(__func__);
   node->storage = data;
 }
 
@@ -175,18 +180,11 @@ class KeyingOperation : public NodeOperation {
   {
     const Result &input_image = get_input("Image");
     Result &output_image = get_result("Image");
-    Result &output_matte = get_result("Matte");
-    Result &output_edges = get_result("Edges");
     if (input_image.is_single_value()) {
       if (output_image.should_compute()) {
         output_image.share_data(input_image);
       }
-      if (output_matte.should_compute()) {
-        output_matte.allocate_invalid();
-      }
-      if (output_edges.should_compute()) {
-        output_edges.allocate_invalid();
-      }
+      this->allocate_default_remaining_outputs();
       return;
     }
 
@@ -199,6 +197,7 @@ class KeyingOperation : public NodeOperation {
     Result tweaked_matte = compute_tweaked_matte(matte);
     matte.release();
 
+    Result &output_matte = this->get_result("Matte");
     if (output_image.should_compute() || output_matte.should_compute()) {
       Result blurred_matte = compute_blurred_matte(tweaked_matte);
       tweaked_matte.release();
@@ -214,11 +213,10 @@ class KeyingOperation : public NodeOperation {
       }
 
       if (output_matte.should_compute()) {
-        output_matte.steal_data(feathered_matte);
+        output_matte.share_data(feathered_matte);
       }
-      else {
-        feathered_matte.release();
-      }
+
+      feathered_matte.release();
     }
     else {
       tweaked_matte.release();
@@ -232,8 +230,8 @@ class KeyingOperation : public NodeOperation {
      * since it is now returned as the output. */
     const float blur_size = this->get_preprocess_blur_size();
     if (blur_size == 0.0f) {
-      Result output = get_input("Image");
-      output.increment_reference_count();
+      Result output = this->context().create_result(ResultType::Color);
+      output.share_data(this->get_input("Image"));
       return output;
     }
 
@@ -241,7 +239,7 @@ class KeyingOperation : public NodeOperation {
 
     Result blurred_chroma = context().create_result(ResultType::Color);
     symmetric_separable_blur(
-        context(), chroma, blurred_chroma, float2(blur_size) / 2, R_FILTER_BOX);
+        context(), chroma, blurred_chroma, float2(blur_size) / 2, math::FilterKernel::Box);
     chroma.release();
 
     Result blurred_input = replace_input_chroma(blurred_chroma);
@@ -252,7 +250,9 @@ class KeyingOperation : public NodeOperation {
 
   int get_preprocess_blur_size()
   {
-    return math::max(0, this->get_input("Preprocess Blur Size").get_single_value_default(0));
+    const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
+    const int size = this->get_input("Preprocess Blur Size").get_single_value_default<int>();
+    return math::max(0, int(size * pixel_size));
   }
 
   Result extract_input_chroma()
@@ -398,7 +398,7 @@ class KeyingOperation : public NodeOperation {
     input.bind_as_texture(shader, "input_tx");
 
     Result &key_color = get_input("Key Color");
-    key_color.bind_as_texture(shader, "key_tx");
+    gpu::Texture *key_color_texture = key_color.bind_as_texture_or_single_value(shader, "key_tx");
 
     Result output = context().create_result(ResultType::Float);
     output.allocate_texture(input.domain());
@@ -408,7 +408,7 @@ class KeyingOperation : public NodeOperation {
 
     GPU_shader_unbind();
     input.unbind_as_texture();
-    key_color.unbind_as_texture();
+    key_color.unbind_as_texture_or_single_value(key_color_texture);
     output.unbind_as_image();
 
     return output;
@@ -474,7 +474,8 @@ class KeyingOperation : public NodeOperation {
 
   float get_key_balance()
   {
-    return math::clamp(this->get_input("Key Balance").get_single_value_default(0.5f), 0.0f, 1.0f);
+    return math::clamp(
+        this->get_input("Key Balance").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
   Result compute_tweaked_matte(Result &input_matte)
@@ -489,11 +490,11 @@ class KeyingOperation : public NodeOperation {
      * the call, and we want to extend its life since it is now returned as the output. */
     Result &output_edges = get_result("Edges");
     if (!output_edges.should_compute() && black_level == 0.0f && white_level == 1.0f &&
-        core_matte.get_single_value_default(1.0f) == 0.0f &&
-        garbage_matte.get_single_value_default(1.0f) == 0.0f)
+        core_matte.get_single_value_default<float>() == 0.0f &&
+        garbage_matte.get_single_value_default<float>() == 0.0f)
     {
-      Result output_matte = input_matte;
-      input_matte.increment_reference_count();
+      Result output_matte = this->context().create_result(ResultType::Float);
+      output_matte.share_data(input_matte);
       return output_matte;
     }
 
@@ -516,10 +517,12 @@ class KeyingOperation : public NodeOperation {
     input_matte.bind_as_texture(shader, "input_matte_tx");
 
     Result &garbage_matte = get_input("Garbage Matte");
-    garbage_matte.bind_as_texture(shader, "garbage_matte_tx");
+    gpu::Texture *garbage_matte_texture = garbage_matte.bind_as_texture_or_single_value(
+        shader, "garbage_matte_tx");
 
     Result &core_matte = get_input("Core Matte");
-    core_matte.bind_as_texture(shader, "core_matte_tx");
+    gpu::Texture *core_matte_texture = core_matte.bind_as_texture_or_single_value(shader,
+                                                                                  "core_matte_tx");
 
     Result output_matte = context().create_result(ResultType::Float);
     output_matte.allocate_texture(input_matte.domain());
@@ -535,8 +538,8 @@ class KeyingOperation : public NodeOperation {
 
     GPU_shader_unbind();
     input_matte.unbind_as_texture();
-    garbage_matte.unbind_as_texture();
-    core_matte.unbind_as_texture();
+    garbage_matte.unbind_as_texture_or_single_value(garbage_matte_texture);
+    core_matte.unbind_as_texture_or_single_value(core_matte_texture);
     output_matte.unbind_as_image();
     if (output_edges.should_compute()) {
       output_edges.unbind_as_image();
@@ -625,23 +628,27 @@ class KeyingOperation : public NodeOperation {
 
   int get_edge_search_size()
   {
-    return math::max(0, this->get_input("Edge Search Size").get_single_value_default(3));
+    const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
+    const int size = this->get_input("Edge Search Size").get_single_value_default<int>();
+    return math::max(0, int(size * pixel_size));
   }
 
   float get_edge_tolerance()
   {
     return math::clamp(
-        this->get_input("Edge Tolerance").get_single_value_default(0.1f), 0.0f, 1.0f);
+        this->get_input("Edge Tolerance").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
   float get_black_level()
   {
-    return math::clamp(this->get_input("Black Level").get_single_value_default(0.0f), 0.0f, 1.0f);
+    return math::clamp(
+        this->get_input("Black Level").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
   float get_white_level()
   {
-    return math::clamp(this->get_input("White Level").get_single_value_default(1.0f), 0.0f, 1.0f);
+    return math::clamp(
+        this->get_input("White Level").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
   Result compute_blurred_matte(Result &input_matte)
@@ -651,21 +658,23 @@ class KeyingOperation : public NodeOperation {
      * input because the caller will release it after the call, and we want to extend its life
      * since it is now returned as the output. */
     if (blur_size == 0.0f) {
-      Result output_matte = input_matte;
-      input_matte.increment_reference_count();
+      Result output_matte = this->context().create_result(ResultType::Float);
+      output_matte.share_data(input_matte);
       return output_matte;
     }
 
     Result blurred_matte = context().create_result(ResultType::Float);
     symmetric_separable_blur(
-        context(), input_matte, blurred_matte, float2(blur_size) / 2, R_FILTER_BOX);
+        context(), input_matte, blurred_matte, float2(blur_size) / 2, math::FilterKernel::Box);
 
     return blurred_matte;
   }
 
   int get_postprocess_blur_size()
   {
-    return math::max(0, this->get_input("Postprocess Blur Size").get_single_value_default(0));
+    const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
+    const int size = this->get_input("Postprocess Blur Size").get_single_value_default<int>();
+    return math::max(0, int(size * pixel_size));
   }
 
   Result compute_morphed_matte(Result &input_matte)
@@ -675,8 +684,8 @@ class KeyingOperation : public NodeOperation {
      * the input because the caller will release it after the call, and we want to extend its life
      * since it is now returned as the output. */
     if (distance == 0) {
-      Result output_matte = input_matte;
-      input_matte.increment_reference_count();
+      Result output_matte = this->context().create_result(ResultType::Float);
+      output_matte.share_data(input_matte);
       return output_matte;
     }
 
@@ -688,7 +697,9 @@ class KeyingOperation : public NodeOperation {
 
   int get_postprocess_dilate_size()
   {
-    return this->get_input("Postprocess Dilate Size").get_single_value_default(0);
+    const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
+    const int size = this->get_input("Postprocess Dilate Size").get_single_value_default<int>();
+    return int(size * pixel_size);
   }
 
   Result compute_feathered_matte(Result &input_matte)
@@ -698,8 +709,8 @@ class KeyingOperation : public NodeOperation {
      * the input because the caller will release it after the call, and we want to extend its life
      * since it is now returned as the output. */
     if (distance == 0) {
-      Result output_matte = input_matte;
-      input_matte.increment_reference_count();
+      Result output_matte = this->context().create_result(ResultType::Float);
+      output_matte.share_data(input_matte);
       return output_matte;
     }
 
@@ -712,15 +723,14 @@ class KeyingOperation : public NodeOperation {
 
   int get_postprocess_feather_size()
   {
-    return this->get_input("Postprocess Feather Size").get_single_value_default(0);
+    const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
+    const int size = this->get_input("Postprocess Feather Size").get_single_value_default<int>();
+    return int(size * pixel_size);
   }
 
   int get_feather_falloff()
   {
-    const Result &input = this->get_input("Feather Falloff");
-    const MenuValue default_menu_value = MenuValue(PROP_SMOOTH);
-    const MenuValue menu_value = input.get_single_value_default(default_menu_value);
-    return menu_value.value;
+    return this->get_input("Feather Falloff").get_single_value_default<MenuValue>().value;
   }
 
   void compute_image(Result &matte)
@@ -745,7 +755,7 @@ class KeyingOperation : public NodeOperation {
     input.bind_as_texture(shader, "input_tx");
 
     Result &key = get_input("Key Color");
-    key.bind_as_texture(shader, "key_tx");
+    gpu::Texture *key_color_texture = key.bind_as_texture_or_single_value(shader, "key_tx");
 
     matte.bind_as_texture(shader, "matte_tx");
 
@@ -757,7 +767,7 @@ class KeyingOperation : public NodeOperation {
 
     GPU_shader_unbind();
     input.unbind_as_texture();
-    key.unbind_as_texture();
+    key.unbind_as_texture_or_single_value(key_color_texture);
     matte.unbind_as_texture();
     output.unbind_as_image();
   }
@@ -801,43 +811,43 @@ class KeyingOperation : public NodeOperation {
 
   float get_despill_strength()
   {
-    return math::max(0.0f, this->get_input("Despill Strength").get_single_value_default(1.0f));
+    return math::max(0.0f, this->get_input("Despill Strength").get_single_value_default<float>());
   }
 
   float get_despill_balance()
   {
     return math::clamp(
-        this->get_input("Despill Balance").get_single_value_default(0.5f), 0.0f, 1.0f);
+        this->get_input("Despill Balance").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 };
 
-static NodeOperation *get_compositor_operation(Context &context, DNode node)
+static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
 {
   return new KeyingOperation(context, node);
 }
 
-}  // namespace blender::nodes::node_composite_keying_cc
-
-static void register_node_type_cmp_keying()
+static void node_register()
 {
-  namespace file_ns = blender::nodes::node_composite_keying_cc;
+  static bke::bNodeType ntype;
 
-  static blender::bke::bNodeType ntype;
-
-  cmp_node_type_base(&ntype, "CompositorNodeKeying", CMP_NODE_KEYING);
+  cmp_node_type_base(&ntype, "CompositorNodeKeying"_ustr, CMP_NODE_KEYING);
   ntype.ui_name = "Keying";
   ntype.ui_description =
       "Perform both chroma keying (to remove the backdrop) and despill (to correct color cast "
       "from the backdrop)";
   ntype.enum_name_legacy = "KEYING";
   ntype.nclass = NODE_CLASS_MATTE;
-  ntype.declare = file_ns::cmp_node_keying_declare;
-  ntype.initfunc = file_ns::node_composit_init_keying;
-  blender::bke::node_type_storage(
-      ntype, "NodeKeyingData", node_free_standard_storage, node_copy_standard_storage);
-  ntype.get_compositor_operation = file_ns::get_compositor_operation;
-  blender::bke::node_type_size(ntype, 155, 140, NODE_DEFAULT_MAX_WIDTH);
+  ntype.declare = node_declare;
+  ntype.initfunc = node_init;
+  bke::node_type_storage(ntype,
+                         "NodeKeyingData",
+                         node_free_standard_storage<NodeKeyingData>,
+                         node_copy_standard_storage<NodeKeyingData>);
+  ntype.get_compositor_operation = get_compositor_operation;
+  ntype.default_width = bke::NodeWidth::_160;
 
-  blender::bke::node_register_type(ntype);
+  bke::node_register_type(ntype);
 }
-NOD_REGISTER_NODE(register_node_type_cmp_keying)
+NOD_REGISTER_NODE(node_register)
+
+}  // namespace blender::nodes::node_composite_keying_cc

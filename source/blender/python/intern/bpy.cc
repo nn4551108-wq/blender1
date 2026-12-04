@@ -14,10 +14,11 @@
 #define PY_SSIZE_T_CLEAN
 
 #include <Python.h>
+#include <optional>
 
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "BKE_appdir.hh"
 #include "BKE_blender_version.h"
@@ -44,6 +45,7 @@
 #include "bpy_rna.hh"
 #include "bpy_rna_data.hh"
 #include "bpy_rna_gizmo.hh"
+#include "bpy_rna_id_collection.hh"
 #include "bpy_rna_types_capi.hh"
 #include "bpy_utils_previews.hh"
 #include "bpy_utils_units.hh"
@@ -60,6 +62,8 @@
 #ifdef WITH_FREESTYLE
 #  include "BPy_Freestyle.h"
 #endif
+
+namespace blender {
 
 PyObject *bpy_package_py = nullptr;
 
@@ -90,8 +94,7 @@ static PyObject *bpy_script_paths(PyObject * /*self*/)
 }
 
 static bool bpy_blend_foreach_path_cb(BPathForeachPathData *bpath_data,
-                                      char * /*path_dst*/,
-                                      size_t /*path_dst_maxncpy*/,
+                                      MutableCStr /*path_dst*/,
                                       const char *path_src)
 {
   PyObject *py_list = static_cast<PyObject *>(bpath_data->user_data);
@@ -106,11 +109,11 @@ PyDoc_STRVAR(
     "\n"
     "   Returns a list of paths to external files referenced by the loaded .blend file.\n"
     "\n"
-    "   :arg absolute: When true the paths returned are made absolute.\n"
+    "   :param absolute: When true the paths returned are made absolute.\n"
     "   :type absolute: bool\n"
-    "   :arg packed: When true skip file paths for packed data.\n"
+    "   :param packed: When true include file paths for packed data.\n"
     "   :type packed: bool\n"
-    "   :arg local: When true skip linked library paths.\n"
+    "   :param local: When true skip linked library paths.\n"
     "   :type local: bool\n"
     "   :return: path list.\n"
     "   :rtype: list[str]\n");
@@ -125,8 +128,7 @@ static PyObject *bpy_blend_paths(PyObject * /*self*/, PyObject *args, PyObject *
 
   static const char *_keywords[] = {"absolute", "packed", "local", nullptr};
   static _PyArg_Parser _parser = {
-      PY_ARG_PARSER_HEAD_COMPAT()
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O&" /* `absolute` */
       "O&" /* `packed` */
       "O&" /* `local` */
@@ -177,9 +179,9 @@ PyDoc_STRVAR(
     "   Flip a name between left/right sides, useful for \n"
     "   mirroring bone names.\n"
     "\n"
-    "   :arg name: Bone name to flip.\n"
+    "   :param name: Bone name to flip.\n"
     "   :type name: str\n"
-    "   :arg strip_digits: Whether to remove ``.###`` suffix.\n"
+    "   :param strip_digits: Whether to remove ``.###`` suffix.\n"
     "   :type strip_digits: bool\n"
     "   :return: The flipped name.\n"
     "   :rtype: str\n");
@@ -191,7 +193,6 @@ static PyObject *bpy_flip_name(PyObject * /*self*/, PyObject *args, PyObject *kw
 
   static const char *_keywords[] = {"", "strip_digits", nullptr};
   static _PyArg_Parser _parser = {
-      PY_ARG_PARSER_HEAD_COMPAT()
       "s#" /* `name` */
       "|$" /* Optional, keyword only arguments. */
       "O&" /* `strip_digits` */
@@ -209,7 +210,8 @@ static PyObject *bpy_flip_name(PyObject * /*self*/, PyObject *args, PyObject *kw
    * "Left" to "Right", because only the first appearance of "Left" gets replaced. */
   const size_t size = name_src_len + 2;
   char *name_dst = static_cast<char *>(PyMem_MALLOC(size));
-  const size_t name_dst_len = BLI_string_flip_side_name(name_dst, name_src, strip_digits, size);
+  const size_t name_dst_len = BLI_string_flip_side_name(
+      MutableCStr(name_dst, size), name_src, strip_digits);
 
   PyObject *result = PyUnicode_FromStringAndSize(name_dst, name_dst_len);
 
@@ -233,9 +235,8 @@ static PyObject *bpy_user_resource(PyObject * /*self*/, PyObject *args, PyObject
 
   static const char *_keywords[] = {"type", "path", nullptr};
   static _PyArg_Parser _parser = {
-      PY_ARG_PARSER_HEAD_COMPAT()
       "O&" /* `type` */
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O&" /* `path` */
       ":user_resource",
       _keywords,
@@ -268,9 +269,9 @@ PyDoc_STRVAR(
     "\n"
     "   Return a system resource path.\n"
     "\n"
-    "   :arg type: string in ['DATAFILES', 'SCRIPTS', 'EXTENSIONS', 'PYTHON'].\n"
+    "   :param type: string in ['DATAFILES', 'SCRIPTS', 'EXTENSIONS', 'PYTHON'].\n"
     "   :type type: str\n"
-    "   :arg path: Optional subdirectory.\n"
+    "   :param path: Optional subdirectory.\n"
     "   :type path: str | bytes\n");
 static PyObject *bpy_system_resource(PyObject * /*self*/, PyObject *args, PyObject *kw)
 {
@@ -287,9 +288,8 @@ static PyObject *bpy_system_resource(PyObject * /*self*/, PyObject *args, PyObje
 
   static const char *_keywords[] = {"type", "path", nullptr};
   static _PyArg_Parser _parser = {
-      PY_ARG_PARSER_HEAD_COMPAT()
       "O&" /* `type` */
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O&" /* `path` */
       ":system_resource",
       _keywords,
@@ -315,49 +315,69 @@ static PyObject *bpy_system_resource(PyObject * /*self*/, PyObject *args, PyObje
 PyDoc_STRVAR(
     /* Wrap. */
     bpy_resource_path_doc,
-    ".. function:: resource_path(type, *, major=bpy.app.version[0], minor=bpy.app.version[1])\n"
+    ".. function:: resource_path(type, *, major=None, minor=None)\n"
     "\n"
     "   Return the base path for storing system files.\n"
     "\n"
-    "   :arg type: string in ['USER', 'LOCAL', 'SYSTEM'].\n"
-    "   :type type: str\n"
-    "   :arg major: major version, defaults to current.\n"
-    "   :type major: int\n"
-    "   :arg minor: minor version, defaults to current.\n"
-    "   :type minor: str\n"
+    "   :param type: The resource type.\n"
+    "   :type type: Literal['USER', 'LOCAL', 'SYSTEM', 'SYSTEM_LIBS']\n"
+    "   :param major: Major version. None (the default) uses ``bpy.app.version[0]``.\n"
+    "   :type major: int | None\n"
+    "   :param minor: Minor version. None (the default) uses ``bpy.app.version[1]``.\n"
+    "   :type minor: int | None\n"
     "   :return: the resource path (not necessarily existing).\n"
-    "   :rtype: str\n");
+    "   :rtype: str\n"
+    "\n"
+    "   .. note::\n"
+    "\n"
+    "      ``SYSTEM_LIBS`` mirrors ``SYSTEM`` "
+    "but resolves to the directory for architecture-dependent libraries "
+    "(typically under ``/usr/lib/...`` rather than ``/usr/share/...``). "
+    "It is an empty string on builds without a separate library directory, "
+    "such as portable builds and the Python module.\n");
 static PyObject *bpy_resource_path(PyObject * /*self*/, PyObject *args, PyObject *kw)
 {
   const PyC_StringEnumItems type_items[] = {
       {BLENDER_RESOURCE_PATH_USER, "USER"},
       {BLENDER_RESOURCE_PATH_LOCAL, "LOCAL"},
       {BLENDER_RESOURCE_PATH_SYSTEM, "SYSTEM"},
+      {BLENDER_RESOURCE_PATH_SYSTEM_LIBS, "SYSTEM_LIBS"},
       {0, nullptr},
   };
   PyC_StringEnum type = {type_items};
 
-  int major = BLENDER_VERSION / 100, minor = BLENDER_VERSION % 100;
+  std::optional<int> major;
+  std::optional<int> minor;
 
   static const char *_keywords[] = {"type", "major", "minor", nullptr};
   static _PyArg_Parser _parser = {
-      PY_ARG_PARSER_HEAD_COMPAT()
       "O&" /* `type` */
-      "|$" /* Optional keyword only arguments. */
-      "i"  /* `major` */
-      "i"  /* `minor` */
+      "|$" /* Optional, keyword only arguments. */
+      "O&" /* `major` */
+      "O&" /* `minor` */
       ":resource_path",
       _keywords,
       nullptr,
   };
-  if (!_PyArg_ParseTupleAndKeywordsFast(
-          args, kw, &_parser, PyC_ParseStringEnum, &type, &major, &minor))
+  if (!_PyArg_ParseTupleAndKeywordsFast(args,
+                                        kw,
+                                        &_parser,
+                                        PyC_ParseStringEnum,
+                                        &type,
+                                        PyC_ParseOptionalInt,
+                                        &major,
+                                        PyC_ParseOptionalInt,
+                                        &minor))
   {
     return nullptr;
   }
 
+  /* `None` (or missing) selects the current Blender version. */
+  const int version = major.value_or(BLENDER_VERSION / 100) * 100 +
+                      minor.value_or(BLENDER_VERSION % 100);
+
   const std::optional<std::string> path = BKE_appdir_resource_path_id_with_version(
-      type.value_found, false, (major * 100) + minor);
+      type.value_found, false, version);
 
   return PyC_UnicodeFromStdStr(path.value_or(""));
 }
@@ -370,11 +390,11 @@ PyDoc_STRVAR(
     "\n"
     "   Test if the script should be considered trusted.\n"
     "\n"
-    "   :arg code: The code to test.\n"
+    "   :param code: The code to test.\n"
     "   :type code: code\n"
-    "   :arg namespace: The namespace of values which are allowed.\n"
-    "   :type namespace: dict[str, Any]\n"
-    "   :arg verbose: Print the reason for considering insecure to the ``stderr``.\n"
+    "   :param namespace: The namespace of values which are allowed.\n"
+    "   :type namespace: dict[str, Any] | None\n"
+    "   :param verbose: Print the reason for considering insecure to the ``stderr``.\n"
     "   :type verbose: bool\n"
     "   :return: True when the script is considered trusted.\n"
     "   :rtype: bool\n");
@@ -382,13 +402,13 @@ static PyObject *bpy_driver_secure_code_test(PyObject * /*self*/, PyObject *args
 {
   PyObject *py_code;
   PyObject *py_namespace = nullptr;
+  PyC_TypeOrNone py_namespace_or_none = {&PyDict_Type, &py_namespace};
   bool verbose = false;
   static const char *_keywords[] = {"code", "namespace", "verbose", nullptr};
   static _PyArg_Parser _parser = {
-      PY_ARG_PARSER_HEAD_COMPAT()
-      "O!" /* `expression` */
-      "|$" /* Optional keyword only arguments. */
-      "O!" /* `namespace` */
+      "O!" /* `code` */
+      "|$" /* Optional, keyword only arguments. */
+      "O&" /* `namespace` */
       "O&" /* `verbose` */
       ":driver_secure_code_test",
       _keywords,
@@ -399,8 +419,8 @@ static PyObject *bpy_driver_secure_code_test(PyObject * /*self*/, PyObject *args
                                         &_parser,
                                         &PyCode_Type,
                                         &py_code,
-                                        &PyDict_Type,
-                                        &py_namespace,
+                                        PyC_ParseTypeOrNone,
+                                        &py_namespace_or_none,
                                         PyC_ParseBool,
                                         &verbose))
   {
@@ -416,7 +436,7 @@ PyDoc_STRVAR(
     "\n"
     "   Simple string escaping function used for animation paths.\n"
     "\n"
-    "   :arg string: text\n"
+    "   :param string: text\n"
     "   :type string: str\n"
     "   :return: The escaped string.\n"
     "   :rtype: str\n");
@@ -432,7 +452,8 @@ static PyObject *bpy_escape_identifier(PyObject * /*self*/, PyObject *value)
 
   const size_t size = (value_str_len * 2) + 1;
   char *value_escape_str = static_cast<char *>(PyMem_MALLOC(size));
-  const Py_ssize_t value_escape_str_len = BLI_str_escape(value_escape_str, value_str, size);
+  const Py_ssize_t value_escape_str_len = BLI_str_escape(MutableCStr(value_escape_str, size),
+                                                         value_str);
 
   PyObject *value_escape;
   if (value_escape_str_len == value_str_len) {
@@ -456,7 +477,7 @@ PyDoc_STRVAR(
     "   Simple string un-escape function used for animation paths.\n"
     "   This performs the reverse of :func:`escape_identifier`.\n"
     "\n"
-    "   :arg string: text\n"
+    "   :param string: text\n"
     "   :type string: str\n"
     "   :return: The un-escaped string.\n"
     "   :rtype: str\n");
@@ -472,7 +493,8 @@ static PyObject *bpy_unescape_identifier(PyObject * /*self*/, PyObject *value)
 
   const size_t size = value_str_len + 1;
   char *value_unescape_str = static_cast<char *>(PyMem_MALLOC(size));
-  const Py_ssize_t value_unescape_str_len = BLI_str_unescape(value_unescape_str, value_str, size);
+  const Py_ssize_t value_unescape_str_len = BLI_str_unescape(
+      value_unescape_str, value_str, value_str_len);
 
   PyObject *value_unescape;
   if (value_unescape_str_len == value_str_len) {
@@ -573,7 +595,7 @@ static PyObject *bpy_rna_enum_items_static(PyObject * /*self*/)
     PyObject *value = PyTuple_New(items_count);
     for (int item_index = 0; item_index < items_count; item_index++) {
       PointerRNA ptr = RNA_pointer_create_discrete(
-          nullptr, &RNA_EnumPropertyItem, (void *)&items[item_index]);
+          nullptr, RNA_EnumPropertyItem, (void *)&items[item_index]);
       PyTuple_SET_ITEM(value, item_index, pyrna_struct_CreatePyObject(&ptr));
     }
     PyDict_SetItemString(result, enum_info[i].id, value);
@@ -624,7 +646,7 @@ static PyObject *bpy_wm_capabilities(PyObject *self)
       const eWM_CapabilitiesFlag flag = WM_capabilities_flag();
 
 #define SetFlagItem(x) \
-  PyDict_SetItemString(result, STRINGIFY(x), PyBool_FromLong((WM_CAPABILITY_##x) & flag));
+  PyDict_SetItemString(result, STRINGIFY(x), ((WM_CAPABILITY_##x) & flag) ? Py_True : Py_False);
 
       /* Only exposed flags which are used, by Blender's built-in scripts
        * since this is a private API. */
@@ -657,39 +679,60 @@ static PyObject *bpy_wm_capabilities(PyObject *self)
 #endif
 
 static PyMethodDef bpy_methods[] = {
-    {"script_paths", (PyCFunction)bpy_script_paths, METH_NOARGS, bpy_script_paths_doc},
+    {"script_paths",
+     reinterpret_cast<PyCFunction>(bpy_script_paths),
+     METH_NOARGS,
+     bpy_script_paths_doc},
     {"blend_paths",
-     (PyCFunction)bpy_blend_paths,
+     reinterpret_cast<PyCFunction>(bpy_blend_paths),
      METH_VARARGS | METH_KEYWORDS,
      bpy_blend_paths_doc},
-    {"flip_name", (PyCFunction)bpy_flip_name, METH_VARARGS | METH_KEYWORDS, bpy_flip_name_doc},
-    {"user_resource", (PyCFunction)bpy_user_resource, METH_VARARGS | METH_KEYWORDS, nullptr},
+    {"flip_name",
+     reinterpret_cast<PyCFunction>(bpy_flip_name),
+     METH_VARARGS | METH_KEYWORDS,
+     bpy_flip_name_doc},
+    {"user_resource",
+     reinterpret_cast<PyCFunction>(bpy_user_resource),
+     METH_VARARGS | METH_KEYWORDS,
+     nullptr},
     {"system_resource",
-     (PyCFunction)bpy_system_resource,
+     reinterpret_cast<PyCFunction>(bpy_system_resource),
      METH_VARARGS | METH_KEYWORDS,
      bpy_system_resource_doc},
     {"resource_path",
-     (PyCFunction)bpy_resource_path,
+     reinterpret_cast<PyCFunction>(bpy_resource_path),
      METH_VARARGS | METH_KEYWORDS,
      bpy_resource_path_doc},
-    {"escape_identifier", (PyCFunction)bpy_escape_identifier, METH_O, bpy_escape_identifier_doc},
+    {"escape_identifier",
+     static_cast<PyCFunction>(bpy_escape_identifier),
+     METH_O,
+     bpy_escape_identifier_doc},
     {"unescape_identifier",
-     (PyCFunction)bpy_unescape_identifier,
+     static_cast<PyCFunction>(bpy_unescape_identifier),
      METH_O,
      bpy_unescape_identifier_doc},
-    {"context_members", (PyCFunction)bpy_context_members, METH_NOARGS, bpy_context_members_doc},
+    {"context_members",
+     reinterpret_cast<PyCFunction>(bpy_context_members),
+     METH_NOARGS,
+     bpy_context_members_doc},
     {"rna_enum_items_static",
-     (PyCFunction)bpy_rna_enum_items_static,
+     reinterpret_cast<PyCFunction>(bpy_rna_enum_items_static),
      METH_NOARGS,
      bpy_rna_enum_items_static_doc},
 
     /* Private functions (not part of the public API and may be removed at any time). */
     {"_driver_secure_code_test",
-     (PyCFunction)bpy_driver_secure_code_test,
+     reinterpret_cast<PyCFunction>(bpy_driver_secure_code_test),
      METH_VARARGS | METH_KEYWORDS,
      bpy_driver_secure_code_test_doc},
-    {"_ghost_backend", (PyCFunction)bpy_ghost_backend, METH_NOARGS, bpy_ghost_backend_doc},
-    {"_wm_capabilities", (PyCFunction)bpy_wm_capabilities, METH_NOARGS, bpy_wm_capabilities_doc},
+    {"_ghost_backend",
+     reinterpret_cast<PyCFunction>(bpy_ghost_backend),
+     METH_NOARGS,
+     bpy_ghost_backend_doc},
+    {"_wm_capabilities",
+     reinterpret_cast<PyCFunction>(bpy_wm_capabilities),
+     METH_NOARGS,
+     bpy_wm_capabilities_doc},
 
     {nullptr, nullptr, 0, nullptr},
 };
@@ -750,6 +793,7 @@ void BPy_init_modules(bContext *C)
   PyObject *bpy_types = BPY_rna_types();
   PyModule_AddObject(bpy_types, "GeometrySet", BPyInit_geometry_set_type());
   PyModule_AddObject(bpy_types, "InlineShaderNodes", BPyInit_inline_shader_nodes_type());
+  PyModule_AddObject(bpy_types, "BlendDataPathMeta", BPyInit_blend_data_path_meta_type());
   PyModule_AddObject(mod, "types", bpy_types);
 
   /* Needs to be first so `_bpy_types` can run. */
@@ -783,12 +827,12 @@ void BPy_init_modules(bContext *C)
   PyModule_AddObject(mod, "_utils_previews", BPY_utils_previews_module());
   PyModule_AddObject(mod, "msgbus", BPY_msgbus_module());
 
-  PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, &RNA_Context, C);
-  bpy_context_module = (BPy_StructRNA *)pyrna_struct_CreatePyObject(&ctx_ptr);
-  PyModule_AddObject(mod, "context", (PyObject *)bpy_context_module);
+  PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_Context, C);
+  bpy_context_module = reinterpret_cast<BPy_StructRNA *>(pyrna_struct_CreatePyObject(&ctx_ptr));
+  PyModule_AddObject(mod, "context", reinterpret_cast<PyObject *>(bpy_context_module));
 
   /* Register methods and property get/set for RNA types. */
-  BPY_rna_types_extend_capi();
+  BPY_rna_types_extend_capi(bpy_types);
 
 #define PYMODULE_ADD_METHOD(mod, meth) \
   PyModule_AddObject(mod, (meth)->ml_name, (PyObject *)PyCFunction_New(meth, mod))
@@ -816,3 +860,5 @@ void BPy_init_modules(bContext *C)
   /* add our own modules dir, this is a python package */
   bpy_package_py = bpy_import_test("bpy");
 }
+
+}  // namespace blender

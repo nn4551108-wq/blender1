@@ -19,11 +19,11 @@
 #include "DNA_userdef_types.h"
 
 #include "BLI_hash.hh"
-#include "BLI_listbase.h"
-#include "BLI_math_vector.h"
-#include "BLI_rect.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
 #include "BKE_report.hh"
@@ -89,7 +89,7 @@ int button_menu_step(Button *but, int direction)
  * \note This is stored for each unique menu title.
  * \{ */
 
-static uint ui_popup_string_hash(const StringRef str, const bool use_sep)
+static uint popup_string_hash(const StringRef str, const bool use_sep)
 {
   /* sometimes button contains hotkey, sometimes not, strip for proper compare */
   const size_t sep_index = use_sep ? str.find_first_of(UI_SEP_CHAR) : StringRef::not_found;
@@ -99,13 +99,13 @@ static uint ui_popup_string_hash(const StringRef str, const bool use_sep)
   return get_default_hash(before_hotkey);
 }
 
-uint ui_popup_menu_hash(const StringRef str)
+uint popup_menu_hash(const StringRef str)
 {
   return get_default_hash(str);
 }
 
 /* but == nullptr read, otherwise set */
-static Button *ui_popup_menu_memory__internal(Block *block, Button *but)
+static Button *popup_menu_memory__internal(Block *block, Button *but)
 {
   static uint mem[256];
   static bool first = true;
@@ -121,20 +121,20 @@ static Button *ui_popup_menu_memory__internal(Block *block, Button *but)
 
   if (but) {
     /* set */
-    mem[hash_mod] = ui_popup_string_hash(but->str, but->flag & BUT_HAS_SEP_CHAR);
+    mem[hash_mod] = popup_string_hash(but->str, but->flag & BUT_HAS_SEP_CHAR);
     return nullptr;
   }
 
   /* get */
-  for (const std::unique_ptr<Button> &but_iter : block->buttons) {
+  for (Button &but_iter : block->buttons()) {
     /* Prevent labels (typically headings), from being returned in the case the text
      * happens to matches one of the menu items.
      * Skip separators too as checking them is redundant. */
-    if (ELEM(but_iter->type, ButtonType::Label, ButtonType::Sepr, ButtonType::SeprLine)) {
+    if (ELEM(but_iter.type, ButtonType::Label, ButtonType::Sepr, ButtonType::SeprLine)) {
       continue;
     }
-    if (mem[hash_mod] == ui_popup_string_hash(but_iter->str, but_iter->flag & BUT_HAS_SEP_CHAR)) {
-      return but_iter.get();
+    if (mem[hash_mod] == popup_string_hash(but_iter.str, but_iter.flag & BUT_HAS_SEP_CHAR)) {
+      return &but_iter;
     }
   }
 
@@ -143,12 +143,12 @@ static Button *ui_popup_menu_memory__internal(Block *block, Button *but)
 
 Button *popup_menu_memory_get(Block *block)
 {
-  return ui_popup_menu_memory__internal(block, nullptr);
+  return popup_menu_memory__internal(block, nullptr);
 }
 
 void popup_menu_memory_set(Block *block, Button *but)
 {
-  ui_popup_menu_memory__internal(block, but);
+  popup_menu_memory__internal(block, but);
 }
 
 /** \} */
@@ -176,10 +176,10 @@ struct PopupMenu {
  * \param title: Optional. If set, it will be used to store recently opened menus so they can be
  *               opened with the mouse over the last chosen entry again.
  */
-static void ui_popup_menu_create_block(bContext *C,
-                                       PopupMenu *pup,
-                                       const StringRef title,
-                                       const StringRef block_name)
+static void popup_menu_create_block(bContext *C,
+                                    PopupMenu *pup,
+                                    const StringRef title,
+                                    const StringRef block_name)
 {
   const uiStyle *style = style_get_dpi();
 
@@ -194,7 +194,7 @@ static void ui_popup_menu_create_block(bContext *C,
    * label) for the hash could be investigated to solve this. */
   pup->block->flag |= BLOCK_POPUP_MEMORY;
   if (!title.is_empty()) {
-    pup->block->puphash = ui_popup_menu_hash(title);
+    pup->block->puphash = popup_menu_hash(title);
   }
   pup->layout = &block_layout(pup->block,
                               LayoutDirection::Vertical,
@@ -230,7 +230,7 @@ static Block *block_func_POPUP(bContext *C, PopupBlockHandle *handle, void *arg_
   int minwidth = 0;
 
   if (!pup->layout) {
-    ui_popup_menu_create_block(C, pup, pup->title, __func__);
+    popup_menu_create_block(C, pup, pup->title, __func__);
 
     if (pup->menu_func) {
       pup->block->handle = handle;
@@ -322,16 +322,16 @@ static Block *block_func_POPUP(bContext *C, PopupBlockHandle *handle, void *arg_
         /* position mouse at 0.8*width of the button and below the tile
          * on the first item */
         offset[0] = 0;
-        for (const std::unique_ptr<Button> &but_iter : block->buttons) {
+        for (const Button &but_iter : block->buttons()) {
           offset[0] = min_ii(offset[0],
-                             -(but_iter->rect.xmin + 0.8f * BLI_rctf_size_x(&but_iter->rect)));
+                             -(but_iter.rect.xmin + 0.8f * BLI_rctf_size_x(&but_iter.rect)));
         }
 
         offset[1] = 2.1 * UI_UNIT_Y;
 
-        for (const std::unique_ptr<Button> &but_iter : block->buttons) {
-          if (button_is_editable(but_iter.get())) {
-            but_activate = but_iter.get();
+        for (Button &but_iter : block->buttons()) {
+          if (button_is_editable(&but_iter)) {
+            but_activate = &but_iter;
             break;
           }
         }
@@ -390,7 +390,7 @@ static void block_free_func_POPUP(void *arg_pup)
   MEM_delete(pup);
 }
 
-static PopupBlockHandle *ui_popup_menu_create_impl(
+static PopupBlockHandle *popup_menu_create_impl(
     bContext *C,
     ARegion *butregion,
     Button *but,
@@ -433,16 +433,20 @@ static PopupBlockHandle *ui_popup_menu_create_impl(
   return handle;
 }
 
-PopupBlockHandle *popup_menu_create(
-    bContext *C, ARegion *butregion, Button *but, MenuCreateFunc menu_func, void *arg)
+PopupBlockHandle *popup_menu_create(bContext *C,
+                                    ARegion *butregion,
+                                    Button *but,
+                                    MenuCreateFunc menu_func,
+                                    void *arg,
+                                    const bool can_refresh)
 {
-  return ui_popup_menu_create_impl(
+  return popup_menu_create_impl(
       C,
       butregion,
       but,
       nullptr,
       [menu_func, arg](bContext *C, Layout *layout) { menu_func(C, layout, arg); },
-      false);
+      can_refresh);
 }
 
 /** \} */
@@ -475,7 +479,7 @@ PopupMenu *popup_menu_begin_ex(bContext *C, const char *title, const char *block
 
   pup->title = title;
 
-  ui_popup_menu_create_block(C, pup, title, block_name);
+  popup_menu_create_block(C, pup, title, block_name);
 
   /* create in advance so we can let buttons point to retval already */
   pup->block->handle = MEM_new<PopupBlockHandle>(__func__);
@@ -558,17 +562,17 @@ void popup_menu_reports(bContext *C, ReportList *reports)
 
   BKE_reports_lock(reports);
 
-  LISTBASE_FOREACH (Report *, report, &reports->list) {
+  for (Report &report : reports->list) {
     int icon;
     const char *msg, *msg_next;
 
-    if (report->type < reports->printlevel) {
+    if (report.type < reports->printlevel) {
       continue;
     }
 
     if (pup == nullptr) {
       char title[UI_MAX_DRAW_STR];
-      SNPRINTF_UTF8(title, "%s: %s", RPT_("Report"), report->typestr);
+      SNPRINTF_UTF8(title, "%s: %s", RPT_("Report"), report.typestr);
       /* popup_menu stuff does just what we need (but pass meaningful block name) */
       pup = popup_menu_begin_ex(C, title, __func__, ICON_NONE);
       layout = popup_menu_layout(pup);
@@ -578,14 +582,14 @@ void popup_menu_reports(bContext *C, ReportList *reports)
     }
 
     /* split each newline into a label */
-    msg = report->message;
-    icon = icon_from_report_type(report->type);
+    msg = report.message;
+    icon = icon_from_report_type(report.type);
     do {
       char buf[UI_MAX_DRAW_STR];
       msg_next = strchr(msg, '\n');
       if (msg_next) {
         msg_next++;
-        BLI_strncpy_utf8(buf, msg, std::min(sizeof(buf), size_t(msg_next - msg)));
+        STRNCPY_UTF8(MutableCStr(buf).take_front(msg_next - msg), msg);
         msg = buf;
       }
       layout->label(msg, icon);
@@ -600,12 +604,12 @@ void popup_menu_reports(bContext *C, ReportList *reports)
   }
 }
 
-static void ui_popup_menu_create_from_menutype(bContext *C,
-                                               MenuType *mt,
-                                               const char *title,
-                                               const int icon)
+static void popup_menu_create_from_menutype(bContext *C,
+                                            MenuType *mt,
+                                            const char *title,
+                                            const int icon)
 {
-  PopupBlockHandle *handle = ui_popup_menu_create_impl(
+  PopupBlockHandle *handle = popup_menu_create_impl(
       C,
       nullptr,
       nullptr,
@@ -617,7 +621,7 @@ static void ui_popup_menu_create_from_menutype(bContext *C,
         item_menutype_func(C, layout, mt);
       },
       true);
-
+  handle->srna_owner = mt->rna_ext.srna;
   STRNCPY_UTF8(handle->menu_idname, mt->idname);
 
   WorkspaceStatus status(C);
@@ -648,7 +652,7 @@ wmOperatorStatus popup_menu_invoke(bContext *C, const char *idname, ReportList *
 
   const char *title = CTX_IFACE_(mt->translation_context, mt->label);
   if (allow_refresh) {
-    ui_popup_menu_create_from_menutype(C, mt, title, ICON_NONE);
+    popup_menu_create_from_menutype(C, mt, title, ICON_NONE);
   }
   else {
     /* If no refresh is needed, create the block directly. */
@@ -667,34 +671,39 @@ wmOperatorStatus popup_menu_invoke(bContext *C, const char *idname, ReportList *
 /** \name Popup Block API
  * \{ */
 
-void popup_block_invoke_ex(
-    bContext *C, BlockCreateFunc func, void *arg, FreeArgFunc arg_free, const bool can_refresh)
+void popup_block_invoke_ex(bContext *C,
+                           PopupBlockCreateFunc func,
+                           void *arg,
+                           FreeArgFunc arg_free,
+                           const bool can_refresh,
+                           StructRNA *srna_owner)
 {
   wmWindow *window = CTX_wm_window(C);
 
   PopupBlockHandle *handle = popup_block_create(
       C, nullptr, nullptr, func, nullptr, arg, arg_free, can_refresh);
   handle->popup = true;
+  handle->srna_owner = srna_owner;
 
   /* Clear the status bar. */
   WorkspaceStatus status(C);
   status.item(" ", ICON_NONE);
 
   popup_handlers_add(C, &window->runtime->modalhandlers, handle, 0);
-  block_active_only_flagged_buttons(
-      C, handle->region, static_cast<Block *>(handle->region->runtime->uiblocks.first));
+  block_active_only_flagged_buttons(C, handle->region, handle->region->runtime->uiblocks.first());
   WM_event_add_mousemove(window);
 }
 
-void popup_block_invoke(bContext *C, BlockCreateFunc func, void *arg, FreeArgFunc arg_free)
+void popup_block_invoke(
+    bContext *C, PopupBlockCreateFunc func, void *arg, FreeArgFunc arg_free, StructRNA *srna_owner)
 {
-  popup_block_invoke_ex(C, func, arg, arg_free, true);
+  popup_block_invoke_ex(C, func, arg, arg_free, true, srna_owner);
 }
 
 void popup_block_ex(bContext *C,
-                    BlockCreateFunc func,
-                    BlockHandleFunc popup_func,
-                    BlockCancelFunc cancel_func,
+                    PopupBlockCreateFunc func,
+                    PopupBlockHandleFunc popup_func,
+                    PopupBlockCancelFunc cancel_func,
                     void *arg,
                     wmOperator *op)
 {
@@ -706,6 +715,9 @@ void popup_block_ex(bContext *C,
   handle->retvalue = 1;
 
   handle->popup_op = op;
+  if (op) {
+    handle->srna_owner = op->type->srna;
+  }
   handle->popup_arg = arg;
   handle->popup_func = popup_func;
   handle->cancel_func = cancel_func;
@@ -716,14 +728,13 @@ void popup_block_ex(bContext *C,
   status.item(" ", ICON_NONE);
 
   popup_handlers_add(C, &window->runtime->modalhandlers, handle, 0);
-  block_active_only_flagged_buttons(
-      C, handle->region, static_cast<Block *>(handle->region->runtime->uiblocks.first));
+  block_active_only_flagged_buttons(C, handle->region, handle->region->runtime->uiblocks.first());
   WM_event_add_mousemove(window);
 }
 
 static void popup_block_template_close_cb(bContext *C, void *arg1, void * /*arg2*/)
 {
-  Block *block = (Block *)arg1;
+  Block *block = static_cast<Block *>(arg1);
 
   PopupBlockHandle *handle = block->handle;
   if (handle == nullptr) {
@@ -815,10 +826,10 @@ void popup_block_template_confirm_op(Layout *layout,
     const Button *but_ref = block->last_but();
     *r_ptr = row.op(ot, confirm_text, icon, row.operator_context(), UI_ITEM_NONE);
 
-    if (block->buttons.is_empty() || but_ref == block->buttons.last().get()) {
+    if (block->buttons_ptrs.is_empty() || but_ref == block->buttons_ptrs.last().get()) {
       return nullptr;
     }
-    return block->buttons.last().get();
+    return block->buttons_ptrs.last().get();
   };
 
   auto cancel_fn = [&row, &cancel_text, &show_cancel]() -> Button * {
@@ -836,8 +847,6 @@ void popup_block_template_confirm_op(Layout *layout,
                                    UI_UNIT_Y,
                                    nullptr,
                                    "");
-    button_retval_set(but, 1);
-
     return but;
   };
 
@@ -852,7 +861,7 @@ void uiPupBlockOperator(bContext *C,
 {
   wmWindow *window = CTX_wm_window(C);
 
-  PopupBlockHandle *handle = ui_popup_block_create(C, nullptr, nullptr, func, nullptr, op, nullptr, true);
+  PopupBlockHandle *handle = popup_block_create(C, nullptr, nullptr, func, nullptr, op, nullptr, true);
   handle->popup = 1;
   handle->retvalue = 1;
 
@@ -878,8 +887,8 @@ void popup_block_close(bContext *C, wmWindow *win, Block *block)
 
       /* In the case we have nested popups,
        * closing one may need to redraw another, see: #48874 */
-      LISTBASE_FOREACH (ARegion *, region, &screen->regionbase) {
-        ED_region_tag_refresh_ui(region);
+      for (ARegion &region : screen->regionbase) {
+        ED_region_tag_refresh_ui(&region);
       }
     }
   }
@@ -889,12 +898,29 @@ void popup_block_close(bContext *C, wmWindow *win, Block *block)
 
 bool popup_block_name_exists(const bScreen *screen, const StringRef name)
 {
-  LISTBASE_FOREACH (const ARegion *, region, &screen->regionbase) {
-    LISTBASE_FOREACH (const Block *, block, &region->runtime->uiblocks) {
-      if (block->name == name) {
+  for (const ARegion &region : screen->regionbase) {
+    for (const Block &block : region.runtime->uiblocks) {
+      if (block.name == name) {
         return true;
       }
     }
+  }
+  return false;
+}
+
+bool popup_region_from_operator(const bScreen *screen, const ARegion *region)
+{
+  /* Walk up parent popups, e.g. a popover opened from an operator dialog. Parents may
+   * already be closed, as with a context menu opened from a popover. */
+  while (region && BLI_findindex(&screen->regionbase, region) != -1) {
+    const Block *block = region->runtime->uiblocks.first();
+    if (!(block && block->handle)) {
+      return false;
+    }
+    if (block->handle->popup_op) {
+      return true;
+    }
+    region = block->handle->ctx_region_popup;
   }
   return false;
 }

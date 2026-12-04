@@ -8,15 +8,14 @@
 
 /* UV Project modifier: Generates UVs projected from an object */
 
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "BLT_translation.hh"
 
 #include "DNA_camera_types.h"
-#include "DNA_defaults.h"
 #include "DNA_mesh_types.h"
 #include "DNA_object_types.h"
 #include "DNA_screen_types.h"
@@ -42,13 +41,13 @@
 
 #include "DEG_depsgraph_build.hh"
 
+namespace blender {
+
 static void init_data(ModifierData *md)
 {
-  UVProjectModifierData *umd = (UVProjectModifierData *)md;
+  UVProjectModifierData *umd = reinterpret_cast<UVProjectModifierData *>(md);
 
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(umd, modifier));
-
-  MEMCPY_STRUCT_AFTER(umd, DNA_struct_default_get(UVProjectModifierData), modifier);
+  INIT_DEFAULT_STRUCT_AFTER(umd, modifier);
 }
 
 static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks *r_cddata_masks)
@@ -59,15 +58,15 @@ static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks *r_cd
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  UVProjectModifierData *umd = (UVProjectModifierData *)md;
+  UVProjectModifierData *umd = reinterpret_cast<UVProjectModifierData *>(md);
   for (int i = 0; i < MOD_UVPROJECT_MAXPROJECTORS; i++) {
-    walk(user_data, ob, (ID **)&umd->projectors[i], IDWALK_CB_NOP);
+    walk(user_data, ob, reinterpret_cast<ID **>(&umd->projectors[i]), IDWALK_CB_NOP);
   }
 }
 
 static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
 {
-  UVProjectModifierData *umd = (UVProjectModifierData *)md;
+  UVProjectModifierData *umd = reinterpret_cast<UVProjectModifierData *>(md);
   bool do_add_own_transform = false;
   for (int i = 0; i < umd->projectors_num; i++) {
     if (umd->projectors[i] != nullptr) {
@@ -85,18 +84,20 @@ struct Projector {
   Object *ob;          /* object this projector is derived from */
   float projmat[4][4]; /* projection matrix */
   float normal[3];     /* projector normal in world space */
-  void *uci;           /* optional uv-project info (panorama projection) */
+  ProjCameraInfo *uci; /* optional uv-project info (panorama projection) */
 };
 
-static blender::bke::SpanAttributeWriter<blender::float2> get_uv_attribute(
-    Mesh &mesh, const blender::StringRef md_name)
+static bke::SpanAttributeWriter<float2> get_uv_attribute(Mesh &mesh, const StringRef md_name)
 {
-  using namespace blender;
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   if (md_name.is_empty()) {
     const StringRef name = mesh.active_uv_map_name();
-    return attributes.lookup_or_add_for_write_span<float2>(name.is_empty() ? "Float2" : name,
-                                                           bke::AttrDomain::Corner);
+    if (bke::SpanAttributeWriter<float2> attribute =
+            attributes.lookup_or_add_for_write_span<float2>(name.is_empty() ? "Float2" : name,
+                                                            bke::AttrDomain::Corner))
+    {
+      return attribute;
+    }
   }
   if (bke::SpanAttributeWriter<float2> attribute = attributes.lookup_or_add_for_write_span<float2>(
           md_name, bke::AttrDomain::Corner))
@@ -105,7 +106,9 @@ static blender::bke::SpanAttributeWriter<blender::float2> get_uv_attribute(
   }
   AttributeOwner owner = AttributeOwner::from_id(&mesh.id);
   const std::string name = BKE_attribute_calc_unique_name(owner, md_name);
-  return attributes.lookup_or_add_for_write_span<float2>(name, bke::AttrDomain::Corner);
+  /* We use ensure_for_write_span (instead of lookup_or_add...) to signal
+   * it can't return a null writer. */
+  return attributes.ensure_for_write_span<float2>(name, bke::AttrDomain::Corner);
 }
 
 static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
@@ -113,7 +116,6 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
                                   Object *ob,
                                   Mesh *mesh)
 {
-  using namespace blender;
   Projector projectors[MOD_UVPROJECT_MAXPROJECTORS];
   int projectors_num = 0;
   float aspx = umd->aspectx ? umd->aspectx : 1.0f;
@@ -147,11 +149,10 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
     projectors[i].uci = nullptr;
 
     if (projectors[i].ob->type == OB_CAMERA) {
-      const Camera *cam = (const Camera *)projectors[i].ob->data;
+      const Camera *cam = id_cast<const Camera *>(projectors[i].ob->data);
       if (cam->type == CAM_PANO) {
         projectors[i].uci = BKE_uvproject_camera_info(projectors[i].ob, nullptr, aspx, aspy);
-        BKE_uvproject_camera_info_scale(
-            static_cast<ProjCameraInfo *>(projectors[i].uci), scax, scay);
+        BKE_uvproject_camera_info_scale(projectors[i].uci, scax, scay);
         free_uci = true;
       }
       else {
@@ -216,8 +217,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
       if (projectors[0].uci) {
         for (const int corner : face) {
           const int vert = corner_verts[corner];
-          BKE_uvproject_from_camera(
-              mloop_uv[corner], coords[vert], static_cast<ProjCameraInfo *>(projectors[0].uci));
+          BKE_uvproject_from_camera(mloop_uv[corner], coords[vert], projectors[0].uci);
         }
       }
       else {
@@ -235,8 +235,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
       float best_dot;
 
       /* get the untransformed face normal */
-      const float3 face_no = blender::bke::mesh::face_normal_calc(positions,
-                                                                  corner_verts.slice(face));
+      const float3 face_no = bke::mesh::face_normal_calc(positions, corner_verts.slice(face));
 
       /* find the projector which the face points at most directly
        * (projector normal with largest dot product is best)
@@ -255,8 +254,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
       if (best_projector->uci) {
         for (const int corner : face) {
           const int vert = corner_verts[corner];
-          BKE_uvproject_from_camera(
-              mloop_uv[corner], coords[vert], static_cast<ProjCameraInfo *>(best_projector->uci));
+          BKE_uvproject_from_camera(mloop_uv[corner], coords[vert], best_projector->uci);
         }
       }
       else {
@@ -272,7 +270,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
     int j;
     for (j = 0; j < projectors_num; j++) {
       if (projectors[j].uci) {
-        MEM_freeN(projectors[j].uci);
+        BKE_uvproject_camera_info_free(projectors[j].uci);
       }
     }
   }
@@ -287,7 +285,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   Mesh *result;
-  UVProjectModifierData *umd = (UVProjectModifierData *)md;
+  UVProjectModifierData *umd = reinterpret_cast<UVProjectModifierData *>(md);
 
   result = uvprojectModifier_do(umd, ctx, ctx->object, mesh);
 
@@ -296,7 +294,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
-  blender::ui::Layout &layout = *panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
@@ -311,14 +309,14 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   bool has_camera = false;
   RNA_BEGIN (ptr, projector_ptr, "projectors") {
     PointerRNA ob_projector = RNA_pointer_get(&projector_ptr, "object");
-    if (!RNA_pointer_is_null(&ob_projector) && RNA_enum_get(&ob_projector, "type") == OB_CAMERA) {
+    if (ob_projector && RNA_enum_get(&ob_projector, "type") == OB_CAMERA) {
       has_camera = true;
       break;
     }
   }
   RNA_END;
 
-  blender::ui::Layout *sub = &layout.column(true);
+  ui::Layout *sub = &layout.column(true);
   sub->active_set(has_camera);
   sub->prop(ptr, "aspect_x", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   sub->prop(ptr, "aspect_y", UI_ITEM_NONE, IFACE_("Y"), ICON_NONE);
@@ -378,3 +376,5 @@ ModifierTypeInfo modifierType_UVProject = {
     /*foreach_cache*/ nullptr,
     /*foreach_working_space_color*/ nullptr,
 };
+
+}  // namespace blender

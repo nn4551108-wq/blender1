@@ -18,6 +18,10 @@
 
 #include <OpenImageIO/unordered_map_concurrent.h>
 
+#include "util/concurrent_set.h"
+#include "util/map.h"
+#include "util/thread.h"
+
 #include "scene/image.h"
 
 #include "kernel/osl/compat.h"
@@ -41,32 +45,41 @@ struct ThreadKernelGlobalsCPU;
  * These are stored in a concurrent hash map, because OSL can compile multiple
  * shaders in parallel.
  *
- * NOTE: The svm_slots array contains a compressed mapping of tile to svm_slot pairs
- * stored as follows: x:tile_a, y:svm_slot_a, z:tile_b, w:svm_slot_b etc. */
+ * NOTE: The svm_image_texture_ids array contains a compressed mapping of tile to
+ * svm_image_texture_ids pairs stored as follows: x:tile_a,
+ * y:svm_image_texture_ids_a, z:tile_b, w:svm_image_texture_ids_b etc. */
 
 struct OSLTextureHandle {
-  enum Type { OIIO, SVM, IES, BEVEL, AO };
+  OSLTextureHandle(const OSLTextureHandleType type, const int id = -1) : type(type), id(id) {}
 
-  OSLTextureHandle(Type type, const vector<int4> &svm_slots) : type(type), svm_slots(svm_slots) {}
+  OSLTextureHandle(const ImageHandle &handle) : id(handle.kernel_id()), handle(handle) {}
 
-  OSLTextureHandle(Type type = OIIO, const int svm_slot = -1)
-      : OSLTextureHandle(type, {make_int4(0, svm_slot, -1, -1)})
-  {
-  }
-
-  OSLTextureHandle(const ImageHandle &handle)
-      : type(SVM), svm_slots(handle.get_svm_slots()), handle(handle)
-  {
-  }
-
-  Type type;
-  vector<int4> svm_slots;
-  OSL::TextureSystem::TextureHandle *oiio_handle = nullptr;
-  ColorSpaceProcessor *processor = nullptr;
+  OSLTextureHandleType type = OSLTextureHandleType::IMAGE;
+  int id = -1;
   ImageHandle handle;
 };
 
-using OSLTextureHandleMap = OIIO::unordered_map_concurrent<OSLUStringHash, OSLTextureHandle>;
+/* The OSL shading system is shared between sessions, so the key for a texture
+ * includes both the filename and the per session image manager so it doesn't
+ * get shared and leaves dangling pointers when one session is freed while
+ * another is using its textures. */
+struct OSLTextureKey {
+  OSLUStringHash filename;
+  const ImageManager *image_manager = nullptr;
+
+  bool operator==(const OSLTextureKey &other) const = default;
+};
+
+struct OSLTextureKeyHash {
+  size_t operator()(const OSLTextureKey &key) const
+  {
+    return key.filename.hash();
+  }
+};
+
+using OSLTextureHandleMap =
+    OIIO::unordered_map_concurrent<OSLTextureKey, OSLTextureHandle, OSLTextureKeyHash>;
+using OSLTextureFilenameMap = concurrent_set<OSLUStringHash>;
 
 /* OSL Render Services
  *
@@ -74,7 +87,7 @@ using OSLTextureHandleMap = OIIO::unordered_map_concurrent<OSLUStringHash, OSLTe
 
 class OSLRenderServices : public OSL::RendererServices {
  public:
-  OSLRenderServices(OSL::TextureSystem *texture_system, const int device_type);
+  OSLRenderServices(const int device_type);
   ~OSLRenderServices() override;
 
   static void register_closures(OSL::ShadingSystem *ss);
@@ -190,6 +203,7 @@ class OSLRenderServices : public OSL::RendererServices {
                                                         const OSL::TextureOpt *options) override;
 
   bool good(OSL::TextureSystem::TextureHandle *texture_handle) override;
+  bool is_udim(OSL::TextureSystem::TextureHandle *texture_handle) override;
 
   bool texture(OSLUStringHash filename,
                OSL::TextureSystem::TextureHandle *texture_handle,
@@ -248,88 +262,40 @@ class OSLRenderServices : public OSL::RendererServices {
                         void *data,
                         OSLUStringHash *errormessage) override;
 
+  bool get_texture_info(OSLUStringHash filename,
+                        TextureHandle *texture_handle,
+                        float s,
+                        float t,
+                        TexturePerthread *texture_thread_info,
+                        OSL::ShaderGlobals *sg,
+                        const int subimage,
+                        OSLUStringHash dataname,
+                        const TypeDesc datatype,
+                        void *data,
+                        OSLUStringHash *errormessage) override;
+
+  static bool get_attribute(ShaderGlobals *globals,
+                            ShaderData *sd,
+                            bool derivatives,
+                            OSLUStringHash object_name,
+                            TypeDesc type,
+                            OSLUStringHash name,
+                            void *val);
+
   static bool get_background_attribute(ShaderGlobals *globals,
+                                       ShaderData *sd,
                                        OSLUStringHash name,
-                                       const TypeDesc type,
+                                       TypeDesc type,
                                        bool derivatives,
                                        void *val);
   static bool get_camera_attribute(
       ShaderGlobals *globals, OSLUStringHash name, TypeDesc type, bool derivatives, void *val);
   static bool get_object_standard_attribute(ShaderGlobals *globals,
+                                            ShaderData *sd,
                                             OSLUStringHash name,
-                                            const TypeDesc type,
+                                            TypeDesc type,
                                             bool derivatives,
                                             void *val);
-
-  static ustring u_distance;
-  static ustring u_index;
-  static ustring u_world;
-  static ustring u_camera;
-  static ustring u_screen;
-  static ustring u_raster;
-  static ustring u_ndc;
-  static ustring u_object_location;
-  static ustring u_object_color;
-  static ustring u_object_alpha;
-  static ustring u_object_index;
-  static ustring u_object_is_light;
-  static ustring u_bump_map_normal;
-  static ustring u_geom_dupli_generated;
-  static ustring u_geom_dupli_uv;
-  static ustring u_material_index;
-  static ustring u_object_random;
-  static ustring u_particle_index;
-  static ustring u_particle_random;
-  static ustring u_particle_age;
-  static ustring u_particle_lifetime;
-  static ustring u_particle_location;
-  static ustring u_particle_rotation;
-  static ustring u_particle_size;
-  static ustring u_particle_velocity;
-  static ustring u_particle_angular_velocity;
-  static ustring u_geom_numpolyvertices;
-  static ustring u_geom_trianglevertices;
-  static ustring u_geom_polyvertices;
-  static ustring u_geom_name;
-  static ustring u_geom_undisplaced;
-  static ustring u_is_smooth;
-  static ustring u_is_curve;
-  static ustring u_curve_thickness;
-  static ustring u_curve_length;
-  static ustring u_curve_tangent_normal;
-  static ustring u_curve_random;
-  static ustring u_is_point;
-  static ustring u_point_position;
-  static ustring u_point_radius;
-  static ustring u_point_random;
-  static ustring u_normal_map_normal;
-  static ustring u_path_ray_length;
-  static ustring u_path_ray_depth;
-  static ustring u_path_diffuse_depth;
-  static ustring u_path_glossy_depth;
-  static ustring u_path_transparent_depth;
-  static ustring u_path_transmission_depth;
-  static ustring u_path_portal_depth;
-  static ustring u_trace;
-  static ustring u_hit;
-  static ustring u_hitdist;
-  static ustring u_N;
-  static ustring u_Ng;
-  static ustring u_P;
-  static ustring u_I;
-  static ustring u_u;
-  static ustring u_v;
-  static ustring u_empty;
-  static ustring u_at_bevel;
-  static ustring u_at_ao;
-
-  /* Attributes for camera shaders. */
-  static ustring u_sensor_size;
-  static ustring u_image_resolution;
-  static ustring u_aperture_aspect_ratio;
-  static ustring u_aperture_size;
-  static ustring u_aperture_position;
-  static ustring u_focal_distance;
 
   /* Texture system and texture handle map are part of the services instead of
    * globals to be shared between different render sessions. This saves memory,
@@ -337,10 +303,26 @@ class OSLRenderServices : public OSL::RendererServices {
    * shading system. */
   OSLTextureHandleMap textures;
 
-  static ImageManager *image_manager;
+  /* Image manager to add textures to, for shading contexts used to JIT compile
+   * shader groups. Multiple render sessions use this render services, so they are
+   * keyed by shading context. */
+  void image_manager_add(const OSL::ShadingContext *context, ImageManager *image_manager);
+  void image_manager_remove(const OSL::ShadingContext *context);
 
  private:
+  ImageManager *image_manager_find(const OSL::ShadingContext *context);
+
+  unordered_map<const OSL::ShadingContext *, ImageManager *> image_managers_;
+  thread_mutex image_managers_mutex_;
+
   int device_type_;
+
+  /* We don't support lookup by filename without a handle, which is required anyway
+   * for GPU, and simplifies the implementation on CPU. This keeps track of the
+   * ones we have seen to emit a warning only once. */
+  OSLTextureFilenameMap texture_filenames_seen_;
+
+  thread_mutex textures_mutex;
 };
 
 CCL_NAMESPACE_END

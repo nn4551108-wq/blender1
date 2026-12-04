@@ -8,18 +8,18 @@
 #include "BLI_vector.hh"
 
 #include "usd.hh"
-#include "usd_hash_types.hh"
 #include "usd_reader_domelight.hh"
 #include "usd_reader_prim.hh"
 
 #include <pxr/usd/usdGeom/imageable.h>
+struct ImportSettings;
+namespace blender {
 
 struct Collection;
-struct ImportSettings;
 struct Main;
 struct ReportList;
 
-namespace blender::io::usd {
+namespace io::usd {
 
 class USDPointInstancerReader;
 
@@ -61,9 +61,14 @@ class USDStageReader {
 
   ~USDStageReader();
 
+  /** Create a reader for the given prim if allowed by the import parameters. */
   USDPrimReader *create_reader_if_allowed(const pxr::UsdPrim &prim);
 
-  USDPrimReader *create_reader(const pxr::UsdPrim &prim);
+  /**
+   * Create a reader for the given prim for use with either the sequence cache modifier or the
+   * transform cache constraint.
+   */
+  USDPrimReader *create_reader_for_cache(const pxr::UsdPrim &prim);
 
   void collect_readers();
 
@@ -210,4 +215,6 @@ class USDStageReader {
   void create_point_instancer_proto_readers(const UsdPathSet &proto_paths);
 };
 
-};  // namespace blender::io::usd
+};  // namespace io::usd
+
+}  // namespace blender

@@ -8,16 +8,22 @@
 
 #pragma once
 
+#include <mutex>
+
 #include "BLI_array.hh"
 #include "BLI_bounds_types.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_vector.hh"
 
+#include "DNA_listBase.h"
+
+namespace blender {
+
 struct FontBLF;
 struct GlyphBLF;
 struct GlyphCacheBLF;
-struct ListBase;
+struct Nurb;
 struct ResultBLF;
 struct rcti;
 struct rctf;
@@ -35,7 +41,7 @@ enum class BLFWrapMode;
 #define BLF_SUBPIXEL_POSITION
 
 /**
- * If enabled, glyphs are rendered at multiple horizontal subpixel positions.
+ * If enabled, glyphs are rendered at multiple horizontal sub-pixel positions.
  */
 #define BLF_SUBPIXEL_AA
 
@@ -62,6 +68,18 @@ enum class BLFWrapMode;
 
 /** Font array. */
 extern FontBLF *global_font[BLF_MAX_FONT];
+
+/**
+ * Global mutex lock for the freetype library. Functions like
+ * `FTC_Manager_LookupSize` are not safe to call from multiple threads
+ * and cache lookups can free the face or size of a different font.
+ *
+ * Recursive since locked functions call each other, for example glyph rendering
+ * changing the size of a fallback font.
+ *
+ * Lock order: #FontBLF::glyph_cache_mutex before this, never the other way around.
+ */
+extern std::recursive_mutex ft_lib_mutex;
 
 void blf_batch_draw_begin(FontBLF *font);
 void blf_batch_draw();
@@ -106,33 +124,30 @@ void blf_font_draw__wrap(FontBLF *font, const char *str, size_t str_len, ResultB
  */
 void blf_draw_svg_icon(FontBLF *font,
                        uint icon_id,
-                       float x,
-                       float y,
                        float size,
                        const float color[4] = nullptr,
                        float outline_alpha = 1.0f,
                        bool multicolor = false,
-                       blender::FunctionRef<void(std::string &)> edit_source_cb = nullptr);
+                       FunctionRef<void(std::string &)> edit_source_cb = nullptr);
 
-blender::Array<uchar> blf_svg_icon_bitmap(
-    FontBLF *font,
-    uint icon_id,
-    float size,
-    int *r_width,
-    int *r_height,
-    bool multicolor = false,
-    blender::FunctionRef<void(std::string &)> edit_source_cb = nullptr);
+Array<uchar> blf_svg_icon_bitmap(FontBLF *font,
+                                 uint icon_id,
+                                 float size,
+                                 int *r_width,
+                                 int *r_height,
+                                 bool multicolor = false,
+                                 FunctionRef<void(std::string &)> edit_source_cb = nullptr);
 
-blender::Vector<blender::StringRef> blf_font_string_wrap(FontBLF *font,
-                                                         blender::StringRef str,
-                                                         int max_pixel_width,
-                                                         BLFWrapMode mode);
+Vector<StringRef> blf_font_string_wrap(FontBLF *font,
+                                       StringRef str,
+                                       int max_pixel_width,
+                                       BLFWrapMode mode);
 
 /**
  * Use fixed column width, but an UTF8 character may occupy multiple columns.
  */
 int blf_font_draw_mono(
-    FontBLF *font, const char *str, size_t str_len, int cwidth, int tab_columns);
+    FontBLF *font, const char *str, size_t str_len, int char_width, int tab_columns);
 void blf_font_draw_buffer(FontBLF *font, const char *str, size_t str_len, ResultBLF *r_info);
 void blf_font_draw_buffer__wrap(FontBLF *font, const char *str, size_t str_len, ResultBLF *r_info);
 size_t blf_font_width_to_strlen(
@@ -159,7 +174,7 @@ int blf_font_descender(FontBLF *font);
 int blf_font_ascender(FontBLF *font);
 bool blf_font_bounds_max(FontBLF *font, rctf *r_bounds);
 
-char *blf_display_name(FontBLF *font);
+[[nodiscard]] char *blf_display_name(FontBLF *font) ATTR_MALLOC;
 
 void blf_font_boundbox_foreach_glyph(
     FontBLF *font,
@@ -167,6 +182,12 @@ void blf_font_boundbox_foreach_glyph(
     size_t str_len,
     bool (*user_fn)(const char *str, size_t str_step_ofs, const rcti *bounds, void *user_data),
     void *user_data);
+
+void blf_font_info_foreach_glyph(
+    FontBLF *font,
+    const char *str,
+    size_t str_len,
+    FunctionRef<void(int index, size_t byte_offset, int byte_len, int advance_x)> callback);
 
 size_t blf_str_offset_from_cursor_position(FontBLF *font,
                                            const char *str,
@@ -178,7 +199,7 @@ void blf_str_offset_to_glyph_bounds(FontBLF *font,
                                     size_t str_offset,
                                     rcti *r_glyph_bounds);
 
-blender::Vector<blender::Bounds<int>> blf_str_selection_boxes(
+Vector<Bounds<int>> blf_str_selection_boxes(
     FontBLF *font, const char *str, size_t str_len, size_t sel_start, size_t sel_length);
 
 int blf_str_offset_to_cursor(
@@ -199,11 +220,24 @@ GlyphBLF *blf_glyph_ensure(FontBLF *font, GlyphCacheBLF *gc, uint charcode, uint
 GlyphBLF *blf_glyph_ensure_subpixel(FontBLF *font, GlyphCacheBLF *gc, GlyphBLF *g, int32_t pen_x);
 #endif
 
-GlyphBLF *blf_glyph_ensure_icon(
-    GlyphCacheBLF *gc,
-    uint icon_id,
-    bool color = false,
-    blender::FunctionRef<void(std::string &)> edit_source_cb = nullptr);
+GlyphBLF *blf_glyph_ensure_icon(GlyphCacheBLF *gc,
+                                uint icon_id,
+                                bool color = false,
+                                FunctionRef<void(std::string &)> edit_source_cb = nullptr);
+
+/* blf_glyph.cc */
+void blf_glyph_draw(FontBLF *font, GlyphCacheBLF *gc, GlyphBLF *g, int x, int y);
+
+#ifdef FT_FREETYPE_H
+FT_UInt blf_glyph_index_from_charcode(FontBLF **font, const uint charcode);
+FT_GlyphSlot blf_glyph_render_outline(FontBLF *settings_font,
+                                      FontBLF *glyph_font,
+                                      FT_UInt glyph_index,
+                                      uint charcode,
+                                      int fixed_width);
+#endif
+
+/* blf_glyph_curves.cc */
 
 /**
  * Convert a character's outlines into curves.
@@ -211,12 +245,13 @@ GlyphBLF *blf_glyph_ensure_icon(
  */
 bool blf_character_to_curves(FontBLF *font,
                              unsigned int unicode,
-                             ListBase *nurbsbase,
+                             ListBaseT<Nurb> *nurbsbase,
                              const float scale,
                              bool use_fallback,
-                             float *r_advance);
+                             float *r_advance,
+                             rctf *r_bounds);
 
-void blf_glyph_draw(FontBLF *font, GlyphCacheBLF *gc, GlyphBLF *g, int x, int y);
+}  // namespace blender
 
 #ifdef WIN32
 /* `blf_font_win32_compat.cc` */

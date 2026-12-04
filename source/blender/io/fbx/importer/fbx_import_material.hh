@@ -10,12 +10,22 @@
 
 #include <string>
 
+struct ufbx_scene;
+
+namespace blender {
+
+struct FBXImportParams;
 struct Main;
-struct Material;
-struct ufbx_material;
 
-namespace blender::io::fbx {
+namespace io::fbx {
 
-Material *import_material(Main *bmain, const std::string &base_dir, const ufbx_material &fmat);
+struct FbxElementMapping;
 
-}  // namespace blender::io::fbx
+void import_materials(Main &bmain,
+                      const ufbx_scene &fbx,
+                      FbxElementMapping &mapping,
+                      const FBXImportParams &params,
+                      const std::string &base_dir);
+
+}  // namespace io::fbx
+}  // namespace blender

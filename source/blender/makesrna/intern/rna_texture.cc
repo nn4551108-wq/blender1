@@ -23,6 +23,8 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
+namespace blender {
+
 const EnumPropertyItem rna_enum_texture_type_items[] = {
     {0, "NONE", 0, "None", ""},
     {TEX_BLEND, "BLEND", ICON_TEXTURE, "Blend", "Procedural - create a ramp texture"},
@@ -103,6 +105,8 @@ static const EnumPropertyItem blend_type_items[] = {
 };
 #endif
 
+}  // namespace blender
+
 #ifdef RNA_RUNTIME
 
 #  include <fmt/format.h>
@@ -112,6 +116,8 @@ static const EnumPropertyItem blend_type_items[] = {
 #  include "MEM_guardedalloc.h"
 
 #  include "RNA_access.hh"
+
+#  include "BLI_string.hh"
 
 #  include "BKE_brush.hh"
 #  include "BKE_colorband.hh"
@@ -130,35 +136,37 @@ static const EnumPropertyItem blend_type_items[] = {
 #  include "ED_node.hh"
 #  include "ED_render.hh"
 
+namespace blender {
+
 static StructRNA *rna_Texture_refine(PointerRNA *ptr)
 {
-  Tex *tex = (Tex *)ptr->data;
+  Tex *tex = static_cast<Tex *>(ptr->data);
 
   switch (tex->type) {
     case TEX_BLEND:
-      return &RNA_BlendTexture;
+      return RNA_BlendTexture;
     case TEX_CLOUDS:
-      return &RNA_CloudsTexture;
+      return RNA_CloudsTexture;
     case TEX_DISTNOISE:
-      return &RNA_DistortedNoiseTexture;
+      return RNA_DistortedNoiseTexture;
     case TEX_IMAGE:
-      return &RNA_ImageTexture;
+      return RNA_ImageTexture;
     case TEX_MAGIC:
-      return &RNA_MagicTexture;
+      return RNA_MagicTexture;
     case TEX_MARBLE:
-      return &RNA_MarbleTexture;
+      return RNA_MarbleTexture;
     case TEX_MUSGRAVE:
-      return &RNA_MusgraveTexture;
+      return RNA_MusgraveTexture;
     case TEX_NOISE:
-      return &RNA_NoiseTexture;
+      return RNA_NoiseTexture;
     case TEX_STUCCI:
-      return &RNA_StucciTexture;
+      return RNA_StucciTexture;
     case TEX_VORONOI:
-      return &RNA_VoronoiTexture;
+      return RNA_VoronoiTexture;
     case TEX_WOOD:
-      return &RNA_WoodTexture;
+      return RNA_WoodTexture;
     default:
-      return &RNA_Texture;
+      return RNA_Texture;
   }
 }
 
@@ -167,7 +175,7 @@ static void rna_Texture_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
   ID *id = ptr->owner_id;
 
   if (GS(id->name) == ID_TE) {
-    Tex *tex = (Tex *)ptr->owner_id;
+    Tex *tex = id_cast<Tex *>(ptr->owner_id);
 
     DEG_id_tag_update(&tex->id, 0);
     DEG_id_tag_update(&tex->id, ID_RECALC_EDITORS);
@@ -175,7 +183,7 @@ static void rna_Texture_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
     WM_main_add_notifier(NC_MATERIAL | ND_SHADING_DRAW, nullptr);
   }
   else if (GS(id->name) == ID_NT) {
-    bNodeTree *ntree = (bNodeTree *)ptr->owner_id;
+    bNodeTree *ntree = id_cast<bNodeTree *>(ptr->owner_id);
     BKE_main_ensure_invariants(*bmain, ntree->id);
   }
 }
@@ -187,7 +195,7 @@ static void rna_Texture_mapping_update(Main *bmain, Scene *scene, PointerRNA *pt
   BKE_texture_mapping_init(texmap);
 
   if (GS(id->name) == ID_NT) {
-    bNodeTree *ntree = (bNodeTree *)ptr->owner_id;
+    bNodeTree *ntree = id_cast<bNodeTree *>(ptr->owner_id);
     /* Try to find and tag the node that this #TexMapping belongs to. */
     for (bNode *node : ntree->all_nodes()) {
       /* This assumes that the #TexMapping is stored at the beginning of the node storage. This is
@@ -210,7 +218,7 @@ static void rna_Color_mapping_update(Main * /*bmain*/, Scene * /*scene*/, Pointe
 /* Used for Texture Properties, used (also) for/in Nodes */
 static void rna_Texture_nodes_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Tex *tex = (Tex *)ptr->owner_id;
+  Tex *tex = id_cast<Tex *>(ptr->owner_id);
 
   DEG_id_tag_update(&tex->id, 0);
   DEG_id_tag_update(&tex->id, ID_RECALC_EDITORS);
@@ -219,9 +227,9 @@ static void rna_Texture_nodes_update(Main * /*bmain*/, Scene * /*scene*/, Pointe
 
 static void rna_Texture_type_set(PointerRNA *ptr, int value)
 {
-  Tex *tex = (Tex *)ptr->data;
+  Tex *tex = static_cast<Tex *>(ptr->data);
 
-  BKE_texture_type_set(tex, value);
+  BKE_texture_type_set(tex, eTex_Type(value));
 }
 
 void rna_TextureSlotTexture_update(bContext *C, PointerRNA *ptr)
@@ -251,8 +259,7 @@ void rna_TextureSlot_update(bContext *C, PointerRNA *ptr)
     case ID_BR: {
       Scene *scene = CTX_data_scene(C);
       MTex *mtex = static_cast<MTex *>(ptr->data);
-      ViewLayer *view_layer = CTX_data_view_layer(C);
-      BKE_paint_invalidate_overlay_tex(scene, view_layer, mtex->tex);
+      bke::paint::invalidate_overlay_tex(*scene, mtex->tex);
       BKE_brush_tag_unsaved_changes(reinterpret_cast<Brush *>(id));
       WM_main_add_notifier(NC_BRUSH, id);
       break;
@@ -314,7 +321,7 @@ std::optional<std::string> rna_TextureSlot_path(const PointerRNA *ptr)
   if (mtex->tex) {
     char name_esc[(sizeof(mtex->tex->id.name) - 2) * 2];
 
-    BLI_str_escape(name_esc, mtex->tex->id.name + 2, sizeof(name_esc));
+    BLI_str_escape(name_esc, mtex->tex->id.name + 2);
     return fmt::format("texture_slots[\"{}\"]", name_esc);
   }
 
@@ -354,7 +361,7 @@ static int rna_TextureSlot_output_node_get(PointerRNA *ptr)
     bNodeTree *ntree = tex->nodetree;
     bNode *node;
     if (ntree) {
-      for (node = static_cast<bNode *>(ntree->nodes.first); node; node = node->next) {
+      for (node = ntree->nodes.first(); node; node = node->next) {
         if (node->type_legacy == TEX_NODE_OUTPUT) {
           if (cur == node->custom1) {
             return cur;
@@ -389,10 +396,10 @@ static const EnumPropertyItem *rna_TextureSlot_output_node_itemf(bContext * /*C*
       tmp.identifier = "NOT_SPECIFIED";
       RNA_enum_item_add(&item, &totitem, &tmp);
 
-      for (node = static_cast<bNode *>(ntree->nodes.first); node; node = node->next) {
+      for (node = ntree->nodes.first(); node; node = node->next) {
         if (node->type_legacy == TEX_NODE_OUTPUT) {
           tmp.value = node->custom1;
-          tmp.name = ((TexNodeOutput *)node->storage)->name;
+          tmp.name = (static_cast<TexNodeOutput *>(node->storage))->name;
           tmp.identifier = tmp.name;
           RNA_enum_item_add(&item, &totitem, &tmp);
         }
@@ -408,7 +415,7 @@ static const EnumPropertyItem *rna_TextureSlot_output_node_itemf(bContext * /*C*
 
 static void rna_Texture_use_color_ramp_set(PointerRNA *ptr, bool value)
 {
-  Tex *tex = (Tex *)ptr->data;
+  Tex *tex = static_cast<Tex *>(ptr->data);
 
   if (value) {
     tex->flag |= TEX_COLORBAND;
@@ -424,10 +431,10 @@ static void rna_Texture_use_color_ramp_set(PointerRNA *ptr, bool value)
 
 static void rna_Texture_use_nodes_update(bContext *C, PointerRNA *ptr)
 {
-  Tex *tex = (Tex *)ptr->data;
+  Tex *tex = static_cast<Tex *>(ptr->data);
 
   if (tex->use_nodes) {
-    tex->type = 0;
+    tex->type = eTex_Type{};
 
     if (tex->nodetree == nullptr) {
       ED_node_texture_default(C, tex);
@@ -437,7 +444,11 @@ static void rna_Texture_use_nodes_update(bContext *C, PointerRNA *ptr)
   rna_Texture_nodes_update(CTX_data_main(C), CTX_data_scene(C), ptr);
 }
 
+}  // namespace blender
+
 #else
+
+namespace blender {
 
 static void rna_def_texmapping(BlenderRNA *brna)
 {
@@ -574,6 +585,7 @@ static void rna_def_colormapping(BlenderRNA *brna)
   prop = RNA_def_property(srna, "blend_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_items(prop, blend_type_items);
   RNA_def_property_ui_text(prop, "Blend Type", "Mode used to mix with texture output color");
+  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR);
   RNA_def_property_update(prop, 0, "rna_Color_mapping_update");
 
   prop = RNA_def_property(srna, "blend_color", PROP_FLOAT, PROP_COLOR);
@@ -646,6 +658,7 @@ static void rna_def_mtex(BlenderRNA *brna)
   RNA_def_property_enum_items(prop, blend_type_items);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_ui_text(prop, "Blend Type", "Mode used to apply the texture");
+  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR);
   RNA_def_property_update(prop, 0, "rna_TextureSlot_update");
 
   prop = RNA_def_property(srna, "default_value", PROP_FLOAT, PROP_NONE);
@@ -1211,6 +1224,8 @@ static void rna_def_texture_image(BlenderRNA *brna)
   RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Image", "");
   RNA_def_property_update(prop, 0, "rna_Texture_update");
+  RNA_def_property_pointer_funcs(
+      prop, nullptr, nullptr, nullptr, "rna_Image_no_renderresult_or_viewer_poll");
 
   prop = RNA_def_property(srna, "image_user", PROP_POINTER, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "iuser");
@@ -1604,5 +1619,7 @@ void RNA_def_texture(BlenderRNA *brna)
   rna_def_texmapping(brna);
   rna_def_colormapping(brna);
 }
+
+}  // namespace blender
 
 #endif

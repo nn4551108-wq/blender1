@@ -33,7 +33,12 @@ void template_colorspace_settings(Layout *layout, PointerRNA *ptr, const StringR
 
   PointerRNA colorspace_settings_ptr = RNA_property_pointer_get(ptr, prop);
 
-  layout->prop(&colorspace_settings_ptr, "name", UI_ITEM_NONE, IFACE_("Color Space"), ICON_NONE);
+  layout->prop_with_menu(&colorspace_settings_ptr,
+                         "name",
+                         UI_ITEM_NONE,
+                         IFACE_("Color Space"),
+                         ICON_NONE,
+                         "UI_MT_color_space_select");
 }
 
 void template_colormanaged_view_settings(Layout *layout,
@@ -66,8 +71,15 @@ void template_colormanaged_view_settings(Layout *layout,
   col = &layout->column(false);
   col->prop(&view_transform_ptr, "use_curve_mapping", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (view_settings->flag & COLORMANAGE_VIEW_USE_CURVES) {
-    template_curve_mapping(
-        col, &view_transform_ptr, "curve_mapping", 'c', true, false, false, false, false);
+    template_curve_mapping(col,
+                           &view_transform_ptr,
+                           "curve_mapping",
+                           ui::CurveMappingLabels::CRGB,
+                           true,
+                           false,
+                           false,
+                           false,
+                           false);
   }
 
   col = &layout->column(false);

@@ -12,12 +12,12 @@
 #include "DNA_userdef_types.h"
 
 #include "BLI_lasso_2d.hh"
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_math_base.hh"
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_rect.h"
+#include "BLI_rect.hh"
 
 #include "BKE_context.hh"
 #include "BKE_tracking.hh"
@@ -38,14 +38,10 @@
 #include "clip_intern.hh"         /* own include */
 #include "tracking_ops_intern.hh" /* own include */
 
-using blender::Array;
-using blender::int2;
-using blender::Span;
-
-namespace math = blender::math;
+namespace blender {
 
 /* -------------------------------------------------------------------- */
-/** \name Point track marker picking.
+/** \name Point Track Marker Picking
  * \{ */
 
 BLI_INLINE PointTrackPick point_track_pick_make_null()
@@ -213,17 +209,17 @@ PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions *options,
 
   PointTrackPick pick = point_track_pick_make_null();
 
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    const bool is_track_selected = TRACK_VIEW_SELECTED(space_clip, track);
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    const bool is_track_selected = TRACK_VIEW_SELECTED(space_clip, &track);
 
     if (options->selected_only && !is_track_selected) {
       continue;
     }
-    if (options->unlocked_only && (track->flag & TRACK_LOCKED)) {
+    if (options->unlocked_only && (track.flag & TRACK_LOCKED)) {
       continue;
     }
 
-    MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
+    MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
     const bool is_marker_enabled = ((marker->flag & MARKER_DISABLED) == 0);
 
     if (!is_marker_enabled) {
@@ -236,7 +232,7 @@ PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions *options,
        *
        * If the clip editor is not hiding disabled markers, then all disabled markers are visible.
        * Otherwise only disabled marker of the active track is visible. */
-      if (!are_disabled_markers_visible && track != tracking_object->active_track) {
+      if (!are_disabled_markers_visible && &track != tracking_object->active_track) {
         continue;
       }
     }
@@ -245,11 +241,11 @@ PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions *options,
 
     /* Initialize the current pick with the offset point of the track. */
     PointTrackPick current_pick = point_track_pick_make_null();
-    current_pick.track = track;
+    current_pick.track = &track;
     current_pick.marker = marker;
     current_pick.area = TRACK_AREA_POINT;
     current_pick.distance_px_squared = mouse_to_offset_distance_squared(
-        track, marker, co, width, height);
+        &track, marker, co, width, height);
 
     /* If search area is visible, check how close to its sliding zones mouse is.
      * NOTE: The search area is only visible for selected tracks. */
@@ -357,7 +353,7 @@ bool ed_tracking_point_track_pick_can_slide(const SpaceClip *space_clip,
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Plane track marker picking.
+/** \name Plane Track Marker Picking
  * \{ */
 
 BLI_INLINE PlaneTrackPick plane_track_pick_make_null()
@@ -400,15 +396,15 @@ PlaneTrackPick ed_tracking_pick_plane_track(const TrackPickOptions *options,
                                                            UI_SCALE_FAC);
   PlaneTrackPick pick = plane_track_pick_make_null();
 
-  LISTBASE_FOREACH (MovieTrackingPlaneTrack *, plane_track, &tracking_object->plane_tracks) {
-    if (options->selected_only && !PLANE_TRACK_VIEW_SELECTED(plane_track)) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
+    if (options->selected_only && !PLANE_TRACK_VIEW_SELECTED(&plane_track)) {
       continue;
     }
 
-    MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track, framenr);
+    MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(&plane_track, framenr);
 
     PlaneTrackPick current_pick = plane_track_pick_make_null();
-    current_pick.plane_track = plane_track;
+    current_pick.plane_track = &plane_track;
     current_pick.plane_marker = plane_marker;
 
     for (int i = 0; i < 4; i++) {
@@ -461,7 +457,7 @@ bool ed_tracking_plane_track_pick_can_slide(const PlaneTrackPick *pick)
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Pick closest point or plane track.
+/** \name Closest Track Picking
  * \{ */
 
 BLI_INLINE TrackingPick tracking_pick_make_null()
@@ -527,21 +523,29 @@ TrackingPick ed_tracking_pick_closest(const TrackPickOptions *options,
 
 /** \} */
 
-/********************** mouse select operator *********************/
+/* -------------------------------------------------------------------- */
+/** \name Deselect Utilities
+ * \{ */
 
-void ed_tracking_deselect_all_tracks(ListBase *tracks_base)
+void ed_tracking_deselect_all_tracks(ListBaseT<MovieTrackingTrack> *tracks_base)
 {
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, tracks_base) {
-    BKE_tracking_track_flag_clear(track, TRACK_AREA_ALL, SELECT);
+  for (MovieTrackingTrack &track : *tracks_base) {
+    BKE_tracking_track_flag_clear(&track, TRACK_AREA_ALL, TRACK_SELECT);
   }
 }
 
-void ed_tracking_deselect_all_plane_tracks(ListBase *plane_tracks_base)
+void ed_tracking_deselect_all_plane_tracks(ListBaseT<MovieTrackingPlaneTrack> *plane_tracks_base)
 {
-  LISTBASE_FOREACH (MovieTrackingPlaneTrack *, plane_track, plane_tracks_base) {
-    plane_track->flag &= ~SELECT;
+  for (MovieTrackingPlaneTrack &plane_track : *plane_tracks_base) {
+    plane_track.flag &= ~PLANE_TRACK_SELECT;
   }
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Mouse Select Operator
+ * \{ */
 
 static bool select_poll(bContext *C)
 {
@@ -633,11 +637,11 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
 
     if (PLANE_TRACK_VIEW_SELECTED(plane_track)) {
       if (extend) {
-        plane_track->flag &= ~SELECT;
+        plane_track->flag &= ~PLANE_TRACK_SELECT;
       }
     }
     else {
-      plane_track->flag |= SELECT;
+      plane_track->flag |= PLANE_TRACK_SELECT;
     }
 
     tracking_object->active_track = nullptr;
@@ -720,7 +724,11 @@ bool ED_clip_can_select(bContext *C)
   return select_poll(C);
 }
 
-/********************** box select operator *********************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Box Select Operator
+ * \{ */
 
 static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
 {
@@ -740,7 +748,7 @@ static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
   ED_clip_point_stable_pos(sc, region, rect.xmin, rect.ymin, &rectf.xmin, &rectf.ymin);
   ED_clip_point_stable_pos(sc, region, rect.xmax, rect.ymax, &rectf.xmax, &rectf.ymax);
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     ED_clip_select_all(sc, SEL_DESELECT, nullptr);
@@ -748,41 +756,41 @@ static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
   }
 
   /* do actual selection */
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    if (track->flag & TRACK_HIDDEN) {
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    if (track.flag & TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
 
-    if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
+    if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
       if (BLI_rctf_isect_pt_v(&rectf, marker->pos)) {
         if (select) {
-          BKE_tracking_track_flag_set(track, TRACK_AREA_ALL, SELECT);
+          BKE_tracking_track_flag_set(&track, TRACK_AREA_ALL, TRACK_SELECT);
         }
         else {
-          BKE_tracking_track_flag_clear(track, TRACK_AREA_ALL, SELECT);
+          BKE_tracking_track_flag_clear(&track, TRACK_AREA_ALL, TRACK_SELECT);
         }
       }
       changed = true;
     }
   }
 
-  LISTBASE_FOREACH (MovieTrackingPlaneTrack *, plane_track, &tracking_object->plane_tracks) {
-    if (plane_track->flag & PLANE_TRACK_HIDDEN) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
+    if (plane_track.flag & PLANE_TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track,
+    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(&plane_track,
                                                                                  framenr);
 
     for (int i = 0; i < 4; i++) {
       if (BLI_rctf_isect_pt_v(&rectf, plane_marker->corners[i])) {
         if (select) {
-          plane_track->flag |= SELECT;
+          plane_track.flag |= PLANE_TRACK_SELECT;
         }
         else {
-          plane_track->flag &= ~SELECT;
+          plane_track.flag &= ~PLANE_TRACK_SELECT;
         }
       }
     }
@@ -822,7 +830,11 @@ void CLIP_OT_select_box(wmOperatorType *ot)
   WM_operator_properties_select_operation_simple(ot);
 }
 
-/********************** lasso select operator *********************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Lasso Select Operator
+ * \{ */
 
 static int do_lasso_select_marker(bContext *C, const Span<int2> mcoords, bool select)
 {
@@ -839,14 +851,14 @@ static int do_lasso_select_marker(bContext *C, const Span<int2> mcoords, bool se
   BLI_lasso_boundbox(&rect, mcoords);
 
   /* do actual selection */
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    if (track->flag & TRACK_HIDDEN) {
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    if (track.flag & TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
 
-    if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
+    if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
       float screen_co[2];
 
       /* marker in screen coords */
@@ -856,10 +868,10 @@ static int do_lasso_select_marker(bContext *C, const Span<int2> mcoords, bool se
           BLI_lasso_is_point_inside(mcoords, screen_co[0], screen_co[1], V2D_IS_CLIPPED))
       {
         if (select) {
-          BKE_tracking_track_flag_set(track, TRACK_AREA_ALL, SELECT);
+          BKE_tracking_track_flag_set(&track, TRACK_AREA_ALL, TRACK_SELECT);
         }
         else {
-          BKE_tracking_track_flag_clear(track, TRACK_AREA_ALL, SELECT);
+          BKE_tracking_track_flag_clear(&track, TRACK_AREA_ALL, TRACK_SELECT);
         }
       }
 
@@ -867,12 +879,12 @@ static int do_lasso_select_marker(bContext *C, const Span<int2> mcoords, bool se
     }
   }
 
-  LISTBASE_FOREACH (MovieTrackingPlaneTrack *, plane_track, &tracking_object->plane_tracks) {
-    if (plane_track->flag & PLANE_TRACK_HIDDEN) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
+    if (plane_track.flag & PLANE_TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track,
+    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(&plane_track,
                                                                                  framenr);
 
     for (int i = 0; i < 4; i++) {
@@ -885,10 +897,10 @@ static int do_lasso_select_marker(bContext *C, const Span<int2> mcoords, bool se
           BLI_lasso_is_point_inside(mcoords, screen_co[0], screen_co[1], V2D_IS_CLIPPED))
       {
         if (select) {
-          plane_track->flag |= SELECT;
+          plane_track.flag |= PLANE_TRACK_SELECT;
         }
         else {
-          plane_track->flag &= ~SELECT;
+          plane_track.flag &= ~PLANE_TRACK_SELECT;
         }
       }
     }
@@ -914,7 +926,7 @@ static wmOperatorStatus clip_lasso_select_exec(bContext *C, wmOperator *op)
     return OPERATOR_PASS_THROUGH;
   }
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     SpaceClip *sc = CTX_wm_space_clip(C);
@@ -948,7 +960,11 @@ void CLIP_OT_select_lasso(wmOperatorType *ot)
   WM_operator_properties_select_operation_simple(ot);
 }
 
-/********************** circle select operator *********************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Circle Select Operator
+ * \{ */
 
 static int point_inside_ellipse(const float point[2],
                                 const float offset[2],
@@ -988,7 +1004,7 @@ static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
   const int radius = RNA_int_get(op->ptr, "radius");
 
   const eSelectOp sel_op = ED_select_op_modal(
-      eSelectOp(RNA_enum_get(op->ptr, "mode")),
+      RNA_enum_get<eSelectOp>(op->ptr, "mode"),
       WM_gesture_is_modal_first(static_cast<wmGesture *>(op->customdata)));
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
@@ -1006,41 +1022,41 @@ static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
   ED_clip_point_stable_pos(sc, region, x, y, &offset[0], &offset[1]);
 
   /* do selection */
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    if (track->flag & TRACK_HIDDEN) {
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    if (track.flag & TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
 
-    if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker) &&
+    if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker) &&
         marker_inside_ellipse(marker, offset, ellipse))
     {
       if (select) {
-        BKE_tracking_track_flag_set(track, TRACK_AREA_ALL, SELECT);
+        BKE_tracking_track_flag_set(&track, TRACK_AREA_ALL, TRACK_SELECT);
       }
       else {
-        BKE_tracking_track_flag_clear(track, TRACK_AREA_ALL, SELECT);
+        BKE_tracking_track_flag_clear(&track, TRACK_AREA_ALL, TRACK_SELECT);
       }
       changed = true;
     }
   }
 
-  LISTBASE_FOREACH (MovieTrackingPlaneTrack *, plane_track, &tracking_object->plane_tracks) {
-    if (plane_track->flag & PLANE_TRACK_HIDDEN) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
+    if (plane_track.flag & PLANE_TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track,
+    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(&plane_track,
                                                                                  framenr);
 
     for (int i = 0; i < 4; i++) {
       if (point_inside_ellipse(plane_marker->corners[i], offset, ellipse)) {
         if (select) {
-          plane_track->flag |= SELECT;
+          plane_track.flag |= PLANE_TRACK_SELECT;
         }
         else {
-          plane_track->flag &= ~SELECT;
+          plane_track.flag &= ~PLANE_TRACK_SELECT;
         }
       }
     }
@@ -1082,7 +1098,11 @@ void CLIP_OT_select_circle(wmOperatorType *ot)
   WM_operator_properties_select_operation_simple(ot);
 }
 
-/********************** select all operator *********************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Select All Operator
+ * \{ */
 
 static wmOperatorStatus select_all_exec(bContext *C, wmOperator *op)
 {
@@ -1127,7 +1147,11 @@ void CLIP_OT_select_all(wmOperatorType *ot)
   WM_operator_properties_select_all(ot);
 }
 
-/********************** select grouped operator *********************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Select Grouped Operator
+ * \{ */
 
 static wmOperatorStatus select_grouped_exec(bContext *C, wmOperator *op)
 {
@@ -1137,10 +1161,10 @@ static wmOperatorStatus select_grouped_exec(bContext *C, wmOperator *op)
   const int group = RNA_enum_get(op->ptr, "group");
   const int framenr = ED_space_clip_get_clip_frame_number(sc);
 
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
     bool ok = false;
 
-    MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
+    MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
 
     if (group == 0) { /* Keyframed */
       ok = marker->framenr == framenr && (marker->flag & MARKER_TRACKED) == 0;
@@ -1152,7 +1176,7 @@ static wmOperatorStatus select_grouped_exec(bContext *C, wmOperator *op)
       ok = marker->framenr == framenr && (marker->flag & MARKER_TRACKED);
     }
     else if (group == 3) { /* locked */
-      ok = track->flag & TRACK_LOCKED;
+      ok = track.flag & TRACK_LOCKED;
     }
     else if (group == 4) { /* disabled */
       ok = marker->flag & MARKER_DISABLED;
@@ -1161,24 +1185,24 @@ static wmOperatorStatus select_grouped_exec(bContext *C, wmOperator *op)
       const MovieTrackingTrack *act_track = tracking_object->active_track;
 
       if (act_track) {
-        ok = (track->flag & TRACK_CUSTOMCOLOR) == (act_track->flag & TRACK_CUSTOMCOLOR);
+        ok = (track.flag & TRACK_CUSTOMCOLOR) == (act_track->flag & TRACK_CUSTOMCOLOR);
 
-        if (ok && track->flag & TRACK_CUSTOMCOLOR) {
-          ok = equals_v3v3(track->color, act_track->color);
+        if (ok && track.flag & TRACK_CUSTOMCOLOR) {
+          ok = equals_v3v3(track.color, act_track->color);
         }
       }
     }
     else if (group == 6) { /* failed */
-      ok = (track->flag & TRACK_HAS_BUNDLE) == 0;
+      ok = (track.flag & TRACK_HAS_BUNDLE) == 0;
     }
 
     if (ok) {
-      track->flag |= SELECT;
+      track.flag |= TRACK_SELECT;
       if (sc->flag & SC_SHOW_MARKER_PATTERN) {
-        track->pat_flag |= SELECT;
+        track.pat_flag |= TRACK_SELECT;
       }
       if (sc->flag & SC_SHOW_MARKER_SEARCH) {
-        track->search_flag |= SELECT;
+        track.search_flag |= TRACK_SELECT;
       }
     }
   }
@@ -1221,10 +1245,9 @@ void CLIP_OT_select_grouped(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "group",
-               select_group_items,
-               TRACK_CLEAR_REMAINED,
-               "Action",
-               "Clear action to execute");
+  RNA_def_enum(ot->srna, "group", select_group_items, 1, "Group", "Select tracks by group");
 }
+
+/** \} */
+
+}  // namespace blender

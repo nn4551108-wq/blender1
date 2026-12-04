@@ -8,24 +8,20 @@
 
 #include "multires_reshape.hh"
 
-#include "MEM_guardedalloc.h"
-
 #include "DNA_mesh_types.h"
 
 #include "BLI_function_ref.hh"
-#include "BLI_math_matrix.h"
 #include "BLI_math_matrix.hh"
-#include "BLI_math_vector.h"
 #include "BLI_task.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "BKE_customdata.hh"
 #include "BKE_mesh.hh"
 #include "BKE_multires.hh"
 #include "BKE_subdiv.hh"
 #include "BKE_subdiv_eval.hh"
-#include "BKE_subdiv_foreach.hh"
 #include "BKE_subdiv_mesh.hh"
+#include "BKE_subdiv_mesh_layout.hh"
 
 #include "opensubdiv_converter_capi.hh"
 #ifdef WITH_OPENSUBDIV
@@ -33,8 +29,9 @@
 #endif
 #include "opensubdiv_evaluator_capi.hh"
 
-#include "atomic_ops.h"
 #include "subdiv_converter.hh"
+
+namespace blender {
 
 #ifdef WITH_OPENSUBDIV
 
@@ -48,12 +45,12 @@
  * traversing the final limit surface. */
 
 struct SurfacePoint {
-  blender::float3 P = blender::float3(0.0f);
-  blender::float3x3 tangent_matrix = blender::float3x3::identity();
+  float3 P = float3(0.0f);
+  float3x3 tangent_matrix = float3x3::identity();
 };
 
 struct SurfaceGrid {
-  blender::Array<SurfacePoint> points = {};
+  Array<SurfacePoint> points = {};
 };
 
 /* Geometry elements which are used to simplify creation of topology refiner at the sculpt level.
@@ -62,23 +59,7 @@ struct SurfaceGrid {
 struct Vertex {
   /* All grid coordinates which the vertex corresponding to.
    * For a vertices which are created from inner points of grids there is always one coordinate. */
-  blender::Vector<GridCoord> grid_coords = {};
-
-  float sharpness = 0.0f;
-  bool is_infinite_sharp = false;
-};
-
-struct Corner {
-  /* Indexes into the geometry.vertices array */
-  int vert_index = 0;
-  int grid_index = 0;
-};
-
-struct Edge {
-  int v1 = 0;
-  int v2 = 0;
-
-  float sharpness = 0.0f;
+  Vector<GridCoord> grid_coords = {};
 };
 
 /* Storage of data which is linearly interpolated from the reshape level to the top level. */
@@ -89,7 +70,7 @@ struct LinearGridElement {
 
 struct LinearGrid {
   /* Span pointing to section of `elements_storage` in `LinearGrids` */
-  blender::MutableSpan<LinearGridElement> elements = {};
+  MutableSpan<LinearGridElement> elements = {};
 };
 
 struct LinearGrids {
@@ -100,39 +81,40 @@ struct LinearGrids {
   int grid_size;
 
   /* Indexed by grid index. */
-  blender::Array<LinearGrid> grids;
+  Array<LinearGrid> grids;
 
   /* Elements for all grids are allocated in a single array, for the allocation performance. */
-  blender::Array<LinearGridElement> elements_storage;
+  Array<LinearGridElement> elements_storage;
 };
 
 /* Context which holds all information needed during propagation and smoothing. */
 
-struct MultiresReshapeSmoothContext : blender::NonCopyable, blender::NonMovable {
+struct MultiresReshapeSmoothContext : NonCopyable, NonMovable {
   const MultiresReshapeContext *reshape_context;
 
   /* Geometry at a reshape multires level. */
   struct {
-    blender::Array<Vertex> vertices;
+    Array<Vertex> vertices;
+    /* Sharpness of each vertex, including the infinite sharpness of vertices which are adjacent
+     * to a loose edge. See #OpenSubdiv_Converter::vert_sharpness. */
+    Array<float> vert_sharpness;
 
-    /* Maximum number of edges which might be stored in the edges array.
-     * Is calculated based on the number of edges in the base mesh and the subdivision level. */
-    int max_edges;
+    /* Sparse storage of edges. Will only include edges which have non-zero sharpness. */
+    Array<int2> edges;
+    /* Sharpness of each of the edges above. */
+    Array<float> edge_sharpness;
 
-    /* Sparse storage of edges. Will only include edges which have non-zero sharpness.
-     *
-     * NOTE: Different type from others to be able to easier use atomic ops. */
-    size_t num_edges;
-    blender::Array<Edge> edges;
-
-    blender::Array<Corner> corners;
+    /* Indexes into the geometry.vertices array */
+    Array<int> corner_verts;
+    /* The grid each corner was created for. All the corners of a face share the same grid. */
+    Array<int> corner_grid_indices;
 
     /* Face topology of subdivision level. */
-    blender::Array<int> face_offsets;
+    Array<int> face_offsets;
 
-    blender::OffsetIndices<int> faces() const
+    OffsetIndices<int> faces() const
     {
-      return blender::OffsetIndices<int>(face_offsets, blender::offset_indices::NoSortCheck());
+      return OffsetIndices<int>(face_offsets, offset_indices::NoSortCheck());
     }
   } geometry;
 
@@ -140,11 +122,8 @@ struct MultiresReshapeSmoothContext : blender::NonCopyable, blender::NonMovable 
    * The data is actually stored as a delta, which is then to be added to the higher levels. */
   LinearGrids linear_delta_grids;
 
-  /* From #Mesh::loose_edges(). May be empty. */
-  blender::BitSpan loose_base_edges = {};
-
   /* Subdivision surface created for geometry at a reshape level. */
-  blender::bke::subdiv::Subdiv *reshape_subdiv = nullptr;
+  bke::subdiv::Subdiv *reshape_subdiv = nullptr;
 
   /* Limit surface of the base mesh with original sculpt level details on it, subdivided up to the
    * top level.
@@ -154,7 +133,7 @@ struct MultiresReshapeSmoothContext : blender::NonCopyable, blender::NonMovable 
    * understand what it actually means in a concrete example. This is a generic code which is also
    * used by Subdivide operation, but the idea is exactly the same as propagation in the sculpt
    * mode. */
-  blender::Array<SurfaceGrid> base_surface_grids;
+  Array<SurfaceGrid> base_surface_grids;
 
   /* Defines how displacement is interpolated on the higher levels (for example, whether
    * displacement is smoothed in Catmull-Clark mode or interpolated linearly preserving sharp edges
@@ -180,7 +159,7 @@ MultiresReshapeSmoothContext::~MultiresReshapeSmoothContext()
   if (this->reshape_subdiv == nullptr) {
     return;
   }
-  blender::bke::subdiv::free(this->reshape_subdiv);
+  bke::subdiv::free(this->reshape_subdiv);
 }
 
 /** \} */
@@ -191,7 +170,7 @@ MultiresReshapeSmoothContext::~MultiresReshapeSmoothContext()
 
 static void linear_grids_allocate(LinearGrids *linear_grids, int num_grids, int level)
 {
-  const size_t grid_size = blender::bke::subdiv::grid_size_from_level(level);
+  const size_t grid_size = bke::subdiv::grid_size_from_level(level);
   const size_t grid_area = grid_size * grid_size;
   const size_t num_grid_elements = num_grids * grid_area;
 
@@ -284,8 +263,8 @@ static SurfacePoint *base_surface_grids_read(MultiresReshapeSmoothContext *resha
 
 static void base_surface_grids_write(MultiresReshapeSmoothContext *reshape_smooth_context,
                                      const GridCoord *grid_coord,
-                                     const blender::float3 &P,
-                                     const blender::float3x3 &tangent_matrix)
+                                     const float3 &P,
+                                     const float3x3 &tangent_matrix)
 {
   SurfacePoint *point = base_surface_grids_read(reshape_smooth_context, grid_coord);
   point->P = P;
@@ -300,15 +279,14 @@ static void base_surface_grids_write(MultiresReshapeSmoothContext *reshape_smoot
 
 /* Find grid index which given face was created for. */
 static int get_face_grid_index(const MultiresReshapeSmoothContext *reshape_smooth_context,
-                               const blender::IndexRange face)
+                               const IndexRange face)
 {
-  const Corner *first_corner = &reshape_smooth_context->geometry.corners[face.start()];
-  const int grid_index = first_corner->grid_index;
+  const Span<int> corner_grid_indices = reshape_smooth_context->geometry.corner_grid_indices;
+  const int grid_index = corner_grid_indices[face.start()];
 
 #  ifndef NDEBUG
   for (const int corner_index : face) {
-    const Corner *corner = &reshape_smooth_context->geometry.corners[corner_index];
-    BLI_assert(corner->grid_index == grid_index);
+    BLI_assert(corner_grid_indices[corner_index] == grid_index);
   }
 #  endif
 
@@ -329,7 +307,7 @@ static std::optional<GridCoord> vert_grid_coord_with_grid_index(const Vertex *ve
 /* Get grid coordinates which correspond to corners of the given face.
  * All the grid coordinates will be from the same grid index. */
 static std::array<std::optional<GridCoord>, 4> grid_coords_from_face_verts(
-    MultiresReshapeSmoothContext *reshape_smooth_context, const blender::IndexRange face)
+    MultiresReshapeSmoothContext *reshape_smooth_context, const IndexRange face)
 {
   std::array<std::optional<GridCoord>, 4> result;
   BLI_assert(face.size() == 4);
@@ -339,9 +317,9 @@ static std::array<std::optional<GridCoord>, 4> grid_coords_from_face_verts(
 
   for (const int i : face.index_range()) {
     const int corner_index = face[i];
-    Corner *corner = &reshape_smooth_context->geometry.corners[corner_index];
+    const int vert_index = reshape_smooth_context->geometry.corner_verts[corner_index];
     result[i] = vert_grid_coord_with_grid_index(
-        &reshape_smooth_context->geometry.vertices[corner->vert_index], grid_index);
+        &reshape_smooth_context->geometry.vertices[vert_index], grid_index);
     BLI_assert(result[i].has_value());
   }
   return result;
@@ -356,7 +334,7 @@ static float lerp_f(float t, float a, float b)
   return (a + t * (b - a));
 }
 
-static GridCoord interpolate_grid_coord(blender::Span<std::optional<GridCoord>> face_grid_coords,
+static GridCoord interpolate_grid_coord(Span<std::optional<GridCoord>> face_grid_coords,
                                         const float u,
                                         const float v)
 {
@@ -388,9 +366,8 @@ static GridCoord interpolate_grid_coord(blender::Span<std::optional<GridCoord>> 
 
 static void foreach_toplevel_grid_coord(
     MultiresReshapeSmoothContext *reshape_smooth_context,
-    blender::FunctionRef<void(const PTexCoord *, const GridCoord *)> callback)
+    FunctionRef<void(const PTexCoord *, const GridCoord *)> callback)
 {
-  using namespace blender;
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
   const int level_difference = (reshape_context->top.level - reshape_context->reshape.level);
 
@@ -468,43 +445,25 @@ static float get_effective_crease_float(const MultiresReshapeSmoothContext *resh
   return crease;
 }
 
-static bool foreach_topology_info(const blender::bke::subdiv::ForeachContext *foreach_context,
-                                  const int num_vertices,
-                                  const int num_edges,
-                                  const int num_loops,
-                                  const int num_faces,
-                                  const blender::Span<int> /*subdiv_face_offset*/)
+static void geometry_allocate(MultiresReshapeSmoothContext *reshape_smooth_context,
+                              const bke::subdiv::MeshLayout &layout)
 {
-  using namespace blender;
-  MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<MultiresReshapeSmoothContext *>(foreach_context->user_data);
-  const int max_edges = reshape_smooth_context->smoothing_type ==
-                                MultiresSubdivideModeType::Linear ?
-                            num_edges :
-                            reshape_smooth_context->geometry.max_edges;
+  reshape_smooth_context->geometry.vertices.reinitialize(layout.verts_num);
+  reshape_smooth_context->geometry.vert_sharpness = Array<float>(layout.verts_num, 0.0f);
 
-  reshape_smooth_context->geometry.vertices.reinitialize(num_vertices);
+  reshape_smooth_context->geometry.corner_verts.reinitialize(layout.corners_num);
+  reshape_smooth_context->geometry.corner_grid_indices.reinitialize(layout.corners_num);
 
-  reshape_smooth_context->geometry.max_edges = max_edges;
-  reshape_smooth_context->geometry.edges.reinitialize(max_edges);
-
-  reshape_smooth_context->geometry.corners.reinitialize(num_loops);
-
-  reshape_smooth_context->geometry.face_offsets.reinitialize(num_faces + 1);
+  reshape_smooth_context->geometry.face_offsets.reinitialize(layout.faces_num + 1);
   offset_indices::fill_constant_group_size(4, 0, reshape_smooth_context->geometry.face_offsets);
-  reshape_smooth_context->geometry.face_offsets.last() = num_loops;
-
-  return true;
+  reshape_smooth_context->geometry.face_offsets.last() = layout.corners_num;
 }
 
-static void foreach_single_vert(const blender::bke::subdiv::ForeachContext *foreach_context,
-                                const GridCoord *grid_coord,
-                                const int coarse_vert_index,
-                                const int subdiv_vert_index)
+static void add_grid_coord_to_vert(MultiresReshapeSmoothContext *reshape_smooth_context,
+                                   const GridCoord *grid_coord,
+                                   const int coarse_vert_index,
+                                   const int subdiv_vert_index)
 {
-  MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<MultiresReshapeSmoothContext *>(foreach_context->user_data);
-
   BLI_assert(subdiv_vert_index < reshape_smooth_context->geometry.vertices.size());
 
   Vertex *vert = &reshape_smooth_context->geometry.vertices[subdiv_vert_index];
@@ -526,38 +485,42 @@ static void foreach_single_vert(const blender::bke::subdiv::ForeachContext *fore
   }
 
   crease = get_effective_crease_float(reshape_smooth_context, crease);
-  vert->sharpness = blender::bke::subdiv::crease_to_sharpness(crease);
+  reshape_smooth_context->geometry.vert_sharpness[subdiv_vert_index] =
+      bke::subdiv::crease_to_sharpness(crease);
 }
 
 /* TODO(sergey): De-duplicate with similar function in multires_reshape_vertcos.cc */
-static void foreach_vert(const blender::bke::subdiv::ForeachContext *foreach_context,
-                         const PTexCoord *ptex_coord,
-                         const int coarse_vert_index,
-                         const int subdiv_vert_index)
+static void add_ptex_coord_to_vert(MultiresReshapeSmoothContext *reshape_smooth_context,
+                                   const bke::subdiv::PtexCoord &coord,
+                                   const int coarse_vert_index,
+                                   const int subdiv_vert_index)
 {
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(foreach_context->user_data);
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
 
-  const GridCoord grid_coord = multires_reshape_ptex_coord_to_grid(reshape_context, ptex_coord);
+  PTexCoord ptex_coord{};
+  ptex_coord.ptex_face_index = coord.ptex_face_index;
+  ptex_coord.u = coord.uv.x;
+  ptex_coord.v = coord.uv.y;
+  const GridCoord grid_coord = multires_reshape_ptex_coord_to_grid(reshape_context, &ptex_coord);
   const int face_index = multires_reshape_grid_to_face_index(reshape_context,
                                                              grid_coord.grid_index);
 
   const int num_corners = reshape_context->base_faces[face_index].size();
-  const int start_grid_index = reshape_context->face_start_grid_index[face_index];
+  const int start_grid_index = reshape_context->base_faces[face_index].start();
   const int corner = grid_coord.grid_index - start_grid_index;
 
   if (grid_coord.u == 0.0f && grid_coord.v == 0.0f) {
     for (int current_corner = 0; current_corner < num_corners; ++current_corner) {
       GridCoord corner_grid_coord = grid_coord;
       corner_grid_coord.grid_index = start_grid_index + current_corner;
-      foreach_single_vert(
-          foreach_context, &corner_grid_coord, coarse_vert_index, subdiv_vert_index);
+      add_grid_coord_to_vert(
+          reshape_smooth_context, &corner_grid_coord, coarse_vert_index, subdiv_vert_index);
     }
     return;
   }
 
-  foreach_single_vert(foreach_context, &grid_coord, coarse_vert_index, subdiv_vert_index);
+  add_grid_coord_to_vert(
+      reshape_smooth_context, &grid_coord, coarse_vert_index, subdiv_vert_index);
 
   if (grid_coord.u == 0.0f) {
     GridCoord prev_grid_coord;
@@ -565,7 +528,8 @@ static void foreach_vert(const blender::bke::subdiv::ForeachContext *foreach_con
     prev_grid_coord.u = grid_coord.v;
     prev_grid_coord.v = 0.0f;
 
-    foreach_single_vert(foreach_context, &prev_grid_coord, coarse_vert_index, subdiv_vert_index);
+    add_grid_coord_to_vert(
+        reshape_smooth_context, &prev_grid_coord, coarse_vert_index, subdiv_vert_index);
   }
 
   if (grid_coord.v == 0.0f) {
@@ -574,199 +538,149 @@ static void foreach_vert(const blender::bke::subdiv::ForeachContext *foreach_con
     next_grid_coord.u = 0.0f;
     next_grid_coord.v = grid_coord.u;
 
-    foreach_single_vert(foreach_context, &next_grid_coord, coarse_vert_index, subdiv_vert_index);
+    add_grid_coord_to_vert(
+        reshape_smooth_context, &next_grid_coord, coarse_vert_index, subdiv_vert_index);
   }
 }
 
-static void foreach_vert_inner(const blender::bke::subdiv::ForeachContext *foreach_context,
-                               void * /*tls*/,
-                               const int ptex_face_index,
-                               const float ptex_face_u,
-                               const float ptex_face_v,
-                               const int /*coarse_face_index*/,
-                               const int /*coarse_corner*/,
-                               const int subdiv_vert_index)
+static void geometry_create_inner_verts(MultiresReshapeSmoothContext *reshape_smooth_context,
+                                        const bke::subdiv::MeshLayout &layout)
 {
-  PTexCoord ptex_coord{};
-  ptex_coord.ptex_face_index = ptex_face_index;
-  ptex_coord.u = ptex_face_u;
-  ptex_coord.v = ptex_face_v;
-  foreach_vert(foreach_context, &ptex_coord, -1, subdiv_vert_index);
-}
-
-static void foreach_vert_every_corner(const blender::bke::subdiv::ForeachContext *foreach_context,
-                                      void * /*tls_v*/,
-                                      const int ptex_face_index,
-                                      const float ptex_face_u,
-                                      const float ptex_face_v,
-                                      const int coarse_vert_index,
-                                      const int /*coarse_face_index*/,
-                                      const int /*coarse_face_corner*/,
-                                      const int subdiv_vert_index)
-{
-  PTexCoord ptex_coord{};
-  ptex_coord.ptex_face_index = ptex_face_index;
-  ptex_coord.u = ptex_face_u;
-  ptex_coord.v = ptex_face_v;
-  foreach_vert(foreach_context, &ptex_coord, coarse_vert_index, subdiv_vert_index);
-}
-
-static void foreach_vert_every_edge(const blender::bke::subdiv::ForeachContext *foreach_context,
-                                    void * /*tls_v*/,
-                                    const int ptex_face_index,
-                                    const float ptex_face_u,
-                                    const float ptex_face_v,
-                                    const int /*coarse_edge_index*/,
-                                    const int /*coarse_face_index*/,
-                                    const int /*coarse_face_corner*/,
-                                    const int subdiv_vert_index)
-{
-  PTexCoord ptex_coord{};
-  ptex_coord.ptex_face_index = ptex_face_index;
-  ptex_coord.u = ptex_face_u;
-  ptex_coord.v = ptex_face_v;
-  foreach_vert(foreach_context, &ptex_coord, -1, subdiv_vert_index);
-}
-
-static void foreach_loop(const blender::bke::subdiv::ForeachContext *foreach_context,
-                         void * /*tls*/,
-                         const int /*ptex_face_index*/,
-                         const float /*ptex_face_u*/,
-                         const float /*ptex_face_v*/,
-                         const int /*coarse_loop_index*/,
-                         const int coarse_face_index,
-                         const int coarse_corner,
-                         const int subdiv_loop_index,
-                         const int subdiv_vert_index,
-                         const int /*subdiv_edge_index*/)
-{
-  MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<MultiresReshapeSmoothContext *>(foreach_context->user_data);
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
-
-  BLI_assert(subdiv_loop_index < reshape_smooth_context->geometry.corners.size());
-
-  Corner *corner = &reshape_smooth_context->geometry.corners[subdiv_loop_index];
-  corner->vert_index = subdiv_vert_index;
-
-  const int first_grid_index = reshape_context->face_start_grid_index[coarse_face_index];
-  corner->grid_index = first_grid_index + coarse_corner;
+  const OffsetIndices<int> inner_verts_by_face = layout.inner_verts_by_face();
+  const Span<int> face_ptex_offset = bke::subdiv::face_ptex_offset_get(reshape_context->subdiv);
+  threading::parallel_for(
+      reshape_context->base_faces.index_range(),
+      layout.base_face_grain_size(),
+      [&](const IndexRange range) {
+        const IndexRange chunk_verts = inner_verts_by_face[range];
+        Array<bke::subdiv::PtexCoord> ptex_coords(chunk_verts.size());
+        bke::subdiv::fill_inner_vert_ptex_coords(
+            layout, *reshape_context->base_mesh, face_ptex_offset, range, ptex_coords);
+        for (const int i : ptex_coords.index_range()) {
+          add_ptex_coord_to_vert(reshape_smooth_context,
+                                 ptex_coords[i],
+                                 -1,
+                                 layout.inner_verts_start + chunk_verts[i]);
+        }
+      });
 }
 
-static void foreach_vert_of_loose_edge(const blender::bke::subdiv::ForeachContext *foreach_context,
-                                       void * /*tls*/,
-                                       const int /*coarse_edge_index*/,
-                                       const float /*u*/,
-                                       const int vert_index)
+static void geometry_create_corner_grid_indices(
+    MultiresReshapeSmoothContext *reshape_smooth_context, const bke::subdiv::MeshLayout &layout)
 {
-  MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<MultiresReshapeSmoothContext *>(foreach_context->user_data);
-  Vertex *vert = &reshape_smooth_context->geometry.vertices[vert_index];
-
-  vert->is_infinite_sharp = !vert->grid_coords.is_empty();
+  const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
+  const OffsetIndices<int> base_faces = reshape_context->base_faces;
+  const OffsetIndices<int> faces_by_base_face = layout.faces_by_base_face();
+  const Span<int> face_ptex_offset = bke::subdiv::face_ptex_offset_get(reshape_context->subdiv);
+  MutableSpan<int> corner_grid_indices = reshape_smooth_context->geometry.corner_grid_indices;
+  threading::parallel_for(
+      base_faces.index_range(), layout.base_face_grain_size(), [&](const IndexRange range) {
+        const IndexRange chunk_faces = faces_by_base_face[range];
+        Array<int> face_base_corners(chunk_faces.size());
+        bke::subdiv::fill_corner_ptex_coords(
+            layout, *reshape_context->base_mesh, face_ptex_offset, range, {}, face_base_corners);
+        for (const int base_face : range) {
+          /* The first grid index of a face is the index of its first corner. */
+          const int first_grid_index = base_faces[base_face].start();
+          for (const int face : faces_by_base_face[base_face]) {
+            const int base_corner = face_base_corners[face - chunk_faces.start()];
+            corner_grid_indices.slice(face * 4, 4).fill(first_grid_index + base_corner);
+          }
+        }
+      });
 }
 
-static void store_edge(MultiresReshapeSmoothContext *reshape_smooth_context,
-                       const int subdiv_v1,
-                       const int subdiv_v2,
-                       const float crease)
+static void geometry_tag_loose_edge_verts_sharp(
+    MultiresReshapeSmoothContext *reshape_smooth_context)
 {
-  /* This is a bit overhead to use atomics in such a simple function called from many threads,
-   * but this allows to save quite measurable amount of memory. */
-  const int edge_index = atomic_fetch_and_add_z(&reshape_smooth_context->geometry.num_edges, 1);
-  BLI_assert(edge_index < reshape_smooth_context->geometry.max_edges);
-
-  Edge *edge = &reshape_smooth_context->geometry.edges[edge_index];
-  edge->v1 = subdiv_v1;
-  edge->v2 = subdiv_v2;
-  edge->sharpness = blender::bke::subdiv::crease_to_sharpness(crease);
+  const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
+  const Span<int2> base_edges = reshape_context->base_edges;
+  auto &geometry = reshape_smooth_context->geometry;
+  /* NOTE: This runs after every other vertex is processed, so it is fine to override the
+   * sharpness which may have been set from the vertex crease. The vertices inside of loose edges
+   * are never used by faces, so only the base mesh vertices at the ends of the edges (which have
+   * the same indices in the subdivided mesh) are relevant. */
+  reshape_context->base_mesh->loose_edges().foreach_index([&](const int edge) {
+    for (const int vert : {base_edges[edge][0], base_edges[edge][1]}) {
+      if (!geometry.vertices[vert].grid_coords.is_empty()) {
+        geometry.vert_sharpness[vert] = OPENSUBDIV_SHARPNESS_INFINITE;
+      }
+    }
+  });
 }
 
-static void foreach_edge(const blender::bke::subdiv::ForeachContext *foreach_context,
-                         void * /*tls*/,
-                         const int coarse_edge_index,
-                         const int /*subdiv_edge_index*/,
-                         const bool is_loose,
-                         const int subdiv_v1,
-                         const int subdiv_v2)
+static void geometry_create_edges(MultiresReshapeSmoothContext *reshape_smooth_context,
+                                  const bke::subdiv::MeshLayout &layout)
 {
-  MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<MultiresReshapeSmoothContext *>(foreach_context->user_data);
+  const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
+  const Mesh &base_mesh = *reshape_context->base_mesh;
+  auto &geometry = reshape_smooth_context->geometry;
+  const int edges_per_base_edge = layout.resolution - 1;
+
+  /* Loose edges are not communicated to OpenSubdiv. */
+  IndexMaskMemory memory;
+  const IndexMask non_loose_edges = base_mesh.loose_edges().complement(
+      IndexRange(base_mesh.edges_num), memory);
 
   if (reshape_smooth_context->smoothing_type == MultiresSubdivideModeType::Linear) {
-    if (!is_loose) {
-      store_edge(reshape_smooth_context, subdiv_v1, subdiv_v2, 1.0f);
-    }
+    /* All edges are infinitely sharp. */
+    const int base_edge_edges_num = non_loose_edges.size() * edges_per_base_edge;
+    const int inner_edges_num = layout.edges_num - layout.inner_edges_start;
+    geometry.edges.reinitialize(base_edge_edges_num + inner_edges_num);
+    bke::subdiv::fill_base_edge_edges(
+        layout,
+        reshape_context->base_edges,
+        non_loose_edges,
+        geometry.edges.as_mutable_span().take_front(base_edge_edges_num));
+    bke::subdiv::fill_inner_edges(
+        layout, base_mesh, geometry.edges.as_mutable_span().drop_front(base_edge_edges_num));
+    geometry.edge_sharpness = Array<float>(geometry.edges.size(),
+                                           bke::subdiv::crease_to_sharpness(1.0f));
     return;
   }
 
-  /* Ignore all inner face edges as they have sharpness of zero. */
-  if (coarse_edge_index == ORIGINDEX_NONE) {
-    return;
-  }
-  /* Ignore all loose edges as well, as they are not communicated to the OpenSubdiv. */
-  if (!reshape_smooth_context->loose_base_edges.is_empty()) {
-    if (reshape_smooth_context->loose_base_edges[coarse_edge_index]) {
-      return;
-    }
-  }
-  /* Edges without crease are to be ignored as well. */
-  const float crease = get_effective_crease(reshape_smooth_context, coarse_edge_index);
-  if (crease == 0.0f) {
-    return;
-  }
-  store_edge(reshape_smooth_context, subdiv_v1, subdiv_v2, crease);
-}
-
-static void geometry_init_loose_information(MultiresReshapeSmoothContext *reshape_smooth_context)
-{
-  const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
-  const Mesh *base_mesh = reshape_context->base_mesh;
-
-  const blender::bke::LooseEdgeCache &loose_edges = base_mesh->loose_edges();
-  reshape_smooth_context->loose_base_edges = loose_edges.is_loose_bits;
-
-  int num_used_edges = 0;
-  for (const int edge : blender::IndexRange(base_mesh->edges_num)) {
-    if (loose_edges.count > 0 && loose_edges.is_loose_bits[edge]) {
-      continue;
-    }
+  /* Edges without crease and edges inside of base mesh faces have zero sharpness, so they are
+   * ignored. */
+  const IndexMask creased_edges = IndexMask::from_predicate(
+      non_loose_edges, memory, [&](const int edge) {
+        return get_effective_crease(reshape_smooth_context, edge) != 0.0f;
+      });
+  geometry.edges.reinitialize(creased_edges.size() * edges_per_base_edge);
+  bke::subdiv::fill_base_edge_edges(
+      layout, reshape_context->base_edges, creased_edges, geometry.edges);
+  geometry.edge_sharpness.reinitialize(geometry.edges.size());
+  creased_edges.foreach_index([&](const int edge, const int pos) {
     const float crease = get_effective_crease(reshape_smooth_context, edge);
-    if (crease == 0.0f) {
-      continue;
-    }
-    num_used_edges++;
-  }
-
-  const int resolution = get_reshape_level_resolution(reshape_context);
-  const int num_subdiv_vertices_per_base_edge = resolution - 2;
-  reshape_smooth_context->geometry.max_edges = num_used_edges *
-                                               (num_subdiv_vertices_per_base_edge + 1);
+    geometry.edge_sharpness.as_mutable_span()
+        .slice(pos * edges_per_base_edge, edges_per_base_edge)
+        .fill(bke::subdiv::crease_to_sharpness(crease));
+  });
 }
 
 static void geometry_create(MultiresReshapeSmoothContext *reshape_smooth_context)
 {
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
 
-  blender::bke::subdiv::ForeachContext foreach_context{};
-  foreach_context.topology_info = foreach_topology_info;
-  foreach_context.vert_inner = foreach_vert_inner;
-  foreach_context.vert_every_corner = foreach_vert_every_corner;
-  foreach_context.vert_every_edge = foreach_vert_every_edge;
-  foreach_context.loop = foreach_loop;
-  foreach_context.vert_of_loose_edge = foreach_vert_of_loose_edge;
-  foreach_context.edge = foreach_edge;
-  foreach_context.user_data = reshape_smooth_context;
+  const bke::subdiv::MeshLayout layout = bke::subdiv::build_mesh_layout(
+      *reshape_context->base_mesh, get_reshape_level_resolution(reshape_context));
+  geometry_allocate(reshape_smooth_context, layout);
+  geometry_create_edges(reshape_smooth_context, layout);
+  bke::subdiv::fill_corner_verts_and_edges(layout,
+                                           *reshape_context->base_mesh,
+                                           reshape_context->base_faces.index_range(),
+                                           reshape_smooth_context->geometry.corner_verts,
+                                           {});
+  geometry_create_corner_grid_indices(reshape_smooth_context, layout);
+  geometry_create_inner_verts(reshape_smooth_context, layout);
+  multires_reshape_foreach_boundary_vert_ptex_coord(
+      reshape_context,
+      layout,
+      [&](const bke::subdiv::PtexCoord &coord, const int base_vert, const int subdiv_vert) {
+        add_ptex_coord_to_vert(reshape_smooth_context, coord, base_vert, subdiv_vert);
+      });
 
-  geometry_init_loose_information(reshape_smooth_context);
-
-  blender::bke::subdiv::ToMeshSettings mesh_settings;
-  mesh_settings.resolution = get_reshape_level_resolution(reshape_context);
-  mesh_settings.use_optimal_display = false;
-
-  /* TODO(sergey): Tell the foreach() to ignore loose vertices. */
-  blender::bke::subdiv::foreach_subdiv_geometry(
-      reshape_context->subdiv, &foreach_context, &mesh_settings, reshape_context->base_mesh);
+  geometry_tag_loose_edge_verts_sharp(reshape_smooth_context);
 }
 
 /** \} */
@@ -775,149 +689,25 @@ static void geometry_create(MultiresReshapeSmoothContext *reshape_smooth_context
 /** \name Generation of OpenSubdiv evaluator for topology created form reshape level
  * \{ */
 
-static OpenSubdiv_SchemeType get_scheme_type(const OpenSubdiv_Converter * /*converter*/)
-{
-  return OSD_SCHEME_CATMARK;
-}
-
-static OpenSubdiv_VtxBoundaryInterpolation get_vtx_boundary_interpolation(
-    const OpenSubdiv_Converter *converter)
-{
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(converter->user_data);
-  const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
-  const blender::bke::subdiv::Settings *settings = &reshape_context->subdiv->settings;
-
-  return OpenSubdiv_VtxBoundaryInterpolation(
-      blender::bke::subdiv::converter_vtx_boundary_interpolation_from_settings(settings));
-}
-
-static OpenSubdiv_FVarLinearInterpolation get_fvar_linear_interpolation(
-    const OpenSubdiv_Converter *converter)
-{
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(converter->user_data);
-  const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
-  const blender::bke::subdiv::Settings *settings = &reshape_context->subdiv->settings;
-
-  return OpenSubdiv_FVarLinearInterpolation(
-      blender::bke::subdiv::converter_fvar_linear_from_settings(settings));
-}
-
-static bool specifies_full_topology(const OpenSubdiv_Converter * /*converter*/)
-{
-  return false;
-}
-
-static int get_num_vertices(const OpenSubdiv_Converter *converter)
-{
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(converter->user_data);
-
-  return reshape_smooth_context->geometry.vertices.size();
-}
-
-static void get_face_vertices(const OpenSubdiv_Converter *converter,
-                              int face_index,
-                              int *face_vertices)
-{
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(converter->user_data);
-  BLI_assert(face_index < reshape_smooth_context->geometry.faces().size());
-
-  const blender::IndexRange face = reshape_smooth_context->geometry.faces()[face_index];
-
-  for (const int i : face.index_range()) {
-    const int corner_index = face[i];
-    const Corner *corner = &reshape_smooth_context->geometry.corners[corner_index];
-    face_vertices[i] = corner->vert_index;
-  }
-}
-
-static int get_num_edges(const OpenSubdiv_Converter *converter)
-{
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(converter->user_data);
-  return reshape_smooth_context->geometry.num_edges;
-}
-
-static void get_edge_vertices(const OpenSubdiv_Converter *converter,
-                              const int edge_index,
-                              int edge_vertices[2])
-{
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(converter->user_data);
-  BLI_assert(edge_index < reshape_smooth_context->geometry.num_edges);
-
-  const Edge *edge = &reshape_smooth_context->geometry.edges[edge_index];
-  edge_vertices[0] = edge->v1;
-  edge_vertices[1] = edge->v2;
-}
-
-static float get_edge_sharpness(const OpenSubdiv_Converter *converter, const int edge_index)
-{
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(converter->user_data);
-  BLI_assert(edge_index < reshape_smooth_context->geometry.num_edges);
-
-  const Edge *edge = &reshape_smooth_context->geometry.edges[edge_index];
-  return edge->sharpness;
-}
-
-static float get_vert_sharpness(const OpenSubdiv_Converter *converter, const int vert_index)
-{
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(converter->user_data);
-  BLI_assert(vert_index < reshape_smooth_context->geometry.vertices.size());
-
-  const Vertex *vertex = &reshape_smooth_context->geometry.vertices[vert_index];
-  return vertex->sharpness;
-}
-
-static bool is_infinite_sharp_vertex(const OpenSubdiv_Converter *converter, int vert_index)
-{
-  const MultiresReshapeSmoothContext *reshape_smooth_context =
-      static_cast<const MultiresReshapeSmoothContext *>(converter->user_data);
-
-  BLI_assert(vert_index < reshape_smooth_context->geometry.vertices.size());
-
-  const Vertex *vertex = &reshape_smooth_context->geometry.vertices[vert_index];
-  return vertex->is_infinite_sharp;
-}
-
 static void converter_init(const MultiresReshapeSmoothContext *reshape_smooth_context,
                            OpenSubdiv_Converter *converter)
 {
-  converter->getSchemeType = get_scheme_type;
-  converter->getVtxBoundaryInterpolation = get_vtx_boundary_interpolation;
-  converter->getFVarLinearInterpolation = get_fvar_linear_interpolation;
-  converter->specifiesFullTopology = specifies_full_topology;
+  const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
+  const bke::subdiv::Settings &settings = reshape_context->subdiv->settings;
 
-  converter->faces = reshape_smooth_context->geometry.faces();
+  converter->scheme_type = OSD_SCHEME_CATMARK;
+  converter->vtx_boundary_interpolation = OpenSubdiv_VtxBoundaryInterpolation(
+      bke::subdiv::converter_vtx_boundary_interpolation_from_settings(&settings));
+  converter->fvar_linear_interpolation = OpenSubdiv_FVarLinearInterpolation(
+      bke::subdiv::converter_fvar_linear_from_settings(&settings));
 
-  converter->getNumEdges = get_num_edges;
-  converter->getNumVertices = get_num_vertices;
+  converter->verts_num = reshape_smooth_context->geometry.vertices.size();
 
-  converter->getFaceVertices = get_face_vertices;
-  converter->getFaceEdges = nullptr;
-
-  converter->getEdgeVertices = get_edge_vertices;
-  converter->getNumEdgeFaces = nullptr;
-  converter->getEdgeFaces = nullptr;
-  converter->getEdgeSharpness = get_edge_sharpness;
-
-  converter->getNumVertexEdges = nullptr;
-  converter->getVertexEdges = nullptr;
-  converter->getNumVertexFaces = nullptr;
-  converter->getVertexFaces = nullptr;
-  converter->isInfiniteSharpVertex = is_infinite_sharp_vertex;
-  converter->getVertexSharpness = get_vert_sharpness;
-
-  converter->getNumUVLayers = nullptr;
-  converter->precalcUVLayer = nullptr;
-  converter->finishUVLayer = nullptr;
-  converter->getNumUVCoordinates = nullptr;
-  converter->getFaceCornerUVIndex = nullptr;
+  converter->edges = reshape_smooth_context->geometry.edges.as_span().cast<std::pair<int, int>>();
+  converter->face_offsets = reshape_smooth_context->geometry.face_offsets.as_span();
+  converter->corner_verts = reshape_smooth_context->geometry.corner_verts;
+  converter->edge_sharpness = reshape_smooth_context->geometry.edge_sharpness;
+  converter->vert_sharpness = reshape_smooth_context->geometry.vert_sharpness;
 
   converter->freeUserData = nullptr;
 
@@ -928,43 +718,38 @@ static void converter_init(const MultiresReshapeSmoothContext *reshape_smooth_co
 static void reshape_subdiv_create(MultiresReshapeSmoothContext *reshape_smooth_context)
 {
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
-  const blender::bke::subdiv::Settings *settings = &reshape_context->subdiv->settings;
+  const bke::subdiv::Settings *settings = &reshape_context->subdiv->settings;
 
   OpenSubdiv_Converter converter;
   converter_init(reshape_smooth_context, &converter);
 
-  blender::bke::subdiv::Subdiv *reshape_subdiv = blender::bke::subdiv::new_from_converter(
-      settings, &converter);
+  bke::subdiv::Subdiv *reshape_subdiv = bke::subdiv::new_from_converter(settings, &converter);
 
   OpenSubdiv_EvaluatorSettings evaluator_settings = {0};
-  blender::bke::subdiv::eval_begin(reshape_subdiv,
-                                   blender::bke::subdiv::SUBDIV_EVALUATOR_TYPE_CPU,
-                                   nullptr,
-                                   &evaluator_settings);
+  bke::subdiv::eval_begin(
+      reshape_subdiv, bke::subdiv::SUBDIV_EVALUATOR_TYPE_CPU, nullptr, &evaluator_settings);
 
   reshape_smooth_context->reshape_subdiv = reshape_subdiv;
 
-  blender::bke::subdiv::converter_free(&converter);
+  bke::subdiv::converter_free(&converter);
 }
 
 /* Callback to provide coarse position for subdivision surface topology at a reshape level. */
-using ReshapeSubdivCoarsePositionCb =
-    void(const MultiresReshapeSmoothContext *reshape_smooth_context,
-         const Vertex *vert,
-         blender::float3 &r_P);
+using ReshapeSubdivCoarsePositionCb = void(
+    const MultiresReshapeSmoothContext *reshape_smooth_context, const Vertex *vert, float3 &r_P);
 
 /* Refine subdivision surface topology at a reshape level for new coarse vertices positions. */
 static void reshape_subdiv_refine(const MultiresReshapeSmoothContext *reshape_smooth_context,
                                   ReshapeSubdivCoarsePositionCb coarse_position_cb)
 {
-  blender::bke::subdiv::Subdiv *reshape_subdiv = reshape_smooth_context->reshape_subdiv;
+  bke::subdiv::Subdiv *reshape_subdiv = reshape_smooth_context->reshape_subdiv;
 
   /* TODO(sergey): For non-trivial coarse_position_cb we should multi-thread this loop. */
 
   const int num_vertices = reshape_smooth_context->geometry.vertices.size();
   for (int i = 0; i < num_vertices; ++i) {
     const Vertex *vert = &reshape_smooth_context->geometry.vertices[i];
-    blender::float3 P;
+    float3 P;
     coarse_position_cb(reshape_smooth_context, vert, P);
     reshape_subdiv->evaluator->eval_output->setCoarsePositions(P, i, 1);
   }
@@ -975,40 +760,37 @@ BLI_INLINE const GridCoord *reshape_subdiv_refine_vert_grid_coord(const Vertex *
 {
   if (vert->grid_coords.is_empty()) {
     /* This is a loose vertex, the coordinate is not important. */
-    /* TODO(sergey): Once the subdiv_foreach() supports properly ignoring loose elements this
+    /* TODO(sergey): Once loose elements are excluded from the topology at the reshape level this
      * should become an assert instead. */
     return nullptr;
   }
   /* NOTE: All grid coordinates will point to the same object position, so can be simple and use
    * first grid coordinate. */
-  return &vert->grid_coords[0];
+  return vert->grid_coords.data();
 }
 
 /* Version of reshape_subdiv_refine() which uses coarse position from original grids. */
 static void reshape_subdiv_refine_orig_P(
-    const MultiresReshapeSmoothContext *reshape_smooth_context,
-    const Vertex *vert,
-    blender::float3 &r_P)
+    const MultiresReshapeSmoothContext *reshape_smooth_context, const Vertex *vert, float3 &r_P)
 {
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
   const GridCoord *grid_coord = reshape_subdiv_refine_vert_grid_coord(vert);
 
   /* Check whether this is a loose vertex. */
   if (grid_coord == nullptr) {
-    r_P = blender::float3(0.0f);
+    r_P = float3(0.0f);
     return;
   }
 
-  blender::float3 limit_P;
-  blender::float3x3 tangent_matrix;
+  float3 limit_P;
+  float3x3 tangent_matrix;
   multires_reshape_evaluate_base_mesh_limit_at_grid(
       reshape_context, grid_coord, limit_P, tangent_matrix);
 
   const ReshapeConstGridElement orig_grid_element =
       multires_reshape_orig_grid_element_for_grid_coord(reshape_context, grid_coord);
 
-  const blender::float3 D = blender::math::transform_direction(tangent_matrix,
-                                                               orig_grid_element.displacement);
+  const float3 D = math::transform_direction(tangent_matrix, orig_grid_element.displacement);
 
   r_P = limit_P + D;
 }
@@ -1019,16 +801,14 @@ static void reshape_subdiv_refine_orig(const MultiresReshapeSmoothContext *resha
 
 /* Version of reshape_subdiv_refine() which uses coarse position from final grids. */
 static void reshape_subdiv_refine_final_P(
-    const MultiresReshapeSmoothContext *reshape_smooth_context,
-    const Vertex *vert,
-    blender::float3 &r_P)
+    const MultiresReshapeSmoothContext *reshape_smooth_context, const Vertex *vert, float3 &r_P)
 {
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
   const GridCoord *grid_coord = reshape_subdiv_refine_vert_grid_coord(vert);
 
   /* Check whether this is a loose vertex. */
   if (grid_coord == nullptr) {
-    r_P = blender::float3(0.0f);
+    r_P = float3(0.0f);
     return;
   }
 
@@ -1048,20 +828,20 @@ static void reshape_subdiv_evaluate_limit_at_grid(
     const MultiresReshapeSmoothContext *reshape_smooth_context,
     const PTexCoord *ptex_coord,
     const GridCoord *grid_coord,
-    blender::float3 &limit_P,
-    blender::float3x3 &r_tangent_matrix)
+    float3 &limit_P,
+    float3x3 &r_tangent_matrix)
 {
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
 
-  blender::float3 dPdu;
-  blender::float3 dPdv;
-  blender::bke::subdiv::eval_limit_point_and_derivatives(reshape_smooth_context->reshape_subdiv,
-                                                         ptex_coord->ptex_face_index,
-                                                         ptex_coord->u,
-                                                         ptex_coord->v,
-                                                         limit_P,
-                                                         dPdu,
-                                                         dPdv);
+  float3 dPdu;
+  float3 dPdv;
+  bke::subdiv::eval_limit_point_and_derivatives(reshape_smooth_context->reshape_subdiv,
+                                                ptex_coord->ptex_face_index,
+                                                ptex_coord->u,
+                                                ptex_coord->v,
+                                                limit_P,
+                                                dPdu,
+                                                dPdv);
 
   const int face_index = multires_reshape_grid_to_face_index(reshape_context,
                                                              grid_coord->grid_index);
@@ -1121,7 +901,7 @@ static void linear_grid_element_delta_interpolate(
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
 
   const int reshape_level = reshape_context->reshape.level;
-  const int reshape_level_grid_size = blender::bke::subdiv::grid_size_from_level(reshape_level);
+  const int reshape_level_grid_size = bke::subdiv::grid_size_from_level(reshape_level);
   const int reshape_level_grid_size_1 = reshape_level_grid_size - 1;
   const float reshape_level_grid_size_1_inv = 1.0f / float(reshape_level_grid_size_1);
 
@@ -1202,8 +982,8 @@ static void evaluate_base_surface_grids(MultiresReshapeSmoothContext *reshape_sm
 {
   foreach_toplevel_grid_coord(
       reshape_smooth_context, [&](const PTexCoord *ptex_coord, const GridCoord *grid_coord) {
-        blender::float3 limit_P;
-        blender::float3x3 tangent_matrix;
+        float3 limit_P;
+        float3x3 tangent_matrix;
         reshape_subdiv_evaluate_limit_at_grid(
             reshape_smooth_context, ptex_coord, grid_coord, limit_P, tangent_matrix);
 
@@ -1222,23 +1002,23 @@ static void evaluate_base_surface_grids(MultiresReshapeSmoothContext *reshape_sm
 static void evaluate_final_original_point(
     const MultiresReshapeSmoothContext *reshape_smooth_context,
     const GridCoord *grid_coord,
-    blender::float3 &r_orig_final_P)
+    float3 &r_orig_final_P)
 {
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
 
-  /* Element of an original MDISPS grid) */
+  /* Element of an original MDISPS grid. */
   const ReshapeConstGridElement orig_grid_element =
       multires_reshape_orig_grid_element_for_grid_coord(reshape_context, grid_coord);
 
   /* Limit surface of the base mesh. */
-  blender::float3 base_mesh_limit_P;
-  blender::float3x3 base_mesh_tangent_matrix;
+  float3 base_mesh_limit_P;
+  float3x3 base_mesh_tangent_matrix;
   multires_reshape_evaluate_base_mesh_limit_at_grid(
       reshape_context, grid_coord, base_mesh_limit_P, base_mesh_tangent_matrix);
 
   /* Convert original displacement from tangent space to object space. */
-  const blender::float3 orig_displacement = blender::math::transform_direction(
-      base_mesh_tangent_matrix, orig_grid_element.displacement);
+  const float3 orig_displacement = math::transform_direction(base_mesh_tangent_matrix,
+                                                             orig_grid_element.displacement);
 
   /* Final point = limit surface + displacement. */
   r_orig_final_P = base_mesh_limit_P + orig_displacement;
@@ -1251,7 +1031,7 @@ static void evaluate_higher_grid_positions_with_details(
   foreach_toplevel_grid_coord(
       reshape_smooth_context, [&](const PTexCoord *ptex_coord, const GridCoord *grid_coord) {
         /* Position of the original vertex at top level. */
-        blender::float3 orig_final_P;
+        float3 orig_final_P;
         evaluate_final_original_point(reshape_smooth_context, grid_coord, orig_final_P);
 
         /* Original surface point on sculpt level (sculpt level before edits in sculpt mode). */
@@ -1259,24 +1039,24 @@ static void evaluate_higher_grid_positions_with_details(
                                                                         grid_coord);
 
         /* Difference between original top level and original sculpt level in object space. */
-        const blender::float3 original_detail_delta = orig_final_P - orig_sculpt_point->P;
+        const float3 original_detail_delta = orig_final_P - orig_sculpt_point->P;
 
         /* Difference between original top level and original sculpt level in tangent space of
          * original sculpt level. */
-        const blender::float3x3 original_sculpt_tangent_matrix_inv = blender::math::invert(
+        const float3x3 original_sculpt_tangent_matrix_inv = math::invert(
             orig_sculpt_point->tangent_matrix);
-        blender::float3 original_detail_delta_tangent = blender::math::transform_direction(
+        float3 original_detail_delta_tangent = math::transform_direction(
             original_sculpt_tangent_matrix_inv, original_detail_delta);
 
         /* Limit surface of smoothed (subdivided) edited sculpt level. */
-        blender::float3 smooth_limit_P;
-        blender::float3x3 smooth_tangent_matrix;
+        float3 smooth_limit_P;
+        float3x3 smooth_tangent_matrix;
         reshape_subdiv_evaluate_limit_at_grid(
             reshape_smooth_context, ptex_coord, grid_coord, smooth_limit_P, smooth_tangent_matrix);
 
         /* Add original detail to the smoothed surface. */
-        blender::float3 smooth_delta = blender::math::transform_direction(
-            smooth_tangent_matrix, original_detail_delta_tangent);
+        float3 smooth_delta = math::transform_direction(smooth_tangent_matrix,
+                                                        original_detail_delta_tangent);
 
         /* Grid element of the result.
          *
@@ -1296,13 +1076,13 @@ static void evaluate_higher_grid_positions(MultiresReshapeSmoothContext *reshape
   const MultiresReshapeContext *reshape_context = reshape_smooth_context->reshape_context;
   foreach_toplevel_grid_coord(
       reshape_smooth_context, [&](const PTexCoord *ptex_coord, const GridCoord *grid_coord) {
-        blender::bke::subdiv::Subdiv *reshape_subdiv = reshape_smooth_context->reshape_subdiv;
+        bke::subdiv::Subdiv *reshape_subdiv = reshape_smooth_context->reshape_subdiv;
 
         ReshapeGridElement grid_element = multires_reshape_grid_element_for_grid_coord(
             reshape_context, grid_coord);
 
         /* Surface. */
-        const blender::float3 P = blender::bke::subdiv::eval_limit_point(
+        const float3 P = bke::subdiv::eval_limit_point(
             reshape_subdiv, ptex_coord->ptex_face_index, ptex_coord->u, ptex_coord->v);
 
         *grid_element.displacement = P;
@@ -1374,3 +1154,5 @@ void multires_reshape_smooth_object_grids(const MultiresReshapeContext *reshape_
 }
 
 /** \} */
+
+}  // namespace blender

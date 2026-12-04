@@ -10,13 +10,14 @@
 
 #include <cstring> /* XXX: `memcpy`. */
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 
 #include "BKE_action.hh" /* XXX: BKE_pose_channel_find_name */
 #include "BKE_idtype.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
 
+#include "DNA_layer_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
@@ -32,7 +33,9 @@
 #include "intern/node/deg_node_component.hh"
 #include "intern/node/deg_node_id.hh"
 
-namespace blender::deg {
+namespace blender {
+
+namespace deg {
 
 static const ID *get_original_id(const ID *id)
 {
@@ -43,7 +46,7 @@ static const ID *get_original_id(const ID *id)
     return id;
   }
   BLI_assert((id->tag & ID_TAG_COPIED_ON_EVAL) != 0);
-  return (ID *)id->orig_id;
+  return id_cast<ID *>(id->orig_id);
 }
 
 static ID *get_original_id(ID *id)
@@ -73,9 +76,7 @@ static ID *get_evaluated_id(const Depsgraph *deg_graph, ID *id)
   return const_cast<ID *>(get_evaluated_id(deg_graph, const_id));
 }
 
-}  // namespace blender::deg
-
-namespace deg = blender::deg;
+}  // namespace deg
 
 Scene *DEG_get_input_scene(const Depsgraph *graph)
 {
@@ -125,6 +126,33 @@ bool DEG_id_type_any_updated(const Depsgraph *graph)
   }
 
   return false;
+}
+
+bool DEG_id_is_user_modified(const Depsgraph *graph, const ID *id)
+{
+  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
+  const deg::IDNode *id_node = deg_graph->find_id_node(deg::get_original_id(id));
+  if (id_node == nullptr) {
+    return false;
+  }
+  return id_node->is_user_modified;
+}
+
+bool DEG_scene_component_is_user_modified(const Depsgraph *graph,
+                                          const Scene *scene,
+                                          const eDepsSceneComponentType component_type)
+{
+  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
+  const deg::IDNode *id_node = deg_graph->find_id_node(deg::get_original_id(&scene->id));
+  if (id_node == nullptr) {
+    return false;
+  }
+  const deg::ComponentNode *component_node = id_node->find_component(
+      deg::nodeTypeFromSceneComponent(component_type));
+  if (component_node == nullptr) {
+    return false;
+  }
+  return component_node->is_user_modified;
 }
 
 bool DEG_id_type_any_exists(const Depsgraph *depsgraph, short id_type)
@@ -201,8 +229,8 @@ ViewLayer *DEG_get_evaluated_view_layer(const Depsgraph *graph)
   /* Do name-based lookup. */
   /* TODO(sergey): Can this be optimized? */
   ViewLayer *view_layer_orig = deg_graph->view_layer;
-  ViewLayer *view_layer_cow = (ViewLayer *)BLI_findstring(
-      &scene_cow->view_layers, view_layer_orig->name, offsetof(ViewLayer, name));
+  ViewLayer *view_layer_cow = static_cast<ViewLayer *>(
+      BLI_findstring(&scene_cow->view_layers, view_layer_orig->name, offsetof(ViewLayer, name)));
   BLI_assert(view_layer_cow != nullptr);
   return view_layer_cow;
 }
@@ -229,18 +257,18 @@ void DEG_get_evaluated_rna_pointer(const Depsgraph *depsgraph,
   if (ptr->owner_id == ptr->data) {
     /* For ID pointers, it's easy... */
     r_ptr_eval->owner_id = cow_id;
-    r_ptr_eval->data = (void *)cow_id;
+    r_ptr_eval->data = static_cast<void *>(cow_id);
     r_ptr_eval->type = ptr->type;
   }
-  else if (ptr->type == &RNA_PoseBone) {
+  else if (ptr->type == RNA_PoseBone) {
     /* HACK: Since bone keyframing is quite commonly used,
      * speed things up for this case by doing a special lookup
      * for bones */
-    const Object *ob_eval = (Object *)cow_id;
-    bPoseChannel *pchan = (bPoseChannel *)ptr->data;
-    const bPoseChannel *pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, pchan->name);
+    const Object *ob_eval = id_cast<Object *>(cow_id);
+    bPoseChannel *pchan = static_cast<bPoseChannel *>(ptr->data);
+    bPoseChannel *pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, pchan->name);
     r_ptr_eval->owner_id = cow_id;
-    r_ptr_eval->data = (void *)pchan_eval;
+    r_ptr_eval->data = pchan_eval;
     r_ptr_eval->type = ptr->type;
   }
   else {
@@ -257,7 +285,7 @@ void DEG_get_evaluated_rna_pointer(const Depsgraph *depsgraph,
                 "%s: Couldn't resolve RNA path ('%s') relative to evaluated ID (%p) for '%s'\n",
                 __func__,
                 path->c_str(),
-                (void *)cow_id,
+                static_cast<void *>(cow_id),
                 orig_id->name);
       }
     }
@@ -297,15 +325,11 @@ bool DEG_is_original_id(const ID *id)
    * All the data-blocks which are created by copy-on-evaluation mechanism will have will be tagged
    * with ID_TAG_COPIED_ON_EVAL tag. Those data-blocks can not be original.
    *
-   * Modifier stack evaluation might create special data-blocks which have all the modifiers
-   * applied, and those will be tagged with ID_TAG_COPIED_ON_EVAL_FINAL_RESULT. Such data-blocks
-   * can not be original as well.
-   *
    * Localization is usually happening from evaluated data-block, or will have some special pointer
    * magic which will make them to act as evaluated.
    *
    * NOTE: We consider ID evaluated if ANY of those flags is set. We do NOT require ALL of them. */
-  if (id->tag & (ID_TAG_COPIED_ON_EVAL | ID_TAG_COPIED_ON_EVAL_FINAL_RESULT | ID_TAG_LOCALIZED)) {
+  if (id->tag & (ID_TAG_COPIED_ON_EVAL | ID_TAG_LOCALIZED)) {
     return false;
   }
   return true;
@@ -318,7 +342,7 @@ bool DEG_is_evaluated_id(const ID *id)
 
 bool DEG_is_fully_evaluated(const Depsgraph *depsgraph)
 {
-  const deg::Depsgraph *deg_graph = (const deg::Depsgraph *)depsgraph;
+  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
   /* Check whether relations are up to date. */
   if (deg_graph->need_update_relations) {
     return false;
@@ -328,6 +352,12 @@ bool DEG_is_fully_evaluated(const Depsgraph *depsgraph)
     return false;
   }
   return true;
+}
+
+bool DEG_relations_need_update(const Depsgraph *depsgraph)
+{
+  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  return deg_graph->need_update_relations;
 }
 
 bool DEG_id_is_fully_evaluated(const Depsgraph *depsgraph, const ID *id_eval)
@@ -408,3 +438,5 @@ std::optional<double> DEG_get_last_evaluation_time(const Depsgraph *depsgraph)
   const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
   return deg_graph.debug.total_evaluation_time();
 }
+
+}  // namespace blender

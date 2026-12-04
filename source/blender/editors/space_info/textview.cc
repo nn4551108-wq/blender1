@@ -12,10 +12,10 @@
 
 #include "BLF_api.hh"
 
-#include "BLI_math_color.h"
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "GPU_immediate.hh"
 #include "GPU_state.hh"
@@ -27,16 +27,21 @@
 
 #include "textview.hh"
 
-static void textview_font_begin(const int font_id, const int lheight)
+namespace blender {
+
+static void textview_font_begin(const int font_id, const int line_height)
 {
-  /* Font size in relation to line height. */
-  BLF_size(font_id, 0.8f * lheight);
+  /* Font size in relation to line height.
+   * Use whole numbers to avoid loading fractional sizes into memory,
+   * when the input font size isn't fractional. */
+  const int line_height_px = 0.8f * line_height;
+  BLF_size(font_id, line_height_px);
 }
 
 struct TextViewDrawState {
   int font_id;
-  int cwidth;
-  int lheight;
+  int char_width;
+  int line_height;
   /** Text vertical offset per line. */
   int lofs;
   int row_vpadding;
@@ -68,8 +73,8 @@ static void textview_draw_sel(const char *str,
                               const uchar bg_sel[4])
 {
   const int sel[2] = {tds->sel[0], tds->sel[1]};
-  const int cwidth = tds->cwidth;
-  const int lheight = tds->lheight;
+  const int char_width = tds->char_width;
+  const int line_height = tds->line_height;
 
   if (sel[0] <= str_len_draw && sel[1] >= 0) {
     const int sta = BLI_str_utf8_offset_to_column_with_tabs(
@@ -80,11 +85,12 @@ static void textview_draw_sel(const char *str,
     GPU_blend(GPU_BLEND_ALPHA);
 
     GPUVertFormat *format = immVertexFormat();
-    uint pos = GPU_vertformat_attr_add(format, "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+    uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
     immUniformColor4ubv(bg_sel);
-    immRectf(pos, xy[0] + (cwidth * sta), xy[1] + lheight, xy[0] + (cwidth * end), xy[1]);
+    immRectf(
+        pos, xy[0] + (char_width * sta), xy[1] + line_height, xy[0] + (char_width * end), xy[1]);
 
     immUnbindProgram();
 
@@ -92,11 +98,7 @@ static void textview_draw_sel(const char *str,
   }
 }
 
-/**
- * \warning Allocated memory for 'r_offsets' must be freed by caller.
- * \return The length in bytes.
- */
-static int textview_wrap_offsets(
+int textview_wrap_offsets(
     const char *str, const int str_len, const int width, int *r_lines, int **r_offsets)
 {
   int i, end; /* Offset as unicode code-point. */
@@ -106,7 +108,7 @@ static int textview_wrap_offsets(
 
   *r_lines = 1;
 
-  *r_offsets = MEM_calloc_arrayN<int>(
+  *r_offsets = MEM_new_array_zeroed<int>(
       (str_len * column_width_max / std::max(1, width - (column_width_max - 1)) + 1), __func__);
   (*r_offsets)[0] = 0;
 
@@ -144,7 +146,7 @@ static bool textview_draw_string(TextViewDrawState *tds,
 
   str_len = textview_wrap_offsets(str, str_len, tds->columns, &tot_lines, &offsets);
 
-  int line_height = (tot_lines * tds->lheight) + (tds->row_vpadding * 2);
+  int line_height = (tot_lines * tds->line_height) + (tds->row_vpadding * 2);
   int line_bottom = tds->xy[1];
   int line_top = line_bottom + line_height;
 
@@ -158,7 +160,7 @@ static bool textview_draw_string(TextViewDrawState *tds,
 
         /* Wrap. */
         if (tot_lines > 1) {
-          int iofs = int(float(y_next - tds->mval[1]) / tds->lheight);
+          int iofs = int(float(y_next - tds->mval[1]) / tds->line_height);
           ofs += offsets[std::min(iofs, tot_lines - 1)];
         }
 
@@ -166,7 +168,7 @@ static bool textview_draw_string(TextViewDrawState *tds,
         ofs += BLI_str_utf8_offset_from_column_with_tabs(
             str + ofs,
             str_len - ofs,
-            int(floor(float(tds->mval[0]) / tds->cwidth)),
+            int(floor(float(tds->mval[0]) / tds->char_width)),
             TVC_TAB_COLUMNS);
 
         CLAMP(ofs, 0, str_len);
@@ -178,7 +180,7 @@ static bool textview_draw_string(TextViewDrawState *tds,
     }
 
     tds->xy[1] = y_next;
-    MEM_freeN(offsets);
+    MEM_delete(offsets);
     return true;
   }
   if (y_next < tds->scroll_ymin) {
@@ -190,7 +192,7 @@ static bool textview_draw_string(TextViewDrawState *tds,
       textview_step_sel(tds, -(str_len + 1));
     }
 
-    MEM_freeN(offsets);
+    MEM_delete(offsets);
     return true;
   }
 
@@ -207,7 +209,7 @@ static bool textview_draw_string(TextViewDrawState *tds,
 
   if (bg) {
     GPUVertFormat *format = immVertexFormat();
-    uint pos = GPU_vertformat_attr_add(format, "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+    uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
     immUniformColor4ubv(bg);
     immRectf(pos, tds->draw_rect_outer->xmin, line_bottom, tds->draw_rect_outer->xmax, line_top);
@@ -217,11 +219,11 @@ static bool textview_draw_string(TextViewDrawState *tds,
   if (icon_bg) {
     float col[4];
     int bg_size = UI_ICON_SIZE * 1.2;
-    float vpadding = (tds->lheight + (tds->row_vpadding * 2) - bg_size) / 2;
+    float vpadding = (tds->line_height + (tds->row_vpadding * 2) - bg_size) / 2;
     float hpadding = tds->draw_rect->xmin - (bg_size * 1.2f);
 
     rgba_uchar_to_float(col, icon_bg);
-    draw_roundbox_corner_set(blender::ui::CNR_ALL);
+    draw_roundbox_corner_set(ui::CNR_ALL);
 
     rctf roundbox_rect;
     roundbox_rect.xmin = hpadding;
@@ -229,23 +231,23 @@ static bool textview_draw_string(TextViewDrawState *tds,
     roundbox_rect.ymin = line_top - bg_size - vpadding;
     roundbox_rect.ymax = line_top - vpadding;
 
-    blender::ui::draw_roundbox_4fv(&roundbox_rect, true, 4 * UI_SCALE_FAC, col);
+    ui::draw_roundbox_4fv(&roundbox_rect, true, 4 * UI_SCALE_FAC, col);
   }
 
   if (icon) {
-    int vpadding = (tds->lheight + (tds->row_vpadding * 2) - UI_ICON_SIZE) / 2;
+    int vpadding = (tds->line_height + (tds->row_vpadding * 2) - UI_ICON_SIZE) / 2;
     int hpadding = tds->draw_rect->xmin - (UI_ICON_SIZE * 1.3f);
 
     GPU_blend(GPU_BLEND_ALPHA);
-    blender::ui::icon_draw_ex(hpadding,
-                              line_top - UI_ICON_SIZE - vpadding,
-                              icon,
-                              (16 / UI_ICON_SIZE),
-                              1.0f,
-                              0.0f,
-                              icon_fg,
-                              false,
-                              UI_NO_ICON_OVERLAY_TEXT);
+    ui::icon_draw_ex(hpadding,
+                     line_top - UI_ICON_SIZE - vpadding,
+                     icon,
+                     (16 / UI_ICON_SIZE),
+                     1.0f,
+                     0.0f,
+                     icon_fg,
+                     false,
+                     UI_NO_ICON_OVERLAY_TEXT);
     GPU_blend(GPU_BLEND_NONE);
   }
 
@@ -264,9 +266,9 @@ static bool textview_draw_string(TextViewDrawState *tds,
 
   BLF_position(tds->font_id, tds->xy[0], tds->lofs + line_bottom + tds->row_vpadding, 0);
   BLF_color4ubv(tds->font_id, fg);
-  BLF_draw_mono(tds->font_id, s, len, tds->cwidth, TVC_TAB_COLUMNS);
+  BLF_draw_mono(tds->font_id, s, len, tds->char_width, TVC_TAB_COLUMNS);
 
-  tds->xy[1] += tds->lheight;
+  tds->xy[1] += tds->line_height;
 
   BLF_color4ubv(tds->font_id, fg);
 
@@ -280,13 +282,13 @@ static bool textview_draw_string(TextViewDrawState *tds,
     }
 
     BLF_position(tds->font_id, tds->xy[0], tds->lofs + tds->xy[1], 0);
-    BLF_draw_mono(tds->font_id, s, len, tds->cwidth, TVC_TAB_COLUMNS);
+    BLF_draw_mono(tds->font_id, s, len, tds->char_width, TVC_TAB_COLUMNS);
 
-    tds->xy[1] += tds->lheight;
+    tds->xy[1] += tds->line_height;
 
     /* Check if we're out of view bounds. */
     if (tds->xy[1] > tds->scroll_ymax) {
-      MEM_freeN(offsets);
+      MEM_delete(offsets);
       return false;
     }
   }
@@ -296,7 +298,7 @@ static bool textview_draw_string(TextViewDrawState *tds,
   copy_v2_v2_int(tds->sel, sel_orig);
   textview_step_sel(tds, -(str_len + 1));
 
-  MEM_freeN(offsets);
+  MEM_delete(offsets);
   return true;
 }
 
@@ -316,7 +318,7 @@ int textview_draw(TextViewContext *tvc,
   int icon = 0;
   const int font_id = blf_mono_font;
 
-  textview_font_begin(font_id, tvc->lheight);
+  textview_font_begin(font_id, tvc->line_height);
 
   xy[0] = x_orig;
   xy[1] = y_orig;
@@ -338,13 +340,13 @@ int textview_draw(TextViewContext *tvc,
 
   /* Constants for the text-view context. */
   tds.font_id = font_id;
-  tds.cwidth = int(BLF_fixed_width(font_id));
-  BLI_assert(tds.cwidth > 0);
-  tds.lheight = tvc->lheight;
+  tds.char_width = int(BLF_fixed_width(font_id));
+  BLI_assert(tds.char_width > 0);
+  tds.line_height = tvc->line_height;
   tds.row_vpadding = tvc->row_vpadding;
   tds.lofs = -BLF_descender(font_id);
   /* NOTE: scroll bar must be already subtracted. */
-  tds.columns = (tvc->draw_rect.xmax - tvc->draw_rect.xmin) / tds.cwidth;
+  tds.columns = (tvc->draw_rect.xmax - tvc->draw_rect.xmin) / tds.char_width;
   /* Avoid divide by zero on small windows. */
   tds.columns = std::max(tds.columns, 1);
   tds.draw_rect = &tvc->draw_rect;
@@ -397,7 +399,7 @@ int textview_draw(TextViewContext *tvc,
       if (do_draw) {
         /* We always want the cursor to draw. */
         if (tvc->draw_cursor && iter_index == 0) {
-          tvc->draw_cursor(tvc, tds.cwidth, tds.columns);
+          tvc->draw_cursor(tvc, tds.char_width, tds.columns);
         }
 
         /* When drawing, if we pass v2d->cur.ymax, then quit. */
@@ -407,7 +409,7 @@ int textview_draw(TextViewContext *tvc,
       }
 
       if ((mval[1] != INT_MAX) && (mval[1] >= y_prev && mval[1] <= xy[1])) {
-        *r_mval_pick_item = (void *)tvc->iter;
+        *r_mval_pick_item = const_cast<void *>(tvc->iter);
         break;
       }
 
@@ -419,11 +421,13 @@ int textview_draw(TextViewContext *tvc,
   tvc->end(tvc);
 
   /* Sanity checks (bugs here can be tricky to track down). */
-  BLI_assert(tds.lheight == tvc->lheight);
+  BLI_assert(tds.line_height == tvc->line_height);
   BLI_assert(tds.row_vpadding == tvc->row_vpadding);
   BLI_assert(tds.do_draw == do_draw);
 
-  xy[1] += tvc->lheight * 2;
+  xy[1] += tvc->line_height * 2;
 
   return xy[1] - y_orig;
 }
+
+}  // namespace blender

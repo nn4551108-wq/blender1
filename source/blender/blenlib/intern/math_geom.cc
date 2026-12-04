@@ -9,19 +9,23 @@
 #include <algorithm>
 
 #include "BLI_array.hh"
-#include "BLI_math_base.h"
 #include "BLI_math_base.hh"
-#include "BLI_math_geom.h"
+#include "BLI_math_base_c.hh"
+#include "BLI_math_geom_c.hh"
 
-#include "BLI_math_bits.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_bits.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_utildefines.hh"
 
-#include "BLI_strict_flags.h" /* IWYU pragma: keep. Keep last. */
+#include "BLI_strict_flags.hh" /* IWYU pragma: keep. Keep last. */
 
-/********************************** Polygons *********************************/
+namespace blender {
+
+/* -------------------------------------------------------------------- */
+/** \name Polygons
+ * \{ */
 
 void cross_tri_v3(float n[3], const float v1[3], const float v2[3], const float v3[3])
 {
@@ -212,7 +216,11 @@ float cotangent_tri_weight_v3(const float v1[3], const float v2[3], const float 
   return 0.0f;
 }
 
-/********************************* Planes **********************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Planes
+ * \{ */
 
 void plane_from_point_normal_v3(float r_plane[4], const float plane_co[3], const float plane_no[3])
 {
@@ -234,7 +242,11 @@ void plane_to_point_vector_v3_normalized(const float plane[4],
   mul_v3_v3fl(r_plane_co, r_plane_no, (-plane[3] / length));
 }
 
-/********************************* Volume **********************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Volume
+ * \{ */
 
 float volume_tetrahedron_v3(const float v1[3],
                             const float v2[3],
@@ -273,7 +285,11 @@ float volume_tri_tetrahedron_signed_v3(const float v1[3], const float v2[3], con
   return volume_tri_tetrahedron_signed_v3_6x(v1, v2, v3) / 6.0f;
 }
 
-/********************************* Distance **********************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Distance
+ * \{ */
 
 float dist_squared_to_line_v2(const float p[2], const float l1[2], const float l2[2])
 {
@@ -333,7 +349,7 @@ float closest_seg_seg_v2(float r_closest_a[2],
   const float dist_sq3 = len_squared_v2v2(p3, b1);
   const float dist_sq4 = len_squared_v2v2(p4, b2);
 
-  const float min_dist_sq = min_ffff(dist_sq1, dist_sq2, dist_sq3, dist_sq4);
+  const float min_dist_sq = std::min({dist_sq1, dist_sq2, dist_sq3, dist_sq4});
   if (min_dist_sq == dist_sq1) {
     copy_v2_v2(r_closest_a, a1);
     copy_v2_v2(r_closest_b, p1);
@@ -630,8 +646,8 @@ float dist_squared_ray_to_seg_v3(const float ray_origin[3],
     }
   }
   else {
-    /* has no nearest point, only distance squared. */
-    /* Calculate the distance to the point v0 then */
+    /* Has no nearest point because two lines are parallel, only distance squared. */
+    /* Calculate the distance to the point v0 then. */
     copy_v3_v3(r_point, v0);
   }
 
@@ -678,6 +694,8 @@ void aabb_get_near_far_from_plane(const float plane_no[3],
   }
 }
 
+/** \} */
+
 /* -------------------------------------------------------------------- */
 /** \name dist_squared_to_ray_to_aabb and helpers
  * \{ */
@@ -707,6 +725,8 @@ float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc *data,
   float local_bvmin[3], local_bvmax[3];
   aabb_get_near_far_from_plane(data->ray_direction, bb_min, bb_max, local_bvmin, local_bvmax);
 
+  /* Distance along the ray where the ray crosses the near-plane (tmin) and far-plane (tmax) of the
+   * AABB on each axis. */
   const float tmin[3] = {
       (local_bvmin[0] - data->ray_origin[0]) * data->ray_inv_dir[0],
       (local_bvmin[1] - data->ray_origin[1]) * data->ray_inv_dir[1],
@@ -723,6 +743,7 @@ float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc *data,
   float rtmin, rtmax;
   int main_axis;
 
+  /* Find the first far plane that the ray exits. */
   if ((tmax[0] <= tmax[1]) && (tmax[0] <= tmax[2])) {
     rtmax = tmax[0];
     va[0] = vb[0] = local_bvmax[0];
@@ -742,6 +763,7 @@ float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc *data,
     // r_axis_closest[2] = neasrest_precalc->ray_direction[2] < 0.0f;
   }
 
+  /* Find the last near plane that the ray enters. */
   if ((tmin[0] >= tmin[1]) && (tmin[0] >= tmin[2])) {
     rtmin = tmin[0];
     va[0] = vb[0] = local_bvmin[0];
@@ -764,7 +786,9 @@ float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc *data,
     main_axis += 3;
   }
 
-  /* if rtmin <= rtmax, ray intersect `AABB` */
+  /* If rtmin <= rtmax, the ray intersects the AABB. Otherwise, there is no moment where the ray
+   * has entered through all three near planes but has not exited from any far plane, meaning the
+   * ray does not intersect the AABB. */
   if (rtmin <= rtmax) {
     float dvec[3];
     copy_v3_v3(r_point, local_bvmax);
@@ -773,6 +797,8 @@ float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc *data,
     return 0.0f;
   }
 
+  /* The main_axis is the intersection of the first far plane and the last near plane, which must
+   * be the third axis that is orthogonal to the normals of both planes. */
   if (data->ray_direction[main_axis] >= 0.0f) {
     va[main_axis] = local_bvmin[main_axis];
     vb[main_axis] = local_bvmax[main_axis];
@@ -1000,6 +1026,10 @@ float dist_squared_to_projected_aabb_simple(const float projmat[4][4],
 
 /** \} */
 
+/* -------------------------------------------------------------------- */
+/** \name Distance Closest Point
+ * \{ */
+
 float dist_seg_seg_v2(const float a1[3], const float a2[3], const float b1[3], const float b2[3])
 {
   if (isect_seg_seg_v2_simple(a1, a2, b1, b2)) {
@@ -1009,11 +1039,15 @@ float dist_seg_seg_v2(const float a1[3], const float a2[3], const float b1[3], c
   const float d2 = dist_squared_to_line_segment_v2(a2, b1, b2);
   const float d3 = dist_squared_to_line_segment_v2(b1, a1, a2);
   const float d4 = dist_squared_to_line_segment_v2(b2, a1, a2);
-  return sqrtf(min_ffff(d1, d2, d3, d4));
+  return sqrtf(std::min({d1, d2, d3, d4}));
 }
 
-void closest_on_tri_to_point_v3(
-    float r[3], const float p[3], const float v1[3], const float v2[3], const float v3[3])
+void closest_on_tri_to_point_v3(float r[3],
+                                float r_bary[3],
+                                const float p[3],
+                                const float v1[3],
+                                const float v2[3],
+                                const float v3[3])
 {
   /* Adapted from "Real-Time Collision Detection" by Christer Ericson,
    * published by Morgan Kaufmann Publishers, copyright 2005 Elsevier Inc. */
@@ -1029,7 +1063,9 @@ void closest_on_tri_to_point_v3(
   d1 = dot_v3v3(ab, ap);
   d2 = dot_v3v3(ac, ap);
   if (d1 <= 0.0f && d2 <= 0.0f) {
-    /* barycentric coordinates (1,0,0) */
+    r_bary[0] = 1.0f;
+    r_bary[1] = 0.0f;
+    r_bary[2] = 0.0f;
     copy_v3_v3(r, v1);
     return;
   }
@@ -1039,16 +1075,29 @@ void closest_on_tri_to_point_v3(
   d3 = dot_v3v3(ab, bp);
   d4 = dot_v3v3(ac, bp);
   if (d3 >= 0.0f && d4 <= d3) {
-    /* barycentric coordinates (0,1,0) */
+    r_bary[0] = 0.0f;
+    r_bary[1] = 1.0f;
+    r_bary[2] = 0.0f;
     copy_v3_v3(r, v2);
     return;
   }
   /* Check if P in edge region of AB, if so return projection of P onto AB */
   vc = d1 * d4 - d3 * d2;
   if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
-    v = d1 / (d1 - d3);
-    /* barycentric coordinates (1-v,v,0) */
-    madd_v3_v3v3fl(r, v1, ab, v);
+    const float ab_squared = d1 - d3;
+    if (ab_squared == 0.0f) {
+      r_bary[0] = 1.0f;
+      r_bary[1] = 0.0f;
+      r_bary[2] = 0.0f;
+      copy_v3_v3(r, v1);
+    }
+    else {
+      v = d1 / ab_squared;
+      r_bary[0] = 1.0f - v;
+      r_bary[1] = v;
+      r_bary[2] = 0.0f;
+      madd_v3_v3v3fl(r, v1, ab, v);
+    }
     return;
   }
   /* Check if P in vertex region outside C */
@@ -1056,26 +1105,51 @@ void closest_on_tri_to_point_v3(
   d5 = dot_v3v3(ab, cp);
   d6 = dot_v3v3(ac, cp);
   if (d6 >= 0.0f && d5 <= d6) {
-    /* barycentric coordinates (0,0,1) */
+    r_bary[0] = 0.0f;
+    r_bary[1] = 0.0f;
+    r_bary[2] = 1.0f;
     copy_v3_v3(r, v3);
     return;
   }
   /* Check if P in edge region of AC, if so return projection of P onto AC */
   vb = d5 * d2 - d1 * d6;
   if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
-    w = d2 / (d2 - d6);
-    /* barycentric coordinates (1-w,0,w) */
-    madd_v3_v3v3fl(r, v1, ac, w);
+    const float ac_squared = d2 - d6;
+    if (ac_squared == 0.0f) {
+      r_bary[0] = 1.0f;
+      r_bary[1] = 0.0f;
+      r_bary[2] = 0.0f;
+      copy_v3_v3(r, v1);
+    }
+    else {
+      w = d2 / ac_squared;
+      r_bary[0] = 1.0f - w;
+      r_bary[1] = 0.0f;
+      r_bary[2] = w;
+      madd_v3_v3v3fl(r, v1, ac, w);
+    }
     return;
   }
   /* Check if P in edge region of BC, if so return projection of P onto BC */
   va = d3 * d6 - d5 * d4;
   if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f) {
-    w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-    /* barycentric coordinates (0,1-w,w) */
-    sub_v3_v3v3(r, v3, v2);
-    mul_v3_fl(r, w);
-    add_v3_v3(r, v2);
+    const float bc_squared = (d4 - d3) + (d5 - d6);
+    if (bc_squared == 0.0f) {
+      r_bary[0] = 0.0f;
+      r_bary[1] = 1.0f;
+      r_bary[2] = 0.0f;
+      copy_v3_v3(r, v2);
+    }
+    else {
+      w = (d4 - d3) / bc_squared;
+      r_bary[0] = 0.0f;
+      r_bary[1] = 1.0f - w;
+      r_bary[2] = w;
+
+      sub_v3_v3v3(r, v3, v2);
+      mul_v3_fl(r, w);
+      add_v3_v3(r, v2);
+    }
     return;
   }
 
@@ -1083,6 +1157,10 @@ void closest_on_tri_to_point_v3(
   denom = 1.0f / (va + vb + vc);
   v = vb * denom;
   w = vc * denom;
+
+  r_bary[1] = v;
+  r_bary[2] = w;
+  r_bary[0] = 1.0f - v - w;
 
   /* = u*a + v*b + w*c, u = va * denom = 1.0f - v - w */
   /* ac * w */
@@ -1093,7 +1171,18 @@ void closest_on_tri_to_point_v3(
   add_v3_v3(r, ac);
 }
 
-/******************************* Intersection ********************************/
+void closest_on_tri_to_point_v3(
+    float r[3], const float p[3], const float v1[3], const float v2[3], const float v3[3])
+{
+  float bary_dummy[3];
+  closest_on_tri_to_point_v3(r, bary_dummy, p, v1, v2, v3);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Intersection
+ * \{ */
 
 int isect_seg_seg_v2_int(const int v1[2], const int v2[2], const int v3[2], const int v4[2])
 {
@@ -1623,6 +1712,52 @@ bool isect_line_segment_tri_v3(const float p1[3],
   return true;
 }
 
+bool isect_line_tri_v3(const float p1[3],
+                       const float p2[3],
+                       const float v0[3],
+                       const float v1[3],
+                       const float v2[3],
+                       float *r_lambda,
+                       float r_uv[2])
+{
+  float p[3], s[3], d[3], e1[3], e2[3], q[3];
+  float a, f, u, v;
+
+  sub_v3_v3v3(e1, v1, v0);
+  sub_v3_v3v3(e2, v2, v0);
+  sub_v3_v3v3(d, p2, p1);
+
+  cross_v3_v3v3(p, d, e2);
+  a = dot_v3v3(e1, p);
+  if (a == 0.0f) {
+    return false;
+  }
+  f = 1.0f / a;
+
+  sub_v3_v3v3(s, p1, v0);
+
+  u = f * dot_v3v3(s, p);
+  if ((u < 0.0f) || (u > 1.0f)) {
+    return false;
+  }
+
+  cross_v3_v3v3(q, s, e1);
+
+  v = f * dot_v3v3(d, q);
+  if ((v < 0.0f) || ((u + v) > 1.0f)) {
+    return false;
+  }
+
+  *r_lambda = f * dot_v3v3(e2, q);
+
+  if (r_uv) {
+    r_uv[0] = u;
+    r_uv[1] = v;
+  }
+
+  return true;
+}
+
 bool isect_line_segment_tri_epsilon_v3(const float p1[3],
                                        const float p2[3],
                                        const float v0[3],
@@ -1878,7 +2013,7 @@ bool isect_ray_tri_watertight_v3(const float ray_origin[3],
 
   /* Calculate determinant. */
   det = u + v + w;
-  if (UNLIKELY(det == 0.0f || !isfinite(det))) {
+  if (det == 0.0f || !isfinite(det)) [[unlikely]] {
     return false;
   }
 
@@ -2068,6 +2203,14 @@ bool isect_ray_line_v3(const float ray_origin[3],
     /* The lines are parallel. */
     return false;
   }
+
+  /* The following lines use a math trick to do the same thing as:
+   * <pre>
+   * const float numerator = dot_v3v3(t, ray_direction) * dot_v3v3(a, ray_direction) -
+   *                       dot_v3v3(t, a) * len_squared_v3(ray_direction);
+   *
+   * *r_lambda = numerator / nlen;
+   * </pre> */
 
   float c[3], cray[3];
   sub_v3_v3v3(c, n, t);
@@ -2413,6 +2556,8 @@ bool isect_tri_tri_v3(const float t_a0[3],
   return isect_tri_tri_v3_ex(tri_a, tri_b, r_i1, r_i2, &dummy);
 }
 
+/** \} */
+
 /* -------------------------------------------------------------------- */
 /** \name Tri-Tri Intersect 2D
  *
@@ -2590,6 +2735,10 @@ bool isect_tri_tri_v2(const float t_a0[2],
 }
 
 /** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Intersection Sphere Sweep / Ray
+ * \{ */
 
 /* Adapted from the paper by Kasper Fauerby */
 
@@ -2918,11 +3067,11 @@ int isect_line_line_epsilon_v3(const float v1[3],
 
   /* important not to use an epsilon here, see: #45919 */
   /* test zero length line */
-  if (UNLIKELY(div == 0.0f)) {
+  if (div == 0.0f) [[unlikely]] {
     return 0;
   }
   /* test if the two lines are coplanar */
-  if (UNLIKELY(fabsf(d) <= epsilon)) {
+  if (fabsf(d) <= epsilon) [[unlikely]] {
     cross_v3_v3v3(cb, c, b);
 
     mul_v3_fl(a, dot_v3v3(cb, ab) / div);
@@ -2993,11 +3142,11 @@ bool isect_line_line_strict_v3(const float v1[3],
 
   /* important not to use an epsilon here, see: #45919 */
   /* test zero length line */
-  if (UNLIKELY(div == 0.0f)) {
+  if (div == 0.0f) [[unlikely]] {
     return false;
   }
   /* test if the two lines are coplanar */
-  if (UNLIKELY(fabsf(d) < epsilon)) {
+  if (fabsf(d) < epsilon) [[unlikely]] {
     return false;
   }
 
@@ -3036,7 +3185,7 @@ bool isect_ray_ray_epsilon_v3(const float ray_origin_a[3],
   const float nlen = len_squared_v3(n);
 
   /* `nlen` is the square of the area formed by the two vectors. */
-  if (UNLIKELY(nlen < epsilon)) {
+  if (nlen < epsilon) [[unlikely]] {
     /* The lines are parallel. */
     return false;
   }
@@ -3183,7 +3332,7 @@ float closest_to_ray_v3(float r_close[3],
 {
   float h[3], lambda;
 
-  if (UNLIKELY(is_zero_v3(ray_dir))) {
+  if (is_zero_v3(ray_dir)) [[unlikely]] {
     lambda = 0.0f;
     copy_v3_v3(r_close, ray_orig);
     return lambda;
@@ -3367,11 +3516,13 @@ static bool point_in_slice(const float p[3],
 
   closest_to_line_v3(cp, v1, l1, l2);
   sub_v3_v3v3(q, cp, v1);
+  const float q_squared = dot_v3v3(q, q);
+  if (math::is_zero(q_squared)) {
+    return false;
+  }
 
   sub_v3_v3v3(rp, p, v1);
-  h = dot_v3v3(q, rp) / dot_v3v3(q, q);
-  /* NOTE: when 'h' is nan/-nan, this check returns false
-   * without explicit check - covering the degenerate case */
+  h = dot_v3v3(q, rp) / q_squared;
   return (h >= 0.0f && h <= 1.0f);
 }
 
@@ -3542,7 +3693,11 @@ bool clip_segment_v3_plane_n(const float p1[3],
   return true;
 }
 
-/****************************** Axis Utils ********************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Axis Utils
+ * \{ */
 
 void axis_dominant_v3_to_m3(float r_mat[3][3], const float normal[3])
 {
@@ -3577,7 +3732,11 @@ void axis_dominant_v3_to_m3_negate(float r_mat[3][3], const float normal[3])
   BLI_assert((dot_m3_v3_row_z(r_mat, normal) < BLI_ASSERT_UNIT_EPSILON) || is_zero_v3(normal));
 }
 
-/****************************** Interpolation ********************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Interpolation
+ * \{ */
 
 static float tri_signed_area(
     const float v1[3], const float v2[3], const float v3[3], const int i, const int j)
@@ -3794,16 +3953,6 @@ void barycentric_weights_v2_quad(const float v1[2],
                                  const float co[2],
                                  float w[4])
 {
-  /* NOTE(@ideasman42): fabsf() here is not needed for convex quads
-   * (and not used in #interp_weights_poly_v2).
-   * But in the case of concave/bow-tie quads for the mask rasterizer it
-   * gives unreliable results without adding `absf()`. If this becomes an issue for more general
-   * usage we could have this optional or use a different function. */
-#define MEAN_VALUE_HALF_TAN_V2(_area, i1, i2) \
-  ((_area = cross_v2v2(dirs[i1], dirs[i2])) != 0.0f ? \
-       fabsf(((lens[i1] * lens[i2]) - dot_v2v2(dirs[i1], dirs[i2])) / _area) : \
-       0.0f)
-
   const float dirs[4][2] = {
       {v1[0] - co[0], v1[1] - co[1]},
       {v2[0] - co[0], v2[1] - co[1]},
@@ -3819,44 +3968,70 @@ void barycentric_weights_v2_quad(const float v1[2],
   };
 
   /* avoid divide by zero */
-  if (UNLIKELY(lens[0] < FLT_EPSILON)) {
+  if (lens[0] < FLT_EPSILON) [[unlikely]] {
     w[0] = 1.0f;
     w[1] = w[2] = w[3] = 0.0f;
   }
-  else if (UNLIKELY(lens[1] < FLT_EPSILON)) {
+  else if (lens[1] < FLT_EPSILON) [[unlikely]] {
     w[1] = 1.0f;
     w[0] = w[2] = w[3] = 0.0f;
   }
-  else if (UNLIKELY(lens[2] < FLT_EPSILON)) {
+  else if (lens[2] < FLT_EPSILON) [[unlikely]] {
     w[2] = 1.0f;
     w[0] = w[1] = w[3] = 0.0f;
   }
-  else if (UNLIKELY(lens[3] < FLT_EPSILON)) {
+  else if (lens[3] < FLT_EPSILON) [[unlikely]] {
     w[3] = 1.0f;
     w[0] = w[1] = w[2] = 0.0f;
   }
   else {
-    float wtot, area;
 
-    /* variable 'area' is just for storage,
-     * the order its initialized doesn't matter */
-#ifdef __clang__
-#  pragma clang diagnostic push
-#  pragma clang diagnostic ignored "-Wunsequenced"
-#endif
-
-    /* inline mean_value_half_tan four times here */
-    const float t[4] = {
-        MEAN_VALUE_HALF_TAN_V2(area, 0, 1),
-        MEAN_VALUE_HALF_TAN_V2(area, 1, 2),
-        MEAN_VALUE_HALF_TAN_V2(area, 2, 3),
-        MEAN_VALUE_HALF_TAN_V2(area, 3, 0),
+    const float areas[4] = {
+        cross_v2v2(dirs[0], dirs[1]),
+        cross_v2v2(dirs[1], dirs[2]),
+        cross_v2v2(dirs[2], dirs[3]),
+        cross_v2v2(dirs[3], dirs[0]),
+    };
+    const float dots[4] = {
+        dot_v2v2(dirs[0], dirs[1]),
+        dot_v2v2(dirs[1], dirs[2]),
+        dot_v2v2(dirs[2], dirs[3]),
+        dot_v2v2(dirs[3], dirs[0]),
+    };
+    const float lens_prod[4] = {
+        lens[0] * lens[1],
+        lens[1] * lens[2],
+        lens[2] * lens[3],
+        lens[3] * lens[0],
     };
 
-#ifdef __clang__
-#  pragma clang diagnostic pop
-#endif
+    /* Handle cases where point lies exactly on the edge. */
+    for (int i = 0; i < 4; i++) {
+      const float area = areas[i];
+      /* Collinear with edge i-j and between the endpoints. */
+      if (fabsf(area) < 1.0e-12f * lens_prod[i] && dots[i] <= 0.0f) {
+        const int j = (i + 1) & 3;
+        const float sum = lens[i] + lens[j];
+        w[0] = w[1] = w[2] = w[3] = 0.0f;
+        w[i] = lens[j] / sum;
+        w[j] = lens[i] / sum;
+        return;
+      }
+    }
 
+    /* NOTE(@ideasman42): fabsf() here is not needed for convex quads
+     * (and not used in #interp_weights_poly_v2).
+     * But in the case of concave/bow-tie quads for the mask rasterizer it
+     * gives unreliable results without adding `absf()`. If this becomes an issue for more general
+     * usage we could have this optional or use a different function. */
+#define MEAN_VALUE_HALF_TAN_V2(i1) \
+  (areas[i1] != 0.0f ? fabsf((lens_prod[i1] - dots[i1]) / areas[i1]) : 0.0f)
+    const float t[4] = {
+        MEAN_VALUE_HALF_TAN_V2(0),
+        MEAN_VALUE_HALF_TAN_V2(1),
+        MEAN_VALUE_HALF_TAN_V2(2),
+        MEAN_VALUE_HALF_TAN_V2(3),
+    };
 #undef MEAN_VALUE_HALF_TAN_V2
 
     w[0] = (t[3] + t[0]) / lens[0];
@@ -3864,7 +4039,7 @@ void barycentric_weights_v2_quad(const float v1[2],
     w[2] = (t[1] + t[2]) / lens[2];
     w[3] = (t[2] + t[3]) / lens[3];
 
-    wtot = w[0] + w[1] + w[2] + w[3];
+    float wtot = w[0] + w[1] + w[2] + w[3];
 
 #ifndef NDEBUG /* Avoid floating point exception when debugging. */
     if (wtot != 0.0f)
@@ -3961,11 +4136,11 @@ int interp_sparse_array(float *array, const int list_size, const float skipval)
   float valid_last = skipval;
   int valid_ofs = 0;
 
-  blender::Array<float> array_up(list_size);
-  blender::Array<float> array_down(list_size);
+  Array<float> array_up(list_size);
+  Array<float> array_down(list_size);
 
-  blender::Array<int> ofs_tot_up(list_size);
-  blender::Array<int> ofs_tot_down(list_size);
+  Array<int> ofs_tot_up(list_size);
+  Array<int> ofs_tot_down(list_size);
 
   for (i = 0; i < list_size; i++) {
     if (array[i] == skipval) {
@@ -4012,6 +4187,8 @@ int interp_sparse_array(float *array, const int list_size, const float skipval)
   return 1;
 }
 
+/** \} */
+
 /* -------------------------------------------------------------------- */
 /** \name interp_weights_poly_v2, v3
  * \{ */
@@ -4049,7 +4226,7 @@ static float mean_value_half_tan_v3(const Float3_Len *d_curr, const Float3_Len *
   cross_v3_v3v3(cross, d_curr->dir, d_next->dir);
   const float area = len_v3(cross);
   /* Compare against zero since 'FLT_EPSILON' can be too large, see: #73348. */
-  if (LIKELY(area != 0.0f)) {
+  if (area != 0.0f) [[likely]] {
     const float dot = dot_v3v3(d_curr->dir, d_next->dir);
     const float len = d_curr->len * d_next->len;
     const float result = (len - dot) / area;
@@ -4074,7 +4251,7 @@ static double mean_value_half_tan_v2_db(const Double2_Len *d_curr, const Double2
   /* Different from the 3d version but still correct. */
   const double area = cross_v2v2_db(d_curr->dir, d_next->dir);
   /* Compare against zero since 'FLT_EPSILON' can be too large, see: #73348. */
-  if (LIKELY(area != 0.0)) {
+  if (area != 0.0) [[likely]] {
     const double dot = dot_v2v2_db(d_curr->dir, d_next->dir);
     const double len = d_curr->len * d_next->len;
     const double result = (len - dot) / area;
@@ -4125,11 +4302,11 @@ void interp_weights_poly_v3(float *w, float v[][3], const int n, const float co[
      * In that case, do simple linear interpolation between the two edge vertices */
 
     /* 'd_next.len' is in fact 'd_curr.len', just avoid copy to begin with */
-    if (UNLIKELY(d_next.len < eps)) {
+    if (d_next.len < eps) [[unlikely]] {
       ix_flag = IS_POINT_IX;
       break;
     }
-    if (UNLIKELY(dist_squared_to_line_segment_v3(co, v_curr, v_next) < eps_sq)) {
+    if (dist_squared_to_line_segment_v3(co, v_curr, v_next) < eps_sq) [[unlikely]] {
       ix_flag = IS_SEGMENT_IX;
       break;
     }
@@ -4210,11 +4387,11 @@ void interp_weights_poly_v2(float *w, float v[][2], const int n, const float co[
      * do simple linear interpolation between the two edge vertices */
 
     /* 'd_next.len' is in fact 'd_curr.len', just avoid copy to begin with */
-    if (UNLIKELY(d_next.len < eps)) {
+    if (d_next.len < eps) [[unlikely]] {
       ix_flag = IS_POINT_IX;
       break;
     }
-    if (UNLIKELY(dist_squared_to_line_segment_v2(co, v_curr, v_next) < eps_sq)) {
+    if (dist_squared_to_line_segment_v2(co, v_curr, v_next) < eps_sq) [[unlikely]] {
       ix_flag = IS_SEGMENT_IX;
       break;
     }
@@ -4262,6 +4439,10 @@ void interp_weights_poly_v2(float *w, float v[][2], const int n, const float co[
 #undef DIR_V2_SET
 
 /** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Interpolation Cubic / Misc
+ * \{ */
 
 void interp_cubic_v3(float x[3],
                      float v[3],
@@ -4522,7 +4703,11 @@ void interp_barycentric_tri_v3(float data[3][3], float u, float v, float res[3])
   add_v3_v3(res, vec);
 }
 
-/***************************** View & Projection *****************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name View & Projection
+ * \{ */
 
 void orthographic_m4(float mat[4][4],
                      const float left,
@@ -4691,7 +4876,13 @@ void projmat_dimensions(const float winmat[4][4],
     *r_bottom = near * ((winmat[2][1] - 1.0f) / winmat[1][1]);
     *r_top = near * ((winmat[2][1] + 1.0f) / winmat[1][1]);
     *r_near = near;
-    *r_far = winmat[3][2] / (winmat[2][2] + 1.0f);
+    if (winmat[2][2] == -1.0f) {
+      /* Case of infinite projection matrix. Assume large clip end. */
+      *r_far = near + 1e9f;
+    }
+    else {
+      *r_far = winmat[3][2] / (winmat[2][2] + 1.0f);
+    }
   }
   else {
     *r_left = (-winmat[3][0] - 1.0f) / winmat[0][0];
@@ -4923,7 +5114,11 @@ void box_minmax_bounds_m4(float min[3], float max[3], float boundbox[2][3], floa
   copy_v3_v3(max, mx);
 }
 
-/********************************** Mapping **********************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Mapping
+ * \{ */
 
 static float snap_coordinate(float u)
 {
@@ -4936,8 +5131,8 @@ static float snap_coordinate(float u)
   if (u < 0.0f) {
     u += 1.0f; /* Get back into the unit interval. */
   }
-  BLI_assert(0.0f <= u);
-  BLI_assert(u <= 1.0f);
+  BLI_assert(!(0.0f > u));
+  BLI_assert(!(1.0f < u));
   const float epsilon = 0.25f / 65536.0f; /* i.e. Quarter of a texel on a 65536 x 65536 texture. */
   if (u < epsilon) {
     return 0.0f; /* `u` is close to 0, just return 0. */
@@ -5003,7 +5198,11 @@ void map_to_plane_axis_angle_v2_v3v3fl(float r_co[2],
   copy_v2_v2(r_co, tmp);
 }
 
-/********************************* Normals **********************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Normals
+ * \{ */
 
 void accumulate_vertex_normals_tri_v3(float n1[3],
                                       float n2[3],
@@ -5033,7 +5232,7 @@ void accumulate_vertex_normals_tri_v3(float n1[3],
 
     for (i = 0; i < nverts; i++) {
       const float *cur_edge = vdiffs[i];
-      const float fac = blender::math::safe_acos_approx(-dot_v3v3(cur_edge, prev_edge));
+      const float fac = math::safe_acos_approx(-dot_v3v3(cur_edge, prev_edge));
 
       /* accumulate */
       madd_v3_v3fl(vn[i], f_no, fac);
@@ -5080,7 +5279,7 @@ void accumulate_vertex_normals_v3(float n1[3],
 
     for (i = 0; i < nverts; i++) {
       const float *cur_edge = vdiffs[i];
-      const float fac = blender::math::safe_acos_approx(-dot_v3v3(cur_edge, prev_edge));
+      const float fac = math::safe_acos_approx(-dot_v3v3(cur_edge, prev_edge));
 
       /* accumulate */
       madd_v3_v3fl(vn[i], f_no, fac);
@@ -5112,7 +5311,7 @@ void accumulate_vertex_normals_poly_v3(float **vertnos,
 
       /* calculate angle between the two poly edges incident on
        * this vertex */
-      const float fac = blender::math::safe_acos_approx(-dot_v3v3(cur_edge, prev_edge));
+      const float fac = math::safe_acos_approx(-dot_v3v3(cur_edge, prev_edge));
 
       /* accumulate */
       madd_v3_v3fl(vertnos[i], polyno, fac);
@@ -5121,7 +5320,11 @@ void accumulate_vertex_normals_poly_v3(float **vertnos,
   }
 }
 
-/********************************* Tangents **********************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Tangents
+ * \{ */
 
 void tangent_from_uv_v3(const float uv1[2],
                         const float uv2[2],
@@ -5165,7 +5368,11 @@ void tangent_from_uv_v3(const float uv1[2],
   }
 }
 
-/****************************** Vector Clouds ********************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Vector Clouds
+ * \{ */
 
 /* vector clouds */
 
@@ -5534,13 +5741,24 @@ float geodesic_distance_propagate_across_triangle(
          * the edge between v1 and v2. */
         const float x_intercept = S_[0] + h * (v0_[0] - S_[0]) / (v0_[1] + h);
         if (x_intercept >= 0.0f && x_intercept <= d12) {
-          return len_v2v2(S_, v0_);
+          const float dist0 = len_v2v2(S_, v0_);
+
+          /* Reject the distance when v0 is closer to the virtual source point than both
+           * v1 and v2. This is a heuristic to detect when v1 and v2 did not originate from
+           * the same source, and the virtual source point is bogus. */
+          if (dist0 >= std::min(dist1, dist2)) {
+            return dist0;
+          }
         }
       }
     }
   }
 
-  /* Fall back to Dijsktra approximation in trivial case, or if no valid source
+  /* Fall back to Dijkstra approximation in trivial case, or if no valid source
    * point found that connects to v0 across the triangle. */
   return min_ff(dist1 + len_v3(v10), dist2 + len_v3v3(v0, v2));
 }
+
+/** \} */
+
+}  // namespace blender

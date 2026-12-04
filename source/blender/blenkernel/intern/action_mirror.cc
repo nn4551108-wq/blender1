@@ -17,13 +17,13 @@
 #include "DNA_armature_types.h"
 #include "DNA_object_types.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "BKE_action.hh"
 #include "BKE_armature.hh"
@@ -33,7 +33,7 @@
 
 #include "DEG_depsgraph.hh"
 
-using namespace blender;
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Flip the Action (Armature/Pose Objects)
@@ -87,9 +87,9 @@ struct FCurve_KeyCache {
 static void action_flip_pchan_cache_fcurve_assign_value(FCurve_KeyCache *fkc,
                                                         int index,
                                                         const char *path,
-                                                        FCurvePathCache *fcache)
+                                                        Map<RNAPath, FCurve *> &fcurve_cache)
 {
-  FCurve *fcu = BKE_fcurve_pathcache_find(fcache, path, index);
+  FCurve *fcu = fcurve_cache.lookup_default({path, std::nullopt, index}, nullptr);
   if (fcu && fcu->bezt) {
     fkc->fcurve = fcu;
   }
@@ -101,14 +101,15 @@ static void action_flip_pchan_cache_fcurve_assign_value(FCurve_KeyCache *fkc,
 static void action_flip_pchan_cache_fcurve_assign_array(FCurve_KeyCache *fkc,
                                                         int fkc_len,
                                                         const char *path,
-                                                        FCurvePathCache *fcache)
+                                                        Map<RNAPath, FCurve *> &fcurve_cache)
 {
-  FCurve **fcurves = static_cast<FCurve **>(alloca(sizeof(*fcurves) * fkc_len));
-  if (BKE_fcurve_pathcache_find_array(fcache, path, fcurves, fkc_len)) {
-    for (int i = 0; i < fkc_len; i++) {
-      if (fcurves[i] && fcurves[i]->bezt) {
-        fkc[i].fcurve = fcurves[i];
-      }
+  for (int i = 0; i < fkc_len; i++) {
+    FCurve *fcu = fcurve_cache.lookup_default({path, std::nullopt, i}, nullptr);
+    if (!fcu) {
+      continue;
+    }
+    if (fcu && fcu->bezt) {
+      fkc[i].fcurve = fcu;
     }
   }
 }
@@ -118,18 +119,16 @@ static void action_flip_pchan_cache_fcurve_assign_array(FCurve_KeyCache *fkc,
  *
  * \param keyed_frames: An array of keyed_frames to evaluate,
  * note that each frame is rounded to the nearest int.
- * \param keyed_frames_len: The length of the `keyed_frames` array.
  */
-static void action_flip_pchan_cache_init(FCurve_KeyCache *fkc,
-                                         const float *keyed_frames,
-                                         int keyed_frames_len)
+static void action_flip_pchan_cache_init(FCurve_KeyCache *fkc, const Span<float> keyed_frames)
 {
   BLI_assert(fkc->fcurve != nullptr);
 
   /* Cache the F-Curve values for `keyed_frames`. */
-  const int fcurve_flag = fkc->fcurve->flag;
+  const eFCurve_Flags fcurve_flag = fkc->fcurve->flag;
   fkc->fcurve->flag |= FCURVE_MOD_OFF;
-  fkc->fcurve_eval = MEM_malloc_arrayN<float>(size_t(keyed_frames_len), __func__);
+  const int keyed_frames_len = keyed_frames.size();
+  fkc->fcurve_eval = MEM_new_array_uninitialized<float>(size_t(keyed_frames_len), __func__);
   for (int frame_index = 0; frame_index < keyed_frames_len; frame_index++) {
     const float evaltime = keyed_frames[frame_index];
     fkc->fcurve_eval[frame_index] = evaluate_fcurve_only_curve(fkc->fcurve, evaltime);
@@ -137,7 +136,7 @@ static void action_flip_pchan_cache_init(FCurve_KeyCache *fkc,
   fkc->fcurve->flag = fcurve_flag;
 
   /* Cache the #BezTriple for `keyed_frames`, or leave as nullptr. */
-  fkc->bezt_array = MEM_malloc_arrayN<BezTriple *>(size_t(keyed_frames_len), __func__);
+  fkc->bezt_array = MEM_new_array_uninitialized<BezTriple *>(size_t(keyed_frames_len), __func__);
   BezTriple *bezt = fkc->fcurve->bezt;
   BezTriple *bezt_end = fkc->fcurve->bezt + fkc->fcurve->totvert;
 
@@ -165,19 +164,21 @@ static void action_flip_pchan_cache_init(FCurve_KeyCache *fkc,
 }
 
 /**
+ * \param fcurve_cache: is used to quickly find the flipped FCurve.
  */
-static void action_flip_pchan(Object *ob_arm, const bPoseChannel *pchan, FCurvePathCache *fcache)
+static void action_flip_pchan(Object *ob_arm,
+                              const bPoseChannel *pchan,
+                              Map<RNAPath, FCurve *> &fcurve_cache)
 {
   /* Begin F-Curve pose channel value extraction. */
   /* Use a fixed buffer size as it's known this can only be at most:
    * `pose.bones["{MAXBONENAME}"].rotation_quaternion`. */
   char path_xform[256];
   char pchan_name_esc[sizeof(pchan->name) * 2];
-  BLI_str_escape(pchan_name_esc, pchan->name, sizeof(pchan_name_esc));
+  BLI_str_escape(pchan_name_esc, pchan->name);
   const int path_xform_prefix_len = SNPRINTF_UTF8(
       path_xform, "pose.bones[\"%s\"]", pchan_name_esc);
-  char *path_xform_suffix = path_xform + path_xform_prefix_len;
-  const int path_xform_suffix_maxncpy = sizeof(path_xform) - path_xform_prefix_len;
+  const MutableCStr path_xform_suffix = MutableCStr(path_xform).drop_front(path_xform_prefix_len);
 
   /* Lookup and assign all available #FCurve channels,
    * unavailable channels are left nullptr. */
@@ -199,13 +200,13 @@ static void action_flip_pchan(Object *ob_arm, const bPoseChannel *pchan, FCurveP
   } fkc_pchan = {{{nullptr}}};
 
 #define FCURVE_ASSIGN_VALUE(id, path_test_suffix, index) \
-  BLI_strncpy(path_xform_suffix, path_test_suffix, path_xform_suffix_maxncpy); \
-  action_flip_pchan_cache_fcurve_assign_value(&fkc_pchan.id, index, path_xform, fcache)
+  STRNCPY(path_xform_suffix, path_test_suffix); \
+  action_flip_pchan_cache_fcurve_assign_value(&fkc_pchan.id, index, path_xform, fcurve_cache)
 
 #define FCURVE_ASSIGN_ARRAY(id, path_test_suffix) \
-  BLI_strncpy(path_xform_suffix, path_test_suffix, path_xform_suffix_maxncpy); \
+  STRNCPY(path_xform_suffix, path_test_suffix); \
   action_flip_pchan_cache_fcurve_assign_array( \
-      fkc_pchan.id, ARRAY_SIZE(fkc_pchan.id), path_xform, fcache)
+      fkc_pchan.id, ARRAY_SIZE(fkc_pchan.id), path_xform, fcurve_cache)
 
   FCURVE_ASSIGN_ARRAY(loc, ".location");
   FCURVE_ASSIGN_ARRAY(eul, ".rotation_euler");
@@ -220,33 +221,30 @@ static void action_flip_pchan(Object *ob_arm, const bPoseChannel *pchan, FCurveP
 
 /* Array of F-Curves, for convenient access. */
 #define FCURVE_CHANNEL_LEN (sizeof(fkc_pchan) / sizeof(FCurve_KeyCache))
-  FCurve *fcurve_array[FCURVE_CHANNEL_LEN];
-  int fcurve_array_len = 0;
+  Vector<FCurve *> fcurve_array;
 
   for (int chan = 0; chan < FCURVE_CHANNEL_LEN; chan++) {
-    FCurve_KeyCache *fkc = (FCurve_KeyCache *)(&fkc_pchan) + chan;
+    FCurve_KeyCache *fkc = reinterpret_cast<FCurve_KeyCache *>(&fkc_pchan) + chan;
     if (fkc->fcurve != nullptr) {
-      fcurve_array[fcurve_array_len++] = fkc->fcurve;
+      fcurve_array.append(fkc->fcurve);
     }
   }
 
   /* If this pose has no transform channels, there is nothing to do. */
-  if (fcurve_array_len == 0) {
+  if (fcurve_array.is_empty()) {
     return;
   }
 
   /* Calculate an array of frames used by any of the key-frames in `fcurve_array`. */
-  int keyed_frames_len;
-  const float *keyed_frames = BKE_fcurves_calc_keyed_frames(
-      fcurve_array, fcurve_array_len, &keyed_frames_len);
+  const Array<float> keyed_frames = BKE_fcurves_calc_keyed_frames(fcurve_array);
 
   /* Initialize the pose channel curve cache from the F-Curve. */
   for (int chan = 0; chan < FCURVE_CHANNEL_LEN; chan++) {
-    FCurve_KeyCache *fkc = (FCurve_KeyCache *)(&fkc_pchan) + chan;
+    FCurve_KeyCache *fkc = reinterpret_cast<FCurve_KeyCache *>(&fkc_pchan) + chan;
     if (fkc->fcurve == nullptr) {
       continue;
     }
-    action_flip_pchan_cache_init(fkc, keyed_frames, keyed_frames_len);
+    action_flip_pchan_cache_init(fkc, keyed_frames);
   }
 
   /* X-axis flipping matrix. */
@@ -256,21 +254,24 @@ static void action_flip_pchan(Object *ob_arm, const bPoseChannel *pchan, FCurveP
 
   bPoseChannel *pchan_flip = nullptr;
   char pchan_name_flip[MAXBONENAME];
-  BLI_string_flip_side_name(pchan_name_flip, pchan->name, false, sizeof(pchan_name_flip));
+  BLI_string_flip_side_name(pchan_name_flip, pchan->name, false);
   if (!STREQ(pchan_name_flip, pchan->name)) {
     pchan_flip = BKE_pose_channel_find_name(ob_arm->pose, pchan_name_flip);
   }
 
+  const Bone *pchan_bone = pchan->bone_get(*ob_arm);
+  const Bone *pchan_flip_bone = pchan_flip ? pchan_flip->bone_get(*ob_arm) : nullptr;
+
   float arm_mat_inv[4][4];
-  invert_m4_m4(arm_mat_inv, pchan_flip ? pchan_flip->bone->arm_mat : pchan->bone->arm_mat);
+  invert_m4_m4(arm_mat_inv, pchan_flip ? pchan_flip_bone->arm_mat : pchan_bone->arm_mat);
 
   /* Now flip the transformation & write it back to the F-Curves in `fkc_pchan`. */
 
-  for (int frame_index = 0; frame_index < keyed_frames_len; frame_index++) {
+  for (int frame_index = 0; frame_index < keyed_frames.size(); frame_index++) {
 
     /* Temporary pose channel to write values into,
      * using the `fkc_pchan` values, falling back to the values in the pose channel. */
-    bPoseChannel pchan_temp = blender::dna::shallow_copy(*pchan);
+    bPoseChannel pchan_temp = dna::shallow_copy(*pchan);
 
 /* Load the values into the channel. */
 #define READ_VALUE_FLT(id) \
@@ -281,7 +282,8 @@ static void action_flip_pchan(Object *ob_arm, const bPoseChannel *pchan, FCurveP
 
 #define READ_VALUE_INT(id) \
   if (fkc_pchan.id.fcurve_eval != nullptr) { \
-    pchan_temp.id = floorf(fkc_pchan.id.fcurve_eval[frame_index] + 0.5f); \
+    pchan_temp.id = decltype(pchan_temp.id)( \
+        int(floorf(fkc_pchan.id.fcurve_eval[frame_index] + 0.5f))); \
   } \
   ((void)0)
 
@@ -304,10 +306,10 @@ static void action_flip_pchan(Object *ob_arm, const bPoseChannel *pchan, FCurveP
 #undef READ_VALUE_INT
 
     float chan_mat[4][4];
-    BKE_pchan_to_mat4(&pchan_temp, chan_mat);
+    BKE_pchan_to_mat4({&pchan_temp, pchan_bone}, chan_mat);
 
     /* Move to the pose-space. */
-    mul_m4_m4m4(chan_mat, pchan->bone->arm_mat, chan_mat);
+    mul_m4_m4m4(chan_mat, pchan_bone->arm_mat, chan_mat);
 
     /* Flip the matrix. */
     mul_m4_m4m4(chan_mat, chan_mat, flip_mtx);
@@ -323,7 +325,7 @@ static void action_flip_pchan(Object *ob_arm, const bPoseChannel *pchan, FCurveP
      * hence the check for `pchan_flip`. */
     const float unit_x[3] = {1.0f, 0.0f, 0.0f};
     const bool is_x_axis_orthogonal = (pchan_flip == nullptr) &&
-                                      (fabsf(dot_v3v3(pchan->bone->arm_mat[0], unit_x)) <= 1e-6f);
+                                      (fabsf(dot_v3v3(pchan_bone->arm_mat[0], unit_x)) <= 1e-6f);
     if (is_x_axis_orthogonal) {
       /* Matrix needs to flip both the X and Z axes to come out right. */
       float extra_mat[4][4] = {
@@ -370,19 +372,17 @@ static void action_flip_pchan(Object *ob_arm, const bPoseChannel *pchan, FCurveP
   }
 
   /* Recalculate handles. */
-  for (int i = 0; i < fcurve_array_len; i++) {
-    BKE_fcurve_handles_recalc_ex(fcurve_array[i], eBezTriple_Flag(0));
+  for (FCurve *fcurve : fcurve_array) {
+    BKE_fcurve_handles_recalc_ex(*fcurve, eBezTriple_Flag{});
   }
 
-  MEM_freeN(keyed_frames);
-
   for (int chan = 0; chan < FCURVE_CHANNEL_LEN; chan++) {
-    FCurve_KeyCache *fkc = (FCurve_KeyCache *)(&fkc_pchan) + chan;
+    FCurve_KeyCache *fkc = reinterpret_cast<FCurve_KeyCache *>(&fkc_pchan) + chan;
     if (fkc->fcurve_eval) {
-      MEM_freeN(fkc->fcurve_eval);
+      MEM_delete(fkc->fcurve_eval);
     }
     if (fkc->bezt_array) {
-      MEM_freeN(fkc->bezt_array);
+      MEM_delete(fkc->bezt_array);
     }
   }
 }
@@ -396,42 +396,41 @@ static void action_flip_pchan_rna_paths(bAction *act)
   const int path_pose_prefix_len = strlen(path_pose_prefix);
 
   /* Tag curves that have renamed f-curves. */
-  for (bActionGroup *agrp : blender::animrig::legacy::channel_groups_all(act)) {
+  for (bActionGroup *agrp : animrig::legacy::channel_groups_all(act)) {
     agrp->flag &= ~AGRP_TEMP;
   }
 
-  for (FCurve *fcu : blender::animrig::legacy::fcurves_all(act)) {
-    if (!STRPREFIX(fcu->rna_path, path_pose_prefix)) {
+  for (FCurve *fcu : animrig::legacy::fcurves_all(act)) {
+    if (!fcu->rna_path().startswith(path_pose_prefix)) {
       continue;
     }
 
-    const char *name_esc = fcu->rna_path + path_pose_prefix_len;
+    const char *name_esc = fcu->rna_path().c_str() + path_pose_prefix_len;
     const char *name_esc_end = BLI_str_escape_find_quote(name_esc);
 
     /* While unlikely, an RNA path could be malformed. */
-    if (UNLIKELY(name_esc_end == nullptr)) {
+    if (name_esc_end == nullptr) [[unlikely]] {
       continue;
     }
 
     char name[MAXBONENAME];
     const size_t name_esc_len = size_t(name_esc_end - name_esc);
-    const size_t name_len = BLI_str_unescape(name, name_esc, name_esc_len);
+    bool is_complete;
+    BLI_str_unescape_ex(name, name_esc, name_esc_len, &is_complete);
 
     /* While unlikely, data paths could be constructed that have longer names than
      * are currently supported. */
-    if (UNLIKELY(name_len >= sizeof(name))) {
+    if (!is_complete) [[unlikely]] {
       continue;
     }
 
     /* When the flipped name differs, perform the rename. */
     char name_flip[MAXBONENAME];
-    BLI_string_flip_side_name(name_flip, name, false, sizeof(name_flip));
+    BLI_string_flip_side_name(name_flip, name, false);
     if (!STREQ(name_flip, name)) {
       char name_flip_esc[MAXBONENAME * 2];
-      BLI_str_escape(name_flip_esc, name_flip, sizeof(name_flip_esc));
-      char *path_flip = BLI_sprintfN("pose.bones[\"%s%s", name_flip_esc, name_esc_end);
-      MEM_freeN(fcu->rna_path);
-      fcu->rna_path = path_flip;
+      BLI_str_escape(name_flip_esc, name_flip);
+      fcu->rna_path_set_move(BLI_sprintfN("pose.bones[\"%s%s", name_flip_esc, name_esc_end));
 
       if (fcu->grp != nullptr) {
         fcu->grp->flag |= AGRP_TEMP;
@@ -440,13 +439,13 @@ static void action_flip_pchan_rna_paths(bAction *act)
   }
 
   /* Rename tagged groups. */
-  for (bActionGroup *agrp : blender::animrig::legacy::channel_groups_all(act)) {
+  for (bActionGroup *agrp : animrig::legacy::channel_groups_all(act)) {
     if ((agrp->flag & AGRP_TEMP) == 0) {
       continue;
     }
     agrp->flag &= ~AGRP_TEMP;
     char name_flip[MAXBONENAME];
-    BLI_string_flip_side_name(name_flip, agrp->name, false, sizeof(name_flip));
+    BLI_string_flip_side_name(name_flip, agrp->name, false);
     if (!STREQ(name_flip, agrp->name)) {
       STRNCPY_UTF8(agrp->name, name_flip);
     }
@@ -470,11 +469,13 @@ void BKE_action_flip_with_pose(bAction *act, Span<Object *> objects)
       continue;
     }
     Vector<FCurve *> fcurves = animrig::fcurves_for_action_slot(action, slot->handle);
-    FCurvePathCache *fcache = BKE_fcurve_pathcache_create(fcurves);
-    LISTBASE_FOREACH (bPoseChannel *, pchan, &object->pose->chanbase) {
-      action_flip_pchan(object, pchan, fcache);
+    Map<RNAPath, FCurve *> fcu_cache;
+    for (FCurve *fcu : fcurves) {
+      fcu_cache.add({fcu->rna_path(), std::nullopt, fcu->array_index}, fcu);
     }
-    BKE_fcurve_pathcache_destroy(fcache);
+    for (bPoseChannel &pchan : object->pose->chanbase) {
+      action_flip_pchan(object, &pchan, fcu_cache);
+    }
   }
 
   action_flip_pchan_rna_paths(act);
@@ -483,3 +484,5 @@ void BKE_action_flip_with_pose(bAction *act, Span<Object *> objects)
 }
 
 /** \} */
+
+}  // namespace blender

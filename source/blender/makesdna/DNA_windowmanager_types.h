@@ -16,25 +16,18 @@
 
 #include "DNA_ID.h"
 
-/** Workaround to forward-declare C++ type in C header. */
-#ifdef __cplusplus
-namespace blender::bke {
+#include "BLI_enum_flags.hh"
+
+namespace blender {
+
+namespace bke {
 struct WindowManagerRuntime;
 struct WindowRuntime;
-}  // namespace blender::bke
-using WindowManagerRuntimeHandle = blender::bke::WindowManagerRuntime;
-using WindowRuntimeHandle = blender::bke::WindowRuntime;
+}  // namespace bke
 
-namespace blender::ui {
+namespace ui {
 struct Layout;
-}  // namespace blender::ui
-using uiLayoutHandle = blender::ui::Layout;
-
-#else   // __cplusplus
-typedef struct WindowManagerRuntimeHandle WindowManagerRuntimeHandle;
-typedef struct WindowRuntimeHandle WindowRuntimeHandle;
-typedef struct uiLayoutHandle uiLayoutHandle;
-#endif  // __cplusplus
+}  // namespace ui
 
 #ifdef hyper /* MSVC defines. */
 #  undef hyper
@@ -71,25 +64,51 @@ struct wmTimer;
 /* These two lines with # tell `makesdna` this struct can be excluded. */
 #
 #
-typedef struct ReportTimerInfo {
-  float widthfac;
-  float flash_progress;
-} ReportTimerInfo;
-
-// #ifdef WITH_XR_OPENXR
-typedef struct wmXrData {
-  /** Runtime information for managing Blender specific behaviors. */
-  struct wmXrRuntimeData *runtime;
-  /** Permanent session settings (draw mode, feature toggles, etc). Stored in files and accessible
-   * even before the session runs. */
-  XrSessionSettings session_settings;
-} wmXrData;
-// #endif
+struct ReportTimerInfo {
+  float widthfac = 0;
+  float flash_progress = 0;
+};
 
 /* reports need to be before wmWindowManager */
 
+// #ifdef WITH_XR_OPENXR
+struct wmXrData {
+  /** Runtime information for managing Blender specific behaviors. */
+  struct wmXrRuntimeData *runtime = nullptr;
+  /** Permanent session settings (draw mode, feature toggles, etc). Stored in files and accessible
+   * even before the session runs. */
+  XrSessionSettings session_settings;
+};
+// #endif
+
+/** #wmWindowManager.extensions_updates */
+enum eWM_ExtensionsUpdates : int {
+  WM_EXTENSIONS_UPDATE_UNSET = -2,
+  WM_EXTENSIONS_UPDATE_CHECKING = -1,
+};
+
+/** #wmWindowManager.init_flag */
+enum eWM_InitFlag : uint8_t {
+  WM_INIT_FLAG_WINDOW = (1 << 0),
+  WM_INIT_FLAG_KEYCONFIG = (1 << 1),
+};
+ENUM_OPERATORS(eWM_InitFlag)
+
+/** #wmWindowManager.outliner_sync_select_dirty */
+enum eWM_OutlinerSyncSelectDirty : short {
+  WM_OUTLINER_SYNC_SELECT_FROM_OBJECT = (1 << 0),
+  WM_OUTLINER_SYNC_SELECT_FROM_EDIT_BONE = (1 << 1),
+  WM_OUTLINER_SYNC_SELECT_FROM_POSE_BONE = (1 << 2),
+  WM_OUTLINER_SYNC_SELECT_FROM_SEQUENCE = (1 << 3),
+};
+ENUM_OPERATORS(eWM_OutlinerSyncSelectDirty)
+
+#define WM_OUTLINER_SYNC_SELECT_FROM_ALL \
+  (WM_OUTLINER_SYNC_SELECT_FROM_OBJECT | WM_OUTLINER_SYNC_SELECT_FROM_EDIT_BONE | \
+   WM_OUTLINER_SYNC_SELECT_FROM_POSE_BONE | WM_OUTLINER_SYNC_SELECT_FROM_SEQUENCE)
+
 /** Window-manager is saved, tag WMAN. */
-typedef struct wmWindowManager {
+struct wmWindowManager {
 #ifdef __cplusplus
   /** See #ID_Type comment for why this is here. */
   static constexpr ID_Type id_type = ID_WM;
@@ -97,63 +116,39 @@ typedef struct wmWindowManager {
 
   ID id;
 
-  ListBase windows;
+  ListBaseT<wmWindow> windows = {nullptr, nullptr};
 
   /** Set on file read. */
-  uint8_t init_flag;
-  char _pad0[1];
+  eWM_InitFlag init_flag = {};
+  char _pad0[1] = {};
   /** Indicator whether data was saved. */
-  short file_saved;
+  short file_saved = 0;
   /** Operator stack depth to avoid nested undo pushes. */
-  short op_undo_depth;
+  short op_undo_depth = 0;
 
   /** Set after selection to notify outliner to sync. Stores type of selection */
-  short outliner_sync_select_dirty;
+  eWM_OutlinerSyncSelectDirty outliner_sync_select_dirty = {};
 
   /** Available/pending extensions updates. */
-  int extensions_updates;
+  eWM_ExtensionsUpdates extensions_updates = {};
   /** Number of blocked & installed extensions. */
-  int extensions_blocked;
+  int extensions_blocked = 0;
 
   /** Timer for auto save. */
-  struct wmTimer *autosavetimer;
+  struct wmTimer *autosavetimer = nullptr;
   /** Auto-save timer was up, but it wasn't possible to auto-save in the current mode. */
-  char autosave_scheduled;
-  char _pad2[7];
+  char autosave_scheduled = 0;
+  char _pad2[7] = {};
 
   // #ifdef WITH_XR_OPENXR
   wmXrData xr;
   // #endif
 
-  WindowManagerRuntimeHandle *runtime;
-} wmWindowManager;
+  bke::WindowManagerRuntime *runtime = nullptr;
+};
 
 #define WM_KEYCONFIG_ARRAY_P(wm) \
   &(wm)->runtime->defaultconf, &(wm)->runtime->addonconf, &(wm)->runtime->userconf
-
-/** #wmWindowManager.extensions_updates */
-enum {
-  WM_EXTENSIONS_UPDATE_UNSET = -2,
-  WM_EXTENSIONS_UPDATE_CHECKING = -1,
-};
-
-/** #wmWindowManager.init_flag */
-enum {
-  WM_INIT_FLAG_WINDOW = (1 << 0),
-  WM_INIT_FLAG_KEYCONFIG = (1 << 1),
-};
-
-/** #wmWindowManager.outliner_sync_select_dirty */
-enum {
-  WM_OUTLINER_SYNC_SELECT_FROM_OBJECT = (1 << 0),
-  WM_OUTLINER_SYNC_SELECT_FROM_EDIT_BONE = (1 << 1),
-  WM_OUTLINER_SYNC_SELECT_FROM_POSE_BONE = (1 << 2),
-  WM_OUTLINER_SYNC_SELECT_FROM_SEQUENCE = (1 << 3),
-};
-
-#define WM_OUTLINER_SYNC_SELECT_FROM_ALL \
-  (WM_OUTLINER_SYNC_SELECT_FROM_OBJECT | WM_OUTLINER_SYNC_SELECT_FROM_EDIT_BONE | \
-   WM_OUTLINER_SYNC_SELECT_FROM_POSE_BONE | WM_OUTLINER_SYNC_SELECT_FROM_SEQUENCE)
 
 #define WM_KEYCONFIG_STR_DEFAULT "Blender"
 
@@ -167,34 +162,36 @@ enum {
 /**
  * The saveable part, the rest of the data is local in GHOST.
  */
-typedef struct wmWindow {
-  struct wmWindow *next, *prev;
+struct wmWindow {
+  DNA_DEFINE_CXX_METHODS(wmWindow)
+
+  struct wmWindow *next = nullptr, *prev = nullptr;
 
   /** Parent window. */
-  struct wmWindow *parent;
+  struct wmWindow *parent = nullptr;
 
   /** Active scene displayed in this window. */
-  struct Scene *scene;
+  struct Scene *scene = nullptr;
   /** Temporary when switching. */
-  struct Scene *new_scene;
+  struct Scene *new_scene = nullptr;
   /** Active view layer displayed in this window. */
-  char view_layer_name[/*MAX_NAME*/ 64];
+  char view_layer_name[/*MAX_NAME*/ 64] = "";
   /** The workspace may temporarily override the window's scene with scene pinning. This is the
    * "overridden" or "default" scene to restore when entering a workspace with no scene pinned. */
-  struct Scene *unpinned_scene;
+  struct Scene *unpinned_scene = nullptr;
 
-  struct WorkSpaceInstanceHook *workspace_hook;
+  struct WorkSpaceInstanceHook *workspace_hook = nullptr;
 
   /** Global areas aren't part of the screen, but part of the window directly.
    * \note Code assumes global areas with fixed height, fixed width not supported yet */
   ScrAreaMap global_areas;
 
-  struct bScreen *screen DNA_DEPRECATED;
+  DNA_DEPRECATED struct bScreen *screen = nullptr;
 
   /** Window-ID also in screens, is for retrieving this window after read. */
-  int winid;
+  int winid = 0;
   /** Window coords (in pixels). */
-  short posx, posy;
+  short posx = 0, posy = 0;
   /**
    * Window size (in pixels).
    *
@@ -209,68 +206,65 @@ typedef struct wmWindow {
    * influencing the window native pixel size. See #WM_window_native_pixel_size for a general use
    * alternative.
    */
-  short sizex, sizey;
+  short sizex = 0, sizey = 0;
   /** Normal, maximized, full-screen, #GHOST_TWindowState. */
-  char windowstate;
+  char windowstate = 0;
   /** Set to 1 if an active window, for quick rejects. */
-  char active;
+  char active = 0;
   /** Current mouse cursor type. */
-  short cursor;
+  short cursor = 0;
   /** Previous cursor when setting modal one. */
-  short lastcursor;
+  short lastcursor = 0;
   /** The current modal cursor. */
-  short modalcursor;
+  short modalcursor = 0;
   /** Cursor grab mode #GHOST_TGrabCursorMode (run-time only) */
-  short grabcursor;
+  short grabcursor = 0;
 
   /** Internal, lock pie creation from this event until released. */
-  short pie_event_type_lock;
+  short pie_event_type_lock = 0;
   /**
    * Exception to the above rule for nested pies, store last pie event for operators
    * that spawn a new pie right after destruction of last pie.
    */
-  short pie_event_type_last;
+  short pie_event_type_last = 0;
 
-  char tag_cursor_refresh;
+  char tag_cursor_refresh = 0;
 
   /* Track the state of the event queue,
    * these store the state that needs to be kept between handling events in the queue. */
   /** Enable when #KM_PRESS events are not handled (keyboard/mouse-buttons only). */
-  char event_queue_check_click;
+  char event_queue_check_click = 0;
   /** Enable when #KM_PRESS events are not handled (keyboard/mouse-buttons only). */
-  char event_queue_check_drag;
+  char event_queue_check_drag = 0;
   /**
    * Enable when the drag was handled,
    * to avoid mouse-motion continually triggering drag events which are not handled
    * but add overhead to gizmo handling (for example), see #87511.
    */
-  char event_queue_check_drag_handled;
+  char event_queue_check_drag_handled = 0;
 
   /**
    * The last event type (that passed #WM_event_consecutive_gesture_test check).
    * A #wmEventType is assigned to this value.
    */
-  short event_queue_consecutive_gesture_type;
+  short event_queue_consecutive_gesture_type = 0;
   /** The cursor location when `event_queue_consecutive_gesture_type` was set. */
-  int event_queue_consecutive_gesture_xy[2];
+  int event_queue_consecutive_gesture_xy[2] = {};
   /** See #WM_event_consecutive_data_get and related API. Freed when consecutive events end. */
-  struct wmEvent_ConsecutiveData *event_queue_consecutive_gesture_data;
+  struct wmEvent_ConsecutiveData *event_queue_consecutive_gesture_data = nullptr;
 
   /**
    * Internal: tag this for extra mouse-move event,
    * makes cursors/buttons active on UI switching.
    */
-  char addmousemove;
-  char _pad1[7];
+  char addmousemove = 0;
+  char _pad1[7] = {};
 
   /** Properties for stereoscopic displays. */
-  struct Stereo3dFormat *stereo3d_format;
+  struct Stereo3dFormat *stereo3d_format = nullptr;
 
-  /** Custom drawing callbacks. */
-  ListBase drawcalls;
-
-  WindowRuntimeHandle *runtime;
-} wmWindow;
+  bke::WindowRuntime *runtime = nullptr;
+};
 
 #ifdef ime_data
 #  undef ime_data
@@ -281,93 +275,19 @@ typedef struct wmWindow {
  * but the preprocessor first removes all comments, spaces etc */
 #
 #
-typedef struct wmOperatorTypeMacro {
-  struct wmOperatorTypeMacro *next, *prev;
+struct wmOperatorTypeMacro {
+  struct wmOperatorTypeMacro *next = nullptr, *prev = nullptr;
 
   /* operator id */
-  char idname[/*OP_MAX_TYPENAME*/ 64];
+  char idname[/*OP_MAX_TYPENAME*/ 64] = "";
   /* rna pointer to access properties, like keymap */
   /** Operator properties, assigned to ptr->data and can be written to a file. */
-  struct IDProperty *properties;
-  struct PointerRNA *ptr;
-} wmOperatorTypeMacro;
-
-/**
- * Partial copy of the event, for matching by event handler.
- */
-typedef struct wmKeyMapItem {
-  struct wmKeyMapItem *next, *prev;
-
-  /* operator */
-  /** Used to retrieve operator type pointer. */
-  char idname[64];
-  /** Operator properties, assigned to ptr->data and can be written to a file. */
-  IDProperty *properties;
-
-  /* modal */
-  /** Runtime temporary storage for loading. */
-  char propvalue_str[64];
-  /** If used, the item is from modal map. */
-  short propvalue;
-
-  /* event */
-  /** Event code itself (#EVT_LEFTCTRLKEY, #LEFTMOUSE etc). */
-  short type;
-  /** Button state (#KM_ANY, #KM_PRESS, #KM_DBL_CLICK, #KM_PRESS_DRAG, #KM_NOTHING etc). */
-  int8_t val;
-  /**
-   * The 2D direction of the event to use when `val == KM_PRESS_DRAG`.
-   * Set to #KM_DIRECTION_N, #KM_DIRECTION_S & related values, #KM_NOTHING for any direction.
-   */
-  int8_t direction;
-
-  /* Modifier keys:
-   * Valid values:
-   * - #KM_ANY
-   * - #KM_NOTHING
-   * - #KM_MOD_HELD (not #KM_PRESS even though the values match).
-   */
-
-  int8_t shift;
-  int8_t ctrl;
-  int8_t alt;
-  /** Also known as "Apple", "Windows-Key" or "Super. */
-  int8_t oskey;
-  /** See #KM_HYPER for details. */
-  int8_t hyper;
-
-  char _pad0[7];
-
-  /** Raw-key modifier. */
-  short keymodifier;
-
-  /* flag: inactive, expanded */
-  uint8_t flag;
-
-  /* runtime */
-  /** Keymap editor. */
-  uint8_t maptype;
-  /** Unique identifier. Positive for kmi that override builtins, negative otherwise. */
-  short id;
-  /**
-   * RNA pointer to access properties.
-   *
-   * \note The `ptr.owner_id` value must be NULL, as a signal not to use the context
-   * when running property callbacks such as ENUM item functions.
-   */
-  struct PointerRNA *ptr;
-} wmKeyMapItem;
-
-/** Used instead of wmKeyMapItem for diff keymaps. */
-typedef struct wmKeyMapDiffItem {
-  struct wmKeyMapDiffItem *next, *prev;
-
-  wmKeyMapItem *remove_item;
-  wmKeyMapItem *add_item;
-} wmKeyMapDiffItem;
+  struct IDProperty *properties = nullptr;
+  struct PointerRNA *ptr = nullptr;
+};
 
 /** #wmKeyMapItem.flag */
-enum {
+enum eKMI_Flag : uint8_t {
   KMI_INACTIVE = (1 << 0),
   KMI_EXPANDED = (1 << 1),
   KMI_USER_MODIFIED = (1 << 2),
@@ -387,9 +307,10 @@ enum {
    */
   KMI_REPEAT_IGNORE = (1 << 4),
 };
+ENUM_OPERATORS(eKMI_Flag)
 
 /** #wmKeyMapItem.maptype */
-enum {
+enum eKMI_MapType : uint8_t {
   KMI_TYPE_KEYBOARD = 0,
   KMI_TYPE_MOUSE = 1,
   /* 2 is deprecated, was tweak. */
@@ -398,40 +319,8 @@ enum {
   KMI_TYPE_NDOF = 5,
 };
 
-/**
- * Stored in WM, the actively used key-maps.
- */
-typedef struct wmKeyMap {
-  struct wmKeyMap *next, *prev;
-
-  ListBase items;
-  ListBase diff_items;
-
-  /** Global editor keymaps, or for more per space/region. */
-  char idname[64];
-  /** Same IDs as in DNA_space_types.h. */
-  short spaceid;
-  /** See above. */
-  short regionid;
-  /** Optional, see: #wmOwnerID. */
-  char owner_id[128];
-
-  /** General flags. */
-  short flag;
-  /** Last kmi id. */
-  short kmi_id;
-
-  /* runtime */
-  /** Verify if enabled in the current context, use #WM_keymap_poll instead of direct calls. */
-  bool (*poll)(struct bContext *);
-  bool (*poll_modal_item)(const struct wmOperator *op, int value);
-
-  /** For modal, #EnumPropertyItem for now. */
-  const void *modal_items;
-} wmKeyMap;
-
 /** #wmKeyMap.flag */
-enum {
+enum eKeyMap_Flag : short {
   /** Modal map, not using operator-names. */
   KEYMAP_MODAL = (1 << 0),
   /** User key-map. */
@@ -446,6 +335,113 @@ enum {
   /** key-map for active tool system. */
   KEYMAP_TOOL = (1 << 7),
 };
+ENUM_OPERATORS(eKeyMap_Flag)
+
+/**
+ * Partial copy of the event, for matching by event handler.
+ */
+struct wmKeyMapItem {
+  struct wmKeyMapItem *next = nullptr, *prev = nullptr;
+
+  /* operator */
+  /** Used to retrieve operator type pointer. */
+  char idname[64] = "";
+  /** Operator properties, assigned to ptr->data and can be written to a file. */
+  IDProperty *properties = nullptr;
+
+  /* modal */
+  /** Runtime temporary storage for loading. */
+  char propvalue_str[64] = "";
+  /** If used, the item is from modal map. */
+  short propvalue = 0;
+
+  /* event */
+  /** Event code itself (#EVT_LEFTCTRLKEY, #LEFTMOUSE etc). */
+  short type = 0;
+  /** Button state (#KM_ANY, #KM_PRESS, #KM_DBL_CLICK, #KM_PRESS_DRAG, #KM_NOTHING etc). */
+  int8_t val = 0;
+  /**
+   * The 2D direction of the event to use when `val == KM_PRESS_DRAG`.
+   * Set to #KM_DIRECTION_N, #KM_DIRECTION_S & related values, #KM_NOTHING for any direction.
+   */
+  int8_t direction = 0;
+
+  /* Modifier keys:
+   * Valid values:
+   * - #KM_ANY
+   * - #KM_NOTHING
+   * - #KM_MOD_HELD (not #KM_PRESS even though the values match).
+   */
+
+  int8_t shift = 0;
+  int8_t ctrl = 0;
+  int8_t alt = 0;
+  /** Also known as "Apple", "Windows-Key" or "Super". */
+  int8_t oskey = 0;
+  /** See #KM_HYPER for details. */
+  int8_t hyper = 0;
+
+  char _pad0[7] = {};
+
+  /** Raw-key modifier. */
+  short keymodifier = 0;
+
+  /* flag: inactive, expanded */
+  eKMI_Flag flag = {};
+
+  /* runtime */
+  /** Keymap editor. */
+  eKMI_MapType maptype = KMI_TYPE_KEYBOARD;
+  /** Unique identifier. Positive for kmi that override builtins, negative otherwise. */
+  short id = 0;
+  /**
+   * RNA pointer to access properties.
+   *
+   * \note The `ptr.owner_id` value must be NULL, as a signal not to use the context
+   * when running property callbacks such as ENUM item functions.
+   */
+  struct PointerRNA *ptr = nullptr;
+};
+
+/** Used instead of wmKeyMapItem for diff keymaps. */
+struct wmKeyMapDiffItem {
+  struct wmKeyMapDiffItem *next = nullptr, *prev = nullptr;
+
+  wmKeyMapItem *remove_item = nullptr;
+  wmKeyMapItem *add_item = nullptr;
+};
+
+/**
+ * Stored in WM, the actively used key-maps.
+ */
+struct wmKeyMap {
+  struct wmKeyMap *next = nullptr, *prev = nullptr;
+
+  ListBaseT<wmKeyMapItem> items = {nullptr, nullptr};
+  ListBaseT<wmKeyMapDiffItem> diff_items = {nullptr, nullptr};
+
+  /** Global editor keymaps, or for more per space/region. */
+  char idname[64] = "";
+  /** Same IDs as in DNA_space_types.h. */
+  short spaceid = 0;
+  /** See above. */
+  short regionid = 0;
+  /** Optional, see: #wmOwnerID. */
+  char owner_id[128] = "";
+
+  /** General flags. */
+  eKeyMap_Flag flag = {};
+  /** Last kmi id. */
+  short kmi_id = 0;
+
+  /* runtime */
+  /** Verify if enabled in the current context, use #WM_keymap_poll instead of direct calls. */
+  bool (*poll)(struct bContext *);
+  bool (*poll_modal_item)(const struct wmOperator *op, int value) = {};
+
+  /** For modal, #EnumPropertyItem for now. */
+  const void *modal_items = nullptr;
+};
 
 /**
  * This is similar to addon-preferences,
@@ -454,65 +450,68 @@ enum {
  * #wmKeyConfigPref is written to DNA,
  * #wmKeyConfigPrefType_Runtime has the RNA type.
  */
-typedef struct wmKeyConfigPref {
-  struct wmKeyConfigPref *next, *prev;
+struct wmKeyConfigPref {
+  struct wmKeyConfigPref *next = nullptr, *prev = nullptr;
   /** Unique name. */
-  char idname[64];
-  IDProperty *prop;
-} wmKeyConfigPref;
-
-typedef struct wmKeyConfig {
-  struct wmKeyConfig *next, *prev;
-
-  /** Unique name. */
-  char idname[64];
-  /** ID-name of configuration this is derives from, "" if none. */
-  char basename[64];
-
-  ListBase keymaps;
-  int actkeymap;
-  short flag;
-  char _pad0[2];
-} wmKeyConfig;
+  char idname[64] = "";
+  IDProperty *prop = nullptr;
+};
 
 /** #wmKeyConfig.flag */
-enum {
+enum eKeyConf_Flag : short {
   KEYCONF_USER = (1 << 1),         /* And what about (1 << 0)? */
   KEYCONF_INIT_DEFAULT = (1 << 2), /* Has default keymap been initialized? */
+};
+ENUM_OPERATORS(eKeyConf_Flag)
+
+struct wmKeyConfig {
+  struct wmKeyConfig *next = nullptr, *prev = nullptr;
+
+  /** Unique name. */
+  char idname[64] = "";
+  /** ID-name of configuration this is derives from, "" if none. */
+  char basename[64] = "";
+
+  ListBaseT<wmKeyMap> keymaps = {nullptr, nullptr};
+  int actkeymap = 0;
+  eKeyConf_Flag flag = {};
+  char _pad0[2] = {};
 };
 
 /**
  * This one is the operator itself, stored in files for macros etc.
  * operator + operator-type should be able to redo entirely, but for different context's.
  */
-typedef struct wmOperator {
-  struct wmOperator *next, *prev;
+struct wmOperator {
+  struct wmOperator *next = nullptr, *prev = nullptr;
 
   /* saved */
   /** Used to retrieve type pointer. */
-  char idname[/*OP_MAX_TYPENAME*/ 64];
+  char idname[/*OP_MAX_TYPENAME*/ 64] = "";
   /** Saved, user-settable properties. */
-  IDProperty *properties;
+  IDProperty *properties = nullptr;
 
   /* runtime */
   /** Operator type definition from idname. */
-  struct wmOperatorType *type;
+  struct wmOperatorType *type = nullptr;
   /** Custom storage, only while operator runs. */
-  void *customdata;
+  void *customdata = nullptr;
   /** Python stores the class instance here. */
-  void *py_instance;
+  void *py_instance = nullptr;
 
   /** Rna pointer to access properties. */
-  struct PointerRNA *ptr;
+  struct PointerRNA *ptr = nullptr;
   /** Errors and warnings storage. */
-  struct ReportList *reports;
+  struct ReportList *reports = nullptr;
 
   /** List of operators, can be a tree. */
-  ListBase macro;
+  ListBaseT<wmOperator> macro = {nullptr, nullptr};
   /** Current running macro, not saved. */
-  struct wmOperator *opm;
+  struct wmOperator *opm = nullptr;
   /** Runtime for drawing. */
-  uiLayoutHandle *layout;
-  short flag;
-  char _pad[6];
-} wmOperator;
+  ui::Layout *layout = nullptr;
+  eOperator_Flag flag = {};
+  char _pad[6] = {};
+};
+
+}  // namespace blender

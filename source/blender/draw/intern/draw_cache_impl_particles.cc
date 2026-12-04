@@ -8,7 +8,7 @@
  * \brief Particle API for render engines
  */
 
-#include "BLI_color.hh"
+#include "BLI_color_types.hh"
 #include "DNA_collection_types.h"
 #include "DNA_curves_types.h"
 #include "DNA_scene_types.h"
@@ -16,12 +16,12 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_alloca.h"
-#include "BLI_math_color.h"
-#include "BLI_math_vector.h"
+#include "BLI_alloca.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_offset_indices.hh"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "DNA_customdata_types.h"
 #include "DNA_mesh_types.h"
@@ -56,20 +56,10 @@ static void particle_batch_cache_clear(ParticleSystem *psys);
 /* ---------------------------------------------------------------------- */
 /* Particle gpu::Batch Cache */
 
-struct ParticleHairFinalCache {
-  /* Output of the subdivision stage: vertex buff sized to subdiv level. */
-  blender::gpu::VertBuf *proc_buf;
-
-  /* Just contains a huge index buffer used to draw the final hair. */
-  blender::gpu::Batch *proc_hairs[MAX_THICKRES];
-
-  int strands_res; /* points per hair, at least 2 */
-};
-
 struct ParticleHairCache {
-  blender::gpu::VertBuf *pos;
-  blender::gpu::IndexBuf *indices;
-  blender::gpu::Batch *hairs;
+  gpu::VertBuf *pos;
+  gpu::IndexBuf *indices;
+  Batch *hairs;
   int strands_len;
   int elems_len;
   int point_len;
@@ -84,7 +74,7 @@ struct ParticleHairCache {
 
 struct ParticlePointCache {
   gpu::VertBuf *pos;
-  gpu::Batch *points;
+  Batch *points;
   int elems_len;
   int point_len;
 };
@@ -100,14 +90,14 @@ struct ParticleBatchCache {
   ParticleHairCache edit_hair;
 
   gpu::VertBuf *edit_pos;
-  gpu::Batch *edit_strands;
+  Batch *edit_strands;
 
   gpu::VertBuf *edit_inner_pos;
-  gpu::Batch *edit_inner_points;
+  Batch *edit_inner_points;
   int edit_inner_point_len;
 
   gpu::VertBuf *edit_tip_pos;
-  gpu::Batch *edit_tip_points;
+  Batch *edit_tip_points;
   int edit_tip_point_len;
 
   /* Settings to determine if cache is invalid. */
@@ -144,7 +134,7 @@ static const GPUVertFormat *edit_points_vert_format_get(uint *r_pos_id, uint *r_
 
 static bool particle_batch_cache_valid(ParticleSystem *psys)
 {
-  ParticleBatchCache *cache = static_cast<ParticleBatchCache *>(psys->batch_cache);
+  ParticleBatchCache *cache = psys->batch_cache;
 
   if (cache == nullptr) {
     return false;
@@ -161,7 +151,7 @@ static bool particle_batch_cache_valid(ParticleSystem *psys)
 
 static void particle_batch_cache_init(ParticleSystem *psys)
 {
-  ParticleBatchCache *cache = static_cast<ParticleBatchCache *>(psys->batch_cache);
+  ParticleBatchCache *cache = psys->batch_cache;
 
   if (!cache) {
     cache = MEM_new<ParticleBatchCache>(__func__);
@@ -181,12 +171,12 @@ static ParticleBatchCache *particle_batch_cache_get(ParticleSystem *psys)
     particle_batch_cache_clear(psys);
     particle_batch_cache_init(psys);
   }
-  return static_cast<ParticleBatchCache *>(psys->batch_cache);
+  return psys->batch_cache;
 }
 
 void DRW_particle_batch_cache_dirty_tag(ParticleSystem *psys, int mode)
 {
-  ParticleBatchCache *cache = static_cast<ParticleBatchCache *>(psys->batch_cache);
+  ParticleBatchCache *cache = psys->batch_cache;
   if (cache == nullptr) {
     return;
   }
@@ -201,7 +191,7 @@ void DRW_particle_batch_cache_dirty_tag(ParticleSystem *psys, int mode)
 
 static void particle_batch_cache_clear_point(ParticlePointCache *point_cache)
 {
-  GPU_BATCH_DISCARD_SAFE(point_cache->points);
+  MEM_SAFE_DELETE(point_cache->points);
   GPU_VERTBUF_DISCARD_SAFE(point_cache->pos);
 }
 
@@ -210,7 +200,7 @@ static void particle_batch_cache_clear_hair(ParticleHairCache *hair_cache)
   /* TODO: more granular update tagging. */
 
   /* "Normal" legacy hairs */
-  GPU_BATCH_DISCARD_SAFE(hair_cache->hairs);
+  MEM_SAFE_DELETE(hair_cache->hairs);
   GPU_VERTBUF_DISCARD_SAFE(hair_cache->pos);
   GPU_INDEXBUF_DISCARD_SAFE(hair_cache->indices);
 
@@ -222,7 +212,7 @@ static void particle_batch_cache_clear_hair(ParticleHairCache *hair_cache)
 
 static void particle_batch_cache_clear(ParticleSystem *psys)
 {
-  ParticleBatchCache *cache = static_cast<ParticleBatchCache *>(psys->batch_cache);
+  ParticleBatchCache *cache = psys->batch_cache;
   if (!cache) {
     return;
   }
@@ -234,16 +224,16 @@ static void particle_batch_cache_clear(ParticleSystem *psys)
   particle_batch_cache_clear_hair(&cache->hair);
   particle_batch_cache_clear_hair(&cache->edit_hair);
 
-  GPU_BATCH_DISCARD_SAFE(cache->edit_inner_points);
+  MEM_SAFE_DELETE(cache->edit_inner_points);
   GPU_VERTBUF_DISCARD_SAFE(cache->edit_inner_pos);
-  GPU_BATCH_DISCARD_SAFE(cache->edit_tip_points);
+  MEM_SAFE_DELETE(cache->edit_tip_points);
   GPU_VERTBUF_DISCARD_SAFE(cache->edit_tip_pos);
 }
 
 void DRW_particle_batch_cache_free(ParticleSystem *psys)
 {
   particle_batch_cache_clear(psys);
-  ParticleBatchCache *batch_cache = static_cast<ParticleBatchCache *>(psys->batch_cache);
+  ParticleBatchCache *batch_cache = psys->batch_cache;
   MEM_delete(batch_cache);
   psys->batch_cache = nullptr;
 }
@@ -390,7 +380,7 @@ static void particle_calculate_parent_uvs(ParticleSystem *psys,
   if (!ELEM(num, DMCACHE_NOTFOUND, DMCACHE_ISCHILD)) {
     const MFace *mfaces = static_cast<const MFace *>(
         CustomData_get_layer(&psmd->mesh_final->fdata_legacy, CD_MFACE));
-    if (UNLIKELY(mfaces == nullptr)) {
+    if (mfaces == nullptr) [[unlikely]] {
       BLI_assert_msg(psmd->mesh_final->faces_num == 0,
                      "A mesh with polygons should always have a generated 'CD_MFACE' layer!");
       return;
@@ -426,7 +416,7 @@ static void particle_calculate_parent_mcol(ParticleSystem *psys,
   if (!ELEM(num, DMCACHE_NOTFOUND, DMCACHE_ISCHILD)) {
     const MFace *mfaces = static_cast<const MFace *>(
         CustomData_get_layer(&psmd->mesh_final->fdata_legacy, CD_MFACE));
-    if (UNLIKELY(mfaces == nullptr)) {
+    if (mfaces == nullptr) [[unlikely]] {
       BLI_assert_msg(psmd->mesh_final->faces_num == 0,
                      "A mesh with polygons should always have a generated 'CD_MFACE' layer!");
       return;
@@ -511,11 +501,11 @@ static void particle_calculate_uvs(ParticleSystem *psys,
       *r_uv = r_parent_uvs[parent_index];
     }
     else {
-      *r_uv = MEM_calloc_arrayN<float[2]>(num_uv_layers, "Particle UVs");
+      *r_uv = MEM_new_array_zeroed<float[2]>(num_uv_layers, "Particle UVs");
     }
   }
   else {
-    *r_uv = MEM_calloc_arrayN<float[2]>(num_uv_layers, "Particle UVs");
+    *r_uv = MEM_new_array_zeroed<float[2]>(num_uv_layers, "Particle UVs");
   }
   if (child_index == -1) {
     /* Calculate UVs for parent particles. */
@@ -554,11 +544,11 @@ static void particle_calculate_mcol(ParticleSystem *psys,
       *r_mcol = r_parent_mcol[parent_index];
     }
     else {
-      *r_mcol = MEM_calloc_arrayN<MCol>(num_col_layers, "Particle MCol");
+      *r_mcol = MEM_new_array_zeroed<MCol>(num_col_layers, "Particle MCol");
     }
   }
   else {
-    *r_mcol = MEM_calloc_arrayN<MCol>(num_col_layers, "Particle MCol");
+    *r_mcol = MEM_new_array_zeroed<MCol>(num_col_layers, "Particle MCol");
   }
   if (child_index == -1) {
     /* Calculate MCols for parent particles. */
@@ -607,12 +597,10 @@ static int particle_batch_cache_fill_segments(ParticleSystem *psys,
   const bool is_child = (particle_source == PARTICLE_SOURCE_CHILDREN);
   if (is_simple && *r_parent_uvs == nullptr) {
     /* TODO(sergey): For edit mode it should be edit->totcached. */
-    *r_parent_uvs = static_cast<float (**)[2]>(
-        MEM_callocN(sizeof(*r_parent_uvs) * psys->totpart, "Parent particle UVs"));
+    *r_parent_uvs = MEM_new_array_zeroed<float (*)[2]>(psys->totpart, "Parent particle UVs");
   }
   if (is_simple && *r_parent_mcol == nullptr) {
-    *r_parent_mcol = static_cast<MCol **>(
-        MEM_callocN(sizeof(*r_parent_mcol) * psys->totpart, "Parent particle MCol"));
+    *r_parent_mcol = MEM_new_array_zeroed<MCol *>(psys->totpart, "Parent particle MCol");
   }
   int curr_point = start_index;
   for (int i = 0; i < num_path_keys; i++) {
@@ -695,8 +683,8 @@ static int particle_batch_cache_fill_segments(ParticleSystem *psys,
         GPU_vertbuf_attr_set(hair_cache->pos, col_id[k], curr_point, scol);
       }
       if (!is_simple) {
-        MEM_freeN(uv);
-        MEM_freeN(mcol);
+        MEM_delete(uv);
+        MEM_delete(mcol);
       }
     }
     /* Finish the segment and add restart primitive. */
@@ -740,7 +728,7 @@ static int particle_batch_cache_fill_segments_edit(
       continue;
     }
     for (int j = 0; j <= path->segments; j++) {
-      EditStrandData *seg_data = (EditStrandData *)GPU_vertbuf_raw_step(attr_step);
+      EditStrandData *seg_data = static_cast<EditStrandData *>(GPU_vertbuf_raw_step(attr_step));
       copy_v3_v3(seg_data->pos, path[j].co);
       float strand_t = float(j) / path->segments;
       if (particle) {
@@ -771,7 +759,7 @@ static void particle_batch_cache_ensure_pos_and_seg(PTCacheEdit *edit,
   }
 
   int curr_point = 0;
-  ParticleSystemModifierData *psmd = (ParticleSystemModifierData *)md;
+  ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
 
   GPU_VERTBUF_DISCARD_SAFE(hair_cache->pos);
   GPU_INDEXBUF_DISCARD_SAFE(hair_cache->indices);
@@ -806,17 +794,17 @@ static void particle_batch_cache_ensure_pos_and_seg(PTCacheEdit *edit,
   if (psmd) {
     const StringRef active_uv = psmd->mesh_final->default_uv_map_name();
     const char *active_col = psmd->mesh_final->active_color_attribute;
-    uv_id = MEM_malloc_arrayN<uint>(num_uv_layers, "UV attr format");
-    col_id = MEM_malloc_arrayN<uint>(color_attribute_names.size(), "Col attr format");
+    uv_id = MEM_new_array_uninitialized<uint>(num_uv_layers, "UV attr format");
+    col_id = MEM_new_array_uninitialized<uint>(color_attribute_names.size(), "Col attr format");
 
     for (int i = 0; i < num_uv_layers; i++) {
 
       char uuid[32], attr_safe_name[GPU_MAX_SAFE_ATTR_NAME];
       const StringRef name = uv_map_names[i];
-      GPU_vertformat_safe_attr_name(name, attr_safe_name, GPU_MAX_SAFE_ATTR_NAME);
+      GPU_vertformat_safe_attr_name(name, attr_safe_name);
 
       SNPRINTF_UTF8(uuid, "a%s", attr_safe_name);
-      uv_id[i] = GPU_vertformat_attr_add(&format, uuid, blender::gpu::VertAttrType::SFLOAT_32_32);
+      uv_id[i] = GPU_vertformat_attr_add(&format, uuid, gpu::VertAttrType::SFLOAT_32_32);
 
       if (name == active_uv) {
         GPU_vertformat_alias_add(&format, "a");
@@ -826,11 +814,10 @@ static void particle_batch_cache_ensure_pos_and_seg(PTCacheEdit *edit,
     for (int i = 0; i < num_col_layers; i++) {
       const StringRef name = color_attribute_names[i];
       char uuid[32], attr_safe_name[GPU_MAX_SAFE_ATTR_NAME];
-      GPU_vertformat_safe_attr_name(name, attr_safe_name, GPU_MAX_SAFE_ATTR_NAME);
+      GPU_vertformat_safe_attr_name(name, attr_safe_name);
 
       SNPRINTF_UTF8(uuid, "a%s", attr_safe_name);
-      col_id[i] = GPU_vertformat_attr_add(
-          &format, uuid, blender::gpu::VertAttrType::UNORM_16_16_16_16);
+      col_id[i] = GPU_vertformat_attr_add(&format, uuid, gpu::VertAttrType::UNORM_16_16_16_16);
 
       if (name == active_col) {
         GPU_vertformat_alias_add(&format, "c");
@@ -847,19 +834,17 @@ static void particle_batch_cache_ensure_pos_and_seg(PTCacheEdit *edit,
   if (num_uv_layers || num_col_layers) {
     BKE_mesh_tessface_ensure(psmd->mesh_final);
     if (num_uv_layers) {
-      mtfaces = static_cast<const MTFace **>(
-          MEM_mallocN(sizeof(*mtfaces) * num_uv_layers, "Faces UV layers"));
+      mtfaces = MEM_new_array_uninitialized<const MTFace *>(num_uv_layers, "Faces UV layers");
       for (int i = 0; i < num_uv_layers; i++) {
-        mtfaces[i] = (const MTFace *)CustomData_get_layer_n(
-            &psmd->mesh_final->fdata_legacy, CD_MTFACE, i);
+        mtfaces[i] = static_cast<const MTFace *>(
+            CustomData_get_layer_n(&psmd->mesh_final->fdata_legacy, CD_MTFACE, i));
       }
     }
     if (num_col_layers) {
-      mcols = static_cast<const MCol **>(
-          MEM_mallocN(sizeof(*mcols) * num_col_layers, "Color layers"));
+      mcols = MEM_new_array_uninitialized<const MCol *>(num_col_layers, "Color layers");
       for (int i = 0; i < num_col_layers; i++) {
-        mcols[i] = (const MCol *)CustomData_get_layer_n(
-            &psmd->mesh_final->fdata_legacy, CD_MCOL, i);
+        mcols[i] = static_cast<const MCol *>(
+            CustomData_get_layer_n(&psmd->mesh_final->fdata_legacy, CD_MCOL, i));
       }
     }
   }
@@ -933,24 +918,24 @@ static void particle_batch_cache_ensure_pos_and_seg(PTCacheEdit *edit,
   if (parent_uvs != nullptr) {
     /* TODO(sergey): For edit mode it should be edit->totcached. */
     for (int i = 0; i < psys->totpart; i++) {
-      MEM_SAFE_FREE(parent_uvs[i]);
+      MEM_SAFE_DELETE(parent_uvs[i]);
     }
-    MEM_freeN(parent_uvs);
+    MEM_delete(parent_uvs);
   }
   if (parent_mcol != nullptr) {
     for (int i = 0; i < psys->totpart; i++) {
-      MEM_SAFE_FREE(parent_mcol[i]);
+      MEM_SAFE_DELETE(parent_mcol[i]);
     }
-    MEM_freeN(parent_mcol);
+    MEM_delete(parent_mcol);
   }
   if (num_uv_layers) {
-    MEM_freeN(mtfaces);
+    MEM_delete(mtfaces);
   }
   if (num_col_layers) {
-    MEM_freeN(mcols);
+    MEM_delete(mcols);
   }
   if (psmd != nullptr) {
-    MEM_freeN(uv_id);
+    MEM_delete(uv_id);
   }
   hair_cache->indices = GPU_indexbuf_build(&elb);
 }
@@ -1091,9 +1076,7 @@ ParticleDrawSource drw_particle_get_hair_source(Object *object,
   return src;
 }
 
-gpu::Batch *DRW_particles_batch_cache_get_hair(Object *object,
-                                               ParticleSystem *psys,
-                                               ModifierData *md)
+Batch *DRW_particles_batch_cache_get_hair(Object *object, ParticleSystem *psys, ModifierData *md)
 {
   ParticleBatchCache *cache = particle_batch_cache_get(psys);
   if (cache->hair.hairs == nullptr) {
@@ -1101,19 +1084,20 @@ gpu::Batch *DRW_particles_batch_cache_get_hair(Object *object,
     ParticleDrawSource source = drw_particle_get_hair_source(object, psys, md, nullptr, 0);
     ensure_seg_pt_count(source.edit, source.psys, &cache->hair);
     particle_batch_cache_ensure_pos_and_seg(source.edit, source.psys, source.md, &cache->hair);
-    cache->hair.hairs = GPU_batch_create(
-        GPU_PRIM_LINE_STRIP, cache->hair.pos, cache->hair.indices);
+    cache->hair.hairs = MEM_new<Batch>(
+        __func__, GPU_batch_create(GPU_PRIM_LINE_STRIP, cache->hair.pos, cache->hair.indices));
   }
   return cache->hair.hairs;
 }
 
-gpu::Batch *DRW_particles_batch_cache_get_dots(Object *object, ParticleSystem *psys)
+Batch *DRW_particles_batch_cache_get_dots(Object *object, ParticleSystem *psys)
 {
   ParticleBatchCache *cache = particle_batch_cache_get(psys);
 
   if (cache->point.points == nullptr) {
     particle_batch_cache_ensure_pos(object, psys, &cache->point);
-    cache->point.points = GPU_batch_create(GPU_PRIM_POINTS, cache->point.pos, nullptr);
+    cache->point.points = MEM_new<Batch>(
+        __func__, GPU_batch_create(GPU_PRIM_POINTS, cache->point.pos, nullptr));
   }
 
   return cache->point.points;
@@ -1152,15 +1136,15 @@ static void particle_batch_cache_ensure_edit_pos_and_seg(PTCacheEdit *edit,
   hair_cache->indices = GPU_indexbuf_build(&elb);
 }
 
-gpu::Batch *DRW_particles_batch_cache_get_edit_strands(Object *object,
-                                                       ParticleSystem *psys,
-                                                       PTCacheEdit *edit,
-                                                       bool use_weight)
+Batch *DRW_particles_batch_cache_get_edit_strands(Object *object,
+                                                  ParticleSystem *psys,
+                                                  PTCacheEdit *edit,
+                                                  bool use_weight)
 {
   ParticleBatchCache *cache = particle_batch_cache_get(psys);
   if (cache->edit_is_weight != use_weight) {
     GPU_VERTBUF_DISCARD_SAFE(cache->edit_hair.pos);
-    GPU_BATCH_DISCARD_SAFE(cache->edit_hair.hairs);
+    MEM_SAFE_DELETE(cache->edit_hair.hairs);
   }
   if (cache->edit_hair.hairs != nullptr) {
     return cache->edit_hair.hairs;
@@ -1168,8 +1152,9 @@ gpu::Batch *DRW_particles_batch_cache_get_edit_strands(Object *object,
   drw_particle_update_ptcache_edit(object, psys, edit);
   ensure_seg_pt_count(edit, psys, &cache->edit_hair);
   particle_batch_cache_ensure_edit_pos_and_seg(edit, psys, nullptr, &cache->edit_hair, use_weight);
-  cache->edit_hair.hairs = GPU_batch_create(
-      GPU_PRIM_LINE_STRIP, cache->edit_hair.pos, cache->edit_hair.indices);
+  cache->edit_hair.hairs = MEM_new<Batch>(
+      __func__,
+      GPU_batch_create(GPU_PRIM_LINE_STRIP, cache->edit_hair.pos, cache->edit_hair.indices));
   cache->edit_is_weight = use_weight;
   return cache->edit_hair.hairs;
 }
@@ -1219,9 +1204,9 @@ static void particle_batch_cache_ensure_edit_inner_pos(PTCacheEdit *edit,
   }
 }
 
-gpu::Batch *DRW_particles_batch_cache_get_edit_inner_points(Object *object,
-                                                            ParticleSystem *psys,
-                                                            PTCacheEdit *edit)
+Batch *DRW_particles_batch_cache_get_edit_inner_points(Object *object,
+                                                       ParticleSystem *psys,
+                                                       PTCacheEdit *edit)
 {
   ParticleBatchCache *cache = particle_batch_cache_get(psys);
   if (cache->edit_inner_points != nullptr) {
@@ -1230,7 +1215,8 @@ gpu::Batch *DRW_particles_batch_cache_get_edit_inner_points(Object *object,
   drw_particle_update_ptcache_edit(object, psys, edit);
   ensure_edit_inner_points_count(edit, cache);
   particle_batch_cache_ensure_edit_inner_pos(edit, cache);
-  cache->edit_inner_points = GPU_batch_create(GPU_PRIM_POINTS, cache->edit_inner_pos, nullptr);
+  cache->edit_inner_points = MEM_new<Batch>(
+      __func__, GPU_batch_create(GPU_PRIM_POINTS, cache->edit_inner_pos, nullptr));
   return cache->edit_inner_points;
 }
 
@@ -1276,9 +1262,9 @@ static void particle_batch_cache_ensure_edit_tip_pos(PTCacheEdit *edit, Particle
   }
 }
 
-gpu::Batch *DRW_particles_batch_cache_get_edit_tip_points(Object *object,
-                                                          ParticleSystem *psys,
-                                                          PTCacheEdit *edit)
+Batch *DRW_particles_batch_cache_get_edit_tip_points(Object *object,
+                                                     ParticleSystem *psys,
+                                                     PTCacheEdit *edit)
 {
   ParticleBatchCache *cache = particle_batch_cache_get(psys);
   if (cache->edit_tip_points != nullptr) {
@@ -1287,7 +1273,8 @@ gpu::Batch *DRW_particles_batch_cache_get_edit_tip_points(Object *object,
   drw_particle_update_ptcache_edit(object, psys, edit);
   ensure_edit_tip_points_count(edit, cache);
   particle_batch_cache_ensure_edit_tip_pos(edit, cache);
-  cache->edit_tip_points = GPU_batch_create(GPU_PRIM_POINTS, cache->edit_tip_pos, nullptr);
+  cache->edit_tip_points = MEM_new<Batch>(
+      __func__, GPU_batch_create(GPU_PRIM_POINTS, cache->edit_tip_pos, nullptr));
   return cache->edit_tip_points;
 }
 
@@ -1378,7 +1365,7 @@ template<typename InputT, typename OutputT, eCustomDataType data_type>
 static gpu::VertBufPtr interpolate_face_corner_attribute_to_curve(ParticleDrawSource &src,
                                                                   const StringRef name)
 {
-  ParticleSystemModifierData *psmd = (ParticleSystemModifierData *)src.md;
+  ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(src.md);
   Mesh &mesh = *psmd->mesh_final;
 
   /* TODO(fclem): Use normalized integer format. */
@@ -1487,7 +1474,7 @@ void CurvesEvalCache::ensure_attributes(CurvesModule &module,
                                         ParticleDrawSource &src,
                                         const GPUMaterial *gpu_material)
 {
-  ParticleSystemModifierData *psmd = (ParticleSystemModifierData *)src.md;
+  ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(src.md);
   if (psmd == nullptr || psmd->mesh_final == nullptr || src.curves_num() == 0) {
     return;
   }
@@ -1496,9 +1483,9 @@ void CurvesEvalCache::ensure_attributes(CurvesModule &module,
 
   if (gpu_material) {
     VectorSet<std::string> attrs_needed;
-    ListBase gpu_attrs = GPU_material_attributes(gpu_material);
-    LISTBASE_FOREACH (GPUMaterialAttribute *, gpu_attr, &gpu_attrs) {
-      StringRef name = gpu_attr->name;
+    ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(gpu_material);
+    for (GPUMaterialAttribute &gpu_attr : gpu_attrs) {
+      StringRef name = gpu_attr.name;
       if (name.is_empty()) {
         if (std::optional<StringRef> uv_name = get_first_uv_name(attributes)) {
           drw_attributes_add_request(&attrs_needed, *uv_name);

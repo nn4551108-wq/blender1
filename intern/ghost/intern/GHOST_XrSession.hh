@@ -28,12 +28,13 @@ class GHOST_XrSession {
   GHOST_XrSession(GHOST_XrContext &xr_context);
   ~GHOST_XrSession();
 
-  void start(const GHOST_XrSessionBeginInfo *begin_info);
+  void start();
   void requestEnd();
 
   LifeExpectancy handleStateChangeEvent(const XrEventDataSessionStateChanged &lifecycle);
 
   bool isRunning() const;
+  void getRuntimeName(char *r_runtime_name);
   bool needsUpsideDownDrawing() const;
 
   void unbindGraphicsContext(); /* Public so context can ensure it's unbound as needed. */

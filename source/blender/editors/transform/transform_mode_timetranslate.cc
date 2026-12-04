@@ -8,8 +8,8 @@
 
 #include <cstdlib>
 
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BKE_unit.hh"
 
@@ -98,7 +98,7 @@ static void applyTimeTranslateValue(TransInfo *t, const float deltax)
 
 static void applyTimeTranslate(TransInfo *t)
 {
-  View2D *v2d = (View2D *)t->view;
+  View2D *v2d = static_cast<View2D *>(t->view);
   char str[UI_MAX_DRAW_STR];
 
   /* Calculate translation amount from mouse movement - in 'time-grid space'. */
@@ -113,7 +113,9 @@ static void applyTimeTranslate(TransInfo *t)
 
   /* Handle numeric-input stuff. */
   t->vec[0] = t->values[0];
-  applyNumInput(&t->num, &t->vec[0]);
+  if (!applyNumInput(&t->num, &t->vec[0]) && t->spacetype == SPACE_SEQ) {
+    transform_snap_mixed_apply(t, &t->vec[0]);
+  }
   t->values_final[0] = t->vec[0];
   headerTimeTranslate(t, str);
 
@@ -151,14 +153,15 @@ static void initTimeTranslate(TransInfo *t, wmOperator * /*op*/)
 /** \} */
 
 TransModeInfo TransMode_timetranslate = {
-    /*flags*/ 0,
+    /*flags*/ T_NO_CONSTRAINT,
     /*init_fn*/ initTimeTranslate,
     /*transform_fn*/ applyTimeTranslate,
     /*transform_matrix_fn*/ nullptr,
     /*handle_event_fn*/ nullptr,
     /*snap_distance_fn*/ nullptr,
-    /*snap_apply_fn*/ nullptr,
+    /*snap_apply_fn*/ snap_sequencer_apply_seqslide,
     /*draw_fn*/ nullptr,
+    /*status_fn*/ nullptr,
 };
 
 }  // namespace blender::ed::transform

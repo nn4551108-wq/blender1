@@ -14,12 +14,12 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_color.h"
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -32,6 +32,7 @@
 #include "DNA_grease_pencil_types.h"
 #include "DNA_key_types.h"
 #include "DNA_lattice_types.h"
+#include "DNA_layer_types.h"
 #include "DNA_light_types.h"
 #include "DNA_lightprobe_types.h"
 #include "DNA_linestyle_types.h"
@@ -56,7 +57,7 @@
 #include "RNA_prototypes.hh"
 
 #include "BKE_anim_data.hh"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_context.hh"
 #include "BKE_curve.hh"
 #include "BKE_grease_pencil.hh"
@@ -78,13 +79,14 @@
 #include "ED_anim_api.hh"
 
 #include "ANIM_fcurve.hh"
+#include "ANIM_nla.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
 
 #include "anim_intern.hh"
 
-using namespace blender;
+namespace blender {
 
 /* *********************************************** */
 /* XXX constant defines to be moved elsewhere? */
@@ -128,16 +130,15 @@ static void acf_generic_root_backdrop(bAnimContext *ac,
   acf->get_backdrop_color(ac, ale, color);
 
   /* rounded corners on LHS only - top only when expanded, but bottom too when collapsed */
-  blender::ui::draw_roundbox_corner_set(
-      (expanded) ? blender::ui::CNR_TOP_LEFT :
-                   (blender::ui::CNR_TOP_LEFT | blender::ui::CNR_BOTTOM_LEFT));
+  ui::draw_roundbox_corner_set((expanded) ? ui::CNR_TOP_LEFT :
+                                            (ui::CNR_TOP_LEFT | ui::CNR_BOTTOM_LEFT));
 
   rctf box;
   box.xmin = offset;
   box.xmax = v2d->cur.xmax + EXTRA_SCROLL_PAD;
   box.ymin = yminc;
   box.ymax = ymaxc;
-  blender::ui::draw_roundbox_3fv_alpha(&box, true, 8, color, 1.0f);
+  ui::draw_roundbox_3fv_alpha(&box, true, 8, color, 1.0f);
 }
 
 /* get backdrop color for data expanders under top-level Scene/Object */
@@ -160,8 +161,7 @@ static void acf_generic_dataexpand_backdrop(bAnimContext *ac,
   short offset = (acf->get_offset) ? acf->get_offset(ac, ale) : 0;
   float color[3];
 
-  uint pos = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   /* set backdrop drawing color */
   acf->get_backdrop_color(ac, ale, color);
@@ -204,8 +204,7 @@ static void acf_generic_channel_backdrop(bAnimContext *ac,
   short offset = (acf->get_offset) ? acf->get_offset(ac, ale) : 0;
   float color[3];
 
-  uint pos = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   /* set backdrop drawing color */
   acf->get_backdrop_color(ac, ale, color);
@@ -282,6 +281,11 @@ static short acf_nodetree_rootType_offset(bNodeTree *ntree)
       case NTREE_TEXTURE:
         /* 2 additional levels */
         return INDENT_STEP_SIZE * 2;
+
+      case NTREE_GEOMETRY:
+      case NTREE_UNDEFINED:
+      case NTREE_CUSTOM:
+        break;
     }
   }
 
@@ -303,7 +307,6 @@ static short acf_generic_group_offset(bAnimContext *ac, bAnimListElem *ale)
       switch (ale->type) {
         case ANIMTYPE_FCURVE:
         case ANIMTYPE_GROUP: {
-          const bAction *action = reinterpret_cast<bAction *>(ale->fcurve_owner_id);
           offset += short(0.35f * U.widget_unit);
           break;
         }
@@ -441,14 +444,14 @@ static void acf_summary_backdrop(bAnimContext *ac, bAnimListElem *ale, float ymi
    * - top and bottom
    * - special hack: make the top a bit higher, since we are first...
    */
-  blender::ui::draw_roundbox_corner_set(blender::ui::CNR_TOP_LEFT | blender::ui::CNR_BOTTOM_LEFT);
+  ui::draw_roundbox_corner_set(ui::CNR_TOP_LEFT | ui::CNR_BOTTOM_LEFT);
 
   rctf box;
   box.xmin = 0;
   box.xmax = v2d->cur.xmax + EXTRA_SCROLL_PAD;
   box.ymin = yminc - 2;
   box.ymax = ymaxc;
-  blender::ui::draw_roundbox_3fv_alpha(&box, true, 8, color, 1.0f);
+  ui::draw_roundbox_3fv_alpha(&box, true, 8, color, 1.0f);
 }
 
 /* name for summary entries */
@@ -846,16 +849,15 @@ static void acf_group_backdrop(bAnimContext *ac, bAnimListElem *ale, float yminc
   acf->get_backdrop_color(ac, ale, color);
 
   /* rounded corners on LHS only - top only when expanded, but bottom too when collapsed */
-  blender::ui::draw_roundbox_corner_set(
-      expanded ? blender::ui::CNR_TOP_LEFT :
-                 (blender::ui::CNR_TOP_LEFT | blender::ui::CNR_BOTTOM_LEFT));
+  ui::draw_roundbox_corner_set(expanded ? ui::CNR_TOP_LEFT :
+                                          (ui::CNR_TOP_LEFT | ui::CNR_BOTTOM_LEFT));
 
   rctf box;
   box.xmin = offset;
   box.xmax = v2d->cur.xmax + EXTRA_SCROLL_PAD;
   box.ymin = yminc;
   box.ymax = ymaxc;
-  blender::ui::draw_roundbox_3fv_alpha(&box, true, 8, color, 1.0f);
+  ui::draw_roundbox_3fv_alpha(&box, true, 8, color, 1.0f);
 }
 
 /* name for group entries */
@@ -872,7 +874,7 @@ static void acf_group_name(bAnimListElem *ale, char *name)
 /* name property for group entries */
 static bool acf_group_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
 {
-  *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, &RNA_ActionGroup, ale->data);
+  *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, RNA_ActionGroup, ale->data);
   *r_prop = RNA_struct_name_property(r_ptr->type);
 
   return (*r_prop != nullptr);
@@ -919,7 +921,7 @@ static int acf_group_setting_flag(bAnimContext *ac, eAnimChannel_Settings settin
        * proved to be a hazard for workflows...
        */
       return (ac->spacetype == SPACE_GRAPH) ? AGRP_EXPANDED_G : /* Graph Editor case */
-                                              AGRP_EXPANDED;                                 /* DopeSheet and elsewhere */
+                                              AGRP_EXPANDED;    /* DopeSheet and elsewhere */
     }
 
     case ACHANNEL_SETTING_MUTE: /* muted */
@@ -972,7 +974,7 @@ static bool get_actiongroup_color(const bActionGroup *agrp, uint8_t r_color[3])
     wire_color = &agrp->cs;
   }
   else {
-    const bTheme *btheme = blender::ui::theme::theme_get();
+    const bTheme *btheme = ui::theme::theme_get();
     wire_color = &btheme->tarm[(color_index - 1)];
   }
 
@@ -1018,9 +1020,6 @@ static void acf_fcurve_name(bAnimListElem *ale, char *name)
 
   FCurve *fcurve = static_cast<FCurve *>(ale->data);
 
-  /* Clear the error flag. It'll be set again when an error situation is detected. */
-  fcurve->flag &= ~FCURVE_DISABLED;
-
   if (ale->fcurve_owner_id && GS(ale->fcurve_owner_id->name) == ID_AC &&
       ale->slot_handle != Slot::unassigned)
   {
@@ -1037,20 +1036,6 @@ static void acf_fcurve_name(bAnimListElem *ale, char *name)
       return;
     }
 
-    /* If the animated ID this ALE is for is a user of the slot, try to resolve the path on that.
-     * If this fails, mark the F-Curve as problematic. This code is here so that
-     * getname_anim_fcurve_for_slot() can do its best to find a label of the animated property,
-     * independently of the "error line" shown in the dope sheet, at the cost of one extra call to
-     * RNA_path_resolve_property(). See #129490. */
-    if (slot->users(*ale->bmain).contains(ale->id)) {
-      PointerRNA id_ptr = RNA_id_pointer_create(ale->id);
-      PointerRNA ptr;
-      PropertyRNA *prop;
-      if (!RNA_path_resolve_property(&id_ptr, fcurve->rna_path, &ptr, &prop)) {
-        fcurve->flag |= FCURVE_DISABLED;
-      }
-    }
-
     BLI_assert(ale->bmain);
     const std::string fcurve_name = getname_anim_fcurve_for_slot(*ale->bmain, *slot, *fcurve);
     const size_t num_chars_copied = fcurve_name.copy(name, std::string::npos);
@@ -1063,24 +1048,11 @@ static void acf_fcurve_name(bAnimListElem *ale, char *name)
 }
 
 /* "name" property for fcurve entries */
-static bool acf_fcurve_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_fcurve_name_prop(bAnimListElem * /* ale */,
+                                 PointerRNA * /* r_ptr */,
+                                 PropertyRNA ** /* r_prop */)
 {
-  FCurve *fcu = static_cast<FCurve *>(ale->data);
-
-  /* Ctrl-Click Usability Convenience Hack:
-   * For disabled F-Curves, allow access to the RNA Path
-   * as our "name" so that user can perform quick fixes
-   */
-  if (fcu->flag & FCURVE_DISABLED) {
-    *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, &RNA_FCurve, ale->data);
-    *r_prop = RNA_struct_find_property(r_ptr, "data_path");
-  }
-  else {
-    /* for "normal" F-Curves - no editable name, but *prop may not be set properly yet... */
-    *r_prop = nullptr;
-  }
-
-  return (*r_prop != nullptr);
+  return false;
 }
 
 /* check if some setting exists for this channel */
@@ -1203,16 +1175,15 @@ static void acf_nla_controls_backdrop(bAnimContext *ac,
   acf->get_backdrop_color(ac, ale, color);
 
   /* rounded corners on LHS only - top only when expanded, but bottom too when collapsed */
-  blender::ui::draw_roundbox_corner_set(
-      expanded ? blender::ui::CNR_TOP_LEFT :
-                 (blender::ui::CNR_TOP_LEFT | blender::ui::CNR_BOTTOM_LEFT));
+  ui::draw_roundbox_corner_set(expanded ? ui::CNR_TOP_LEFT :
+                                          (ui::CNR_TOP_LEFT | ui::CNR_BOTTOM_LEFT));
 
   rctf box;
   box.xmin = offset;
   box.xmax = v2d->cur.xmax + EXTRA_SCROLL_PAD;
   box.ymin = yminc;
   box.ymax = ymaxc;
-  blender::ui::draw_roundbox_3fv_alpha(&box, true, 5, color, 1.0f);
+  ui::draw_roundbox_3fv_alpha(&box, true, 5, color, 1.0f);
 }
 
 /* name for nla controls expander entries */
@@ -1305,7 +1276,7 @@ static void acf_nla_curve_name(bAnimListElem *ale, char *name)
   PropertyRNA *prop;
 
   /* try to get RNA property that this shortened path (relative to the strip) refers to */
-  prop = RNA_struct_type_find_property(&RNA_NlaStrip, fcu->rna_path);
+  prop = RNA_struct_type_find_property(RNA_NlaStrip, fcu->rna_path().c_str());
   if (prop) {
     /* "name" of this strip displays the UI identifier + the name of the NlaStrip */
     BLI_snprintf_utf8(
@@ -1313,7 +1284,8 @@ static void acf_nla_curve_name(bAnimListElem *ale, char *name)
   }
   else {
     /* unknown property... */
-    BLI_snprintf_utf8(name, ANIM_CHAN_NAME_SIZE, "%s[%d]", fcu->rna_path, fcu->array_index);
+    BLI_snprintf_utf8(
+        name, ANIM_CHAN_NAME_SIZE, "%s[%d]", fcu->rna_path().c_str(), fcu->array_index);
   }
 }
 
@@ -1456,7 +1428,7 @@ static bool acf_action_slot_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, Pro
   animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
   BLI_assert(GS(ale->fcurve_owner_id->name) == ID_AC);
 
-  *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, &RNA_ActionSlot, slot);
+  *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, RNA_ActionSlot, slot);
   *r_prop = RNA_struct_find_property(r_ptr, "name_display");
 
   return (*r_prop != nullptr);
@@ -1470,7 +1442,7 @@ static int acf_action_slot_icon(bAnimListElem * /*ale*/)
 static int acf_action_slot_idtype_icon(bAnimListElem *ale)
 {
   animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
-  return blender::ui::icon_from_idcode(slot->idtype);
+  return ui::icon_from_idcode(slot->idtype);
 }
 
 static bool acf_action_slot_setting_valid(bAnimContext * /*ac*/,
@@ -3666,7 +3638,7 @@ static bool acf_shapekey_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, Proper
 
   /* if the KeyBlock had a name, use it, otherwise use the index */
   if (kb && kb->name[0]) {
-    *r_ptr = RNA_pointer_create_discrete(ale->id, &RNA_ShapeKey, kb);
+    *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_ShapeKey, kb);
     *r_prop = RNA_struct_name_property(r_ptr->type);
 
     return (*r_prop != nullptr);
@@ -3797,7 +3769,7 @@ static void acf_gpl_name_legacy(bAnimListElem *ale, char *name)
 static bool acf_gpl_name_prop_legacy(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
 {
   if (ale->data) {
-    *r_ptr = RNA_pointer_create_discrete(ale->id, &RNA_AnnotationLayer, ale->data);
+    *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_AnnotationLayer, ale->data);
     *r_prop = RNA_struct_name_property(r_ptr->type);
 
     return (*r_prop != nullptr);
@@ -3893,14 +3865,14 @@ static bAnimChannelType ACF_GPL_LEGACY = {
 
 /* Grease Pencil Animation functions ------------------------------------------- */
 
-namespace blender::ed::animation::greasepencil {
+namespace ed::animation::greasepencil {
 
 /* Get pointer to the setting */
 static void *data_block_setting_ptr(bAnimListElem *ale,
                                     eAnimChannel_Settings /*setting*/,
                                     short *r_type)
 {
-  GreasePencil *grease_pencil = (GreasePencil *)ale->data;
+  GreasePencil *grease_pencil = static_cast<GreasePencil *>(ale->data);
 
   return GET_ACF_FLAG_PTR(grease_pencil->flag, r_type);
 }
@@ -3966,7 +3938,7 @@ static bool layer_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA *
     return false;
   }
 
-  *r_ptr = RNA_pointer_create_discrete(ale->id, &RNA_GreasePencilLayer, ale->data);
+  *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_GreasePencilLayer, ale->data);
   *r_prop = RNA_struct_name_property(r_ptr->type);
 
   return (*r_prop != nullptr);
@@ -4040,7 +4012,7 @@ static int layer_group_icon(bAnimListElem *ale)
   const LayerGroup &group = *static_cast<LayerGroup *>(ale->data);
   int icon = ICON_GREASEPENCIL_LAYER_GROUP;
   if (group.color_tag != LAYERGROUP_COLOR_NONE) {
-    icon = ICON_LAYERGROUP_COLOR_01 + group.color_tag;
+    icon = ICON_LAYERGROUP_COLOR_01 + int(group.color_tag);
   }
   return icon;
 }
@@ -4086,7 +4058,7 @@ static bool layer_group_setting_valid(bAnimContext * /*ac*/,
   }
 }
 
-}  // namespace blender::ed::animation::greasepencil
+}  // namespace ed::animation::greasepencil
 
 using namespace blender::ed::animation;
 
@@ -4251,7 +4223,7 @@ static void acf_masklay_name(bAnimListElem *ale, char *name)
 static bool acf_masklay_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
 {
   if (ale->data) {
-    *r_ptr = RNA_pointer_create_discrete(ale->id, &RNA_MaskLayer, ale->data);
+    *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_MaskLayer, ale->data);
     *r_prop = RNA_struct_name_property(r_ptr->type);
 
     return (*r_prop != nullptr);
@@ -4368,7 +4340,7 @@ static void acf_nlatrack_name(bAnimListElem *ale, char *name)
 static bool acf_nlatrack_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
 {
   if (ale->data) {
-    *r_ptr = RNA_pointer_create_discrete(ale->id, &RNA_NlaTrack, ale->data);
+    *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_NlaTrack, ale->data);
     *r_prop = RNA_struct_name_property(r_ptr->type);
 
     return (*r_prop != nullptr);
@@ -4548,7 +4520,7 @@ static void acf_nlaaction_backdrop(bAnimContext *ac, bAnimListElem *ale, float y
    *   strips backgrounds but here we're doing track list backgrounds instead
    *   so we ignore that and use our own when needed
    */
-  nla_action_get_color(adt, (bAction *)ale->data, color);
+  nla_action_get_color(adt, static_cast<bAction *>(ale->data), color);
 
   if (adt && (adt->flag & ADT_NLA_EDIT_ON)) {
     color[3] = 1.0f;
@@ -4560,7 +4532,7 @@ static void acf_nlaaction_backdrop(bAnimContext *ac, bAnimListElem *ale, float y
   /* only on top left corner, to show that this track sits on top of the preceding ones
    * while still linking into the action line strip to the right
    */
-  draw_roundbox_corner_set(blender::ui::CNR_TOP_LEFT);
+  draw_roundbox_corner_set(ui::CNR_TOP_LEFT);
 
   /* draw slightly shifted up vertically to look like it has more separation from other tracks,
    * but we then need to slightly shorten it so that it doesn't look like it overlaps
@@ -4570,7 +4542,7 @@ static void acf_nlaaction_backdrop(bAnimContext *ac, bAnimListElem *ale, float y
   box.xmax = v2d->cur.xmax;
   box.ymin = yminc + NLATRACK_SKIP;
   box.ymax = ymaxc + NLATRACK_SKIP - 1;
-  blender::ui::draw_roundbox_4fv(&box, true, 8, color);
+  ui::draw_roundbox_4fv(&box, true, 8, color);
 }
 
 /* name for nla action entries */
@@ -4593,7 +4565,7 @@ static void acf_nlaaction_name(bAnimListElem *ale, char *name)
 static bool acf_nlaaction_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
 {
   if (ale->data) {
-    *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, &RNA_Action, ale->data);
+    *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, RNA_Action, ale->data);
     *r_prop = RNA_struct_name_property(r_ptr->type);
 
     return (*r_prop != nullptr);
@@ -4862,6 +4834,9 @@ void ANIM_channel_debug_print_info(bAnimContext &ac, bAnimListElem *ale, short i
 
     short setting_type = 0;
     const void *setting_ptr = acf->setting_ptr(ale, setting, &setting_type);
+    if (setting_ptr == nullptr) {
+      continue;
+    }
 
     bool setting_value = false;
     switch (setting_type) {
@@ -4927,7 +4902,7 @@ short ANIM_channel_setting_get(bAnimContext *ac, bAnimListElem *ale, eAnimChanne
       switch (ptrsize) {
         case sizeof(int): /* integer pointer for setting */
         {
-          const int *val = (int *)ptr;
+          const int *val = static_cast<int *>(ptr);
 
           if (negflag) {
             return ((*val) & flag) == 0;
@@ -4936,7 +4911,7 @@ short ANIM_channel_setting_get(bAnimContext *ac, bAnimListElem *ale, eAnimChanne
         }
         case sizeof(short): /* short pointer for setting */
         {
-          const short *val = (short *)ptr;
+          const short *val = static_cast<short *>(ptr);
 
           if (negflag) {
             return ((*val) & flag) == 0;
@@ -4945,7 +4920,7 @@ short ANIM_channel_setting_get(bAnimContext *ac, bAnimListElem *ale, eAnimChanne
         }
         case sizeof(char): /* char pointer for setting */
         {
-          const char *val = (char *)ptr;
+          const char *val = static_cast<char *>(ptr);
 
           if (negflag) {
             return ((*val) & flag) == 0;
@@ -5012,19 +4987,19 @@ void ANIM_channel_setting_set(bAnimContext *ac,
       switch (ptrsize) {
         case sizeof(int): /* integer pointer for setting */
         {
-          int *val = (int *)ptr;
+          int *val = static_cast<int *>(ptr);
           ACF_SETTING_SET(*val, flag, mode);
           break;
         }
         case sizeof(short): /* short pointer for setting */
         {
-          short *val = (short *)ptr;
+          short *val = static_cast<short *>(ptr);
           ACF_SETTING_SET(*val, flag, mode);
           break;
         }
         case sizeof(char): /* char pointer for setting */
         {
-          char *val = (char *)ptr;
+          char *val = static_cast<char *>(ptr);
           ACF_SETTING_SET(*val, flag, mode);
           break;
         }
@@ -5042,7 +5017,7 @@ void ANIM_channel_setting_set(bAnimContext *ac,
 /* --------------------------- */
 
 /** Size of icons. */
-#define ICON_WIDTH (0.85f * U.widget_unit)
+#define ICON_WIDTH (0.8f * U.widget_unit)
 /** Width of sliders. */
 #define SLIDER_WIDTH (4 * U.widget_unit)
 /** Min-width of rename text-boxes. */
@@ -5119,10 +5094,18 @@ static bool achannel_is_broken(const bAnimListElem *ale)
     case ANIMTYPE_FCURVE:
     case ANIMTYPE_NLACURVE: {
       const FCurve *fcu = static_cast<const FCurve *>(ale->data);
+      /* NLA control curve paths are relative to the strip. */
+      PointerRNA owner_ptr = (ale->type == ANIMTYPE_NLACURVE) ?
+                                 RNA_pointer_create_discrete(ale->id, RNA_NlaStrip, ale->owner) :
+                                 RNA_id_pointer_create(ale->id);
+      PointerRNA ptr;
+      PropertyRNA *prop;
+      if (!RNA_path_resolve_property(&owner_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
+        return true;
+      }
 
-      /* The channel is disabled (has a bad rna path), or it's a driver that failed to evaluate. */
-      return (fcu->flag & FCURVE_DISABLED) ||
-             (fcu->driver != nullptr && (fcu->driver->flag & DRIVER_FLAG_INVALID));
+      /* The channel is a driver that failed to evaluate. */
+      return fcu->driver != nullptr && (fcu->driver->flag & DRIVER_FLAG_INVALID);
     }
     default:
       return false;
@@ -5131,7 +5114,7 @@ static bool achannel_is_broken(const bAnimListElem *ale)
 
 float ANIM_UI_get_keyframe_scale_factor()
 {
-  bTheme *btheme = blender::ui::theme::theme_get();
+  const bTheme *btheme = ui::theme::theme_get();
   const float yscale_fac = btheme->space_action.keyframe_scale_fac;
 
   /* clamp to avoid problems with uninitialized values... */
@@ -5141,20 +5124,29 @@ float ANIM_UI_get_keyframe_scale_factor()
   return yscale_fac;
 }
 
+float ANIM_UI_get_channel_scale_factor()
+{
+  return 0.8f * ANIM_UI_get_keyframe_scale_factor();
+}
+
+float ANIM_UI_get_key_size()
+{
+  return UI_UNIT_Y * 0.5;
+}
+
 float ANIM_UI_get_channel_height()
 {
-  return 0.8f * ANIM_UI_get_keyframe_scale_factor() * U.widget_unit;
+  return floor(ANIM_UI_get_channel_scale_factor() * UI_UNIT_Y);
 }
 
 float ANIM_UI_get_channel_skip()
 {
-  return 0.1f * U.widget_unit;
+  return floor(0.1f * UI_UNIT_Y);
 }
 
-float ANIM_UI_get_first_channel_top(View2D *v2d)
+float ANIM_UI_get_first_channel_top(const View2D *v2d)
 {
-  return blender::ui::view2d_scale_get_y(v2d) * -UI_TIME_SCRUB_MARGIN_Y -
-         ANIM_UI_get_channel_skip();
+  return floor(ui::view2d_scale_get_y(v2d) * -UI_TIME_SCRUB_MARGIN_Y - ANIM_UI_get_channel_skip());
 }
 
 float ANIM_UI_get_channel_step()
@@ -5175,6 +5167,13 @@ float ANIM_UI_get_channel_name_width()
 float ANIM_UI_get_channel_button_width()
 {
   return 0.8f * U.widget_unit;
+}
+
+int ANIM_UI_get_channel_index(const View2D &v2d, const int view_y)
+{
+  const float channel_step = ANIM_UI_get_channel_step();
+  const float first_channel = ANIM_UI_get_first_channel_top(&v2d);
+  return int(fabsf(view_y - first_channel) / channel_step);
 }
 
 void ANIM_channel_draw(
@@ -5200,7 +5199,8 @@ void ANIM_channel_draw(
 
   /* calculate appropriate y-coordinates for icon buttons */
   y = (ymaxc - yminc) / 2 + yminc;
-  ymid = y - 0.5f * ICON_WIDTH;
+  ymid = y - (0.5f * ICON_WIDTH);
+
   /* y-coordinates for text is only 4 down from middle */
   ytext = y - 0.2f * U.widget_unit;
 
@@ -5232,7 +5232,7 @@ void ANIM_channel_draw(
 
   /* step 3) draw icon ............................................... */
   if (acf->icon) {
-    blender::ui::icon_draw(offset, ymid, acf->icon(ale));
+    ui::icon_draw(offset, ymid, acf->icon(ale));
     offset += ICON_WIDTH;
   }
 
@@ -5255,7 +5255,7 @@ void ANIM_channel_draw(
       if (ELEM(ale->type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE)) {
         FCurve *fcu = static_cast<FCurve *>(ale->data);
         uint pos = GPU_vertformat_attr_add(
-            immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+            immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
         immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
@@ -5315,12 +5315,12 @@ void ANIM_channel_draw(
     acf->name(ale, name);
 
     offset += 3;
-    blender::ui::fontstyle_draw_simple(fstyle, offset, ytext, name, col);
+    ui::fontstyle_draw_simple(fstyle, offset, ytext, name, col);
 
     /* draw red underline if channel is disabled */
     if (achannel_is_broken(ale)) {
       uint pos = GPU_vertformat_attr_add(
-          immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+          immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
       immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
@@ -5357,8 +5357,7 @@ void ANIM_channel_draw(
     short draw_sliders = 0;
     float ymin_ofs = 0.0f;
     float color[3];
-    uint pos = GPU_vertformat_attr_add(
-        immVertexFormat(), "pos", blender::gpu::VertAttrType::SFLOAT_32_32);
+    uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
@@ -5503,13 +5502,96 @@ static void achannel_setting_widget_cb(bContext *C, void *ale_npoin, void *setti
   }
 }
 
+/**
+ * Determine if element pointed by `iter` belongs to the same "isolate visibility path" WRT to
+ * `target`.
+ */
+static bool anim_list_el_is_visibility_related_or_self(const bAnimListElem *target,
+                                                       const bAnimListElem *iter)
+{
+  /* 1. Self */
+  if (target->data == iter->data) {
+    return true;
+  }
+
+  /* 2. Hierarchy Roots (Summary/Scene) - Always keep structure visible */
+  if (ELEM(iter->type, ANIMTYPE_SUMMARY, ANIMTYPE_SCENE)) {
+    return true;
+  }
+
+  /* 3. Parent Containers
+   * If the iterator is an Expander (like Object, Material) and shares the ID of the target,
+   * it is the parent container. Keep it visible. */
+  const bAnimChannelType *acf_iter = ANIM_channel_get_typeinfo(iter);
+  if (acf_iter && acf_iter->channel_role == ACHANNEL_ROLE_EXPANDER) {
+    /* Check if they belong to the same ID */
+    if (target->id && iter->id && target->id == iter->id) {
+      return true;
+    }
+  }
+
+  /* 4. Group / F-Curve Relationships
+   * Target is FCurve, Iter is its Parent Group */
+  if (target->type == ANIMTYPE_FCURVE && iter->type == ANIMTYPE_GROUP) {
+    const FCurve *fcu = static_cast<const FCurve *>(target->data);
+    if (fcu->grp == iter->data) {
+      return true;
+    }
+  }
+  /* Target is Group, Iter is its Child FCurve */
+  if (target->type == ANIMTYPE_GROUP && iter->type == ANIMTYPE_FCURVE) {
+    const FCurve *fcu = static_cast<const FCurve *>(iter->data);
+    if (fcu->grp == target->data) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+static void anim_channels_toggle_isolate(bAnimContext &ac, bAnimListElem *ale_setting)
+{
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+  bool any_unrelated_visible = false;
+
+  /* 1. Get List of all channels. */
+  ANIM_animdata_filter(
+      &ac, &anim_data, ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_CHANNELS, ac.data, ac.datatype);
+
+  /* 2. Pass 1: Check the state of UNRELATED channels.
+   * If we find visible unrelated items, we want to ISOLATE (hide them).
+   * If we find NO visible unrelated items, we are already isolated, so UN-ISOLATE (show them). */
+  for (bAnimListElem &ale_it : anim_data) {
+    if (anim_list_el_is_visibility_related_or_self(ale_setting, &ale_it)) {
+      continue;
+    }
+
+    if (ANIM_channel_setting_get(&ac, &ale_it, ACHANNEL_SETTING_VISIBLE) == 1) {
+      any_unrelated_visible = true;
+      break;
+    }
+  }
+
+  /* 3. Pass 2: Apply visibility. */
+  const eAnimChannels_SetFlag unrelated_setflag = any_unrelated_visible ? ACHANNEL_SETFLAG_CLEAR :
+                                                                          ACHANNEL_SETFLAG_ADD;
+  for (bAnimListElem &ale_it : anim_data) {
+    /* Parents/Children/Self are ALWAYS forced visible.
+     * Unrelated items are toggled depending on `any_unrelated_visible`. */
+    const bool is_related = anim_list_el_is_visibility_related_or_self(ale_setting, &ale_it);
+    const eAnimChannels_SetFlag setflag = is_related ? ACHANNEL_SETFLAG_ADD : unrelated_setflag;
+    ANIM_channel_setting_set(&ac, &ale_it, ACHANNEL_SETTING_VISIBLE, setflag);
+  }
+
+  ANIM_animdata_freelist(&anim_data);
+}
+
 /* callback for widget settings that need flushing */
 static void achannel_setting_flush_widget_cb(bContext *C, void *ale_npoin, void *setting_wrap)
 {
   bAnimListElem *ale_setting = static_cast<bAnimListElem *>(ale_npoin);
   bAnimContext ac;
-  ListBase anim_data = {nullptr, nullptr};
-  int filter;
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   const eAnimChannel_Settings setting = eAnimChannel_Settings(POINTER_AS_INT(setting_wrap));
   short on = 0;
 
@@ -5554,6 +5636,13 @@ static void achannel_setting_flush_widget_cb(bContext *C, void *ale_npoin, void 
     return;
   }
 
+  wmWindow *win = CTX_wm_window(C);
+  /* Handle Ctrl+Click to 'Isolate'-toggle visibility of graph editor channels. */
+  if (setting == ACHANNEL_SETTING_VISIBLE && (win->runtime->eventstate->modifier & KM_CTRL)) {
+    anim_channels_toggle_isolate(ac, ale_setting);
+    return;
+  }
+
   /* check if the setting is on... */
   on = ANIM_channel_setting_get(&ac, ale_setting, eAnimChannel_Settings(setting));
 
@@ -5563,9 +5652,8 @@ static void achannel_setting_flush_widget_cb(bContext *C, void *ale_npoin, void 
   }
 
   /* get all channels that can possibly be chosen - but ignore hierarchy */
-  filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_CHANNELS;
   ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      &ac, &anim_data, ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_CHANNELS, ac.data, ac.datatype);
 
   /* call API method to flush the setting */
   ANIM_flush_setting_anim_channels(
@@ -5609,7 +5697,7 @@ static void achannel_setting_slider_cb(bContext *C, void *id_poin, void *fcu_poi
   Scene *scene = CTX_data_scene(C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   ToolSettings *ts = scene->toolsettings;
-  ListBase nla_cache = {nullptr, nullptr};
+  ListBaseT<NlaKeyframingContext> nla_cache = {nullptr, nullptr};
   PointerRNA ptr;
   PropertyRNA *prop;
   eInsertKeyFlags flag = INSERTKEY_NOFLAGS;
@@ -5629,24 +5717,24 @@ static void achannel_setting_slider_cb(bContext *C, void *id_poin, void *fcu_poi
   cfra = BKE_nla_tweakedit_remap(adt, float(scene->r.cfra), NLATIME_CONVERT_UNMAP);
 
   /* Get flags for keyframing. */
-  flag = blender::animrig::get_keyframing_flags(scene);
+  flag = animrig::get_keyframing_flags(scene);
 
   /* try to resolve the path stored in the F-Curve */
-  if (RNA_path_resolve_property(&id_ptr, fcu->rna_path, &ptr, &prop)) {
+  if (RNA_path_resolve_property(&id_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
     /* set the special 'replace' flag if on a keyframe */
-    if (blender::animrig::fcurve_frame_has_keyframe(fcu, cfra)) {
+    if (animrig::fcurve_frame_has_keyframe(fcu, cfra)) {
       flag |= INSERTKEY_REPLACE;
     }
 
     /* insert a keyframe for this F-Curve */
-    done = blender::animrig::insert_keyframe_direct(reports,
-                                                    ptr,
-                                                    prop,
-                                                    fcu,
-                                                    &anim_eval_context,
-                                                    eBezTriple_KeyframeType(ts->keyframe_type),
-                                                    nla_context,
-                                                    flag);
+    done = animrig::nla::insert_keyframe_direct(reports,
+                                                ptr,
+                                                prop,
+                                                fcu,
+                                                &anim_eval_context,
+                                                eBezTriple_KeyframeType(ts->keyframe_type),
+                                                nla_context,
+                                                flag);
 
     if (done) {
       if (adt->action != nullptr) {
@@ -5698,51 +5786,40 @@ static void achannel_setting_slider_shapekey_cb(bContext *C, void *key_poin, voi
 /* callback for NLA Control Curve widget sliders - insert keyframes */
 static void achannel_setting_slider_nla_curve_cb(bContext *C, void * /*id_poin*/, void *fcu_poin)
 {
-  // ID *id = (ID *)id_poin;
   FCurve *fcu = static_cast<FCurve *>(fcu_poin);
 
   PointerRNA ptr;
   PropertyRNA *prop;
   int index;
 
-  ReportList *reports = CTX_wm_reports(C);
   Scene *scene = CTX_data_scene(C);
   ToolSettings *ts = scene->toolsettings;
-  eInsertKeyFlags flag = INSERTKEY_NOFLAGS;
-  bool done = false;
-  float cfra;
 
   /* get current frame - *no* NLA mapping should be done */
-  cfra = float(scene->r.cfra);
+  const float cfra = float(scene->r.cfra);
 
   /* get flags for keyframing */
-  flag = blender::animrig::get_keyframing_flags(scene);
+  eInsertKeyFlags flag = animrig::get_keyframing_flags(scene);
 
   /* Get pointer and property from the slider -
    * this should all match up with the NlaStrip required. */
-  blender::ui::context_active_but_prop_get(C, &ptr, &prop, &index);
+  ui::context_active_but_prop_get(C, &ptr, &prop, &index);
 
   if (fcu && prop) {
     /* set the special 'replace' flag if on a keyframe */
-    if (blender::animrig::fcurve_frame_has_keyframe(fcu, cfra)) {
+    if (animrig::fcurve_frame_has_keyframe(fcu, cfra)) {
       flag |= INSERTKEY_REPLACE;
     }
 
     /* insert a keyframe for this F-Curve */
-    Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-    const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(depsgraph,
-                                                                                      cfra);
-    done = blender::animrig::insert_keyframe_direct(reports,
-                                                    ptr,
-                                                    prop,
-                                                    fcu,
-                                                    &anim_eval_context,
-                                                    eBezTriple_KeyframeType(ts->keyframe_type),
-                                                    nullptr,
-                                                    flag);
-
-    if (done) {
+    const animrig::SingleKeyingResult result = animrig::insert_keyframe_direct(
+        ptr, *prop, *fcu, cfra, eBezTriple_KeyframeType(ts->keyframe_type), flag);
+    if (result == animrig::SingleKeyingResult::SUCCESS) {
       WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+    }
+    else {
+      ReportList *reports = CTX_wm_reports(C);
+      generate_single_keying_result_report(result, reports);
     }
   }
 }
@@ -5751,7 +5828,7 @@ static void achannel_setting_slider_nla_curve_cb(bContext *C, void * /*id_poin*/
 static void draw_setting_widget(bAnimContext *ac,
                                 bAnimListElem *ale,
                                 const bAnimChannelType *acf,
-                                blender::ui::Block *block,
+                                ui::Block *block,
                                 const int xpos,
                                 const int ypos,
                                 const eAnimChannel_Settings setting)
@@ -5870,70 +5947,70 @@ static void draw_setting_widget(bAnimContext *ac,
   }
 
   /* type of button */
-  blender::ui::ButtonType butType;
+  ui::ButtonType butType;
   if (usetoggle) {
     if (negflag) {
-      butType = blender::ui::ButtonType::IconToggleN;
+      butType = ui::ButtonType::IconToggleN;
     }
     else {
-      butType = blender::ui::ButtonType::IconToggle;
+      butType = ui::ButtonType::IconToggle;
     }
   }
   else {
     if (negflag) {
-      butType = blender::ui::ButtonType::ToggleN;
+      butType = ui::ButtonType::ToggleN;
     }
     else {
-      butType = blender::ui::ButtonType::Toggle;
+      butType = ui::ButtonType::Toggle;
     }
   }
 
   /* draw button for setting */
-  blender::ui::Button *but = nullptr;
+  ui::Button *but = nullptr;
   switch (ptrsize) {
     case sizeof(int): /* integer pointer for setting */
-      but = uiDefIconButBitI(block,
-                             butType,
-                             flag,
-                             icon,
-                             xpos,
-                             ypos,
-                             ICON_WIDTH,
-                             ICON_WIDTH,
-                             static_cast<int *>(ptr),
-                             0,
-                             0,
-                             tooltip);
+      but = uiDefIconButBit(block,
+                            butType,
+                            flag,
+                            icon,
+                            xpos,
+                            ypos,
+                            ICON_WIDTH,
+                            ICON_WIDTH,
+                            static_cast<int *>(ptr),
+                            0,
+                            0,
+                            tooltip);
       break;
 
     case sizeof(short): /* short pointer for setting */
-      but = uiDefIconButBitS(block,
-                             butType,
-                             flag,
-                             icon,
-                             xpos,
-                             ypos,
-                             ICON_WIDTH,
-                             ICON_WIDTH,
-                             static_cast<short *>(ptr),
-                             0,
-                             0,
-                             tooltip);
+      but = uiDefIconButBit(block,
+                            butType,
+                            flag,
+                            icon,
+                            xpos,
+                            ypos,
+                            ICON_WIDTH,
+                            ICON_WIDTH,
+                            static_cast<short *>(ptr),
+                            0,
+                            0,
+                            tooltip);
       break;
 
     case sizeof(char): /* char pointer for setting */
-      but = uiDefIconButBitC(block,
-                             butType,
-                             flag,
-                             icon,
-                             xpos,
-                             ypos,
-                             ICON_WIDTH,
-                             ICON_WIDTH,
-                             static_cast<char *>(ptr),
-                             0,
-                             0,
-                             tooltip);
+      but = uiDefIconButBit(block,
+                            butType,
+                            flag,
+                            icon,
+                            xpos,
+                            ypos,
+                            ICON_WIDTH,
+                            ICON_WIDTH,
+                            static_cast<char *>(ptr),
+                            0,
+                            0,
+                            tooltip);
       break;
   }
   if (!but) {
@@ -5942,7 +6019,7 @@ static void draw_setting_widget(bAnimContext *ac,
 
   /* Set callback to send relevant notifiers and/or perform type-specific updates */
   {
-    blender::ui::ButtonHandleNFunc button_callback;
+    ui::ButtonHandleNFunc button_callback;
     switch (setting) {
       /* Settings needing flushing up/down hierarchy. */
       case ACHANNEL_SETTING_VISIBLE: /* Graph Editor - "visibility" toggles. */
@@ -5966,7 +6043,7 @@ static void draw_setting_widget(bAnimContext *ac,
         button_callback = achannel_setting_widget_cb;
         break;
     }
-    button_funcN_set(but, button_callback, MEM_dupallocN(ale), POINTER_FROM_INT(setting));
+    button_funcN_set(but, button_callback, MEM_dupalloc(ale), POINTER_FROM_INT(setting));
   }
 
   if ((ale->fcurve_owner_id != nullptr && !BKE_id_is_editable(ac->bmain, ale->fcurve_owner_id)) ||
@@ -5984,8 +6061,8 @@ static void draw_setting_widget(bAnimContext *ac,
       /* Deactivate the button when there are no FCurve modifiers. */
       if (ale->datatype == ALE_FCURVE) {
         const FCurve *fcu = static_cast<const FCurve *>(ale->key_data);
-        if (BLI_listbase_is_empty(&fcu->modifiers)) {
-          button_flag_enable(but, blender::ui::BUT_INACTIVE);
+        if (fcu->modifiers.is_empty()) {
+          button_flag_enable(but, ui::BUT_INACTIVE);
         }
       }
       break;
@@ -5996,7 +6073,7 @@ static void draw_setting_widget(bAnimContext *ac,
 }
 
 static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
-                                             blender::ui::Block *block,
+                                             ui::Block *block,
                                              const rctf *rect,
                                              short &offset,
                                              const short channel_height,
@@ -6013,12 +6090,12 @@ static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
   offset += SLIDER_WIDTH;
 
   /* Create the RNA pointers. */
-  PointerRNA ptr = RNA_pointer_create_discrete(ale->id, &RNA_GreasePencilLayer, ale->data);
+  PointerRNA ptr = RNA_pointer_create_discrete(ale->id, RNA_GreasePencilLayer, ale->data);
   PointerRNA id_ptr = RNA_id_pointer_create(ale->id);
 
   /* Layer onion skinning switch. */
   offset -= ICON_WIDTH;
-  block_emboss_set(block, blender::ui::EmbossType::None);
+  block_emboss_set(block, ui::EmbossType::None);
   PropertyRNA *onion_skinning_prop = RNA_struct_find_property(&ptr, "use_onion_skinning");
 
   const std::optional<std::string> onion_skinning_rna_path = RNA_path_from_ID_to_property(
@@ -6040,7 +6117,7 @@ static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
 
   /* Mask layer. */
   offset -= ICON_WIDTH;
-  block_emboss_set(block, blender::ui::EmbossType::None);
+  block_emboss_set(block, ui::EmbossType::None);
   PropertyRNA *layer_mask_prop = RNA_struct_find_property(&ptr, "use_masks");
 
   const std::optional<std::string> layer_mask_rna_path = RNA_path_from_ID_to_property(
@@ -6061,7 +6138,7 @@ static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
   /* Layer opacity. */
   const short width = SLIDER_WIDTH * 0.6;
   offset -= width;
-  block_emboss_set(block, blender::ui::EmbossType::Emboss);
+  block_emboss_set(block, ui::EmbossType::Emboss);
   PropertyRNA *opacity_prop = RNA_struct_find_property(&ptr, "opacity");
   const std::optional<std::string> opacity_rna_path = RNA_path_from_ID_to_property(&ptr,
                                                                                    opacity_prop);
@@ -6082,7 +6159,7 @@ static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
 void ANIM_channel_draw_widgets(const bContext *C,
                                bAnimContext *ac,
                                bAnimListElem *ale,
-                               blender::ui::Block *block,
+                               ui::Block *block,
                                const rctf *rect,
                                size_t channel_index)
 {
@@ -6104,10 +6181,10 @@ void ANIM_channel_draw_widgets(const bContext *C,
   }
 
   /* calculate appropriate y-coordinates for icon buttons */
-  ymid = BLI_rctf_cent_y(rect) - 0.5f * ICON_WIDTH;
+  ymid = BLI_rctf_cent_y(rect) - (0.5f * ICON_WIDTH) - 1;
 
   /* no button backdrop behind icons */
-  block_emboss_set(block, blender::ui::EmbossType::None);
+  block_emboss_set(block, ui::EmbossType::None);
 
   /* step 1) draw expand widget ....................................... */
   if (acf->has_setting(ac, ale, ACHANNEL_SETTING_EXPAND)) {
@@ -6164,12 +6241,12 @@ void ANIM_channel_draw_widgets(const bContext *C,
     if (acf->name_prop(ale, &ptr, &prop)) {
       const short margin_x = 3 * round_fl_to_int(UI_SCALE_FAC);
       const short width = ac->region->winx - offset - (margin_x * 2);
-      blender::ui::Button *but;
+      ui::Button *but;
 
-      block_emboss_set(block, blender::ui::EmbossType::Emboss);
+      block_emboss_set(block, ui::EmbossType::Emboss);
 
       but = uiDefButR(block,
-                      blender::ui::ButtonType::Text,
+                      ui::ButtonType::Text,
                       "",
                       offset + margin_x,
                       rect->ymin,
@@ -6181,7 +6258,6 @@ void ANIM_channel_draw_widgets(const bContext *C,
                       0,
                       0,
                       std::nullopt);
-      button_retval_set(but, 1);
 
       /* copy what outliner does here, see outliner_buttons */
       if (button_active_only(C, ac->region, block, but) == false) {
@@ -6191,7 +6267,7 @@ void ANIM_channel_draw_widgets(const bContext *C,
         WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_RENAME, nullptr);
       }
 
-      block_emboss_set(block, blender::ui::EmbossType::None);
+      block_emboss_set(block, ui::EmbossType::None);
     }
     else {
       /* Cannot get property/cannot or rename for some reason, so clear rename index
@@ -6313,16 +6389,16 @@ void ANIM_channel_draw_widgets(const bContext *C,
       if ((ale->type == ANIMTYPE_NLAACTION) && (ale->adt && ale->adt->action) &&
           !(ale->adt->flag & ADT_NLA_EDIT_ON))
       {
-        blender::ui::Button *but;
+        ui::Button *but;
         PointerRNA *opptr_b;
 
-        block_emboss_set(block, blender::ui::EmbossType::Emboss);
+        block_emboss_set(block, ui::EmbossType::Emboss);
 
         offset -= UI_UNIT_X;
         but = uiDefIconButO(block,
-                            blender::ui::ButtonType::But,
+                            ui::ButtonType::But,
                             "NLA_OT_action_pushdown",
-                            blender::wm::OpCallContext::InvokeDefault,
+                            wm::OpCallContext::InvokeDefault,
                             ICON_NLA_PUSHDOWN,
                             offset,
                             ymid,
@@ -6333,13 +6409,13 @@ void ANIM_channel_draw_widgets(const bContext *C,
         opptr_b = button_operator_ptr_ensure(but);
         RNA_int_set(opptr_b, "track_index", channel_index);
 
-        block_emboss_set(block, blender::ui::EmbossType::None);
+        block_emboss_set(block, ui::EmbossType::None);
       }
 
       /* Slot ID type indicator. */
       if (ale->type == ANIMTYPE_ACTION_SLOT) {
         offset -= ICON_WIDTH;
-        blender::ui::icon_draw(offset, ymid, acf_action_slot_idtype_icon(ale));
+        ui::icon_draw(offset, ymid, acf_action_slot_idtype_icon(ale));
       }
     }
 
@@ -6370,7 +6446,7 @@ void ANIM_channel_draw_widgets(const bContext *C,
       offset -= SLIDER_WIDTH;
 
       /* need backdrop behind sliders... */
-      block_emboss_set(block, blender::ui::EmbossType::Emboss);
+      block_emboss_set(block, ui::EmbossType::Emboss);
 
       if (ale->owner) { /* Slider using custom RNA Access ---------- */
         if (ale->type == ANIMTYPE_NLACURVE) {
@@ -6379,12 +6455,12 @@ void ANIM_channel_draw_widgets(const bContext *C,
           PropertyRNA *prop;
 
           /* create RNA pointers */
-          PointerRNA ptr = RNA_pointer_create_discrete(ale->id, &RNA_NlaStrip, strip);
-          prop = RNA_struct_find_property(&ptr, fcu->rna_path);
+          PointerRNA ptr = RNA_pointer_create_discrete(ale->id, RNA_NlaStrip, strip);
+          prop = RNA_struct_find_property(&ptr, fcu->rna_path().c_str());
 
           /* create property slider */
           if (prop) {
-            blender::ui::Button *but;
+            ui::Button *but;
 
             /* Create the slider button,
              * and assign relevant callback to ensure keyframes are inserted. */
@@ -6412,7 +6488,7 @@ void ANIM_channel_draw_widgets(const bContext *C,
         if (ale->type == ANIMTYPE_FCURVE) {
           FCurve *fcu = static_cast<FCurve *>(ale->data);
 
-          rna_path = fcu->rna_path;
+          rna_path = fcu->rna_path();
           array_index = fcu->array_index;
         }
         else if (ale->type == ANIMTYPE_SHAPEKEY) {
@@ -6431,13 +6507,13 @@ void ANIM_channel_draw_widgets(const bContext *C,
             bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
 
             /* Create the RNA pointers. */
-            ptr = RNA_pointer_create_discrete(ale->id, &RNA_AnnotationLayer, ale->data);
+            ptr = RNA_pointer_create_discrete(ale->id, RNA_AnnotationLayer, ale->data);
             PointerRNA id_ptr = RNA_id_pointer_create(ale->id);
             int icon;
 
             /* Layer onion skinning switch. */
             offset -= ICON_WIDTH;
-            block_emboss_set(block, blender::ui::EmbossType::None);
+            block_emboss_set(block, ui::EmbossType::None);
             prop = RNA_struct_find_property(&ptr, "use_annotation_onion_skinning");
             if (const std::optional<std::string> gp_rna_path = RNA_path_from_ID_to_property(&ptr,
                                                                                             prop))
@@ -6461,7 +6537,7 @@ void ANIM_channel_draw_widgets(const bContext *C,
             /* Layer opacity. */
             const short width = SLIDER_WIDTH * 0.6;
             offset -= width;
-            block_emboss_set(block, blender::ui::EmbossType::Emboss);
+            block_emboss_set(block, ui::EmbossType::Emboss);
             prop = RNA_struct_find_property(&ptr, "annotation_opacity");
             if (const std::optional<std::string> gp_rna_path = RNA_path_from_ID_to_property(&ptr,
                                                                                             prop))
@@ -6492,7 +6568,7 @@ void ANIM_channel_draw_widgets(const bContext *C,
 
           /* try to resolve the path */
           if (RNA_path_resolve_property(&id_ptr, rna_path->c_str(), &ptr, &prop)) {
-            blender::ui::Button *but;
+            ui::Button *but;
 
             /* Create the slider button,
              * and assign relevant callback to ensure keyframes are inserted. */
@@ -6526,3 +6602,5 @@ void ANIM_channel_draw_widgets(const bContext *C,
 }
 
 /* *********************************************** */
+
+}  // namespace blender

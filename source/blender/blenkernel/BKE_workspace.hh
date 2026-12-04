@@ -10,11 +10,14 @@
 
 #include <string>
 
+#include "DNA_ID.h"
 #include "DNA_listBase.h"
 
-#include "BLI_compiler_attrs.h"
+#include "BLI_compiler_attrs.hh"
 
 #include "BLI_vector.hh"
+
+namespace blender {
 
 struct Main;
 struct bScreen;
@@ -22,8 +25,9 @@ struct bToolRef;
 struct WorkSpace;
 struct WorkSpaceInstanceHook;
 struct WorkSpaceLayout;
+struct WorkSpaceDataRelation;
 
-namespace blender::bke {
+namespace bke {
 
 struct WorkSpaceStatusItem {
   int icon = 0;
@@ -36,7 +40,7 @@ struct WorkSpaceRuntime {
   Vector<WorkSpaceStatusItem> status;
 };
 
-}  // namespace blender::bke
+}  // namespace bke
 
 /* -------------------------------------------------------------------- */
 /** \name Create, Delete, Initialize
@@ -59,13 +63,20 @@ void BKE_workspace_instance_hook_free(const Main *bmain, WorkSpaceInstanceHook *
  * Add a new layout to \a workspace for \a screen.
  */
 WorkSpaceLayout *BKE_workspace_layout_add(Main *bmain,
-                                          WorkSpace *workspace,
-                                          bScreen *screen,
-                                          const char *name) ATTR_NONNULL();
+                                          WorkSpace &workspace,
+                                          bScreen &screen,
+                                          const char *name);
+/**
+ * Add a copy of the given \a layout_src to the given \a layout_dst.
+ */
+WorkSpaceLayout *BKE_workspace_layout_add_from_layout(Main *bmain,
+                                                      WorkSpace &workspace_dst,
+                                                      const WorkSpaceLayout &layout_src,
+                                                      const int id_copy_flags);
 void BKE_workspace_layout_remove(Main *bmain, WorkSpace *workspace, WorkSpaceLayout *layout)
     ATTR_NONNULL();
 
-void BKE_workspace_relations_free(ListBase *relation_list);
+void BKE_workspace_relations_free(ListBaseT<WorkSpaceDataRelation> *relation_list);
 
 /** \} */
 
@@ -172,7 +183,7 @@ WorkSpaceLayout *BKE_workspace_active_layout_for_workspace_get(
 
 bool BKE_workspace_owner_id_check(const WorkSpace *workspace, const char *owner_id) ATTR_NONNULL();
 
-void BKE_workspace_id_tag_all_visible(Main *bmain, int tag) ATTR_NONNULL();
+void BKE_workspace_id_tag_all_visible(Main *bmain, eID_Tag tag) ATTR_NONNULL();
 
 /**
  * Empty the Workspace status items to clear the status bar.
@@ -183,3 +194,5 @@ void BKE_workspace_status_clear(WorkSpace *workspace);
 #undef SETTER_ATTRS
 
 /** \} */
+
+}  // namespace blender

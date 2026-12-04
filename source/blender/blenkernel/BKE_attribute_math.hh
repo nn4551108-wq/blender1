@@ -9,58 +9,69 @@
 #pragma once
 
 #include "BLI_array.hh"
+#include "BLI_bytes_type_common.hh"
 #include "BLI_color_types.hh"
 #include "BLI_cpp_type.hh"
 #include "BLI_generic_span.hh"
 #include "BLI_math_axis_angle.hh"
 #include "BLI_math_color.hh"
 #include "BLI_math_quaternion.hh"
-#include "BLI_math_vector.h"
 #include "BLI_math_vector.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_offset_indices.hh"
+
+#include "PRF_profile.hh"
 
 #include "BKE_attribute.hh"
 
 namespace blender {
-class GVArray;
-}
 
-namespace blender::bke::attribute_math {
+class GVArray;
+
+namespace bke::attribute_math {
+
+/** The C++ types of the attribute types that the static type utilities below support. */
+using AttributeTypes = TypeSequence<float,
+                                    float2,
+                                    float3,
+                                    float4,
+                                    int,
+                                    int2,
+                                    bool,
+                                    int8_t,
+                                    short2,
+                                    ColorGeometry4f,
+                                    ColorGeometry4b,
+                                    math::Quaternion,
+                                    float4x4>;
 
 /**
  * Utility function that simplifies calling a templated function based on a run-time data type.
  */
-template<typename Func>
-inline void convert_to_static_type(const CPPType &cpp_type, const Func &func)
+template<typename Fn> inline void to_static_type(const CPPType &cpp_type, Fn &&fn)
 {
-  cpp_type.to_static_type_tag<float,
-                              float2,
-                              float3,
-                              int,
-                              int2,
-                              bool,
-                              int8_t,
-                              short2,
-                              ColorGeometry4f,
-                              ColorGeometry4b,
-                              math::Quaternion,
-                              float4x4>([&](auto type_tag) {
-    using T = typename decltype(type_tag)::type;
-    if constexpr (std::is_same_v<T, void>) {
-      /* It's expected that the given cpp type is one of the supported ones. */
-      BLI_assert_unreachable();
-    }
-    else {
-      func(T());
-    }
-  });
+  [&]<typename... Types>(TypeSequence<Types...> /*types*/) {
+    cpp_type.to_static_type<Types...>([&]<typename T>() { fn.template operator()<T>(); });
+  }(AttributeTypes());
 }
 
-template<typename Func>
-inline void convert_to_static_type(const bke::AttrType data_type, const Func &func)
+/**
+ * Similar to #to_static_type, but for moving values around without interpreting them. The function
+ * is called with the type's #bytes_type::BytesType if it exists so that its code is shared
+ * between types with the same layout. If the bytes type doesn't exist, the type itself is used
+ * instead. Use #bytes_type::typed to retrieve spans.
+ */
+template<typename Fn> inline void to_static_bytes_type(const CPPType &cpp_type, Fn &&fn)
+{
+  [&]<typename... Types>(TypeSequence<Types...> /*types*/) {
+    bytes_type::to_common_bytes_type<Types...>(cpp_type, fn);
+  }(AttributeTypes());
+}
+
+template<typename Fn> inline void to_static_type(const bke::AttrType data_type, Fn &&fn)
 {
   const CPPType &cpp_type = bke::attribute_type_to_cpp_type(data_type);
-  convert_to_static_type(cpp_type, func);
+  to_static_type(cpp_type, std::forward<Fn>(fn));
 }
 
 /* -------------------------------------------------------------------- */
@@ -107,6 +118,11 @@ template<> inline float2 mix2(const float factor, const float2 &a, const float2 
 }
 
 template<> inline float3 mix2(const float factor, const float3 &a, const float3 &b)
+{
+  return math::interpolate(a, b, factor);
+}
+
+template<> inline float4 mix2(const float factor, const float4 &a, const float4 &b)
 {
   return math::interpolate(a, b, factor);
 }
@@ -174,6 +190,12 @@ inline float2 mix3(const float3 &weights, const float2 &v0, const float2 &v1, co
 
 template<>
 inline float3 mix3(const float3 &weights, const float3 &v0, const float3 &v1, const float3 &v2)
+{
+  return weights.x * v0 + weights.y * v1 + weights.z * v2;
+}
+
+template<>
+inline float4 mix3(const float3 &weights, const float4 &v0, const float4 &v1, const float4 &v2)
 {
   return weights.x * v0 + weights.y * v1 + weights.z * v2;
 }
@@ -271,6 +293,13 @@ inline float3 mix4(
 }
 
 template<>
+inline float4 mix4(
+    const float4 &weights, const float4 &v0, const float4 &v1, const float4 &v2, const float4 &v3)
+{
+  return weights.x * v0 + weights.y * v1 + weights.z * v2 + weights.w * v3;
+}
+
+template<>
 inline ColorGeometry4f mix4(const float4 &weights,
                             const ColorGeometry4f &v0,
                             const ColorGeometry4f &v1,
@@ -309,6 +338,220 @@ inline ColorGeometry4b mix4(const float4 &weights,
  * a specific type.
  * \{ */
 
+namespace detail {
+
+static double int_to_double(const int &value)
+{
+  return double(value);
+}
+static int double_to_int(const double &value)
+{
+  return int(std::round(value));
+}
+
+static double2 int2_to_double2(const int2 &value)
+{
+  return double2(value);
+}
+static int2 double2_to_int2(const double2 &value)
+{
+  return int2(math::round(value));
+}
+
+static float int8_t_to_float(const int8_t &value)
+{
+  return float(value);
+}
+static int8_t float_to_int8_t(const float &value)
+{
+  return int8_t(std::round(value));
+}
+
+static float2 short2_to_float2(const short2 &value)
+{
+  return float2(value);
+}
+static short2 float2_to_short2(const float2 &value)
+{
+  return short2(math::round(value));
+}
+
+static float3 quat_to_expmap(const math::Quaternion &value)
+{
+  return value.expmap();
+}
+static math::Quaternion expmap_to_quat(const float3 &value)
+{
+  return math::Quaternion::expmap(value);
+}
+
+static float4 byte_color_to_float4(const ColorGeometry4b &value)
+{
+  return float4(value.r, value.g, value.b, value.a);
+}
+static ColorGeometry4b float4_to_byte_color(const float4 &value)
+{
+  return ColorGeometry4b(value.x, value.y, value.z, value.w);
+}
+
+}  // namespace detail
+
+template<typename T> inline T mix_indices(const Span<T> src, const Span<int> indices)
+{
+  T accum(0);
+  const float weight = math::rcp(float(indices.size()));
+  for (const int i : indices) {
+    accum += src[i] * weight;
+  }
+  return accum;
+}
+
+template<typename T, typename ToAccumFn, typename ToFinalFn>
+inline T mix_indices(const Span<T> src,
+                     const Span<int> indices,
+                     const ToAccumFn &to_accum_fn,
+                     const ToFinalFn &to_final_fn)
+{
+  using AccumT = std::invoke_result_t<ToAccumFn, T>;
+  static_assert(std::is_same_v<std::invoke_result_t<ToFinalFn, AccumT>, T>);
+  const float weight = math::rcp(float(indices.size()));
+  AccumT accum(0);
+  for (const int i : indices) {
+    accum += to_accum_fn(src[i]) * weight;
+  }
+  return to_final_fn(accum);
+}
+
+inline bool mix_indices(const Span<bool> src, const Span<int> indices)
+{
+  return std::ranges::any_of(indices, [&](const int i) { return src[i]; });
+}
+
+inline int mix_indices(const Span<int> src, const Span<int> indices)
+{
+  return mix_indices(src, indices, detail::int_to_double, detail::double_to_int);
+}
+
+inline int2 mix_indices(const Span<int2> src, const Span<int> indices)
+{
+  return mix_indices(src, indices, detail::int2_to_double2, detail::double2_to_int2);
+}
+
+inline int8_t mix_indices(const Span<int8_t> src, const Span<int> indices)
+{
+  return mix_indices(src, indices, detail::int8_t_to_float, detail::float_to_int8_t);
+}
+
+inline short2 mix_indices(const Span<short2> src, const Span<int> indices)
+{
+  return mix_indices(src, indices, detail::short2_to_float2, detail::float2_to_short2);
+}
+
+inline math::Quaternion mix_indices(const Span<math::Quaternion> src, const Span<int> indices)
+{
+  return mix_indices(src, indices, detail::quat_to_expmap, detail::expmap_to_quat);
+}
+
+inline ColorGeometry4b mix_indices(const Span<ColorGeometry4b> src, const Span<int> indices)
+{
+  return mix_indices(src, indices, detail::byte_color_to_float4, detail::float4_to_byte_color);
+}
+
+inline ColorGeometry4f mix_indices(const Span<ColorGeometry4f> src, const Span<int> indices)
+{
+  return ColorGeometry4f(mix_indices(src.cast<float4>(), indices));
+}
+
+float4x4 mix_indices(Span<float4x4> src, Span<int> indices);
+
+template<typename T>
+inline T mix_indices(const Span<T> src, const Span<int> indices, const Span<float> weights)
+{
+  T accum(0);
+  float weight_accum = 0.0f;
+  for (const int i : indices.index_range()) {
+    accum += src[indices[i]] * weights[i];
+    weight_accum += weights[i];
+  }
+  return accum * math::safe_rcp(weight_accum);
+}
+
+template<typename T, typename ToAccumFn, typename ToFinalFn>
+inline T mix_indices(const Span<T> src,
+                     const Span<int> indices,
+                     const Span<float> weights,
+                     const ToAccumFn &to_accum_fn,
+                     const ToFinalFn &to_final_fn)
+{
+  using AccumT = std::invoke_result_t<ToAccumFn, T>;
+  static_assert(std::is_same_v<std::invoke_result_t<ToFinalFn, AccumT>, T>);
+  AccumT accum(0);
+  float weight_accum = 0.0f;
+  for (const int i : indices.index_range()) {
+    accum += to_accum_fn(src[indices[i]]) * weights[i];
+    weight_accum += weights[i];
+  }
+  return to_final_fn(accum * math::safe_rcp(weight_accum));
+}
+
+inline bool mix_indices(const Span<bool> src, const Span<int> indices, const Span<float> weights)
+{
+  for (const int i : indices.index_range()) {
+    if (src[indices[i]] && weights[i] > 0.0f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+inline int mix_indices(const Span<int> src, const Span<int> indices, const Span<float> weights)
+{
+  return mix_indices(src, indices, weights, detail::int_to_double, detail::double_to_int);
+}
+
+inline int2 mix_indices(const Span<int2> src, const Span<int> indices, const Span<float> weights)
+{
+  return mix_indices(src, indices, weights, detail::int2_to_double2, detail::double2_to_int2);
+}
+
+inline int8_t mix_indices(const Span<int8_t> src,
+                          const Span<int> indices,
+                          const Span<float> weights)
+{
+  return mix_indices(src, indices, weights, detail::int8_t_to_float, detail::float_to_int8_t);
+}
+
+inline short2 mix_indices(const Span<short2> src,
+                          const Span<int> indices,
+                          const Span<float> weights)
+{
+  return mix_indices(src, indices, weights, detail::short2_to_float2, detail::float2_to_short2);
+}
+
+inline math::Quaternion mix_indices(const Span<math::Quaternion> src,
+                                    const Span<int> indices,
+                                    const Span<float> weights)
+{
+  return mix_indices(src, indices, weights, detail::quat_to_expmap, detail::expmap_to_quat);
+}
+
+inline ColorGeometry4b mix_indices(const Span<ColorGeometry4b> src,
+                                   const Span<int> indices,
+                                   const Span<float> weights)
+{
+  return mix_indices(
+      src, indices, weights, detail::byte_color_to_float4, detail::float4_to_byte_color);
+}
+
+inline ColorGeometry4f mix_indices(const Span<ColorGeometry4f> src,
+                                   const Span<int> indices,
+                                   const Span<float> weights)
+{
+  return ColorGeometry4f(mix_indices(src.cast<float4>(), indices, weights));
+}
+
+float4x4 mix_indices(Span<float4x4> src, Span<int> indices, Span<float> weights);
+
 template<typename T> class SimpleMixer {
  private:
   MutableSpan<T> buffer_;
@@ -332,7 +575,7 @@ template<typename T> class SimpleMixer {
       : buffer_(buffer), default_value_(default_value), total_weights_(buffer.size(), 0.0f)
   {
     BLI_STATIC_ASSERT(std::is_trivial_v<T>, "");
-    mask.foreach_index([&](const int64_t i) { buffer_[i] = default_value_; });
+    index_mask::masked_fill(buffer_, default_value_, mask);
   }
 
   /**
@@ -363,6 +606,7 @@ template<typename T> class SimpleMixer {
 
   void finalize(const IndexMask &mask)
   {
+    PRF_scope_with_name("SimpleMixer::finalize", ProfileCategory::Default);
     mask.foreach_index([&](const int64_t i) {
       const float weight = total_weights_[i];
       if (weight > 0.0f) {
@@ -401,7 +645,7 @@ class BooleanPropagationMixer {
    */
   BooleanPropagationMixer(MutableSpan<bool> buffer, const IndexMask &mask) : buffer_(buffer)
   {
-    mask.foreach_index([&](const int64_t i) { buffer_[i] = false; });
+    index_mask::masked_fill(buffer_, false, mask);
   }
 
   /**
@@ -462,7 +706,7 @@ class SimpleMixerWithAccumulationType {
                                   T default_value = {})
       : buffer_(buffer), default_value_(default_value), accumulation_buffer_(buffer.size())
   {
-    mask.foreach_index([&](const int64_t index) { buffer_[index] = default_value_; });
+    index_mask::masked_fill(buffer_, default_value_, mask);
   }
 
   void set(const int64_t index, const T &value, const float weight = 1.0f)
@@ -488,6 +732,7 @@ class SimpleMixerWithAccumulationType {
 
   void finalize(const IndexMask &mask)
   {
+    PRF_scope_with_name("SimpleMixerWithAccumulationType::finalize", ProfileCategory::Default);
     mask.foreach_index([&](const int64_t i) {
       const Item &item = accumulation_buffer_[i];
       if (item.weight > 0.0f) {
@@ -578,6 +823,9 @@ template<> struct DefaultMixerStruct<float2> {
 template<> struct DefaultMixerStruct<float3> {
   using type = SimpleMixer<float3>;
 };
+template<> struct DefaultMixerStruct<float4> {
+  using type = SimpleMixer<float4>;
+};
 template<> struct DefaultMixerStruct<ColorGeometry4f> {
   /* Use a special mixer for colors. ColorGeometry4f can't be added/multiplied, because this is not
    * something one should usually do with colors. */
@@ -590,41 +838,24 @@ template<> struct DefaultMixerStruct<float4x4> {
   using type = float4x4Mixer;
 };
 template<> struct DefaultMixerStruct<int> {
-  static double int_to_double(const int &value)
-  {
-    return double(value);
-  }
-  static int double_to_int(const double &value)
-  {
-    return int(std::round(value));
-  }
   /* Store interpolated ints in a double temporarily, so that weights are handled correctly. It
    * uses double instead of float so that it is accurate for all 32 bit integers. */
-  using type = SimpleMixerWithAccumulationType<int, double, int_to_double, double_to_int>;
+  using type =
+      SimpleMixerWithAccumulationType<int, double, detail::int_to_double, detail::double_to_int>;
 };
 template<> struct DefaultMixerStruct<short2> {
-  static float2 int_to_float(const short2 &value)
-  {
-    return float2(value);
-  }
-  static short2 float_to_int(const float2 &value)
-  {
-    return short2(math::round(value));
-  }
-  using type = SimpleMixerWithAccumulationType<short2, float2, int_to_float, float_to_int>;
+  using type = SimpleMixerWithAccumulationType<short2,
+                                               float2,
+                                               detail::short2_to_float2,
+                                               detail::float2_to_short2>;
 };
 template<> struct DefaultMixerStruct<int2> {
-  static double2 int_to_double(const int2 &value)
-  {
-    return double2(value);
-  }
-  static int2 double_to_int(const double2 &value)
-  {
-    return int2(math::round(value));
-  }
   /* Store interpolated ints in a double temporarily, so that weights are handled correctly. It
    * uses double instead of float so that it is accurate for all 32 bit integers. */
-  using type = SimpleMixerWithAccumulationType<int2, double2, int_to_double, double_to_int>;
+  using type = SimpleMixerWithAccumulationType<int2,
+                                               double2,
+                                               detail::int2_to_double2,
+                                               detail::double2_to_int2>;
 };
 template<> struct DefaultMixerStruct<bool> {
   static float bool_to_float(const bool &value)
@@ -641,28 +872,17 @@ template<> struct DefaultMixerStruct<bool> {
 };
 
 template<> struct DefaultMixerStruct<int8_t> {
-  static float int8_t_to_float(const int8_t &value)
-  {
-    return float(value);
-  }
-  static int8_t float_to_int8_t(const float &value)
-  {
-    return int8_t(std::round(value));
-  }
   /* Store interpolated 8 bit integers in a float temporarily to increase accuracy. */
-  using type = SimpleMixerWithAccumulationType<int8_t, float, int8_t_to_float, float_to_int8_t>;
+  using type = SimpleMixerWithAccumulationType<int8_t,
+                                               float,
+                                               detail::int8_t_to_float,
+                                               detail::float_to_int8_t>;
 };
 template<> struct DefaultMixerStruct<math::Quaternion> {
-  static float3 quat_to_expmap(const math::Quaternion &value)
-  {
-    return value.expmap();
-  }
-  static math::Quaternion expmap_to_quat(const float3 &value)
-  {
-    return math::Quaternion::expmap(value);
-  }
-  using type =
-      SimpleMixerWithAccumulationType<math::Quaternion, float3, quat_to_expmap, expmap_to_quat>;
+  using type = SimpleMixerWithAccumulationType<math::Quaternion,
+                                               float3,
+                                               detail::quat_to_expmap,
+                                               detail::expmap_to_quat>;
 };
 
 template<typename T> struct DefaultPropagationMixerStruct {
@@ -686,32 +906,35 @@ using DefaultPropagationMixer = typename DefaultPropagationMixerStruct<T>::type;
  * mixer for the given type. */
 template<typename T> using DefaultMixer = typename DefaultMixerStruct<T>::type;
 
+void mix_groups(GSpan src,
+                OffsetIndices<int> groups,
+                Span<int> all_indices,
+                std::optional<Span<float>> all_weights,
+                GMutableSpan dst);
+/**
+ * Mix the source values of each group into the corresponding index in the destination mask.
+ * \param groups: Groups of source indices and weights for every index in #dst_mask.
+ */
+void mix_groups(GSpan src,
+                OffsetIndices<int> groups,
+                Span<int> all_indices,
+                std::optional<Span<float>> all_weights,
+                const IndexMask &dst_mask,
+                GMutableSpan dst);
+inline void mix_groups(GSpan src,
+                       OffsetIndices<int> groups,
+                       Span<int> all_indices,
+                       GMutableSpan dst)
+{
+  mix_groups(src, groups, all_indices, std::nullopt, dst);
+}
+inline void mix_groups(GSpan src, GroupedSpan<int> indices, GMutableSpan dst)
+{
+  mix_groups(src, indices.offsets, indices.data, dst);
+}
+
 /** \} */
 
-/* -------------------------------------------------------------------- */
-/** \name Generic Array Utils Implementations
- *
- * Extra implementations of functions from #BLI_array_utils.hh for all attribute types,
- * used to avoid templating the same logic for each type in many places.
- * \{ */
+}  // namespace bke::attribute_math
 
-void gather(GSpan src, Span<int> map, GMutableSpan dst);
-void gather(const GVArray &src, Span<int> map, GMutableSpan dst);
-void gather_group_to_group(OffsetIndices<int> src_offsets,
-                           OffsetIndices<int> dst_offsets,
-                           const IndexMask &selection,
-                           GSpan src,
-                           GMutableSpan dst);
-void gather_to_groups(OffsetIndices<int> dst_offsets,
-                      const IndexMask &src_selection,
-                      GSpan src,
-                      GMutableSpan dst);
-
-void gather_ranges_to_groups(Span<IndexRange> src_ranges,
-                             OffsetIndices<int> dst_offsets,
-                             GSpan src,
-                             GMutableSpan dst);
-
-/** \} */
-
-}  // namespace blender::bke::attribute_math
+}  // namespace blender

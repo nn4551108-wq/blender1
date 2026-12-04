@@ -13,6 +13,7 @@
 #include "intern/depsgraph_type.hh"
 
 #include "DNA_ID.h"
+#include "DNA_listBase.h"
 
 #include "BLI_span.hh"
 
@@ -29,6 +30,8 @@
 #include "intern/node/deg_node_id.hh"
 #include "intern/node/deg_node_operation.hh"
 
+namespace blender {
+
 struct CacheFile;
 struct Camera;
 struct Collection;
@@ -43,11 +46,11 @@ struct Key;
 struct LayerCollection;
 struct Light;
 struct LightProbe;
-struct ListBase;
 struct Main;
 struct Mask;
 struct Material;
 struct MovieClip;
+struct NlaStrip;
 struct Object;
 struct ParticleSettings;
 struct ParticleSystem;
@@ -65,7 +68,7 @@ struct bNodeTree;
 struct bPoseChannel;
 struct bSound;
 
-namespace blender::deg {
+namespace deg {
 
 struct ComponentNode;
 struct DepsNodeHandle;
@@ -97,7 +100,13 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
                          int flags = 0);
 
   template<typename KeyType>
+    requires(!std::is_same_v<KeyType, TimeSourceKey>)
   Relation *add_node_handle_relation(const KeyType &key_from,
+                                     const DepsNodeHandle *handle,
+                                     const char *description,
+                                     int flags = 0);
+
+  Relation *add_node_handle_relation(const TimeSourceKey &key_from,
                                      const DepsNodeHandle *handle,
                                      const char *description,
                                      int flags = 0);
@@ -128,7 +137,10 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   virtual void build_scene_parameters(Scene *scene);
   virtual void build_scene_compositor(Scene *scene);
 
-  virtual bool build_layer_collection(LayerCollection *layer_collection);
+  /* Excluded layer collections are not built themselves, but their children are, attached to
+   * `parent_hierarchy_key`: the nearest non-excluded ancestor (or the scene). */
+  virtual void build_layer_collections(LayerCollection *layer_collection,
+                                       const ComponentKey &parent_hierarchy_key);
   virtual void build_view_layer_collections(ViewLayer *view_layer);
 
   virtual void build_view_layer(Scene *scene,
@@ -143,6 +155,7 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   virtual void build_object_data_camera(Object *object);
   virtual void build_object_data_geometry(Object *object);
   virtual void build_object_data_geometry_datablock(ID *obdata);
+  virtual void build_object_data_empty(Object *object);
   virtual void build_object_data_light(Object *object);
   virtual void build_object_data_lightprobe(Object *object);
   virtual void build_object_data_speaker(Object *object);
@@ -158,7 +171,7 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   virtual void build_constraints(ID *id,
                                  NodeType component_type,
                                  const char *component_subdata,
-                                 ListBase *constraints,
+                                 ListBaseT<bConstraint> *constraints,
                                  RootPChanMap *root_map);
   virtual void build_animdata(ID *id);
   virtual void build_animdata_curves(ID *id);
@@ -167,10 +180,6 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
                                             ComponentKey &adt_key,
                                             OperationNode *operation_from,
                                             FCurve *fcu);
-  virtual void build_animdata_curves_targets(ID *id,
-                                             ComponentKey &adt_key,
-                                             OperationNode *operation_from,
-                                             ListBase *curves);
   virtual void build_animdata_action_targets(ID *id,
                                              int32_t slot_handle,
                                              ComponentKey &adt_key,
@@ -179,7 +188,7 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   virtual void build_animdata_nlastrip_targets(ID *id,
                                                ComponentKey &adt_key,
                                                OperationNode *operation_from,
-                                               ListBase *strips);
+                                               ListBaseT<NlaStrip> *strips);
   virtual void build_animdata_drivers(ID *id);
   virtual void build_animdata_force(ID *id);
   virtual void build_animation_images(ID *id);
@@ -235,7 +244,7 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   virtual void build_rig(Object *object);
   virtual void build_shapekeys(Key *key);
   virtual void build_armature(bArmature *armature);
-  virtual void build_armature_bones(ListBase *bones);
+  virtual void build_armature_bones(ListBaseT<Bone> *bones);
   virtual void build_armature_bone_collections(Span<BoneCollection *> collections);
   virtual void build_camera(Camera *camera);
   virtual void build_light(Light *lamp);
@@ -277,10 +286,13 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   virtual void build_copy_on_write_relations(IDNode *id_node);
   virtual void build_driver_relations();
   virtual void build_driver_relations(IDNode *id_node);
+  virtual void build_scene_audio_cache_invalidation_relations();
 
   template<typename KeyType> OperationNode *find_operation_node(const KeyType &key);
 
   Depsgraph *getGraph();
+
+  virtual Set<const ID *> get_built_ids() const;
 
  protected:
   TimeSourceNode *get_node(const TimeSourceKey &key) const;
@@ -359,6 +371,7 @@ struct DepsNodeHandle {
   const char *default_name;
 };
 
-}  // namespace blender::deg
+}  // namespace deg
+}  // namespace blender
 
 #include "intern/builder/deg_builder_relations_impl.h"  // IWYU pragma: export

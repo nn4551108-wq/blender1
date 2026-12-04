@@ -25,6 +25,8 @@ extern "C" {
 #  include "ffmpeg_compat.h"
 }
 
+namespace blender {
+
 /* libswscale context creation and destruction is expensive.
  * Maintain a cache of already created contexts. */
 
@@ -43,9 +45,9 @@ struct SwscaleContext {
   bool is_used = false;
 };
 
-static blender::Mutex swscale_cache_lock;
+static Mutex swscale_cache_lock;
 static int64_t swscale_cache_timestamp = 0;
-static blender::Vector<SwscaleContext> *swscale_cache = nullptr;
+static Vector<SwscaleContext> *swscale_cache = nullptr;
 
 static SwsContext *sws_create_context(int src_width,
                                       int src_height,
@@ -55,7 +57,6 @@ static SwsContext *sws_create_context(int src_width,
                                       int av_dst_format,
                                       int sws_flags)
 {
-#  if defined(FFMPEG_SWSCALE_THREADING)
   /* sws_getContext does not allow passing flags that ask for multi-threaded
    * scaling context, so do it the hard way. */
   SwsContext *c = sws_alloc_context();
@@ -75,18 +76,6 @@ static SwsContext *sws_create_context(int src_width,
     sws_freeContext(c);
     return nullptr;
   }
-#  else
-  SwsContext *c = sws_getContext(src_width,
-                                 src_height,
-                                 AVPixelFormat(av_src_format),
-                                 dst_width,
-                                 dst_height,
-                                 AVPixelFormat(av_dst_format),
-                                 sws_flags,
-                                 nullptr,
-                                 nullptr,
-                                 nullptr);
-#  endif
 
   return c;
 }
@@ -94,7 +83,7 @@ static SwsContext *sws_create_context(int src_width,
 static void init_swscale_cache_if_needed()
 {
   if (swscale_cache == nullptr) {
-    swscale_cache = new blender::Vector<SwscaleContext>();
+    swscale_cache = new Vector<SwscaleContext>();
     swscale_cache_timestamp = 0;
   }
 }
@@ -255,13 +244,6 @@ void ffmpeg_sws_exit()
   }
 }
 
-void ffmpeg_sws_scale_frame(SwsContext *ctx, AVFrame *dst, const AVFrame *src)
-{
-#  if defined(FFMPEG_SWSCALE_THREADING)
-  sws_scale_frame(ctx, dst, src);
-#  else
-  sws_scale(ctx, src->data, src->linesize, 0, src->height, dst->data, dst->linesize);
-#  endif
-}
-
 #endif /* WITH_FFMPEG */
+
+}  // namespace blender

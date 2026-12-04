@@ -15,19 +15,20 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_layer_types.h"
 #include "DNA_meta_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector.hh"
-#include "BLI_memarena.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_memarena.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "BKE_global.hh"
 #include "BKE_mball_tessellate.hh" /* own include */
@@ -38,7 +39,9 @@
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
 
-#include "BLI_strict_flags.h" /* IWYU pragma: keep. Keep last. */
+#include "BLI_strict_flags.hh" /* IWYU pragma: keep. Keep last. */
+
+namespace blender {
 
 /* experimental (faster) normal calculation (see #103021) */
 #define USE_ACCUM_NORMAL
@@ -108,8 +111,7 @@ struct PROCESS {
   float delta;        /* small delta for calculating normals */
   uint converge_res;  /* converge procedure resolution (more = slower) */
 
-  MetaElem **mainb;  /* array of all meta-elems. */
-  uint totelem, mem; /* number of meta-elems. */
+  Vector<MetaElem *> mainb; /* array of all meta-elems. */
 
   MetaballBVHNode metaball_bvh; /* The simplest bvh */
   Box allbb;                    /* Bounding box of all meta-elems */
@@ -122,12 +124,10 @@ struct PROCESS {
   CORNER **corners;     /* corner value hash table */
   EDGELIST **edges;     /* edge and vertex id hash table */
 
-  int (*indices)[4]; /* output indices */
-  uint totindex;     /* size of memory allocated for indices */
-  uint curindex;     /* number of currently added indices */
+  Vector<int4> indices; /* output indices */
 
-  blender::Vector<blender::float3> co; /* surface vertices positions */
-  blender::Vector<blender::float3> no; /* surface vertex normals */
+  Vector<float3> co; /* surface vertices positions */
+  Vector<float3> no; /* surface vertex normals */
 
   /* memory allocation from common pool */
   MemArena *pgn_elements;
@@ -219,7 +219,7 @@ static void build_bvh_spatial(
 
   div = allbox->min[s] + (dim[s] / 2.0f);
 
-  part = partition_mainb(process->mainb, start, end, s, div);
+  part = partition_mainb(process->mainb.data(), start, end, s, div);
 
   make_box_from_metaelem(&node->bb[0], process->mainb[start]);
   node->child[0] = nullptr;
@@ -285,7 +285,7 @@ static void build_bvh_spatial(
 
 /**
  * the LBN corner of cube (i, j, k), corresponds with location
- * (i-0.5)*size, (j-0.5)*size, (k-0.5)*size)
+ * (i-0.5)*size, (j-0.5)*size, (k-0.5)*size
  */
 
 #define HASHBIT (5)
@@ -297,7 +297,7 @@ static void build_bvh_spatial(
 #define MB_BIT(i, bit) (((i) >> (bit)) & 1)
 // #define FLIP(i, bit) ((i) ^ 1 << (bit)) /* flip the given bit of i */
 
-/* ******************** DENSITY COPMPUTATION ********************* */
+/* ******************** DENSITY COMPUTATION ********************* */
 
 /**
  * Computes density from given metaball at given position.
@@ -312,7 +312,7 @@ static float densfunc(const MetaElem *ball, float x, float y, float z)
   float dist2;
   float dvec[3] = {x, y, z};
 
-  mul_m4_v3((const float (*)[4])ball->imat, dvec);
+  mul_m4_v3(reinterpret_cast<const float (*)[4]>(ball->imat), dvec);
 
   switch (ball->type) {
     case MB_BALL:
@@ -351,7 +351,7 @@ static float densfunc(const MetaElem *ball, float x, float y, float z)
         dvec[0] = 0.0;
       }
       break;
-    case MB_ELIPSOID:
+    case MB_ELLIPSOID:
       dvec[0] /= ball->expx;
       dvec[1] /= ball->expy;
       dvec[2] /= ball->expz;
@@ -442,19 +442,8 @@ static void make_face(PROCESS *process, int i1, int i2, int i3, int i4)
   float n[3];
 #endif
 
-  if (UNLIKELY(process->totindex == process->curindex)) {
-    process->totindex = process->totindex ? (process->totindex * 2) : MBALL_ARRAY_LEN_INIT;
-    process->indices = static_cast<int (*)[4]>(
-        MEM_reallocN(process->indices, sizeof(int[4]) * process->totindex));
-  }
-
-  int *cur = process->indices[process->curindex++];
-
   /* Treat triangles as fake quads. */
-  cur[0] = i1;
-  cur[1] = i2;
-  cur[2] = i3;
-  cur[3] = i4;
+  process->indices.append({i1, i2, i3, i4});
 
 #ifdef USE_ACCUM_NORMAL
   if (i4 == i3) {
@@ -488,19 +477,16 @@ static void make_face(PROCESS *process, int i1, int i2, int i3, int i4)
 static void freepolygonize(PROCESS *process)
 {
   if (process->corners) {
-    MEM_freeN(process->corners);
+    MEM_delete(process->corners);
   }
   if (process->edges) {
-    MEM_freeN(process->edges);
+    MEM_delete(process->edges);
   }
   if (process->centers) {
-    MEM_freeN(process->centers);
-  }
-  if (process->mainb) {
-    MEM_freeN(process->mainb);
+    MEM_delete(process->centers);
   }
   if (process->bvh_queue) {
-    MEM_freeN(process->bvh_queue);
+    MEM_delete(process->bvh_queue);
   }
   if (process->pgn_elements) {
     BLI_memarena_free(process->pgn_elements);
@@ -767,7 +753,7 @@ static void makecubetable()
     for (e = 0; e < 12; e++) {
       if (!done[e] && (pos[corner1[e]] != pos[corner2[e]])) {
         INTLIST *ints = nullptr;
-        INTLISTS *lists = MEM_callocN<INTLISTS>("mball_intlist");
+        INTLISTS *lists = MEM_new_zeroed<INTLISTS>("mball_intlist");
         int start = e, edge = e;
 
         /* get face that is to right of edge from pos to neg corner: */
@@ -779,7 +765,7 @@ static void makecubetable()
           if (pos[corner1[edge]] != pos[corner2[edge]]) {
             INTLIST *tmp = ints;
 
-            ints = MEM_callocN<INTLIST>("mball_intlist");
+            ints = MEM_new_zeroed<INTLIST>("mball_intlist");
             ints->i = edge;
             ints->next = tmp; /* add edge to head of list */
 
@@ -836,11 +822,11 @@ void BKE_mball_cubeTable_free()
       INTLIST *ints = lists->list;
       while (ints) {
         INTLIST *nints = ints->next;
-        MEM_freeN(ints);
+        MEM_delete(ints);
         ints = nints;
       }
 
-      MEM_freeN(lists);
+      MEM_delete(lists);
       lists = nlists;
     }
     cubetable[i] = nullptr;
@@ -1071,7 +1057,7 @@ static void prev_lattice(int r[3], const float pos[3], const float size)
   r[1]--;
   r[2]--;
 }
-static void closest_latice(int r[3], const float pos[3], const float size)
+static void closest_lattice(int r[3], const float pos[3], const float size)
 {
   r[0] = int(floorf(pos[0] / size + 1.0f));
   r[1] = int(floorf(pos[1] / size + 1.0f));
@@ -1084,13 +1070,13 @@ static void closest_latice(int r[3], const float pos[3], const float size)
 static void find_first_points(PROCESS *process, const uint em)
 {
   const MetaElem *ml;
-  blender::int3 center, lbn, rtf, it, dir, add;
+  int3 center, lbn, rtf, it, dir, add;
   float tmp[3], a, b;
 
   ml = process->mainb[em];
 
   mid_v3_v3v3(tmp, ml->bb->vec[0], ml->bb->vec[6]);
-  closest_latice(center, tmp, process->size);
+  closest_lattice(center, tmp, process->size);
   prev_lattice(lbn, ml->bb->vec[0], process->size);
   next_lattice(rtf, ml->bb->vec[6], process->size);
 
@@ -1115,7 +1101,7 @@ static void find_first_points(PROCESS *process, const uint em)
             add[0] = it[0] - dir[0];
             add[1] = it[1] - dir[1];
             add[2] = it[2] - dir[2];
-            add = blender::math::min(add, it);
+            add = math::min(add, it);
             add_cube(process, add[0], add[1], add[2]);
             break;
           }
@@ -1136,16 +1122,16 @@ static void polygonize(PROCESS *process)
 {
   CUBE c;
 
-  process->centers = MEM_calloc_arrayN<CENTERLIST *>(HASHSIZE, "mbproc->centers");
-  process->corners = MEM_calloc_arrayN<CORNER *>(HASHSIZE, "mbproc->corners");
-  process->edges = MEM_calloc_arrayN<EDGELIST *>(2 * HASHSIZE, "mbproc->edges");
-  process->bvh_queue = MEM_calloc_arrayN<MetaballBVHNode *>(process->bvh_queue_size,
-                                                            "Metaball BVH Queue");
+  process->centers = MEM_new_array_zeroed<CENTERLIST *>(HASHSIZE, "mbproc->centers");
+  process->corners = MEM_new_array_zeroed<CORNER *>(HASHSIZE, "mbproc->corners");
+  process->edges = MEM_new_array_zeroed<EDGELIST *>(2 * HASHSIZE, "mbproc->edges");
+  process->bvh_queue = MEM_new_array_zeroed<MetaballBVHNode *>(process->bvh_queue_size,
+                                                               "Metaball BVH Queue");
 
   makecubetable();
 
-  for (uint i = 0; i < process->totelem; i++) {
-    find_first_points(process, i);
+  for (const int64_t i : process->mainb.index_range()) {
+    find_first_points(process, uint(i));
   }
 
   while (process->cubes != nullptr) {
@@ -1227,19 +1213,19 @@ static void init_meta(Depsgraph *depsgraph, PROCESS *process, Scene *scene, Obje
       continue;
     }
 
-    const MetaBall *mb = static_cast<MetaBall *>(bob->data);
-    LISTBASE_FOREACH (const MetaElem *, ml, (mb->editelems ? mb->editelems : &mb->elems)) {
-      if (ml->flag & MB_HIDE) {
+    const MetaBall *mb = id_cast<MetaBall *>(bob->data);
+    for (const MetaElem &ml : mb->editelems ? *mb->editelems : mb->elems) {
+      if (ml.flag & MB_HIDE) {
         continue;
       }
       float pos[4][4], rot[4][4];
       float expx, expy, expz;
-      blender::float3 tempmin, tempmax;
+      float3 tempmin, tempmax;
 
       /* make a copy because of duplicates */
       MetaElem *new_ml = static_cast<MetaElem *>(
           BLI_memarena_alloc(process->pgn_elements, sizeof(MetaElem)));
-      *(new_ml) = *ml;
+      *(new_ml) = ml;
       new_ml->bb = static_cast<BoundBox *>(
           BLI_memarena_alloc(process->pgn_elements, sizeof(BoundBox)));
       new_ml->mat = static_cast<float *>(
@@ -1249,11 +1235,11 @@ static void init_meta(Depsgraph *depsgraph, PROCESS *process, Scene *scene, Obje
 
       /* too big stiffness seems only ugly due to linear interpolation
        * no need to have possibility for too big stiffness */
-      if (ml->s > 10.0f) {
+      if (ml.s > 10.0f) {
         new_ml->s = 10.0f;
       }
       else {
-        new_ml->s = ml->s;
+        new_ml->s = ml.s;
       }
 
       /* if metaball is negative, set stiffness negative */
@@ -1263,12 +1249,12 @@ static void init_meta(Depsgraph *depsgraph, PROCESS *process, Scene *scene, Obje
 
       /* Translation of MetaElem */
       unit_m4(pos);
-      pos[3][0] = ml->x;
-      pos[3][1] = ml->y;
-      pos[3][2] = ml->z;
+      pos[3][0] = ml.x;
+      pos[3][1] = ml.y;
+      pos[3][2] = ml.z;
 
       /* Rotation of MetaElem is stored in quat */
-      quat_to_mat4(rot, ml->quat);
+      quat_to_mat4(rot, ml.quat);
 
       /* Matrix multiply is as follows:
        *   basis object space ->
@@ -1280,32 +1266,36 @@ static void init_meta(Depsgraph *depsgraph, PROCESS *process, Scene *scene, Obje
        */
       mul_m4_series((float (*)[4])new_ml->mat, obinv, bob->object_to_world().ptr(), pos, rot);
       /* ml local space -> basis object space */
-      invert_m4_m4((float (*)[4])new_ml->imat, (float (*)[4])new_ml->mat);
+      invert_m4_m4(reinterpret_cast<float (*)[4]>(new_ml->imat),
+                   reinterpret_cast<float (*)[4]>(new_ml->mat));
 
       /* rad2 is inverse of squared radius */
-      new_ml->rad2 = 1 / (ml->rad * ml->rad);
+      new_ml->rad2 = 1 / (ml.rad * ml.rad);
 
       /* initial dimensions = radius */
-      expx = ml->rad;
-      expy = ml->rad;
-      expz = ml->rad;
+      expx = ml.rad;
+      expy = ml.rad;
+      expz = ml.rad;
 
-      switch (ml->type) {
+      switch (ml.type) {
         case MB_BALL:
+        case MB_TUBEX:
+        case MB_TUBEY:
+        case MB_TUBEZ:
           break;
         case MB_CUBE: /* cube is "expanded" by expz, expy and expx */
-          expz += ml->expz;
+          expz += ml.expz;
           ATTR_FALLTHROUGH;
         case MB_PLANE: /* plane is "expanded" by expy and expx */
-          expy += ml->expy;
+          expy += ml.expy;
           ATTR_FALLTHROUGH;
         case MB_TUBE: /* tube is "expanded" by expx */
-          expx += ml->expx;
+          expx += ml.expx;
           break;
-        case MB_ELIPSOID: /* ellipsoid is "stretched" by exp* */
-          expx *= ml->expx;
-          expy *= ml->expy;
-          expz *= ml->expz;
+        case MB_ELLIPSOID: /* ellipsoid is "stretched" by exp* */
+          expx *= ml.expx;
+          expy *= ml.expy;
+          expz *= ml.expz;
           break;
       }
 
@@ -1323,13 +1313,13 @@ static void init_meta(Depsgraph *depsgraph, PROCESS *process, Scene *scene, Obje
 
       /* Transformation of meta-elem bounding-box. */
       for (uint i = 0; i < 8; i++) {
-        mul_m4_v3((float (*)[4])new_ml->mat, new_ml->bb->vec[i]);
+        mul_m4_v3(reinterpret_cast<float (*)[4]>(new_ml->mat), new_ml->bb->vec[i]);
       }
 
       /* Find max and min of transformed bounding-box. */
       INIT_MINMAX(tempmin, tempmax);
       for (uint i = 0; i < 8; i++) {
-        blender::math::min_max(blender::float3(new_ml->bb->vec[i]), tempmin, tempmax);
+        math::min_max(float3(new_ml->bb->vec[i]), tempmin, tempmax);
       }
 
       /* Set only point 0 and 6 - AABB of meta-elem. */
@@ -1337,20 +1327,15 @@ static void init_meta(Depsgraph *depsgraph, PROCESS *process, Scene *scene, Obje
       copy_v3_v3(new_ml->bb->vec[6], tempmax);
 
       /* add new_ml to mainb[] */
-      if (UNLIKELY(process->totelem == process->mem)) {
-        process->mem = process->mem * 2 + 10;
-        process->mainb = static_cast<MetaElem **>(
-            MEM_reallocN(process->mainb, sizeof(MetaElem *) * process->mem));
-      }
-      process->mainb[process->totelem++] = new_ml;
+      process->mainb.append(new_ml);
     }
   }
 
   /* Compute AABB of all meta-elems. */
-  if (process->totelem > 0) {
+  if (!process->mainb.is_empty()) {
     copy_v3_v3(process->allbb.min, process->mainb[0]->bb->vec[0]);
     copy_v3_v3(process->allbb.max, process->mainb[0]->bb->vec[6]);
-    for (uint i = 1; i < process->totelem; i++) {
+    for (const int64_t i : process->mainb.index_range().drop_front(1)) {
       make_box_union(process->mainb[i]->bb, &process->allbb, &process->allbb);
     }
   }
@@ -1361,7 +1346,7 @@ Mesh *BKE_mball_polygonize(Depsgraph *depsgraph, Scene *scene, Object *ob)
   PROCESS process{};
   const bool is_render = DEG_get_mode(depsgraph) == DAG_EVAL_RENDER;
 
-  MetaBall *mb = static_cast<MetaBall *>(ob->data);
+  MetaBall *mb = id_cast<MetaBall *>(ob->data);
 
   process.thresh = mb->thresh;
 
@@ -1399,26 +1384,28 @@ Mesh *BKE_mball_polygonize(Depsgraph *depsgraph, Scene *scene, Object *ob)
 
   process.co.reserve(MBALL_ARRAY_LEN_INIT);
   process.no.reserve(MBALL_ARRAY_LEN_INIT);
+  process.indices.reserve(MBALL_ARRAY_LEN_INIT);
   process.pgn_elements = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, "Metaball memarena");
 
   /* initialize all mainb (MetaElems) */
   init_meta(depsgraph, &process, scene, ob);
-  if (process.totelem == 0) {
+  if (process.mainb.is_empty()) {
     freepolygonize(&process);
     return nullptr;
   }
 
-  build_bvh_spatial(&process, &process.metaball_bvh, 0, process.totelem, &process.allbb);
+  build_bvh_spatial(
+      &process, &process.metaball_bvh, 0, uint(process.mainb.size()), &process.allbb);
 
   {
     /* Don't polygonize meta-balls with too high resolution (base meta-ball too small).
      * NOTE: Epsilon was 0.0001f but this was giving problems for blood animation for
      * the open movie "Sintel", using 0.00001f. */
     const float eps = 0.00001f;
-    const blender::float4x4 &object_to_world = ob->object_to_world();
+    const float4x4 &object_to_world = ob->object_to_world();
     for (int i = 0; i < 3; i++) {
-      if (blender::math::length_squared(object_to_world[i].xyz()) <
-          blender::math::square(eps * (process.allbb.max[i] - process.allbb.min[i])))
+      if (math::length_squared(object_to_world[i].xyz()) <
+          math::square(eps * (process.allbb.max[i] - process.allbb.min[i])))
       {
         freepolygonize(&process);
         return nullptr;
@@ -1427,7 +1414,7 @@ Mesh *BKE_mball_polygonize(Depsgraph *depsgraph, Scene *scene, Object *ob)
   }
 
   polygonize(&process);
-  if (process.curindex == 0) {
+  if (process.indices.is_empty()) {
     freepolygonize(&process);
     return nullptr;
   }
@@ -1435,20 +1422,20 @@ Mesh *BKE_mball_polygonize(Depsgraph *depsgraph, Scene *scene, Object *ob)
   freepolygonize(&process);
 
   int corners_num = 0;
-  for (uint i = 0; i < process.curindex; i++) {
-    const int *indices = process.indices[i];
+  for (const int4 &indices : process.indices) {
     const int count = indices[2] != indices[3] ? 4 : 3;
     corners_num += count;
   }
 
-  Mesh *mesh = BKE_mesh_new_nomain(int(process.co.size()), 0, int(process.curindex), corners_num);
+  Mesh *mesh = BKE_mesh_new_nomain(
+      int(process.co.size()), 0, int(process.indices.size()), corners_num);
   mesh->vert_positions_for_write().copy_from(process.co);
-  blender::MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  blender::MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
+  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
+  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
 
   int loop_offset = 0;
   for (int i = 0; i < mesh->faces_num; i++) {
-    const int *indices = process.indices[i];
+    const int4 &indices = process.indices[i];
 
     const int count = indices[2] != indices[3] ? 4 : 3;
     face_offsets[i] = loop_offset;
@@ -1462,14 +1449,15 @@ Mesh *BKE_mball_polygonize(Depsgraph *depsgraph, Scene *scene, Object *ob)
 
     loop_offset += count;
   }
-  MEM_freeN(process.indices);
 
   for (int i = 0; i < mesh->verts_num; i++) {
     normalize_v3(process.no[i]);
   }
-  blender::bke::mesh_vert_normals_assign(*mesh, std::move(process.no));
+  bke::mesh_vert_normals_assign(*mesh, std::move(process.no));
 
-  blender::bke::mesh_calc_edges(*mesh, false, false);
+  bke::mesh_calc_edges(*mesh, false, false);
 
   return mesh;
 }
+
+}  // namespace blender

@@ -16,6 +16,8 @@
 
 #include "BKE_sound.hh"
 
+namespace blender {
+
 /* Enumeration for Audio Channels, compatible with eSoundChannels */
 static const EnumPropertyItem rna_enum_audio_channels_items[] = {
     {SOUND_CHANNELS_INVALID, "INVALID", ICON_NONE, "Invalid", "Invalid"},
@@ -30,6 +32,8 @@ static const EnumPropertyItem rna_enum_audio_channels_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
+}  // namespace blender
+
 #ifdef RNA_RUNTIME
 
 #  include "BKE_context.hh"
@@ -40,10 +44,12 @@ static const EnumPropertyItem rna_enum_audio_channels_items[] = {
 #  include "SEQ_sequencer.hh"
 #  include "SEQ_utils.hh"
 
+namespace blender {
+
 static void rna_Sound_update(Main * /*bmain*/, Scene *scene, PointerRNA *ptr)
 {
-  bSound *sound = (bSound *)ptr->data;
-  blender::seq::media_presence_invalidate_sound(scene, sound);
+  bSound *sound = static_cast<bSound *>(ptr->data);
+  seq::media_presence_invalidate_sound(scene, sound);
   DEG_id_tag_update(&sound->id, ID_RECALC_AUDIO);
 }
 
@@ -53,7 +59,11 @@ static void rna_Sound_caching_update(Main *bmain, Scene *scene, PointerRNA *ptr)
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
 }
 
+}  // namespace blender
+
 #else
+
+namespace blender {
 
 static void rna_def_sound(BlenderRNA *brna)
 {
@@ -91,6 +101,15 @@ static void rna_def_sound(BlenderRNA *brna)
       "If the file contains multiple audio channels they are rendered to a single one");
   RNA_def_property_update(prop, 0, "rna_Sound_update");
 
+  prop = RNA_def_property(srna, "track_index", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "stream_index");
+  RNA_def_property_range(prop, 0, 20);
+  RNA_def_property_ui_text(
+      prop,
+      "Track Index",
+      "For files with several audio tracks, use the track with the given index");
+  RNA_def_property_update(prop, 0, "rna_Sound_update");
+
   prop = RNA_def_property(srna, "samplerate", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "samplerate");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
@@ -110,5 +129,7 @@ void RNA_def_sound(BlenderRNA *brna)
 {
   rna_def_sound(brna);
 }
+
+}  // namespace blender
 
 #endif

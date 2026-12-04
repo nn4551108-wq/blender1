@@ -35,10 +35,12 @@
 
 #include "WM_types.hh"
 
+namespace blender {
+
 struct bContext;
 struct wmNotifier;
 
-namespace blender::ui {
+namespace ui {
 
 struct ViewLink;
 struct ButtonViewItem;
@@ -48,6 +50,13 @@ class AbstractViewItemDragController;
 enum class ViewScrollDirection {
   UP,
   DOWN,
+};
+
+enum class PageScrollDirection {
+  Up,
+  Down,
+  Top,
+  Bottom,
 };
 
 struct Layout;
@@ -64,7 +73,7 @@ class AbstractView {
    * This fixed-size buffer is needed because that's what the rename button requires. In future we
    * may be able to bind the button to a `std::string` or similar.
    */
-  std::unique_ptr<std::array<char, MAX_NAME>> rename_buffer_;
+  std::unique_ptr<std::array<char, MAX_ID_NAME>> rename_buffer_;
   /* Search/filter string from the previous redraw, stored to detect changes. */
   std::string prev_filter_string_;
 
@@ -125,6 +134,19 @@ class AbstractView {
    * files, and potentially loaded from a file.
    */
   virtual void persistent_state_apply(const uiViewState &state);
+  /**
+   * Return true to preserve the active item over UI changes and file loading, for views that
+   * have no active item in the data they display. Views whose items implement
+   * #AbstractViewItem::should_be_active must not return true, so there is one source of truth.
+   *
+   * The active item is identified by its position in the order items were added, so items must
+   * be added in the order of the data they display (nested items aren't supported, asserted for
+   * tree views). The first item is active until one is activated and removing the active item
+   * activates the item that takes its place.
+   *
+   * Return false if there's no active item to preserve (default implementation).
+   */
+  virtual bool use_persistent_active_item() const;
 
   /**
    * Makes \a item valid for display in this view. Behavior is undefined for items not registered
@@ -155,6 +177,15 @@ class AbstractView {
   void clear_search_highlight();
   void allow_multiselect_items();
   bool is_multiselect_supported() const;
+  virtual AbstractViewItem *find_active_or_visible_item() const = 0;
+  virtual AbstractViewItem *navigate_left(AbstractViewItem *from) = 0;
+  virtual AbstractViewItem *navigate_right(AbstractViewItem *from) = 0;
+  virtual AbstractViewItem *navigate_up(AbstractViewItem *from) = 0;
+  virtual AbstractViewItem *navigate_down(AbstractViewItem *from) = 0;
+
+  virtual void scroll_active_into_view(bContext *C, bool scroll_active_to_center = false) = 0;
+
+  virtual void page_scroll(bContext *C, PageScrollDirection direction) = 0;
 
  protected:
   AbstractView() = default;
@@ -166,7 +197,7 @@ class AbstractView {
    *
    * Overrides should call the base class implementation.
    */
-  virtual void change_state_delayed();
+  virtual void change_state_delayed(const bContext &C);
 
   virtual void update_children_from_old(const AbstractView &old_view) = 0;
 
@@ -198,9 +229,11 @@ class AbstractViewItem {
    */
   AbstractView *view_ = nullptr;
   /** See #view_item_button() */
-  blender::ui::ButtonViewItem *view_item_but_ = nullptr;
+  ui::ButtonViewItem *view_item_but_ = nullptr;
   bool is_activatable_ = true;
   bool is_interactive_ = true;
+  /** See #is_hovered(). */
+  bool is_hovered_ = false;
   bool is_active_ = false;
   /** Only change using #set_selected() so overrides can sync changes to data. */
   bool is_selected_ = false;
@@ -256,7 +289,7 @@ class AbstractViewItem {
   virtual std::optional<bool> should_be_active() const;
 
   virtual std::optional<bool> should_be_selected() const;
-  virtual void set_selected(const bool select);
+  virtual void set_selected(const bContext &C, const bool select);
   /**
    * Queries if the view item supports renaming in principle. Renaming may still fail, e.g. if
    * another item is already being renamed.
@@ -307,7 +340,7 @@ class AbstractViewItem {
    * visible item gets one during the layout building. Items that are not visible may not have one,
    * so null is a valid return value.
    */
-  blender::ui::ButtonViewItem *view_item_button() const;
+  ui::ButtonViewItem *view_item_button() const;
 
   /** Disable the interacting with this item, meaning the buttons drawn will be disabled and there
    * will be no mouse hover feedback for the view row. */
@@ -348,6 +381,12 @@ class AbstractViewItem {
   void activate_for_context_menu(bContext &C);
   void deactivate();
   /**
+   * Is the item currently hovered by the mouse cursor? Can be used in the #build_
+   * Requires the view to have completed reconstruction, see #is_reconstructed(). Otherwise we
+   * can't be sure about the item state.
+   */
+  bool is_hovered() const;
+  /**
    * Requires the view to have completed reconstruction, see #is_reconstructed(). Otherwise we
    * can't be sure about the item state.
    */
@@ -364,6 +403,10 @@ class AbstractViewItem {
   void end_renaming();
   void rename_apply(const bContext &C);
 
+  /**
+   * Can return a background color for this view item.
+   */
+  virtual std::optional<uchar4> get_background_color() const;
   virtual void delete_item(bContext *C);
   virtual void on_filter();
 
@@ -392,7 +435,7 @@ class AbstractViewItem {
    * See #AbstractView::change_state_delayed(). Overrides should call the base class
    * implementation.
    */
-  virtual void change_state_delayed();
+  virtual void change_state_delayed(const bContext &C);
 
   /**
    * \note Do not call this directly to avoid constantly rechecking the filter state. Instead use
@@ -429,8 +472,10 @@ class AbstractViewItemDragController {
   /**
    * Called when beginning to drag. Also called when #get_drag_type() doesn't return a value, so an
    * arbitrary action can be executed.
+   * \param item: The item this drag controller was created from. It's passed so it doesn't have to
+   *        be stored (especially as non-const).
    */
-  virtual void on_drag_start(bContext &C);
+  virtual void on_drag_start(bContext &C, ui::AbstractViewItem &item);
 
   /** Request the view the item is registered for as type #ViewType. Throws a `std::bad_cast`
    * exception if the view is not of the requested type. */
@@ -446,4 +491,5 @@ template<class ViewType> ViewType &AbstractViewItemDragController::get_view() co
 
 /** \} */
 
-}  // namespace blender::ui
+}  // namespace ui
+}  // namespace blender

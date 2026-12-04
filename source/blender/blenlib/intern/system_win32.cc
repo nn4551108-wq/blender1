@@ -11,6 +11,7 @@
 #include <sstream>
 
 #include <dbghelp.h>
+#include <shellapi.h>
 #include <shlwapi.h>
 #include <tlhelp32.h>
 
@@ -19,9 +20,18 @@
 #include "uri_convert.hh"
 #include "utfconv.hh"
 
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
-#include "BLI_system.h" /* Own include. */
+#include "BLI_system.hh" /* Own include. */
+
+/* GetVersionEx is deprecated and also tends to lie about much of the information
+ * it gives you. We should deal with that one day, but today is not that day. For
+ * now suppress the warning only clang-cl appears to be emitting */
+#if defined(__clang__)
+#  pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
+
+namespace blender {
 
 static const char *bli_windows_get_exception_description(const DWORD exceptioncode)
 {
@@ -76,20 +86,22 @@ static const char *bli_windows_get_exception_description(const DWORD exceptionco
   }
 }
 
-static void bli_windows_get_module_name(LPVOID address, PCHAR buffer, size_t size)
+static void bli_windows_get_module_name(LPVOID address, MutableCStr buffer)
 {
   HMODULE mod;
   buffer[0] = 0;
   if (GetModuleHandleEx(
           GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, static_cast<LPCSTR>(address), &mod))
   {
-    if (GetModuleFileName(mod, buffer, size)) {
-      PathStripPath(buffer);
+    if (GetModuleFileName(mod, buffer.data(), buffer.size())) {
+      PathStripPath(buffer.data());
     }
   }
 }
 
-static void bli_windows_get_module_version(const char *file, char *buffer, size_t buffersize)
+/* Note: Because this code can run after main exits the MEM_* api is not available, and the stock
+ * calloc/free *must* be used. */
+static void bli_windows_get_module_version(const char *file, MutableCStr buffer)
 {
   buffer[0] = 0;
   DWORD verHandle = 0;
@@ -97,7 +109,7 @@ static void bli_windows_get_module_version(const char *file, char *buffer, size_
   LPBYTE lpBuffer = nullptr;
   DWORD verSize = GetFileVersionInfoSize(file, &verHandle);
   if (verSize != 0) {
-    LPSTR verData = (LPSTR)MEM_callocN(verSize, "crash module version");
+    LPSTR verData = (LPSTR)calloc(1, verSize);
 
     if (GetFileVersionInfo(file, verHandle, verSize, verData)) {
       if (VerQueryValue(verData, "\\", (VOID FAR * FAR *)&lpBuffer, &size)) {
@@ -107,18 +119,17 @@ static void bli_windows_get_module_version(const char *file, char *buffer, size_
            * https://docs.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo
            */
           if (verInfo->dwSignature == 0xfeef04bd) {
-            BLI_snprintf(buffer,
-                         buffersize,
-                         "%d.%d.%d.%d",
-                         (verInfo->dwFileVersionMS >> 16) & 0xffff,
-                         (verInfo->dwFileVersionMS >> 0) & 0xffff,
-                         (verInfo->dwFileVersionLS >> 16) & 0xffff,
-                         (verInfo->dwFileVersionLS >> 0) & 0xffff);
+            SNPRINTF(buffer,
+                     "%d.%d.%d.%d",
+                     (verInfo->dwFileVersionMS >> 16) & 0xffff,
+                     (verInfo->dwFileVersionMS >> 0) & 0xffff,
+                     (verInfo->dwFileVersionLS >> 16) & 0xffff,
+                     (verInfo->dwFileVersionLS >> 0) & 0xffff);
           }
         }
       }
     }
-    MEM_freeN(verData);
+    free(verData);
   }
 }
 
@@ -127,14 +138,14 @@ static void bli_windows_system_backtrace_exception_record(FILE *fp, PEXCEPTION_R
   char module[MAX_PATH];
   fprintf(fp, "Exception Record:\n\n");
   fprintf(fp,
-          "ExceptionCode         : %s (0x%.8x)\n",
+          "ExceptionCode         : %s (0x%.8lx)\n",
           bli_windows_get_exception_description(record->ExceptionCode),
           record->ExceptionCode);
   fprintf(fp, "Exception Address     : 0x%p\n", record->ExceptionAddress);
-  bli_windows_get_module_name(record->ExceptionAddress, module, sizeof(module));
+  bli_windows_get_module_name(record->ExceptionAddress, module);
   fprintf(fp, "Exception Module      : %s\n", module);
-  fprintf(fp, "Exception Flags       : 0x%.8x\n", record->ExceptionFlags);
-  fprintf(fp, "Exception Parameters  : 0x%x\n", record->NumberParameters);
+  fprintf(fp, "Exception Flags       : 0x%.8lx\n", record->ExceptionFlags);
+  fprintf(fp, "Exception Parameters  : 0x%lx\n", record->NumberParameters);
 
   /* Special handling for access violations to make them a little easier to read. */
   if (record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record->NumberParameters == 2) {
@@ -161,7 +172,7 @@ static void bli_windows_system_backtrace_exception_record(FILE *fp, PEXCEPTION_R
   }
   else {
     for (DWORD idx = 0; idx < record->NumberParameters; idx++) {
-      fprintf(fp, "\tParameters[%d] : 0x%p\n", idx, (LPVOID *)record->ExceptionInformation[idx]);
+      fprintf(fp, "\tParameters[%lu] : 0x%p\n", idx, (LPVOID *)record->ExceptionInformation[idx]);
     }
   }
   if (record->ExceptionRecord) {
@@ -171,6 +182,8 @@ static void bli_windows_system_backtrace_exception_record(FILE *fp, PEXCEPTION_R
   fprintf(fp, "\n\n");
 }
 
+/* Note: Because this code can run after main exits the MEM_* api is not available, and the stock
+ * calloc/free *must* be used. */
 static bool BLI_windows_system_backtrace_run_trace(FILE *fp, HANDLE hThread, PCONTEXT context)
 {
   const int max_symbol_length = 100;
@@ -178,11 +191,11 @@ static bool BLI_windows_system_backtrace_run_trace(FILE *fp, HANDLE hThread, PCO
   bool result = true;
 
   PSYMBOL_INFO symbolinfo = static_cast<PSYMBOL_INFO>(
-      MEM_callocN(sizeof(SYMBOL_INFO) + max_symbol_length * sizeof(char), "crash Symbol table"));
+      calloc(1, sizeof(SYMBOL_INFO) + max_symbol_length * sizeof(char)));
   symbolinfo->MaxNameLen = max_symbol_length - 1;
   symbolinfo->SizeOfStruct = sizeof(SYMBOL_INFO);
 
-  STACKFRAME frame = {0};
+  STACKFRAME frame = {{0}};
   DWORD machineType = 0;
 #if defined(_M_AMD64)
   frame.AddrPC.Offset = context->Rip;
@@ -216,7 +229,7 @@ static bool BLI_windows_system_backtrace_run_trace(FILE *fp, HANDLE hThread, PCO
       if (frame.AddrPC.Offset) {
         char module[MAX_PATH];
 
-        bli_windows_get_module_name((LPVOID)frame.AddrPC.Offset, module, sizeof(module));
+        bli_windows_get_module_name((LPVOID)frame.AddrPC.Offset, module);
 
         if (SymFromAddr(GetCurrentProcess(), (DWORD64)(frame.AddrPC.Offset), 0, symbolinfo)) {
           fprintf(fp, "%-20s:0x%p  %s", module, (LPVOID)symbolinfo->Address, symbolinfo->Name);
@@ -226,7 +239,7 @@ static bool BLI_windows_system_backtrace_run_trace(FILE *fp, HANDLE hThread, PCO
           if (SymGetLineFromAddr(
                   GetCurrentProcess(), (DWORD64)(frame.AddrPC.Offset), &displacement, &lineinfo))
           {
-            fprintf(fp, " %s:%d", lineinfo.FileName, lineinfo.LineNumber);
+            fprintf(fp, " %s:%lu", lineinfo.FileName, lineinfo.LineNumber);
           }
           fprintf(fp, "\n");
         }
@@ -248,7 +261,7 @@ static bool BLI_windows_system_backtrace_run_trace(FILE *fp, HANDLE hThread, PCO
       break;
     }
   }
-  MEM_freeN(symbolinfo);
+  free(symbolinfo);
   fprintf(fp, "\n\n");
   return result;
 }
@@ -264,7 +277,7 @@ static bool bli_windows_system_backtrace_stack_thread(FILE *fp, HANDLE hThread)
     bool success = GetThreadContext(hThread, &context);
     ResumeThread(hThread);
     if (!success) {
-      fprintf(fp, "Cannot get thread context : 0x0%.8x\n", GetLastError());
+      fprintf(fp, "Cannot get thread context : 0x0%.8lx\n", GetLastError());
       return false;
     }
   }
@@ -294,7 +307,7 @@ static void bli_windows_system_backtrace_modules(FILE *fp)
   do {
     if (me32.th32ProcessID == GetCurrentProcessId()) {
       char version[MAX_PATH];
-      bli_windows_get_module_version(me32.szExePath, version, sizeof(version));
+      bli_windows_get_module_version(me32.szExePath, version);
 
       IMAGEHLP_MODULE64 m64;
       m64.SizeOfStruct = sizeof(m64);
@@ -335,7 +348,7 @@ static void bli_windows_system_backtrace_threads(FILE *fp)
   do {
     if (te32.th32OwnerProcessID == GetCurrentProcessId()) {
       if (GetCurrentThreadId() != te32.th32ThreadID) {
-        fprintf(fp, "Thread : %.8x\n", te32.th32ThreadID);
+        fprintf(fp, "Thread : %.8lx\n", te32.th32ThreadID);
         HANDLE ht = OpenThread(THREAD_ALL_ACCESS, FALSE, te32.th32ThreadID);
         bli_windows_system_backtrace_stack_thread(fp, ht);
         CloseHandle(ht);
@@ -403,7 +416,7 @@ static void bli_load_symbols()
                                               (DWORD)file_data.nFileSizeLow);
           if (module_base == 0) {
             fprintf(stderr,
-                    "Error loading symbols %s\n\terror:0x%.8x\n\tsize = %d\n\tbase=0x%p\n",
+                    "Error loading symbols %s\n\terror:0x%.8lx\n\tsize = %lu\n\tbase=0x%p\n",
                     pdb_file,
                     GetLastError(),
                     file_data.nFileSizeLow,
@@ -442,7 +455,7 @@ void BLI_windows_exception_print_message(const void *os_info)
       exception->ExceptionRecord->ExceptionCode);
   LPVOID address = exception->ExceptionRecord->ExceptionAddress;
   CHAR modulename[MAX_PATH];
-  bli_windows_get_module_name(address, modulename, sizeof(modulename));
+  bli_windows_get_module_name(address, modulename);
   DWORD threadId = GetCurrentThreadId();
 
   char message[512];
@@ -457,7 +470,7 @@ void BLI_windows_exception_print_message(const void *os_info)
                modulename,
                threadId);
 
-  fprintf(stderr, message);
+  fprintf(stderr, "%s", message);
   fflush(stderr);
 }
 
@@ -603,12 +616,7 @@ void BLI_windows_exception_show_dialog(const char *filepath_crashlog,
 
   TASKDIALOGCONFIG config = {0};
   const TASKDIALOG_BUTTON buttons[] = {{IDRETRY, L"Restart"},
-#if 0
-    /* This lead to a large influx of low quality reports on the tracker,
-     * and has been disabled for that reason, we can re-enable this when
-     * a better workflow has been established. */
-    {IDOK, L"Report a Bug"},
-#endif
+                                       {IDOK, L"Report a Bug"},
                                        {IDHELP, L"View Crash Log"},
                                        {IDCLOSE, L"Close"}};
 
@@ -678,7 +686,8 @@ void BLI_windows_exception_show_dialog(const char *filepath_crashlog,
             L"&project=blender"
             L"&os=" + url_encode_wstring(get_os_info()) +
             L"&gpu=" + url_encode_wstring(data_ptr->gpu_name) +
-            L"&broken_version=" + url_encode_wstring(data_ptr->build_version);
+            L"&broken_version=" + url_encode_wstring(data_ptr->build_version) +
+            L"&utm_content=crash_dialog";
         /* clang-format on */
         ShellExecuteW(nullptr, L"open", link.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         return S_FALSE;
@@ -689,8 +698,10 @@ void BLI_windows_exception_show_dialog(const char *filepath_crashlog,
   };
 
   TaskDialogIndirect(&config, nullptr, nullptr, nullptr);
-  free((void *)filepath_crashlog_utf16);
-  free((void *)filepath_relaunch_utf16);
+  free(static_cast<void *>(filepath_crashlog_utf16));
+  free(static_cast<void *>(filepath_relaunch_utf16));
 }
 
 /** \} */
+
+}  // namespace blender

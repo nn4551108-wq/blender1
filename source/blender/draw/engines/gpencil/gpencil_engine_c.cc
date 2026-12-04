@@ -11,17 +11,17 @@
 #include "BKE_compositor.hh"
 #include "BKE_context.hh"
 #include "BKE_curves.hh"
-#include "BKE_gpencil_legacy.h"
 #include "BKE_grease_pencil.hh"
 #include "BKE_material.hh"
 #include "BKE_object.hh"
 #include "BKE_paint.hh"
 #include "BKE_shader_fx.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "BKE_camera.h"
 
-#include "BLI_listbase.h"
-#include "BLI_memblock.h"
+#include "BLI_listbase.hh"
+#include "BLI_memblock.hh"
 #include "BLI_virtual_array.hh"
 
 #include "BLT_translation.hh"
@@ -163,6 +163,25 @@ void Instance::init()
   else {
     this->camera = nullptr;
   }
+
+  /* Calculate render border clipping rectangle (xmin, ymin, xmax, ymax). */
+  this->clipping_rect = float4(0.0f, 0.0f, this->draw_ctx->size.x, this->draw_ctx->size.y);
+
+  const bool use_shading_border = this->is_viewport &&
+                                  (this->v3d && this->v3d->shading.type >= OB_MATERIAL);
+
+  rctf border;
+  if (use_shading_border && BKE_camera_view_render_border(this->scene,
+                                                          this->draw_ctx->depsgraph,
+                                                          this->v3d,
+                                                          this->draw_ctx->rv3d,
+                                                          int(this->draw_ctx->size.x),
+                                                          int(this->draw_ctx->size.y),
+                                                          &border,
+                                                          nullptr))
+  {
+    this->clipping_rect = float4(border.xmin, border.ymin, border.xmax, border.ymax);
+  }
 }
 
 void Instance::begin_sync()
@@ -173,10 +192,13 @@ void Instance::begin_sync()
   this->use_object_fb = false;
   this->use_mask_fb = false;
 
-  const bool use_viewport_compositor = draw_ctx->is_viewport_compositor_enabled();
-  const bool has_grease_pencil_pass =
-      bke::compositor::get_used_passes(*scene, view_layer).contains("GreasePencil");
-  this->use_separate_pass = use_viewport_compositor ? has_grease_pencil_pass : false;
+  const bool use_viewport_compositor = draw_ctx->is_viewport_compositor_used();
+  const Set<std::string> needed_passes = bke::compositor::get_used_passes(
+      *scene, view_layer, bke::compositor::ExecutionMode::Preview);
+  this->need_combined_pass = use_viewport_compositor &&
+                             needed_passes.contains(RE_PASSNAME_COMBINED);
+  this->need_grease_pencil_pass = use_viewport_compositor &&
+                                  needed_passes.contains(RE_PASSNAME_GREASE_PENCIL);
   this->use_signed_fb = !this->is_viewport;
 
   if (draw_ctx->v3d) {
@@ -240,6 +262,19 @@ void Instance::begin_sync()
     pass.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS);
     pass.shader_set(ShaderCache::get().depth_merge.get());
     pass.bind_texture("depth_buf", &this->depth_tx);
+    pass.push_constant("clipping_rect", this->clipping_rect);
+    pass.push_constant("stroke_order3d", &this->is_stroke_order_3d);
+    pass.push_constant("gp_model_matrix", &this->object_bound_mat);
+    pass.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+  }
+  {
+    /* Merges the object's depth to the viewport compositor depth pass. */
+    PassSimple &pass = this->merge_depth_pass_ps;
+    pass.init();
+    pass.state_set(DRW_STATE_WRITE_COLOR);
+    pass.shader_set(ShaderCache::get().depth_pass_merge.get());
+    pass.bind_texture("depth_buf", &this->depth_tx);
+    pass.bind_image("depth_pass_img", &this->depth_pass_img);
     pass.push_constant("stroke_order3d", &this->is_stroke_order_3d);
     pass.push_constant("gp_model_matrix", &this->object_bound_mat);
     pass.draw_procedural(GPU_PRIM_TRIS, 1, 3);
@@ -252,7 +287,7 @@ void Instance::begin_sync()
     pass.draw_procedural(GPU_PRIM_TRIS, 1, 3);
   }
 
-  Camera *cam = static_cast<Camera *>(
+  Camera *cam = id_cast<Camera *>(
       (this->camera != nullptr && this->camera->type == OB_CAMERA) ? this->camera->data : nullptr);
 
   /* Pseudo DOF setup. */
@@ -270,7 +305,7 @@ void Instance::begin_sync()
     float sensor_scaled = scale_camera * sensor;
 
     if (draw_ctx->rv3d != nullptr) {
-      sensor_scaled *= draw_ctx->rv3d->viewcamtexcofac[0];
+      sensor_scaled *= draw_ctx->rv3d->runtime->viewcamtexcofac[0];
     }
 
     this->dof_params[1] = aperture * fabsf(focal_len_scaled / (focus_dist - focal_len_scaled));
@@ -301,8 +336,8 @@ bool Instance::is_used_as_layer_mask_in_viewlayer(const GreasePencil &grease_pen
       continue;
     }
 
-    LISTBASE_FOREACH (GreasePencilLayerMask *, mask, &layer->masks) {
-      if (STREQ(mask->layer_name, mask_layer.name().c_str())) {
+    for (GreasePencilLayerMask &mask : layer->masks) {
+      if (STREQ(mask.layer_name, mask_layer.name().c_str())) {
         return true;
       }
     }
@@ -353,7 +388,7 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
   gpu::Texture *tex_fill = this->dummy_tx;
   gpu::Texture *tex_stroke = this->dummy_tx;
 
-  gpu::Batch *iter_geom = nullptr;
+  Batch *iter_geom = nullptr;
   PassSimple *last_pass = nullptr;
   int vfirst = 0;
   int vcount = 0;
@@ -370,7 +405,7 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
   };
 
   const auto drawcall_add =
-      [&](PassSimple &pass, gpu::Batch *draw_geom, const int v_first, const int v_count) {
+      [&](PassSimple &pass, Batch *draw_geom, const int v_first, const int v_count) {
 #if DISABLE_BATCHING
         pass.draw(iter_geom, 1, vcount, vfirst, res_handle);
         return;
@@ -396,6 +431,7 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
   for (const DrawingInfo info : drawings) {
     const Layer &layer = *layers[info.layer_index];
 
+    const std::optional<GroupedSpan<int3>> triangles = info.drawing.triangles();
     const bke::CurvesGeometry &curves = info.drawing.strokes();
     const OffsetIndices<int> points_by_curve = curves.evaluated_points_by_curve();
     const bke::AttributeAccessor attributes = curves.attributes();
@@ -405,22 +441,31 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
     IndexMaskMemory memory;
     const IndexMask visible_strokes = ed::greasepencil::retrieve_visible_strokes(
         *ob, info.drawing, memory);
+    const IndexMask visible_fills = ed::greasepencil::retrieve_visible_fills(
+        *ob, info.drawing, memory);
+    const std::optional<GroupedSpan<int>> fills = info.drawing.fills();
+    const int num_fills = fills.has_value() ? fills->size() : 0;
 
     /* Precompute all the triangle and vertex counts.
      * In case the drawing should not be rendered, we need to compute the offset where the next
      * drawing begins. */
-    Array<int> num_triangles_per_stroke(visible_strokes.size());
-    Array<int> num_vertices_per_stroke(visible_strokes.size());
+    Array<int> num_triangles_per_fill(num_fills);
+    Array<int> num_vertices_per_curve(curves.curves_num());
     int total_num_triangles = 0;
     int total_num_vertices = 0;
-    visible_strokes.foreach_index([&](const int stroke_i, const int pos) {
-      const IndexRange points = points_by_curve[stroke_i];
-      const int num_stroke_triangles = (points.size() >= 3) ? (points.size() - 2) : 0;
+    if (triangles) {
+      visible_fills.foreach_index([&](const int fill_index) {
+        const int num_stroke_triangles = (*triangles)[fill_index].size();
+        num_triangles_per_fill[fill_index] = num_stroke_triangles;
+        total_num_triangles += num_stroke_triangles;
+      });
+    }
+
+    visible_strokes.foreach_index([&](const int curve_i) {
+      const IndexRange points = points_by_curve[curve_i];
       const int num_stroke_vertices = (points.size() +
-                                       int(cyclic[stroke_i] && (points.size() >= 3)));
-      num_triangles_per_stroke[pos] = num_stroke_triangles;
-      num_vertices_per_stroke[pos] = num_stroke_vertices;
-      total_num_triangles += num_stroke_triangles;
+                                       int(cyclic[curve_i] && (points.size() >= 3)));
+      num_vertices_per_curve[curve_i] = num_stroke_vertices;
       total_num_vertices += num_stroke_vertices;
     });
 
@@ -467,6 +512,11 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
     const VArray<bool> is_fill_guide = *attributes.lookup_or_default<bool>(
         ".is_fill_guide", bke::AttrDomain::Curve, false);
 
+    const VArray<bool> hide_stroke = *attributes.lookup_or_default<bool>(
+        "hide_stroke", bke::AttrDomain::Curve, false);
+    const VArray<int> fill_ids = *attributes.lookup_or_default<int>(
+        "fill_id", bke::AttrDomain::Curve, 0);
+
     const bool only_lines = !ELEM(ob->mode,
                                   OB_MODE_PAINT_GREASE_PENCIL,
                                   OB_MODE_WEIGHT_GREASE_PENCIL,
@@ -475,30 +525,63 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
                             do_multi_frame;
     const bool is_onion = info.onion_id != 0;
 
-    visible_strokes.foreach_index([&](const int stroke_i, const int pos) {
-      const IndexRange points = points_by_curve[stroke_i];
+    int fill_index = 0;
+
+    Array<int> fill_index_by_curves(curves.curves_num(), -1);
+    Array<int> first_curves(curves.curves_num());
+    array_utils::fill_index_range<int>(first_curves);
+
+    for (const int curve_i : curves.curves_range()) {
+      const bool is_filled = fill_ids[curve_i] != 0;
+      const bool active_filled = is_filled && (fill_index_by_curves[curve_i] == -1);
+
+      /* Keep track of already rendered fills. */
+      if (active_filled) {
+        const Span<int> fill = (*fills)[fill_index];
+        const int first_curve = fill.first();
+        for (const int pos : fill.index_range()) {
+          const int curve_i = fill[pos];
+          fill_index_by_curves[curve_i] = fill_index;
+          first_curves[curve_i] = first_curve;
+        }
+
+        fill_index++;
+      }
+    }
+
+    visible_strokes.foreach_index([&](const int curve_i) {
+      /* Will be `-1` if not a fill. */
+      const int fill_index = fill_index_by_curves[curve_i];
+
+      const bool is_filled = fill_index != -1;
+      const bool active_filled = is_filled && (first_curves[curve_i] == curve_i);
+
       /* The material index is allowed to be negative as it's stored as a generic attribute. We
        * clamp it here to avoid crashing in the rendering code. Any stroke with a material < 0 will
        * use the first material in the first material slot. */
-      const int material_index = std::max(stroke_materials[stroke_i], 0);
+      const int material_index = std::max(stroke_materials[curve_i], 0);
       const MaterialGPencilStyle *gp_style = BKE_gpencil_material_settings(ob, material_index + 1);
 
-      const bool is_fill_guide_stroke = is_fill_guide[stroke_i];
+      const bool is_fill_guide_stroke = is_fill_guide[curve_i];
+
+      const bool has_triangles = active_filled && triangles && !triangles->is_empty() &&
+                                 !(*triangles)[fill_index].is_empty();
 
       const bool hide_material = (gp_style->flag & GP_MATERIAL_HIDE) != 0;
-      const bool show_stroke = ((gp_style->flag & GP_MATERIAL_STROKE_SHOW) != 0) ||
-                               is_fill_guide_stroke;
-      const bool show_fill = (points.size() >= 3) &&
-                             ((gp_style->flag & GP_MATERIAL_FILL_SHOW) != 0) &&
-                             (!this->simplify_fill) && !is_fill_guide_stroke;
+      const bool show_stroke = !hide_stroke[curve_i] || is_fill_guide_stroke;
+      const bool show_fill = (has_triangles) && active_filled && (!this->simplify_fill) &&
+                             !is_fill_guide_stroke;
       const bool hide_onion = is_onion && ((gp_style->flag & GP_MATERIAL_HIDE_ONIONSKIN) != 0 ||
                                            (!do_onion && !do_multi_frame));
       const bool skip_stroke = hide_material || (!show_stroke && !show_fill) ||
                                (only_lines && !do_onion && is_onion) || hide_onion;
 
       if (skip_stroke) {
-        t_offset += num_triangles_per_stroke[pos];
-        t_offset += num_vertices_per_stroke[pos] * 2;
+        if (active_filled) {
+          t_offset += num_triangles_per_fill[fill_index];
+        }
+        t_offset += num_vertices_per_curve[curve_i] * 2;
+
         return;
       }
 
@@ -529,7 +612,7 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
         }
       }
 
-      gpu::Batch *geom = DRW_cache_grease_pencil_get(this->scene, ob);
+      Batch *geom = DRW_cache_grease_pencil_get(this->scene, ob);
       if (iter_geom != geom) {
         drawcall_flush(pass);
 
@@ -541,19 +624,21 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
 
       if (show_fill) {
         const int v_first = t_offset * 3;
-        const int v_count = num_triangles_per_stroke[pos] * 3;
+        const int v_count = num_triangles_per_fill[fill_index] * 3;
         drawcall_add(pass, geom, v_first, v_count);
       }
 
-      t_offset += num_triangles_per_stroke[pos];
+      if (active_filled) {
+        t_offset += num_triangles_per_fill[fill_index];
+      }
 
       if (show_stroke) {
         const int v_first = t_offset * 3;
-        const int v_count = num_vertices_per_stroke[pos] * 2 * 3;
+        const int v_count = num_vertices_per_curve[curve_i] * 2 * 3;
         drawcall_add(pass, geom, v_first, v_count);
       }
 
-      t_offset += num_vertices_per_stroke[pos] * 2;
+      t_offset += num_vertices_per_curve[curve_i] * 2;
     });
   }
 
@@ -591,13 +676,13 @@ void Instance::end_sync()
   BLI_memblock_iter iter;
   BLI_memblock_iternew(this->gp_material_pool, &iter);
   MaterialPool *pool;
-  while ((pool = (MaterialPool *)BLI_memblock_iterstep(&iter))) {
+  while ((pool = static_cast<MaterialPool *>(BLI_memblock_iterstep(&iter)))) {
     GPU_uniformbuf_update(pool->ubo, pool->mat_data);
   }
 
   BLI_memblock_iternew(this->gp_light_pool, &iter);
   LightPool *lpool;
-  while ((lpool = (LightPool *)BLI_memblock_iterstep(&iter))) {
+  while ((lpool = static_cast<LightPool *>(BLI_memblock_iterstep(&iter)))) {
     GPU_uniformbuf_update(lpool->ubo, lpool->light_data);
   }
 }
@@ -616,17 +701,17 @@ void Instance::acquire_resources()
                                                gpu::TextureFormat::SFLOAT_16_16_16_16 :
                                                gpu::TextureFormat::UNORM_10_10_10_2;
 
-  this->depth_tx.acquire(size, gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8);
-  this->color_tx.acquire(size, format_color);
-  this->reveal_tx.acquire(size, format_reveal);
+  this->depth_tx.acquire_2d(size, gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8);
+  this->color_tx.acquire_2d(size, format_color);
+  this->reveal_tx.acquire_2d(size, format_reveal);
 
   this->gpencil_fb.ensure(GPU_ATTACHMENT_TEXTURE(this->depth_tx),
                           GPU_ATTACHMENT_TEXTURE(this->color_tx),
                           GPU_ATTACHMENT_TEXTURE(this->reveal_tx));
 
   if (this->use_layer_fb) {
-    this->color_layer_tx.acquire(size, format_color);
-    this->reveal_layer_tx.acquire(size, format_reveal);
+    this->color_layer_tx.acquire_2d(size, format_color);
+    this->reveal_layer_tx.acquire_2d(size, format_reveal);
 
     this->layer_fb.ensure(GPU_ATTACHMENT_TEXTURE(this->depth_tx),
                           GPU_ATTACHMENT_TEXTURE(this->color_layer_tx),
@@ -634,8 +719,8 @@ void Instance::acquire_resources()
   }
 
   if (this->use_object_fb) {
-    this->color_object_tx.acquire(size, format_color);
-    this->reveal_object_tx.acquire(size, format_reveal);
+    this->color_object_tx.acquire_2d(size, format_color);
+    this->reveal_object_tx.acquire_2d(size, format_reveal);
 
     this->object_fb.ensure(GPU_ATTACHMENT_TEXTURE(this->depth_tx),
                            GPU_ATTACHMENT_TEXTURE(this->color_object_tx),
@@ -647,21 +732,35 @@ void Instance::acquire_resources()
     const gpu::TextureFormat mask_format = this->is_render ? gpu::TextureFormat::UNORM_16 :
                                                              gpu::TextureFormat::UNORM_8;
     /* We need an extra depth to not disturb the normal drawing. */
-    this->mask_depth_tx.acquire(size, gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8);
+    this->mask_depth_tx.acquire_2d(size, gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8);
     /* The mask_color_tx is needed for frame-buffer completeness. */
-    this->mask_color_tx.acquire(size, gpu::TextureFormat::UNORM_8);
-    this->mask_tx.acquire(size, mask_format);
+    this->mask_color_tx.acquire_2d(size, gpu::TextureFormat::UNORM_8);
+    this->mask_tx.acquire_2d(size, mask_format);
 
     this->mask_fb.ensure(GPU_ATTACHMENT_TEXTURE(this->mask_depth_tx),
                          GPU_ATTACHMENT_TEXTURE(this->mask_color_tx),
                          GPU_ATTACHMENT_TEXTURE(this->mask_tx));
   }
 
-  if (this->use_separate_pass) {
+  /* The engine might not support passes, so check if the combined pass actually exists before
+   * rendering grease pencil to it. */
+  const bool combined_pass_exists = DRW_viewport_pass_texture_exists(RE_PASSNAME_COMBINED);
+  if (this->need_combined_pass && combined_pass_exists) {
+    draw::TextureFromPool &combined_pass = DRW_viewport_pass_texture_get(RE_PASSNAME_COMBINED);
+    this->combined_pass_fb.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(combined_pass));
+  }
+
+  if (this->need_grease_pencil_pass) {
     const int2 size = int2(draw_ctx->viewport_size_get());
-    draw::TextureFromPool &output_pass_texture = DRW_viewport_pass_texture_get("GreasePencil");
-    output_pass_texture.acquire(size, gpu::TextureFormat::SFLOAT_16_16_16_16);
-    this->gpencil_pass_fb.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(output_pass_texture));
+    draw::TextureFromPool &grease_pencil_pass = DRW_viewport_pass_texture_get(
+        RE_PASSNAME_GREASE_PENCIL);
+    grease_pencil_pass.acquire_2d(size, gpu::TextureFormat::SFLOAT_16_16_16_16);
+    this->gpencil_pass_fb.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(grease_pencil_pass));
+  }
+
+  if (DRW_viewport_pass_texture_exists(RE_PASSNAME_DEPTH)) {
+    draw::TextureFromPool &depth_pass = DRW_viewport_pass_texture_get(RE_PASSNAME_DEPTH);
+    this->depth_pass_img = depth_pass.gpu_texture();
   }
 }
 
@@ -685,8 +784,6 @@ void Instance::draw_mask(View &view, tObject *ob, tLayer *layer)
 {
   Manager *manager = DRW_manager_get();
 
-  const float clear_col[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-  float clear_depth = ob->is_drawmode3d ? 1.0f : 0.0f;
   bool inverted = false;
   /* OPTI(@fclem): we could optimize by only clearing if the new mask_bits does not contain all
    * the masks already rendered in the buffer, and drawing only the layers not already drawn. */
@@ -710,7 +807,8 @@ void Instance::draw_mask(View &view, tObject *ob, tLayer *layer)
 
     if (!cleared) {
       cleared = true;
-      GPU_framebuffer_clear_color_depth(this->mask_fb, clear_col, clear_depth);
+      GPU_framebuffer_clear_color_depth(
+          this->mask_fb, {1.0, 1.0, 1.0, 1.0}, ob->is_drawmode3d ? 1.0f : 0.0f);
     }
 
     tLayer *mask_layer = grease_pencil_layer_cache_get(ob, i, true);
@@ -723,7 +821,7 @@ void Instance::draw_mask(View &view, tObject *ob, tLayer *layer)
   }
 
   if (!inverted) {
-    /* Blend shader expect an opacity mask not a reavealage buffer. */
+    /* Blend shader expect an opacity mask not a revealage buffer. */
     manager->submit(this->mask_invert_ps);
   }
 
@@ -734,7 +832,7 @@ void Instance::draw_object(View &view, tObject *ob)
 {
   Manager *manager = DRW_manager_get();
 
-  const float clear_cols[2][4] = {{0.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
+  const std::array<double4, 2> clear_cols = {double4{0, 0, 0, 0}, double4{1, 1, 1, 1}};
 
   GPU_debug_group_begin("GPencil Object");
 
@@ -747,7 +845,7 @@ void Instance::draw_object(View &view, tObject *ob)
     GPU_framebuffer_multi_clear(fb_object, clear_cols);
   }
 
-  LISTBASE_FOREACH (tLayer *, layer, &ob->layers) {
+  for (tLayer *layer = ob->layers.first; layer; layer = layer->next) {
     if (layer->mask_bits) {
       draw_mask(view, ob, layer);
     }
@@ -768,7 +866,7 @@ void Instance::draw_object(View &view, tObject *ob)
     }
   }
 
-  LISTBASE_FOREACH (tVfx *, vfx, &ob->vfx) {
+  for (tVfx *vfx = ob->vfx.first; vfx; vfx = vfx->next) {
     GPU_framebuffer_bind(*(vfx->target_fb));
     manager->submit(*vfx->vfx_ps);
   }
@@ -779,6 +877,10 @@ void Instance::draw_object(View &view, tObject *ob)
   if (this->scene_fb) {
     GPU_framebuffer_bind(this->scene_fb);
     manager->submit(this->merge_depth_ps, view);
+  }
+
+  if (DRW_viewport_pass_texture_exists(RE_PASSNAME_DEPTH)) {
+    manager->submit(this->merge_depth_pass_ps, view);
   }
 
   GPU_debug_group_end();
@@ -799,18 +901,21 @@ void Instance::draw(Manager &manager)
   }
   BLI_assert(this->scene_depth_tx);
 
-  float clear_cols[2][4] = {{0.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
+  std::array<double4, 2> clear_cols = {double4{0.0f, 0.0f, 0.0f, 0.0f},
+                                       double4{1.0f, 1.0f, 1.0f, 1.0f}};
 
   /* Fade 3D objects. */
   if ((!this->is_render) && (this->fade_3d_object_opacity > -1.0f) && (this->obact != nullptr) &&
       ELEM(this->obact->type, OB_GREASE_PENCIL))
   {
-    float background_color[3];
+    float3 background_color;
     ED_view3d_background_color_get(this->scene, this->v3d, background_color);
     /* Blend color. */
-    interp_v3_v3v3(clear_cols[0], background_color, clear_cols[0], this->fade_3d_object_opacity);
+    background_color = math::interpolate(
+        background_color, float3(clear_cols[0]), this->fade_3d_object_opacity);
 
-    mul_v4_fl(clear_cols[1], this->fade_3d_object_opacity);
+    clear_cols[0] = double4(background_color, 0.0f);
+    clear_cols[1] = double4(float4(clear_cols[1]) * this->fade_3d_object_opacity);
   }
 
   /* Sort object by decreasing Z to avoid most of alpha ordering issues. */
@@ -833,7 +938,7 @@ void Instance::draw(Manager &manager)
 
   View &view = View::default_get();
 
-  LISTBASE_FOREACH (tObject *, ob, &this->tobjects) {
+  for (tObject *ob = this->tobjects.first; ob; ob = ob->next) {
     draw_object(view, ob);
   }
 

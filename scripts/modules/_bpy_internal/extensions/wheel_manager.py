@@ -17,7 +17,7 @@ import contextlib
 import os
 import re
 import shutil
-import sys
+import stat
 import zipfile
 
 from collections.abc import (
@@ -148,20 +148,12 @@ def _rmtree_safe(dir_remove: str, expected_root: str) -> Exception | None:
 
     ex_result = None
 
-    if sys.version_info < (3, 12):
-        def on_error(*args) -> None:  # type: ignore
-            nonlocal ex_result
-            print("Failed to remove:", args)
-            ex_result = args[2][0]
+    def on_exc(*args) -> None:  # type: ignore
+        nonlocal ex_result
+        print("Failed to remove:", args)
+        ex_result = args[2]
 
-        shutil.rmtree(dir_remove, onerror=on_error)
-    else:
-        def on_exc(*args) -> None:  # type: ignore
-            nonlocal ex_result
-            print("Failed to remove:", args)
-            ex_result = args[2]
-
-        shutil.rmtree(dir_remove, onexc=on_exc)
+    shutil.rmtree(dir_remove, onexc=on_exc)
 
     return ex_result
 
@@ -339,6 +331,25 @@ def _wheel_zipfile_normalize(
 # -----------------------------------------------------------------------------
 # Generic ZIP File Extractions
 
+MODE_EXEC_ALL = stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+MODE_RWX_ALL = stat.S_IRWXU | stat.S_IRWXG | stat.S_IRWXO
+
+
+def _current_umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
+def _set_extracted_file_to_default_mode_plus_executable(filepath: str) -> None:
+    os.chmod(filepath, (MODE_RWX_ALL & ~_current_umask()) | MODE_EXEC_ALL)
+
+
+def _zip_item_is_executable(member: zipfile.ZipInfo) -> bool:
+    mode = member.external_attr >> 16
+    return bool(mode and stat.S_ISREG(mode) and (mode & MODE_EXEC_ALL))
+
+
 def _zipfile_extractall_safe(
         zip_fh: zipfile.ZipFile,
         path: str,
@@ -413,6 +424,10 @@ def _zipfile_extractall_safe(
                     fh.write(data_transform)
             else:
                 zip_fh.extract(member, path_restrict)
+                # `ZipFile.extract` doesn't preserve permissions, set the executable bit (as `pip` does).
+                if os.name != "nt":
+                    if _zip_item_is_executable(member):
+                        _set_extracted_file_to_default_mode_plus_executable(filepath_native)
         except Exception as ex:
             error_fn(ex)
 
@@ -551,12 +566,12 @@ def apply_action(
         debug: bool,
 ) -> None:
     """
-    :arg local_dir:
+    :param local_dir:
        The location wheels are stored.
        Typically: ``~/.config/blender/4.2/extensions/.local``.
 
        WARNING: files under this directory may be removed.
-    :arg local_dir_site_packages:
+    :param local_dir_site_packages:
        The path which wheels are extracted into.
        Typically: ``~/.config/blender/4.2/extensions/.local/lib/python3.11/site-packages``.
     """

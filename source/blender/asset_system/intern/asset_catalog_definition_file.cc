@@ -15,9 +15,11 @@
 
 #include "asset_catalog_definition_file.hh"
 
+namespace blender {
+
 static CLG_LogRef LOG = {"asset.catalog"};
 
-namespace blender::asset_system {
+namespace asset_system {
 
 const int AssetCatalogDefinitionFile::SUPPORTED_VERSION = 1;
 const std::string AssetCatalogDefinitionFile::VERSION_MARKER = "VERSION ";
@@ -193,7 +195,7 @@ bool AssetCatalogDefinitionFile::exists_on_disk() const
 bool AssetCatalogDefinitionFile::write_to_disk_unsafe(const CatalogFilePath &dest_file_path) const
 {
   char directory[PATH_MAX];
-  BLI_path_split_dir_part(dest_file_path.c_str(), directory, sizeof(directory));
+  BLI_path_split_dir_part(dest_file_path.c_str(), directory);
   if (!ensure_directory_exists(directory)) {
     /* TODO(Sybren): pass errors to the UI somehow. */
     return false;
@@ -291,4 +293,6 @@ std::unique_ptr<AssetCatalogDefinitionFile> AssetCatalogDefinitionFile::copy_and
   return copy;
 }
 
-}  // namespace blender::asset_system
+}  // namespace asset_system
+
+}  // namespace blender
