@@ -336,7 +336,7 @@ static void mball_data_properties_copy(MetaBall *mb_dst, MetaBall *mb_src)
   mb_dst->rendersize = mb_src->rendersize;
   mb_dst->thresh = mb_src->thresh;
   mb_dst->flag = mb_src->flag;
-  DEG_id_tag_update(&mb_dst->id, 0);
+  DEG_id_tag_update(&mb_dst->id, ID_RECALC_GEOMETRY);
 }
 
 void BKE_mball_properties_copy(Main *bmain, MetaBall *metaball_src)
