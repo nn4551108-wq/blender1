@@ -2,5 +2,5 @@ Referenced by issue #164123, Nodes: renaming input after renaming parent panel t
 Referenced by issue #164087, If disabled compositor effects contain both image nodes and render layer nodes, causes ERROR: Python context internal state bug. this should not happen! when updating image datablock filepaths from frame change handler.
 Referenced by issue #163979, CYCLES - modifying .world.cycles.sampling_method and world.cycles.sample_map_resolution from python, updates the UI but Cycles still uses the previous values
 Referenced by issue #163723, EXCEPTION_ACCESS_VIOLATION (0xc0000005) in latest nightly build on Windows
-Referenced by issue #163711, FBX Export Bind Pose issue
+Referenced by issue #163711, FBX Export Bind Pose matrix precision issue (not exactly orthonormal)
 Referenced by issue #163703, OptiX + OSL causes Cycles GPU rendering failure in 5.3
