@@ -915,10 +915,6 @@ def brush_settings(layout, context, brush, popover=False):
     ### Draw simple settings unique to each paint mode. ###
     brush_shared_settings(layout, context, brush, popover)
 
-    # Modes without a shape panel have nowhere else to show tip settings, so expose them here.
-    if not supports_shape_panel(mode):
-        brush_tip_orientation_settings(layout, mode, brush)
-
     # Sculpt Mode #
     if mode == 'SCULPT':
         capabilities = brush.sculpt_capabilities
@@ -2252,14 +2248,13 @@ def supports_rake_controls(mode, brush):
 
 
 def brush_tip_orientation_settings(layout, mode, brush):
-    """Draw the tip settings in the order they are applied."""
     tip_settings = brush.tip_settings
     has_rake = supports_rake_controls(mode, brush)
 
     if has_rake:
         layout.prop(tip_settings, "use_rake", text="Rake")
 
-    if supports_shape_panel(mode):
+    if mode != 'WEIGHT_PAINT':
         layout.prop(tip_settings, "angle", text="Angle")
 
     if has_rake:
