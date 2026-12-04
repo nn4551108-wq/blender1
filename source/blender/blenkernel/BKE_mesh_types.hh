@@ -20,6 +20,7 @@
 #include "BLI_linear_allocator.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_mutex.hh"
+#include "BLI_ranked_bit_span.hh"
 #include "BLI_shared_cache.hh"
 #include "BLI_vector.hh"
 #include "BLI_vector_set.hh"
@@ -118,6 +119,14 @@ struct TrianglesCache {
   void unfreeze();
   /** Call instead of `data.tag_dirty()`. */
   void tag_dirty();
+};
+
+/** Storage for the #RankedBitSpan returned by #Mesh::corner_to_face_map(). */
+struct CornerToFaceMapCache {
+  /** A set bit at the last corner of every face. */
+  BitVector<0> face_ends;
+  /** See #RankedBitSpan::int_offsets_num. */
+  Array<int> int_offsets;
 };
 
 struct MeshGroup {
@@ -259,8 +268,8 @@ struct MeshRuntime {
   SharedCache<Array<int>> vert_to_face_map_cache;
   /** Cache of indices for vert to corner map. */
   SharedCache<Array<int>> vert_to_corner_map_cache;
-  /** Cache of face indices for each face corner. */
-  SharedCache<Array<int>> corner_to_face_map_cache;
+  /** Cache of the face for each face corner. See #Mesh::corner_to_face_map(). */
+  SharedCache<CornerToFaceMapCache> corner_to_face_map_cache;
   /** Cache of offsets for the edge to corner map. */
   SharedCache<Array<int>> edge_to_corner_offset_cache;
   /** Cache of indices for the edge to corner map. */

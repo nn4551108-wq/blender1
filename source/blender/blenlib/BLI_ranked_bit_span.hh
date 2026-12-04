@@ -18,6 +18,10 @@
 
 namespace blender {
 
+namespace offset_indices {
+template<typename T> class OffsetIndices;
+}
+
 /**
  * A ranked bit span is a bit span combined with the offsets at which each integer's bits start in
  * the ranked order of the set bits. This can be used to find the position of each index of a
@@ -37,6 +41,15 @@ class RankedBitSpan {
   RankedBitSpan() = default;
 
   /**
+   * Reference bits and offsets computed before, for example by the #from_group_ends overload that
+   * writes to caller-owned memory.
+   */
+  RankedBitSpan(BoundedBitSpan bits, Span<int> int_offsets);
+
+  /** The number of offsets necessary for a universe, which is one more than its integers. */
+  static int64_t int_offsets_num(int64_t universe_size);
+
+  /**
    * Create a subset lookup that references existing bits. Only the offsets are allocated, and the
    * bits must stay alive as long as the lookup is used.
    */
@@ -46,6 +59,21 @@ class RankedBitSpan {
   static RankedBitSpan from_mask(const IndexMask &mask,
                                  int64_t universe_size,
                                  LinearAllocator<> &allocator);
+
+  /**
+   * Create a lookup of the group that contains each index in the groups' total range, which is
+   * #rank of the index. The bits are set at the last index of every group, so groups must not be
+   * empty, and the first offset must be zero.
+   */
+  static RankedBitSpan from_group_ends(offset_indices::OffsetIndices<int> groups,
+                                       LinearAllocator<> &allocator);
+  /**
+   * Same as above, but with caller-owned memory: `r_bits` must have one bit for every index, and
+   * `r_int_offsets` must have the size given by #int_offsets_num.
+   */
+  static RankedBitSpan from_group_ends(offset_indices::OffsetIndices<int> groups,
+                                       MutableBoundedBitSpan r_bits,
+                                       MutableSpan<int> r_int_offsets);
 
   /**
    * Create a subset lookup directly from a predicate. When a mask isn't necessary for some other
@@ -95,9 +123,21 @@ class RankedBitSpan {
    */
   static RankedBitSpan build(const bits::BitInt *bits,
                              int64_t universe_size,
-                             LinearAllocator<> &allocator,
+                             MutableSpan<int> int_offsets,
                              FunctionRef<void(IndexRange ints_range)> prepare_bits);
 };
+
+inline RankedBitSpan::RankedBitSpan(const BoundedBitSpan bits, const Span<int> int_offsets)
+    : bits_(bits), int_offsets_(int_offsets)
+{
+  BLI_assert(bits.offset() == 0);
+  BLI_assert(int_offsets.size() == int_offsets_num(bits.size()));
+}
+
+inline int64_t RankedBitSpan::int_offsets_num(const int64_t universe_size)
+{
+  return ((universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift) + 1;
+}
 
 template<typename Fn>
 inline RankedBitSpan RankedBitSpan::from_predicate(const int64_t universe_size,
@@ -106,19 +146,23 @@ inline RankedBitSpan RankedBitSpan::from_predicate(const int64_t universe_size,
 {
   const MutableSpan<bits::BitInt> ints = allocator.allocate_array<bits::BitInt>(
       (universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift);
-  return RankedBitSpan::build(
-      ints.data(), universe_size, allocator, [&](const IndexRange ints_range) {
-        for (const int64_t int_i : ints_range) {
-          const IndexRange range = IndexRange::from_begin_end(
-              int_i * bits::BitsPerInt, std::min((int_i + 1) * bits::BitsPerInt, universe_size));
-          /* Accumulate in a register to avoid read-modify-write for every bit. */
-          bits::BitInt value = 0;
-          for (const int64_t i : range.index_range()) {
-            value |= bits::BitInt(predicate(range[i])) << i;
-          }
-          ints[int_i] = value;
-        }
-      });
+  return RankedBitSpan::build(ints.data(),
+                              universe_size,
+                              allocator.allocate_array<int>(int_offsets_num(universe_size)),
+                              [&](const IndexRange ints_range) {
+                                for (const int64_t int_i : ints_range) {
+                                  const IndexRange range = IndexRange::from_begin_end(
+                                      int_i * bits::BitsPerInt,
+                                      std::min((int_i + 1) * bits::BitsPerInt, universe_size));
+                                  /* Accumulate in a register to avoid read-modify-write for every
+                                   * bit. */
+                                  bits::BitInt value = 0;
+                                  for (const int64_t i : range.index_range()) {
+                                    value |= bits::BitInt(predicate(range[i])) << i;
+                                  }
+                                  ints[int_i] = value;
+                                }
+                              });
 }
 
 inline int RankedBitSpan::rank_in_int(const int int_i,

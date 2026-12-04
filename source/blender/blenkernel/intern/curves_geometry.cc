@@ -797,11 +797,9 @@ IndexMask CurvesGeometry::indices_for_curve_type(const CurveType type,
       this->curve_types(), this->curve_type_counts(), type, selection, memory);
 }
 
-Array<int> CurvesGeometry::point_to_curve_map() const
+RankedBitSpan CurvesGeometry::point_to_curve_map(LinearAllocator<> &allocator) const
 {
-  Array<int> map(this->points_num());
-  offset_indices::build_reverse_map(this->points_by_curve(), map);
-  return map;
+  return RankedBitSpan::from_group_ends(this->points_by_curve(), allocator);
 }
 
 void CurvesGeometry::ensure_nurbs_basis_cache() const
