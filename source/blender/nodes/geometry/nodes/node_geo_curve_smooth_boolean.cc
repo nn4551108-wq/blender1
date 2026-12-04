@@ -642,7 +642,10 @@ static Array<float2> ab_to_xy_site(const float2 ab, const SiteInfo &site_i, cons
     return ab_to_xy_line_point(ab, e10, e11, p0);
   }
   else if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Point) {
-    return {};
+    const float2 &p0 = site_j.vert.co;
+    const float2 &e10 = site_i.vert.co;
+    const float2 &e11 = site_i.other_vert.co;
+    return ab_to_xy_line_point(float2(ab.y, ab.x), e10, e11, p0);
   }
   else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Point) {
     return {};
