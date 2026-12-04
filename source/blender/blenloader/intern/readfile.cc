@@ -299,6 +299,11 @@ struct NewAddress {
      * This entry is expected to be shared (used by more than one user). Incompatible with #IS_ID.
      */
     IS_SHARED = 1 << 1,
+    /**
+     * This entry was already used once through the regular (non `_multi_users`) API, i.e. it
+     * already has its single owner. Only one such usage is allowed, regardless of #IS_SHARED.
+     */
+    HAS_OWNER = 1 << 2,
   };
   Tag tag;
 };
@@ -317,14 +322,17 @@ static bool newdataadr_entry_increase_user(FileData *fd,
         fd, "Read block of data unexpectedly used more than INT_MAX times");
     return false;
   }
-  entry->nr++;
   if (allow_multi_users) {
     entry->tag |= NewAddress::Tag::IS_SHARED;
   }
-  else if (entry->nr > 1 && !flag_is_set(entry->tag, NewAddress::Tag::IS_SHARED)) {
-    blo_readfile_invalidate_current(fd, "Read block of data unexpectedly used more than once");
-    return false;
+  else {
+    if (flag_is_set(entry->tag, NewAddress::Tag::HAS_OWNER)) {
+      blo_readfile_invalidate_current(fd, "Read block of data has more than one owner");
+      return false;
+    }
+    entry->tag |= NewAddress::Tag::HAS_OWNER;
   }
+  entry->nr++;
   return true;
 }
 
