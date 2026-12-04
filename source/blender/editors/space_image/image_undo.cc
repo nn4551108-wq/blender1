@@ -651,7 +651,7 @@ static void uhandle_restore_list(ListBaseT<UndoImageHandle> *undo_handles,
     if (changed) {
       IMB_mark_dirty(ibuf);
 
-      DEG_id_tag_update(&image->id, 0);
+      DEG_id_tag_update(&image->id, ID_RECALC_EDITORS);
     }
     BKE_image_release_ibuf(image, ibuf, nullptr);
   }
