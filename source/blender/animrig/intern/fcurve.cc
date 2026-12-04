@@ -12,11 +12,15 @@
 
 #include "ANIM_animdata.hh"
 #include "ANIM_fcurve.hh"
+
 #include "BKE_fcurve.hh"
+
+#include "BLI_assert.hh"
 #include "BLI_math_base_c.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_string.hh"
-#include "DNA_anim_types.h"
+#include "BLI_utildefines.hh"
+
 #include "MEM_guardedalloc.h"
 
 namespace blender::animrig {
@@ -713,6 +717,59 @@ bool fcurve_frame_has_keyframe(const FCurve *fcu, const float frame)
     }
   }
 
+  return false;
+}
+
+bool fcurve_has_constant_value_bezt(const FCurve &fcurve, const float value)
+{
+  const Span<BezTriple> keys(fcurve.bezt, fcurve.totvert);
+  for (const BezTriple &key : keys) {
+    /* Check the value itself */
+    if (!IS_EQF(key.vec[1][1], value)) {
+      return false;
+    }
+    switch (key.ipo) {
+      case BEZT_IPO_BEZ:
+        /* The handles should also be at the same value, otherwise the interpolation will still be
+         * at different values than `value`. */
+        if (!IS_EQF(key.vec[0][1], value) || !IS_EQF(key.vec[2][1], value)) {
+          return false;
+        }
+      case BEZT_IPO_ELASTIC:
+        /* Check the amplitude, it should be 0 to be of constant value. */
+        if (key.amplitude != 0.0) {
+          return false;
+        }
+      default:
+        /* The other interpolation modes do not cause deviation from the key's value when the
+         * subsequent key has the same value, so checking the next key's value is enough. */
+        break;
+    }
+  }
+
+  return true;
+}
+
+bool fcurve_has_constant_value_samples(const FCurve &fcurve, const float value)
+{
+  const Span<FPoint> points(fcurve.fpt, fcurve.totvert);
+  for (const FPoint &point : points) {
+    if (point.vec[1] != value) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool fcurve_has_constant_value(const FCurve &fcurve, const float value)
+{
+  if (fcurve.bezt) {
+    return fcurve_has_constant_value_bezt(fcurve, value);
+  }
+  if (fcurve.fpt) {
+    return fcurve_has_constant_value_samples(fcurve, value);
+  }
+  BLI_assert_unreachable();
   return false;
 }
 

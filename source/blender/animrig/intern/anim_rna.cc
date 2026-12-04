@@ -298,6 +298,41 @@ Array<float> rna_property_get_as_float(PointerRNA &ptr, PropertyRNA &prop)
   return values;
 }
 
+float rna_property_get_default_as_float(PointerRNA &ptr, PropertyRNA &prop, const int array_index)
+{
+  if (RNA_property_array_check(&prop)) {
+    const int length = RNA_property_array_length(&ptr, &prop);
+    BLI_assert(array_index >= 0);
+    BLI_assert(array_index < length);
+
+    switch (RNA_property_type(&prop)) {
+      case PROP_BOOLEAN:
+        return RNA_property_boolean_get_default_index(&ptr, &prop, array_index) ? 1.0 : 0.0;
+      case PROP_INT:
+        return RNA_property_int_get_default_index(&ptr, &prop, array_index) ? 1.0 : 0.0;
+      case PROP_FLOAT:
+        return RNA_property_float_get_default_index(&ptr, &prop, array_index) ? 1.0 : 0.0;
+      default:
+        return 0.0;
+    }
+    BLI_assert_unreachable();
+  }
+
+  switch (RNA_property_type(&prop)) {
+    case PROP_BOOLEAN:
+      return RNA_property_boolean_get_default(&ptr, &prop);
+    case PROP_INT:
+      return RNA_property_int_get_default(&ptr, &prop);
+    case PROP_FLOAT:
+      return RNA_property_float_get_default(&ptr, &prop);
+    case PROP_ENUM:
+      return RNA_property_enum_get_default(&ptr, &prop);
+    default:
+      return 0.0;
+  }
+  BLI_assert_unreachable();
+}
+
 void rna_property_set_as_float(PointerRNA &ptr, PropertyRNA &prop, const Span<float> values)
 {
   const bool is_array = RNA_property_array_check(&prop);

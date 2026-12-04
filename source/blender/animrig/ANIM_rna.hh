@@ -86,6 +86,16 @@ Vector<RNAPath> get_keyable_id_property_paths(const PointerRNA &ptr);
 Array<float> rna_property_get_as_float(PointerRNA &ptr, PropertyRNA &prop);
 
 /**
+ * Get the default value of the given property. Casts non-float properties to float.
+ *
+ * \param array_index is ignored for non-aray properties.
+ *
+ * \note Only PROP_BOOLEAN, PROP_INT, PROP_FLOAT, and PROP_ENUM are supported. Other property types
+ * return 0.0.
+ */
+float rna_property_get_default_as_float(PointerRNA &ptr, PropertyRNA &prop, int array_index = 0);
+
+/**
  * Sets the given property to the given `values`. The size of values has to match the property
  * array length. In case the property is not an array, only the first index is used. This is an
  * abstraction around RNA properties to deal with them as float regardless of their actual type.

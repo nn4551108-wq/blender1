@@ -289,6 +289,9 @@ class GRAPH_MT_select(Menu):
         layout.operator("graph.select_linked")
 
         layout.separator()
+        layout.operator("action.select_non_contributing_channels")
+
+        layout.separator()
         layout.operator("graph.select_column", text="Columns on Selected Keys").mode = 'KEYS'
         layout.operator("graph.select_column", text="Column on Current Frame").mode = 'CFRA'
 

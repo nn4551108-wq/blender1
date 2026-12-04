@@ -23,6 +23,7 @@
 #include "DNA_mask_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
+#include "DNA_userdef_types.h"
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
@@ -51,6 +52,8 @@
 
 #include "WM_api.hh"
 #include "WM_types.hh"
+
+#include "ANIM_rna.hh"
 
 #include "action_intern.hh"
 
@@ -2403,8 +2406,11 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static bool select_by_type_poll(bContext *C)
+static bool poll_graphedit_or_dopesheet(bContext *C)
 {
+  if (!USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    return false;
+  }
   return ED_operator_graphedit_active(C) || ED_operator_action_active(C);
 }
 
@@ -2415,7 +2421,7 @@ void ACTION_OT_select_by_type(wmOperatorType *ot)
   ot->description = "Select all keyframes of the given type";
 
   ot->exec = select_by_type_exec;
-  ot->poll = select_by_type_poll;
+  ot->poll = poll_graphedit_or_dopesheet;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
@@ -2433,6 +2439,78 @@ void ACTION_OT_select_by_type(wmOperatorType *ot)
                0,
                "Type",
                "The type of keyframe to select");
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Select Flat Default Channels
+ * \{ */
+
+static wmOperatorStatus anim_select_flat_default_channels(bContext *C, wmOperator * /*op*/)
+{
+  using namespace ed::animfilter;
+
+  ChannelArenaMaybeOwner channel_arena = get_summary_tree_for_context(*C);
+
+  /* Deselect everything. */
+  for (DataChannel *channel : channel_arena->data_channels) {
+    channel->set_selected(*C, /*is_selected=*/false, /*do_sync_to_secondary=*/false);
+  }
+  for (SummaryChannel *channel : channel_arena->summary_channels) {
+    channel->set_selected(*C, /*is_selected=*/false, /*do_sync_to_secondary=*/false);
+  }
+
+  /* Select the 'static' F-Curves. */
+  for (DataChannel *channel : channel_arena->data_channels) {
+    if (channel->data_type() != DataChannelType::FCURVE) {
+      continue;
+    }
+
+    const FCurve *fcurve = channel->get_source<FCurve>();
+    if (!fcurve) {
+      BLI_assert_unreachable();
+      continue;
+    }
+
+    /* Resolve the F-Curve's data path to get to the property and its default value. */
+    const PointerRNA animated_id_ptr = channel->tags().source_of_first_tag(
+        ChannelTagType::ANIMATED_ID);
+    float default_value = 0.0;
+    if (animated_id_ptr.has_data()) {
+      PointerRNA fcurve_target_ptr;
+      PropertyRNA *fcurve_target_prop;
+      if (RNA_path_resolve(&animated_id_ptr,
+                           fcurve->rna_path_parsed(),
+                           &fcurve_target_ptr,
+                           &fcurve_target_prop))
+      {
+        default_value = animrig::rna_property_get_default_as_float(
+            fcurve_target_ptr, *fcurve_target_prop, fcurve->array_index);
+      }
+    }
+
+    /* Check the F-Curve values. */
+    if (animrig::fcurve_has_constant_value(*fcurve, default_value)) {
+      channel->set_selected(*C, /*is_selected=*/true, /*do_sync_to_secondary=*/false);
+    }
+  }
+
+  WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+  return OPERATOR_FINISHED;
+}
+
+void ACTION_OT_select_non_contributing_channels(wmOperatorType *ot)
+{
+  ot->name = "Select Non-Contributing Channels";
+  ot->idname = "ACTION_OT_select_non_contributing_channels";
+  ot->description =
+      "Select all F-Curves that are flat and just set the default value of the property they "
+      "animate";
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  ot->exec = anim_select_flat_default_channels;
+  ot->poll = poll_graphedit_or_dopesheet;
 }
 
 /** \} */

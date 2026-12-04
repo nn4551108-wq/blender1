@@ -557,6 +557,9 @@ class DOPESHEET_MT_select(Menu):
             layout.operator("action.select_linked")
             layout.operator_menu_enum("action.select_by_type", "type")
 
+            layout.separator()
+            layout.operator("action.select_non_contributing_channels")
+
         layout.separator()
         layout.operator("action.select_column", text="Columns on Selected Keys").mode = 'KEYS'
         layout.operator("action.select_column", text="Column on Current Frame").mode = 'CFRA'

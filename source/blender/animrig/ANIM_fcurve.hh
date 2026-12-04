@@ -176,5 +176,12 @@ void bake_fcurve_segments(FCurve *fcu);
  */
 bool fcurve_frame_has_keyframe(const FCurve *fcu, float frame);
 
+/**
+ * Checks whether this F-Curve has the given, constant value across the entire curve.
+ *
+ * Key interpolation options (Bézier handles, Elastic amplitude) also checked.
+ */
+bool fcurve_has_constant_value(const FCurve &fcurve, float value);
+
 }  // namespace animrig
 }  // namespace blender
