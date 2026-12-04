@@ -833,7 +833,12 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
 
   Vector<float2> points;
   Vector<int> points_offsets;
-  int point_offset = 0;
+
+  auto add_offset = [&]() {
+    if (points_offsets.is_empty() || points_offsets.last() != points.size()) {
+      points_offsets.append(points.size());
+    }
+  };
 
   auto create_cell = [&](const int cell_i, const int cell_j) {
     const SiteInfo &site_i = vori_a.sites[cell_i];
@@ -854,14 +859,10 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
       }
 
       for (const int k : xy_points_n0.index_range()) {
-        if (points_offsets.is_empty() || points_offsets.last() != point_offset) {
-          points_offsets.append(point_offset);
-        }
+        add_offset();
 
         points.append(xy_points_n0[k]);
         points.append(xy_points_n1[k]);
-        point_offset++;
-        point_offset++;
       }
     }
   };
@@ -876,9 +877,7 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
     return {};
   }
 
-  if (points_offsets.last() != point_offset) {
-    points_offsets.append(point_offset);
-  }
+  add_offset();
 
   bke::CurvesGeometry dst_curves(points.size(), points_offsets.size() - 1);
   dst_curves.offsets_for_write().copy_from(points_offsets);
