@@ -245,7 +245,7 @@ void calculate_basis_cache(const int points_num,
   BLI_assert(points_num > 0);
 
   const int8_t order = degree + 1;
-  const int wrapped_points_num = control_points_num(points_num, order, cyclic);
+  const int wrapped_points_num = control_points_num(points_num, degree, cyclic);
 
   basis_cache.weights.resize(evaluated_num * order);
   basis_cache.start_indices.resize(evaluated_num);
@@ -254,7 +254,7 @@ void calculate_basis_cache(const int points_num,
     return;
   }
 
-  if (!check_valid_eval_params(points_num, order, cyclic, knots_mode, resolution)) {
+  if (!check_valid_eval_params(points_num, degree, cyclic, knots_mode, resolution)) {
     return;
   }
 
