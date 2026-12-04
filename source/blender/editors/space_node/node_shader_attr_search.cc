@@ -76,5 +76,5 @@ void node_geometry_add_uv_map_search_button(const bContext &C,
   }
 
   layout.prop(&socket_ptr, "default_value", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_GROUP_UVS);
-}  // namespace blender::ed::space_node
+}
 }  // namespace blender::ed::space_node
