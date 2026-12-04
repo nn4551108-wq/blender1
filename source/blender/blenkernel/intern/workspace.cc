@@ -239,6 +239,7 @@ IDTypeInfo IDType_ID_WS = {
     .init_data = workspace_init_data,
     .copy_data = workspace_copy_data,
     .free_data = workspace_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = workspace_foreach_id,
     .foreach_cache = nullptr,
@@ -246,6 +247,7 @@ IDTypeInfo IDType_ID_WS = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = workspace_blend_write,
     .blend_read_data = workspace_blend_read_data,

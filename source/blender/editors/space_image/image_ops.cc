@@ -22,6 +22,7 @@
 
 #include "BLI_fileops.hh"
 #include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_set.hh"
 #include "BLI_string.hh"
@@ -3684,6 +3685,10 @@ bool ED_space_image_get_position(SpaceImage *sima,
   }
 
   ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &r_fpos[0], &r_fpos[1]);
+  if (sima->mode == SI_MODE_VIEW && flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow)) {
+    const float2 normalized_offset = float2(ibuf->display_offset) / float2(ibuf->x, ibuf->y);
+    sub_v2_v2(r_fpos, normalized_offset);
+  }
 
   ED_space_image_release_buffer(sima, ibuf, lock);
   return true;
@@ -3702,15 +3707,6 @@ bool ED_space_image_color_sample(
   float uv[2];
   ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &uv[0], &uv[1]);
   const int tile = BKE_image_get_tile_from_pos(sima->image, uv, uv, nullptr);
-  const bool is_repeat_display = sima->image->source != IMA_SRC_TILED &&
-                                 ((sima->flag & SI_DRAW_TILE) != 0);
-  if (is_repeat_display) {
-    /* When displaying with "Repeat Image" and the mouse outside the main view, make sure we still
-     * sample from the ImBuf (so warp back the uv), otherwise we would sample directly from the GPU
-     * buffer. */
-    uv[0] -= floorf(uv[0]);
-    uv[1] -= floorf(uv[1]);
-  }
 
   void *lock;
   ImBuf *ibuf = ED_space_image_acquire_buffer(sima, &lock, tile, true);
@@ -3719,6 +3715,21 @@ bool ED_space_image_color_sample(
   if (ibuf == nullptr) {
     ED_space_image_release_buffer(sima, ibuf, lock);
     return false;
+  }
+
+  if (sima->mode == SI_MODE_VIEW && flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow)) {
+    const float2 normalized_offset = float2(ibuf->display_offset) / float2(ibuf->x, ibuf->y);
+    sub_v2_v2(uv, normalized_offset);
+  }
+
+  const bool is_repeat_display = sima->image->source != IMA_SRC_TILED &&
+                                 ((sima->flag & SI_DRAW_TILE) != 0);
+  if (is_repeat_display) {
+    /* When displaying with "Repeat Image" and the mouse outside the main view, make sure we still
+     * sample from the ImBuf (so warp back the uv), otherwise we would sample directly from the GPU
+     * buffer. */
+    uv[0] -= floorf(uv[0]);
+    uv[1] -= floorf(uv[1]);
   }
 
   if (uv[0] >= 0.0f && uv[1] >= 0.0f && uv[0] < 1.0f && uv[1] < 1.0f) {
@@ -4346,7 +4357,7 @@ void IMAGE_OT_clear_render_border(wmOperatorType *ot)
 static bool do_fill_tile(PointerRNA *ptr, Image *ima, ImageTile *tile)
 {
   RNA_float_get_array(ptr, "color", tile->gen_color);
-  tile->gen_type = eImageGenType(RNA_enum_get(ptr, "generated_type"));
+  tile->gen_type = RNA_enum_get<eImageGenType>(ptr, "generated_type");
   tile->gen_x = RNA_int_get(ptr, "width");
   tile->gen_y = RNA_int_get(ptr, "height");
   bool is_float = RNA_boolean_get(ptr, "float");

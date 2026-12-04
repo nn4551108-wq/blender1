@@ -305,6 +305,7 @@ IDTypeInfo IDType_ID_MC = {
     .init_data = movie_clip_init_data,
     .copy_data = movie_clip_copy_data,
     .free_data = movie_clip_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = movie_clip_foreach_id,
     .foreach_cache = movie_clip_foreach_cache,
@@ -312,6 +313,7 @@ IDTypeInfo IDType_ID_MC = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = movieclip_blend_write,
     .blend_read_data = movieclip_blend_read_data,
