@@ -305,7 +305,7 @@ static IndexMask get_filtered_stroke_mask(const Object *ob,
   /* Exclude fill guide strokes from being changed. */
   const VArray<bool> is_fill_guide = *attributes.lookup_or_default<bool>(
       ".is_fill_guide", bke::AttrDomain::Curve, false);
-  IndexMask no_fill_guides = IndexMask::from_bools_inverse(full_mask, is_fill_guide, memory);
+  const IndexMask no_fill_guides = IndexMask::from_bools_inverse(full_mask, is_fill_guide, memory);
 
   if (!material_filter && !material_pass_filter) {
     return no_fill_guides;
