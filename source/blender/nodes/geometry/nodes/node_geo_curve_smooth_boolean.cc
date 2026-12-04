@@ -887,6 +887,37 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
     }
   };
 
+  auto point_inside = [&](const float2 xy, const VoronoiDiagram &vori) {
+    Vector<float2> curve;
+
+    for (const int k : vori.sites.index_range()) {
+      const SiteInfo &site = vori.sites[k];
+      if (site.site_type == SiteType::Point) {
+        curve.append(site.vert.co);
+      }
+    }
+
+    if (!isect_point_poly_v2(xy, reinterpret_cast<const float (*)[2]>(curve.data()), curve.size()))
+    {
+      return false;
+    }
+
+    return true;
+  };
+
+  auto check_operation_rule = [&](const bool inside_a, const bool inside_b) {
+    if (true) {
+      return inside_a || inside_b;
+    }
+    if (false) {
+      return inside_a && inside_b;
+    }
+    if (false) {
+      return inside_a && !inside_b;
+    }
+    return false;
+  };
+
   auto create_cell = [&](const int cell_i, const int cell_j) {
     const SiteInfo &site_i = vori_a.sites[cell_i];
     const SiteInfo &site_j = vori_b.sites[cell_j];
@@ -902,15 +933,35 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
 
       for (const int k : xy_points_n0.index_range()) {
         const float2 xy = xy_points_n0[k];
-        if (check_point(xy, vori_a, site_i) && check_point(xy, vori_b, site_j)) {
-          xy_n0.append(xy);
+        if (!check_point(xy, vori_a, site_i)) {
+          continue;
         }
+        if (!check_point(xy, vori_b, site_j)) {
+          continue;
+        }
+        const bool inside_a = point_inside(xy, vori_a);
+        const bool inside_b = point_inside(xy, vori_b);
+        /* Skip any points inside. */
+        if (check_operation_rule(inside_a, inside_b)) {
+          continue;
+        }
+        xy_n0.append(xy);
       }
       for (const int k : xy_points_n1.index_range()) {
         const float2 xy = xy_points_n1[k];
-        if (check_point(xy, vori_a, site_i) && check_point(xy, vori_b, site_j)) {
-          xy_n1.append(xy);
+        if (!check_point(xy, vori_a, site_i)) {
+          continue;
         }
+        if (!check_point(xy, vori_b, site_j)) {
+          continue;
+        }
+        const bool inside_a = point_inside(xy, vori_a);
+        const bool inside_b = point_inside(xy, vori_b);
+        /* Skip any points inside. */
+        if (check_operation_rule(inside_a, inside_b)) {
+          continue;
+        }
+        xy_n1.append(xy);
       }
 
       if (xy_n0.size() == 2 && xy_n1.size() == 0) {
