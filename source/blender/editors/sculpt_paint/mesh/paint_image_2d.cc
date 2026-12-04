@@ -1777,7 +1777,7 @@ void paint_2d_redraw(const bContext *C, void *ps, bool final)
   if (final) {
     /* compositor listener deals with updating */
     WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, s->image);
-    DEG_id_tag_update(&s->image->id, 0);
+    DEG_id_tag_update(&s->image->id, ID_RECALC_EDITORS);
 
     /* Ideally, we shouldn't have to tag the object as needing to be recalculated if using this
      * paint mode, however, because the image isn't connected as part of the shader nodes, the draw
