@@ -460,7 +460,11 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
   if (image->source != IMA_SRC_TILED) {
     return;
   }
-  ImBuf *atlas_ibuf = image_udim_gpu_ibuf_get(image, ImageUDIMTexture::Atlas);
+  ImBuf *atlas_ibuf;
+  {
+    std::scoped_lock lock(image->runtime->cache_mutex);
+    atlas_ibuf = image_udim_gpu_ibuf_get(image, ImageUDIMTexture::Atlas);
+  }
   if (atlas_ibuf == nullptr) {
     return;
   }
