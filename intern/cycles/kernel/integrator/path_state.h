@@ -107,6 +107,7 @@ ccl_device_inline void path_state_init_integrator(KernelGlobals kg,
 #endif
 
   INTEGRATOR_STATE_WRITE(state, path, restir_path_diverted) = false;
+  INTEGRATOR_STATE_WRITE(state, path, restir_gi_gather) = false;
   /* Final evaluation may need two shadow paths per pixel (surface, then volume scatter);
    * stage 1 means the surface part is done and only the volume part remains. */
   INTEGRATOR_STATE_WRITE(state, path, restir_final_stage) = 0;
@@ -476,9 +477,11 @@ ccl_device_forceinline bool restir_gi_enabled(KernelGlobals kg)
          kernel_data.integrator.use_direct_light;
 }
 
-ccl_device_forceinline bool path_use_restir_gi(KernelGlobals kg, IntegratorState state)
+/* GI takes the hits of a path that has a gather sample from its primary scatter. */
+ccl_device_inline bool path_use_restir_gi(KernelGlobals kg, ConstIntegratorState state)
 {
-  return INTEGRATOR_STATE(state, path, bounce) >= 1 && restir_gi_enabled(kg);
+  return restir_gi_enabled(kg) && INTEGRATOR_STATE(state, path, bounce) >= 1 &&
+         INTEGRATOR_STATE(state, path, restir_gi_gather);
 }
 
 CCL_NAMESPACE_END

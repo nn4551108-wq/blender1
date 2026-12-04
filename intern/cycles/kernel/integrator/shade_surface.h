@@ -1212,13 +1212,22 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
   const Spectrum bsdf_weight = bsdf_eval_sum(&bsdf_eval) / bsdf_pdf; /* f·cos/pdf */
   INTEGRATOR_STATE_WRITE(state, path, throughput) *= bsdf_weight;
 
-  /* ReSTIR GI: remember the primary scatter so the sample can later be expressed as the radiance (would probably be removed in upcoming stages...)
-   * leaving x2. Specular & transmission lobes get no gather sample & fall back to the plain estimator. */
-  if (restir_gi_enabled(kg) && INTEGRATOR_STATE(state, path, bounce) == 0 &&
-      !(label & (LABEL_TRANSPARENT | LABEL_SINGULAR | LABEL_TRANSMIT)))
-  {
-    film_write_gi_primary(
-        kg, state, render_buffer, INTEGRATOR_STATE(state, path, throughput), bsdf_pdf);
+  const uint bounce = INTEGRATOR_STATE(state, path, bounce);
+  const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
+
+  /* A singular or transmissive primary scatter has no direction to re-evaluate, so the
+   * path leaves ReSTIR and its hits use the legacy writers. */
+  if (bounce == 0 && !(label & LABEL_TRANSPARENT)) {
+    if (label & (LABEL_SINGULAR | LABEL_TRANSMIT)) {
+      if (restir_di_enabled(kg) || restir_gi_enabled(kg)) {
+        INTEGRATOR_STATE_WRITE(state, path, restir_path_diverted) = true;
+      }
+    }
+    /* Other scatters start the GI gather_sample.*/
+    else if (restir_gi_enabled(kg)) {
+      film_write_gi_primary(kg, state, render_buffer, throughput, bsdf_pdf);
+      INTEGRATOR_STATE_WRITE(state, path, restir_gi_gather) = true;
+    }
   }
 
 // >>> ReSTIR

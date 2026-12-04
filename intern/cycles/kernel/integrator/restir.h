@@ -1507,60 +1507,59 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
 
     global_reservoir_finalize(&reservoir); 
 
-    Spectrum radiance = reservoir.radiance;
+    Spectrum radiance       = zero_spectrum();
     Spectrum diffuse_weight = zero_spectrum();
     Spectrum glossy_weight  = zero_spectrum();
     bool has_pass_weights   = false;
 
-    if (reservoir.pdf > 0.0f) {
-      /* The sample carries a gather direction: shade the receiver at `x1` toward `x2` with its
-       * own BSDF instead of reusing the radiance that was baked on the donor pixel. */
-      SpatialReservoir receiver;
-      spatial_reservoir_init(kg, &receiver);
+    /* The sample carries a gather direction: shade the receiver at `x1` toward `x2` with its
+      * own BSDF instead of reusing the radiance that was baked on the donor pixel. */
+    SpatialReservoir receiver;
+    spatial_reservoir_init(kg, &receiver);
 
-      if (integrator_restir_unpack_shader(kg, &receiver, render_pixel_index, render_buffer)) {
-        shader_data_setup_from_restir(kg, state, &receiver, render_buffer);
+    if (integrator_restir_unpack_shader(kg, &receiver, render_pixel_index, render_buffer)) {
+      shader_data_setup_from_restir(kg, state, &receiver, render_buffer);
 
-        /* Same restores as the DI final evaluation: volume attenuation of the primary hit and
-         * the throughput of an SSS exit. Without a record the throughput stays at its initial
-         * value, which is correct for a camera hit. */
-        if (const ccl_global float *state_record = restir_surface_state_record(
-                kg, render_pixel_index, render_buffer))
-        {
-          restir_restore_surface_state(state, state_record);
-        }
-        if (const ccl_global float *exit_record = restir_sss_exit_record(
-                kg, render_pixel_index, render_buffer))
-        {
-          INTEGRATOR_STATE_WRITE(state, path, throughput) = rgb_to_spectrum(
-              make_float3(exit_record[2], exit_record[3], exit_record[4]));
-        }
+      /* Same restores as the DI final evaluation: volume attenuation of the primary hit and
+        * the throughput of an SSS exit. Without a record the throughput stays at its initial
+        * value, which is correct for a camera hit. */
+      if (const ccl_global float *state_record = restir_surface_state_record(
+              kg, render_pixel_index, render_buffer))
+      {
+        restir_restore_surface_state(state, state_record);
+      }
+      if (const ccl_global float *exit_record = restir_sss_exit_record(
+              kg, render_pixel_index, render_buffer))
+      {
+        INTEGRATOR_STATE_WRITE(state, path, throughput) = rgb_to_spectrum(
+            make_float3(exit_record[2], exit_record[3], exit_record[4]));
+      }
 
-        const float3 to_gather = reservoir.x2_P - receiver.sd.P;
-        const float distance_to_gather = len(to_gather);
+      const float3 to_gather = reservoir.x2_P - receiver.sd.P;
+      const float distance_to_gather = len(to_gather);
 
-        if (distance_to_gather > 0.0f) {
-          BsdfEval receiver_eval;
-          bsdf_eval_init(&receiver_eval, zero_spectrum());
-          /* No light-shader exclusion flags apply to an indirect gather. */
-          surface_shader_bsdf_eval(
-              kg, state, &receiver.sd, to_gather / distance_to_gather, &receiver_eval, 0);
+      if (distance_to_gather > 0.0f) {
+        BsdfEval receiver_eval;
+        bsdf_eval_init(&receiver_eval, zero_spectrum());
+        /* No light-shader exclusion flags apply to an indirect gather. */
+        surface_shader_bsdf_eval(
+            kg, state, &receiver.sd, to_gather / distance_to_gather, &receiver_eval, 0);
 
-          /* `f * cos` of the receiver times the unbiased contribution weight `1 / pdf`. The
-           * reservoir holds radiance leaving `x2` per unit throughput after the primary scatter. */
-          const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
-          radiance = throughput * bsdf_eval_sum(&receiver_eval) * reservoir.radiance *
-                     (1.0f / reservoir.pdf);
+        /* `f * cos` of the receiver times the unbiased contribution weight `1 / pdf`. The
+          * reservoir holds radiance leaving `x2` per unit throughput after the primary scatter. */
+        const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
+        radiance = throughput * bsdf_eval_sum(&receiver_eval) * reservoir.radiance *
+                    (1.0f / reservoir.pdf);
 
-          diffuse_weight = bsdf_eval_pass_diffuse_weight(&receiver_eval);
-          glossy_weight  = bsdf_eval_pass_glossy_weight(&receiver_eval);
-          has_pass_weights = true;
-        }
-        else {
-          radiance = zero_spectrum();
-        }
+        diffuse_weight = bsdf_eval_pass_diffuse_weight(&receiver_eval);
+        glossy_weight  = bsdf_eval_pass_glossy_weight(&receiver_eval);
+        has_pass_weights = true;
+      }
+      else {
+        radiance = zero_spectrum();
       }
     }
+
     film_clamp_light(kg, &radiance, 1);
 
     film_write_combined_pass(kg, path_visibility, reservoir.path_flag, sample, radiance, buffer);

@@ -101,11 +101,6 @@ struct GlobalReservoir {
   /* Octahedral-compressed normal. Could be a plain float3 at the cost of two more floats. */
   uint32_t x2_N;
 
-  /* Cycles accumulates merely ONE throughput along the whole path, so every contribution already
-   * carries the BSDF weight of the first scatter at x1 (prefix = throughput right after that x1 scatter).
-   * Dividing a contribution by it gives the radiance leaving x2 towards x1, which is
-   * what ReSTIR GI stores. */
-  Spectrum prefix;
   /* `pdf` is the BSDF pdf of that x1 scatter. pdf == 0 means no gather sample could be built
    * (a specular primary...), so `radiance` is stored final and never rescaled.
    * Will be dropped once final shading evaluates the receiver's BSDF directly (soon). */
@@ -127,7 +122,6 @@ ccl_device_inline void global_reservoir_init(KernelGlobals kg,
   reservoir->path_flag = 0;
   reservoir->x2_P = zero_float3();
   reservoir->x2_N = 0;
-  reservoir->prefix = zero_spectrum();
   reservoir->pdf = 0.0f;
   reservoir->M = 1;
   reservoir->age = 0;
@@ -210,8 +204,7 @@ ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is 
     reservoir->path_flag = other.path_flag;
     reservoir->x2_P = other.x2_P;
     reservoir->x2_N = other.x2_N;
-    /* The winner brings its own scatter pdf. The final evaluation needs it, and zero marks a
-     * sample without a gather direction. */
+    /* The winner brings its own scatter pdf. The final evaluation needs it. */
     reservoir->pdf = other.pdf;
   }
 }
@@ -235,11 +228,7 @@ ccl_device_inline bool restir_unpack_reservoir_pt(KernelGlobals kg,
 
   reservoir->path_flag = (uint32_t)kernel_read_pass_float(buffer + RESTIR_PT_FLAG);
   reservoir->pdf = kernel_read_pass_float(buffer + RESTIR_PT_PDF);
-  reservoir->prefix = rgb_to_spectrum(make_float3(kernel_read_pass_float(buffer + RESTIR_PT_PREFIX),
-                                                  kernel_read_pass_float(buffer + RESTIR_PT_PREFIX + 1),
-                                                  kernel_read_pass_float(buffer + RESTIR_PT_PREFIX + 2)));
 
-// AKA Lo
   const Spectrum gather_radiance = rgb_to_spectrum(make_float3(
               kernel_read_pass_float(buffer + RESTIR_PT_GATHER_RADIANCE),
               kernel_read_pass_float(buffer + RESTIR_PT_GATHER_RADIANCE + 1),
@@ -249,7 +238,8 @@ ccl_device_inline bool restir_unpack_reservoir_pt(KernelGlobals kg,
    * own BSDF. A path without a gather sample stores its finished contribution. */
   reservoir->radiance = gather_radiance;
 
-  return !global_reservoir_is_empty(reservoir);
+  /* Every reservoir holds a gather sample. A zero pdf means the slot was never written. */
+  return !global_reservoir_is_empty(reservoir) && reservoir->pdf > 0.0f;
 }
 
 CCL_NAMESPACE_END

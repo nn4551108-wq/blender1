@@ -365,8 +365,8 @@ ccl_device_inline void film_write_data_passes(KernelGlobals kg,
     // !!!: SURFACE_DATA gets overwritten on every sample for a pixel until PATH_RAY_SINGLE_PASS_DONE gets set
     /* Store first-hit receiver data for later ReSTIR surface reconstruction. */
     if (flag & PASSMASK(SURFACE_DATA)) {
-      /* restir_path_diverted is set after an indirect volume scatter or an SSS exit,
-       * (Only set in integrate_volume_phase_scatter() (bounce 0) and for non-primary SSS exits)
+      /* restir_path_diverted is set after an indirect volume scatter or a non-primary SSS exit,
+       * or a singular or transmissive scatter.
        * so this hit is not the pixel's primary surface and must not overwrite its data. */
       if (!INTEGRATOR_STATE(state, path, restir_path_diverted)) {
         /* Persist what the surface needs to be shaded later: its geometry... */

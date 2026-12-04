@@ -580,11 +580,10 @@ ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
       make_float3(kernel_read_pass_float(ptr + RESTIR_PT_PREFIX),
                   kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 1),
                   kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 2)));
-  const bool has_gather_sample = (pdf > 0.0f);
 
-  /* Without a gather sample (specular primary, say) the baked contribution is stored as is. */
-  const float3 added = spectrum_to_rgb(has_gather_sample ? safe_divide(contribution, prefix) :
-                                                           contribution);
+  /* Callers only reach here on a path with a gather sample, so `pdf` is always positive. */
+  kernel_assert(pdf > 0.0f);
+  const float3 added = spectrum_to_rgb(safe_divide(contribution, prefix));
 
   /* TODO(Tri): GPU. A pixel's shadow paths & its main path can reach this read-modify-write at
    * the same time, and a contribution is lost whenever two of them interleave. 
@@ -603,8 +602,9 @@ ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
   film_overwrite_pass_float(
       ptr + RESTIR_PT_WEIGHT, dot(gather, float4_to_float3(kernel_data.film.rgb_to_y)));
 
-  /* One flag per sample, so the last contribution of the path wins. 2c splits the light passes
-   * per lobe, which retires this approximation. */
+  /* One flag per sample. The flag of the latest contribution wins. It selects the surface or
+   * volume light passes and the shadow catcher test at the final evaluation. It only differs
+   * along a path when the path crosses between surface and volume scatter, which is accepted. */
   film_overwrite_pass_float(ptr + RESTIR_PT_FLAG, (float)path_flag);
 }
 
@@ -699,6 +699,15 @@ ccl_device_inline void film_write_gi_final_passes(KernelGlobals kg,
 #endif
 }
 
+/* Whether the pixel's primary scatter recorded a gather sample. The scatter pdf is only written
+ * by film_write_gi_primary(), so a zero means the path belongs to the legacy writers. */
+ccl_device_inline bool film_gi_has_gather_sample(KernelGlobals kg,
+                                                 ccl_global float *ccl_restrict buffer)
+{
+  return kernel_read_pass_float(buffer + kernel_data.film.pass_restir_pt_reservoir +
+                                RESTIR_PT_PDF) > 0.0f;
+}
+
 /* Write light contribution to render buffer. */
 ccl_device_inline void film_write_direct_light(KernelGlobals kg,
                                                ConstIntegratorShadowState state,
@@ -761,19 +770,17 @@ ccl_device_inline void film_write_direct_light(KernelGlobals kg,
   }
 
   /* ReSTIR GI: direct light found after the primary scatter is part of the radiance leaving the
-   * gather point x2, so it joins the pixel's gather sample instead of going straight to the film.
-   *
-   * Bounce 0 stays on the DI path. The light passes & the lightgroup for this light are skipped
-   * for now (2c will restore 'em). */
-  if (restir_gi_enabled(kg) && INTEGRATOR_STATE(state, shadow_path, bounce) > 0)
+   * gather point x2, so it joins the pixel's gather sample instead of going to the film.
+   * Lightgroups are skipped, because the light is not recorded.*/
+  if (restir_gi_enabled(kg) && INTEGRATOR_STATE(state, shadow_path, bounce) > 0 &&
+      film_gi_has_gather_sample(kg, buffer))
   {
-    RNGState rng_state;
-    shadow_path_state_rng_load(state, &rng_state);
     film_add_reservoir_pt(kg, path_flag, contribution, buffer);
     return;
   }
 
-  film_write_combined_pass(kg, path_visibility, path_flag, sample, contribution, buffer); // TODO: Remove when ReSTIR's integrated
+  /* Paths without a gather sample (singular or transmissive primaries) use the legacy writer. */
+  film_write_combined_pass(kg, path_visibility, path_flag, sample, contribution, buffer);
 
 #ifdef __PASSES__
   if (kernel_data.film.light_pass_flag & PASS_ANY) {
