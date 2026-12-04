@@ -360,9 +360,9 @@ inline float support_range(const KernelType kernel_type)
 }
 
 /* Range of point voxels around a target coordinate that may affect the target value. */
-inline int kernel_range(const KernelType kernel_type)
+inline int kernel_range(const KernelType kernel_type, const bool staggered)
 {
-  return math::floor(support_range(kernel_type));
+  return math::floor(support_range(kernel_type) + (staggered ? 0.5f : 0.0f));
 }
 
 /* Evaluate a kernel weight function in one dimension. */
@@ -382,10 +382,11 @@ inline float kernel_eval_component(const KernelType kernel_type, const float t)
 }
 
 /* Evaluate a kernel weight function in three dimensions. */
-inline float kernel_eval(const KernelType kernel_type, const float3 &v)
+inline float3 kernel_eval(const KernelType kernel_type, const float3 &v)
 {
-  return kernel_eval_component(kernel_type, v.x) * kernel_eval_component(kernel_type, v.y) *
-         kernel_eval_component(kernel_type, v.z);
+  return {kernel_eval_component(kernel_type, v.x),
+          kernel_eval_component(kernel_type, v.y),
+          kernel_eval_component(kernel_type, v.z)};
 }
 
 }  // namespace kernel_functions
@@ -457,7 +458,7 @@ struct KernelTransferBase : public openvdb::points::TransformTransfer,
       : TransformTransfer(source.transform(), dest.transform()),
         openvdb::points::VolumeTransfer<TreeType>(dest.tree()),
         kernel_type_(kernel_type),
-        kernel_range_(kernel_functions::kernel_range(kernel_type)),
+        kernel_range_(kernel_functions::kernel_range(kernel_type, staggered)),
         staggered_(staggered),
         value_attribute_(value_attribute)
   {
@@ -541,14 +542,20 @@ struct KernelTransferBase : public openvdb::points::TransformTransfer,
         for (c.y() = a.y(); c.y() <= b.y(); ++c.y()) {
           const openvdb::Index j = ((c.y() & (DIM - 1u)) << LOG2DIM);
           for (c.z() = a.z(); c.z() <= b.z(); ++c.z()) {
+            const openvdb::Index k = c.z() & (DIM - 1u);
             BLI_assert(target_bounds.isInside(c));
-            const openvdb::Index offset = i + j + /*k*/ (c.z() & (DIM - 1u));
+            const openvdb::Index offset = i + j + k;
             if (!mask.isOn(offset)) {
               continue;
             }
 
+            /* Note: Sign of the distance is important for the discontinuous nearest-point kernel:
+             * The kernel includes -0.5f but excludes +0.5f. Using "distance of the grid node"
+             * rather than "distance of the point" ensures that the exact same factor is added to
+             * the grid node that would result from computing influence of the point on this node.
+             */
             const float3 kernel_distance = float3(
-                openvdb::Vec3f(target_position - c.asVec3d()).asV());
+                openvdb::Vec3f(c.asVec3d() - target_position).asV());
             data[offset] += value_fn(point_index, kernel_distance);
           }
         }
@@ -583,15 +590,42 @@ struct ValueTransfer : public KernelTransferBase<AttributeT, GridValueT> {
                        const openvdb::Index point_index_end,
                        const openvdb::CoordBBox &target_bounds)
   {
-    this->add_points_to_voxels(
-        ijk,
-        IndexRange::from_begin_end(point_index_begin, point_index_end),
-        target_bounds,
-        [&](const openvdb::Index point_index, const float3 &kernel_distance) {
-          const AttributeType source_value = this->get_value(point_index);
-          const float weight = kernel_functions::kernel_eval(this->kernel_type(), kernel_distance);
-          return weight * source_value;
-        });
+    if (this->staggered()) {
+      if constexpr (std::is_same_v<GridValueT, float3>) {
+        this->add_points_to_voxels(
+            ijk,
+            IndexRange::from_begin_end(point_index_begin, point_index_end),
+            target_bounds,
+            [&](const openvdb::Index point_index, const float3 &kernel_distance) {
+              const AttributeType source_value = this->get_value(point_index);
+              const float3 weight = kernel_functions::kernel_eval(this->kernel_type(),
+                                                                  kernel_distance);
+              /* Weights based on distances to face centers instead of the voxel location. */
+              const float3 weight_f = kernel_functions::kernel_eval(
+                  this->kernel_type(), kernel_distance - float3(0.5f));
+              return openvdb::Vec3f(weight_f.x * weight.y * weight.z,
+                                    weight.x * weight_f.y * weight.z,
+                                    weight.x * weight.y * weight_f.z) *
+                     source_value;
+            });
+      }
+      else {
+        /* Staggered grids require vector target grid. */
+        BLI_assert_unreachable();
+      }
+    }
+    else {
+      this->add_points_to_voxels(
+          ijk,
+          IndexRange::from_begin_end(point_index_begin, point_index_end),
+          target_bounds,
+          [&](const openvdb::Index point_index, const float3 &kernel_distance) {
+            const AttributeType source_value = this->get_value(point_index);
+            const float3 weight = kernel_functions::kernel_eval(this->kernel_type(),
+                                                                kernel_distance);
+            return (weight.x * weight.y * weight.z) * source_value;
+          });
+    }
   }
 };
 
@@ -619,7 +653,7 @@ static typename GridType::Ptr prepare_destination_grid(
     SCOPED_TIMER("      dilateActiveValues");
 #  endif
     /* Dilate to ensure all voxels within range of a particle are active. */
-    const int max_offset = kernel_functions::kernel_range(kernel_type) + (staggered ? 1 : 0);
+    const int max_offset = kernel_functions::kernel_range(kernel_type, staggered);
     openvdb::tools::dilateActiveValues(dst_grid->tree(),
                                        max_offset,
                                        openvdb::tools::NN_FACE_EDGE_VERTEX,
