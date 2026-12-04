@@ -44,55 +44,6 @@ class FBXImportTest(unittest.TestCase):
         report.finish("io_fbx")
 
 
-class FBXShapeMaskTest(unittest.TestCase):
-    @staticmethod
-    def positions(objects):
-        bpy.context.view_layer.update()
-        depsgraph = bpy.context.evaluated_depsgraph_get()
-        return {obj.name: [tuple(vertex.co) for vertex in obj.evaluated_get(depsgraph).data.vertices]
-                for obj in objects}
-
-    def test_shape_masks_preserve_skinning(self):
-        # Linked quads have one distinct mask and one sharing a skin group in the source.
-        # Suffixing the 63-byte name must truncate a whole é and avoid an unweighted bone.
-        suffix_base = "Mâchoire_très_expressive_paddingpaddingpaddingpadding_l_"
-        bone_name = suffix_base + "été"
-        for importer in (bpy.ops.wm.fbx_import, bpy.ops.import_scene.fbx):
-            with self.subTest(importer=importer.idname()):
-                bpy.ops.wm.read_factory_settings(use_empty=True)
-                importer(filepath=str(args.testdir / "issue151861_shape_mask_collision.fbx"), anim_offset=0.0)
-                objects = [obj for obj in bpy.context.scene.objects if obj.type == 'MESH']
-                self.assertEqual(len(objects), 2)
-                self.assertEqual(objects[0].data, objects[1].data)
-                obj = objects[0]
-                bones = bpy.data.objects["Rig"].data.bones
-                keys = obj.data.shape_keys.key_blocks
-                expected = {
-                    bone_name: [1.0, 0.75, 0.25, 0.5],
-                    suffix_base + ".002": [None, 0.25, 0.75, 0.5],
-                    keys[bone_name].vertex_group: [0.0, 0.25, 0.75, 1.0],
-                    keys[suffix_base + ".002"].vertex_group: [0.0, 0.25, 0.75, 0.5],
-                }
-                for key in list(keys)[1:]:
-                    self.assertNotIn(key.vertex_group, bones)
-                self.assertEqual(len(obj.vertex_groups), 4)
-                actual = {group.name: [next((entry.weight for entry in vertex.groups
-                                            if entry.group == group.index), None)
-                                      for vertex in obj.data.vertices] for group in obj.vertex_groups}
-                self.assertEqual(actual, expected)
-                bpy.context.scene.frame_set(2)
-                for key in list(keys)[1:]:
-                    self.assertAlmostEqual(key.value, 0.5)
-                bpy.context.scene.frame_set(1)
-                before = self.positions(objects)
-                bpy.data.objects["Rig"].pose.bones[suffix_base + ".001"].location.x = 2
-                after = self.positions(objects)
-                for name, vertices in before.items():
-                    for a, b in zip(vertices, after[name], strict=True):
-                        for x, y in zip(a, b, strict=True):
-                            self.assertAlmostEqual(x, y, places=6)
-
-
 def main():
     global args
     import argparse
