@@ -1436,55 +1436,23 @@ namespace detail {
 /** Find the group containing \a index, which must be after the end of \a group. */
 inline int find_later_group(const Span<int> offsets, const int group, const int64_t index)
 {
-  if (index < offsets[group + 2]) {
-    return group + 1;
-  }
   /* The index is often in one of the next few groups, so look forward with exponentially growing
    * steps to find a range that contains it before binary search, which takes 2 * log2(distance)
    * instead of log2(groups_num) steps for a binary search over all groups. For example, with
    * 170'000 groups and the index 10 groups later, it takes about 8 steps instead of 18, and the
    * accessed offsets are closer together in memory. */
-  int64_t low = group + 2;
+  int64_t low = group + 1;
   int64_t step = 1;
-  int64_t high = low + step;
-  while (high < offsets.size() && offsets[high] <= index) {
-    low = high;
+  while (low + step < offsets.size() && offsets[low + step] <= index) {
+    low += step;
     step *= 2;
-    high = low + step;
   }
-  high = std::min(high, offsets.size());
+  if (step == 1) {
+    return int(low);
+  }
+  const int64_t high = std::min(low + step, offsets.size());
   return int(low + binary_search::last_if(offsets.slice(low, high - low),
                                           [&](const int offset) { return offset <= index; }));
-}
-
-/** Call the function for each part of the segment, split by group boundaries. */
-template<typename Fn>
-inline void foreach_segment_part_with_group(const IndexMaskSegment segment,
-                                            const int64_t segment_pos,
-                                            const OffsetIndices<int> groups,
-                                            const Fn &fn)
-{
-  const Span<int> offsets = groups.data();
-  const int64_t size = segment.size();
-  int group = int(groups.find_group(segment[0]));
-  int64_t start = 0;
-  while (true) {
-    const int64_t group_end = offsets[group + 1];
-    int64_t end = size;
-    if (segment.last() >= group_end) {
-      end = start + 1;
-      while (segment[end] < group_end) {
-        end++;
-      }
-    }
-    fn(segment.slice(start, end - start), segment_pos + start, group);
-    if (end == size) {
-      return;
-    }
-    start = end;
-    const int64_t index = segment[start];
-    group = find_later_group(offsets, group, index);
-  }
 }
 
 }  // namespace detail
@@ -1499,20 +1467,33 @@ inline void foreach_segment_with_group(const IndexMask &mask,
     return;
   }
   BLI_assert(mask.first() >= groups.data().first() && mask.last() < groups.data().last());
+  const Span<int> offsets = groups.data();
   auto process_segment = [&](const IndexMaskSegment segment, const int64_t segment_pos) {
-    detail::foreach_segment_part_with_group(segment,
-                                            segment_pos,
-                                            groups,
-                                            [&](const IndexMaskSegment part,
-                                                [[maybe_unused]] const int64_t part_pos,
-                                                const int group) {
-                                              if constexpr (SegmentPosGroupFn<Fn>) {
-                                                fn(part, part_pos, group);
-                                              }
-                                              else {
-                                                fn(part, group);
-                                              }
-                                            });
+    const int64_t size = segment.size();
+    int group = int(groups.find_group(segment[0]));
+    int64_t start = 0;
+    while (true) {
+      const int64_t group_end = offsets[group + 1];
+      int64_t end = size;
+      if (segment.last() >= group_end) {
+        end = start + 1;
+        while (segment[end] < group_end) {
+          end++;
+        }
+      }
+      const IndexMaskSegment part = segment.slice(start, end - start);
+      if constexpr (SegmentPosGroupFn<Fn>) {
+        fn(part, segment_pos + start, group);
+      }
+      else {
+        fn(part, group);
+      }
+      if (end == size) {
+        return;
+      }
+      start = end;
+      group = detail::find_later_group(offsets, group, segment[start]);
+    }
   };
   if constexpr (mode.is_parallel) {
     mask.foreach_segment(process_segment, exec_mode::grain_size(mode.grain_size(4096)));
@@ -1544,34 +1525,28 @@ inline void foreach_group_with_indices(const IndexMask &mask,
     int current_group = -1;
     IndexMaskSegment current_part(0, {});
     int64_t current_start_pos = 0;
-    bool current_is_single_part = true;
     auto flush = [&](const int64_t end_pos) {
-      if (current_is_single_part) {
+      if (current_start_pos + current_part.size() == end_pos) {
         fn(current_group, mask_from_segment.update(current_part));
       }
       else {
         fn(current_group, mask_in_groups.slice(current_start_pos, end_pos - current_start_pos));
       }
     };
-    mask_in_groups.foreach_segment([&](const IndexMaskSegment segment, const int64_t segment_pos) {
-      detail::foreach_segment_part_with_group(
-          segment,
-          segment_pos,
-          groups,
-          [&](const IndexMaskSegment part, const int64_t part_pos, const int group) {
-            if (group == current_group) {
-              current_is_single_part = false;
-              return;
-            }
-            if (current_group != -1) {
-              flush(part_pos);
-            }
-            current_group = group;
-            current_part = part;
-            current_start_pos = part_pos;
-            current_is_single_part = true;
-          });
-    });
+    foreach_segment_with_group(
+        mask_in_groups,
+        groups,
+        [&](const IndexMaskSegment part, const int64_t part_pos, const int group) {
+          if (group == current_group) {
+            return;
+          }
+          if (current_group != -1) {
+            flush(part_pos);
+          }
+          current_group = group;
+          current_part = part;
+          current_start_pos = part_pos;
+        });
     flush(mask_in_groups.size());
   };
   if constexpr (mode.is_parallel) {
