@@ -3,3 +3,4 @@ Referenced by issue #166621, Shader Nodes: Convert various properties to string 
 Referenced by issue #165652, Principled Volume Attribute strings
 Referenced by issue #165254, Fix #164268: EEVEE: Infinite loop inlining virtual output sockets
 Referenced by issue #164268, Blender does not work while compiling shaders in some specific files
+Referenced by pull request #166621, Shader Nodes: Convert various properties to string sockets
