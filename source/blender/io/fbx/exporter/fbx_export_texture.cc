@@ -13,9 +13,8 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <sys/stat.h>
-
-#include "MEM_guardedalloc.h"
 
 #include "BKE_image.hh"
 #include "BKE_lib_id.hh"
@@ -168,11 +167,9 @@ static ufbxw_video export_video(FbxExportContext &ctx, const Image &image)
             ctx.fbx, video, ufbxw_copy_byte_array(ctx.fbx, packed->data, packed->size));
       }
       else {
-        size_t size;
-        void *data = BLI_file_read_binary_as_mem(source, 0, &size);
-        if (data) {
-          ufbxw_video_set_content(ctx.fbx, video, ufbxw_copy_byte_array(ctx.fbx, data, size));
-          MEM_delete_void(data);
+        if (const std::optional<Vector<char>> data = BLI_file_read_binary_as_mem(source)) {
+          ufbxw_video_set_content(
+              ctx.fbx, video, ufbxw_copy_byte_array(ctx.fbx, data->data(), data->size()));
         }
         else {
           BKE_reportf(
