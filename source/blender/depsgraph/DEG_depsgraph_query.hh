@@ -181,6 +181,12 @@ template<typename T> bool DEG_is_evaluated(const T *id)
 bool DEG_is_fully_evaluated(const Depsgraph *depsgraph);
 
 /**
+ * Check whether relations need to be rebuilt, in which case the depsgraph may still reference
+ * freed IDs.
+ */
+bool DEG_relations_need_update(const Depsgraph *depsgraph);
+
+/**
  * Check every component of the data-block is evaluated. For example, an object disabled in the
  * viewport is not fully evaluated, even though the copy-on-eval data-block is created.
  */
@@ -439,7 +445,7 @@ void DEG_foreach_dependent_ID_component(const Depsgraph *depsgraph,
  * Iterate the dependency graph on a component level starting at a component of the given type and
  * name in `start_id`.
  *
- * \param start_component_name can be empty. Not all components have a name. For bones this is the
+ * \param start_component_name: can be empty. Not all components have a name. For bones this is the
  * bone name.
  *
  * \note The callback determines if iteration should continue into dependent components. If true,

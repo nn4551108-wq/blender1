@@ -9,6 +9,7 @@
 #include "BLI_resource_scope.hh"
 
 #include "BKE_compositor.hh"
+#include "BKE_compute_context_cache.hh"
 #include "BKE_compute_contexts.hh"
 #include "BKE_idprop.hh"
 #include "BKE_node_runtime.hh"
@@ -47,11 +48,12 @@ class CompositorEffectContext : public CompositorContext {
   ImBuf *output_;
   float factor_;
 
-  /* The hash of the compute context of the active viewer if one exists. */
-  const std::optional<ComputeContextHash> viewer_compute_context_hash_;
+  /* The compute context of the active viewer if one exists. */
+  const ComputeContext *viewer_compute_context_;
 
  public:
   CompositorEffectContext(compositor::StaticCacheManager &cache_manager,
+                          bke::ComputeContextCache &compute_context_cache,
                           const RenderData &render_data,
                           bNodeTree *node_tree,
                           ImBuf *input_1,
@@ -59,20 +61,20 @@ class CompositorEffectContext : public CompositorContext {
                           ImBuf *output,
                           float factor,
                           const Strip &strip)
-      : CompositorContext(cache_manager, render_data, strip),
+      : CompositorContext(cache_manager, compute_context_cache, render_data, strip),
         node_group_(node_tree),
         input_1_(input_1),
         input_2_(input_2),
         output_(output),
         factor_(factor),
-        viewer_compute_context_hash_(bke::compositor::compute_viewer_compute_context_hash(
-            *render_data_.scene, *node_group_))
+        viewer_compute_context_(bke::compositor::compute_viewer_compute_context(
+            *render_data_.scene, *node_group_, compute_context_cache))
   {
   }
 
-  const std::optional<ComputeContextHash> &get_viewer_compute_context_hash() const override
+  const ComputeContext *viewer_compute_context() const override
   {
-    return viewer_compute_context_hash_;
+    return viewer_compute_context_;
   }
 
   compositor::Domain get_compositing_domain() const override
@@ -90,7 +92,8 @@ class CompositorEffectContext : public CompositorContext {
     using namespace compositor;
     const bNodeTree &node_group = *DEG_get_evaluated<bNodeTree>(render_data_.depsgraph,
                                                                 node_group_);
-    const bke::DataBlockComputeContext compute_context(nullptr, this->get_scene().id);
+    const bke::DataBlockComputeContext &compute_context =
+        this->compute_context_cache().for_data_block(nullptr, this->get_scene().id);
     NodeGroupOperation node_group_operation(*this, node_group, compute_context);
     set_output_refcount(node_group, node_group_operation);
 
@@ -105,10 +108,10 @@ class CompositorEffectContext : public CompositorContext {
     int float_counter = 0;
     int color_counter = 0;
     for (const bNodeTreeInterfaceSocket *input_socket : node_group.interface_inputs()) {
-      bke::bNodeSocketType *typeinfo = input_socket->socket_typeinfo();
-      const eNodeSocketDatatype socket_type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
-      const bool valid_socket_type = typeinfo && node_group.typeinfo->valid_socket_type(
-                                                     node_group.typeinfo, typeinfo);
+      const bke::bNodeSocketType &typeinfo = input_socket->socket_typeinfo();
+      const eNodeSocketDatatype socket_type = typeinfo.type;
+      const bool valid_socket_type = node_group.typeinfo->valid_socket_type(node_group.typeinfo,
+                                                                            &typeinfo);
       /* Fallback to ResultType::Float for invalid inputs. */
       const ResultType result_type = valid_socket_type ?
                                          compositor::get_node_interface_socket_result_type(
@@ -161,7 +164,8 @@ static SeqResult do_compositor_effect(const RenderData *context,
   const int x = context->rectx;
   const int y = context->recty;
   SeqResult out;
-  out.image = IMB_allocImBuf(x, y, ImBufFlags::FloatData | ImBufFlags::UninitializedPixels);
+  out.image = IMB_allocImBuf(
+      x, y, ImBufFlags::FloatData | ImBufFlags::UninitializedPixels | ImBufFlags::PoolPixels);
   IMB_colormanagement_assign_float_colorspace(
       out.image, IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR));
 
@@ -173,7 +177,9 @@ static SeqResult do_compositor_effect(const RenderData *context,
   }
   else {
     CompositorCache &com_cache = context->scene->ed->runtime->ensure_compositor_cache();
+    bke::ComputeContextCache compute_context_cache;
     CompositorEffectContext com_context(com_cache.get_cache_manager(),
+                                        compute_context_cache,
                                         *context,
                                         data->node_group,
                                         src1.image,
@@ -204,12 +210,12 @@ static void init_compositor_effect(Strip *strip)
   strip->effectdata = data;
 }
 
-static void free_compositor_effect(Strip *strip, const bool /*do_id_user*/)
+static void free_compositor_effect(Strip *strip, const bool do_id_user)
 {
   if (strip->effectdata) {
     CompositorEffectVars *data = static_cast<CompositorEffectVars *>(strip->effectdata);
     if (data->system_properties != nullptr) {
-      IDP_FreeProperty_ex(data->system_properties, false);
+      IDP_FreeProperty_ex(data->system_properties, do_id_user);
     }
     MEM_delete(data);
     strip->effectdata = nullptr;
@@ -293,8 +299,8 @@ void compositor_effect_nodes_input_usages(const Scene &sequencer_scene,
   }
 
   ResourceScope scope;
-  Vector<nodes::InferenceValue> input_values = nodes::get_geometry_nodes_input_inference_values(
-      tree, properties_ptr, scope);
+  Vector<nodes::InferenceValue> input_values = nodes::get_input_inference_values(
+      nodes::ValueInferenceContext::CompositorStripEffect, tree, properties_ptr, scope);
 
   /* Effect fader and first N color inputs are supplied by the strips during evaluation, so
    * treat them as unknown. Otherwise an input with usage conditional on the fader (e.g. mixed
@@ -304,8 +310,7 @@ void compositor_effect_nodes_input_usages(const Scene &sequencer_scene,
   int color_counter = 0;
   for (const int i : IndexRange(inputs_num)) {
     const bNodeTreeInterfaceSocket &socket = *tree.interface_inputs()[i];
-    const bke::bNodeSocketType *typeinfo = socket.socket_typeinfo();
-    const eNodeSocketDatatype socket_type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
+    const eNodeSocketDatatype socket_type = socket.socket_typeinfo().type;
     if (socket_type == SOCK_FLOAT && float_counter == 0) {
       input_values[i] = nodes::InferenceValue::Unknown();
       float_counter++;

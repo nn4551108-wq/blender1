@@ -8,6 +8,7 @@
  * Memory allocation which keeps track on allocated memory counters
  */
 
+#include <cassert>
 #include <stdarg.h>
 #include <stdio.h> /* printf */
 #include <stdlib.h>
@@ -28,7 +29,6 @@
 /* to ensure strict conversions */
 #include "../../source/blender/blenlib/BLI_strict_flags.hh"
 
-#include "atomic_ops.h"
 #include "mallocn_intern.hh"
 #include "mallocn_intern_function_pointers.hh"
 
@@ -83,8 +83,7 @@ enum {
 #ifdef __GNUC__
 __attribute__((format(printf, 1, 0)))
 #endif
-static void
-print_error(const char *message, va_list str_format_args)
+static void print_error(const char *message, va_list str_format_args)
 {
   char buf[512];
   vsnprintf(buf, sizeof(buf), message, str_format_args);
@@ -98,8 +97,7 @@ print_error(const char *message, va_list str_format_args)
 #ifdef __GNUC__
 __attribute__((format(printf, 1, 2)))
 #endif
-static void
-print_error(const char *message, ...)
+static void print_error(const char *message, ...)
 {
   va_list str_format_args;
   va_start(str_format_args, message);
@@ -110,8 +108,7 @@ print_error(const char *message, ...)
 #ifdef __GNUC__
 __attribute__((format(printf, 2, 3)))
 #endif
-static void
-report_error_on_address(const void *vmemh, const char *message, ...)
+static void report_error_on_address(const void *vmemh, const char *message, ...)
 {
   va_list str_format_args;
 
@@ -192,7 +189,7 @@ void *MEM_lockfree_dupallocN(const void *vmemh)
 
     if (MEMHEAD_HAS_NONTRIVIAL_DESTRUCTOR(memh)) {
       report_error_on_address(vmemh,
-                              "Attempt to use C-style MEM_dupalloc_void on a pointer created with "
+                              "Attempt to use MEM_dupalloc on a pointer created with "
                               "CPP-style MEM_new or new\n");
     }
 
@@ -206,101 +203,6 @@ void *MEM_lockfree_dupallocN(const void *vmemh)
     }
     memcpy(newp, vmemh, prev_size);
   }
-  return newp;
-}
-
-void *MEM_lockfree_reallocN_id(void *vmemh, size_t len, const char *str)
-{
-  PRF_scope(blender::ProfileCategory::Core);
-  void *newp = nullptr;
-
-  if (vmemh) {
-    const MemHead *memh = MEMHEAD_FROM_PTR(vmemh);
-    const size_t old_len = MEM_lockfree_allocN_len(vmemh);
-
-    if (MEMHEAD_HAS_NONTRIVIAL_DESTRUCTOR(memh)) {
-      report_error_on_address(
-          vmemh,
-          "Attempt to use C-style MEM_realloc_uninitialized on a pointer created with "
-          "CPP-style MEM_new or new\n");
-    }
-
-    if (!MEMHEAD_IS_ALIGNED(memh)) [[likely]] {
-      newp = MEM_lockfree_mallocN(len, "realloc");
-    }
-    else {
-      const MemHeadAligned *memh_aligned = MEMHEAD_ALIGNED_FROM_PTR(vmemh);
-      newp = MEM_lockfree_mallocN_aligned(
-          len, size_t(memh_aligned->alignment), "realloc", DestructorType::Trivial);
-    }
-
-    if (newp) {
-      if (len < old_len) {
-        /* shrink */
-        memcpy(newp, vmemh, len);
-      }
-      else {
-        /* grow (or remain same size) */
-        memcpy(newp, vmemh, old_len);
-      }
-    }
-
-    MEM_lockfree_freeN(vmemh, DestructorType::Trivial);
-  }
-  else {
-    newp = MEM_lockfree_mallocN(len, str);
-  }
-
-  return newp;
-}
-
-void *MEM_lockfree_recallocN_id(void *vmemh, size_t len, const char *str)
-{
-  PRF_scope(blender::ProfileCategory::Core);
-  void *newp = nullptr;
-
-  if (vmemh) {
-    const MemHead *memh = MEMHEAD_FROM_PTR(vmemh);
-    const size_t old_len = MEM_lockfree_allocN_len(vmemh);
-
-    if (MEMHEAD_HAS_NONTRIVIAL_DESTRUCTOR(memh)) {
-      report_error_on_address(
-          vmemh,
-          "Attempt to use C-style MEM_realloc_zeroed on a pointer created with "
-          "CPP-style MEM_new or new\n");
-    }
-
-    if (!MEMHEAD_IS_ALIGNED(memh)) [[likely]] {
-      newp = MEM_lockfree_mallocN(len, "recalloc");
-    }
-    else {
-      const MemHeadAligned *memh_aligned = MEMHEAD_ALIGNED_FROM_PTR(vmemh);
-      newp = MEM_lockfree_mallocN_aligned(
-          len, size_t(memh_aligned->alignment), "recalloc", DestructorType::Trivial);
-    }
-
-    if (newp) {
-      if (len < old_len) {
-        /* shrink */
-        memcpy(newp, vmemh, len);
-      }
-      else {
-        memcpy(newp, vmemh, old_len);
-
-        if (len > old_len) {
-          /* grow */
-          /* zero new bytes */
-          memset(((char *)newp) + old_len, 0, len - old_len);
-        }
-      }
-    }
-
-    MEM_lockfree_freeN(vmemh, DestructorType::Trivial);
-  }
-  else {
-    newp = MEM_lockfree_callocN(len, str);
-  }
-
   return newp;
 }
 

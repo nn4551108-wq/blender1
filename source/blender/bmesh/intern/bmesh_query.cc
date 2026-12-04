@@ -1432,25 +1432,67 @@ float BM_vert_calc_edge_angle(const BMVert *v)
   return BM_vert_calc_edge_angle_ex(v, DEG2RADF(90.0f));
 }
 
-float BM_vert_calc_shell_factor(const BMVert *v)
+static void bm_vert_calc_shell_factor_accum(const BMVert *v,
+                                            const float no[3],
+                                            float *r_accum_shell,
+                                            float *r_accum_angle)
 {
   BMIter iter;
   BMLoop *l;
+  BM_ITER_ELEM (l, &iter, const_cast<BMVert *>(v), BM_LOOPS_OF_VERT) {
+    if (is_zero_v3(l->f->no)) {
+      continue;
+    }
+    const float face_angle = BM_loop_calc_face_angle(l);
+    *r_accum_shell += shell_v3v3_normalized_to_dist(no, l->f->no) * face_angle;
+    *r_accum_angle += face_angle;
+  }
+}
+
+static float bm_vert_calc_shell_factor_impl(const BMVert *v, const bool check_coincident_neighbors)
+{
   float accum_shell = 0.0f;
   float accum_angle = 0.0f;
 
-  BM_ITER_ELEM (l, &iter, (BMVert *)v, BM_LOOPS_OF_VERT) {
-    const float face_angle = BM_loop_calc_face_angle(l);
-    accum_shell += shell_v3v3_normalized_to_dist(v->no, l->f->no) * face_angle;
-    accum_angle += face_angle;
-  }
-
+  bm_vert_calc_shell_factor_accum(v, v->no, &accum_shell, &accum_angle);
   if (accum_angle != 0.0f) {
     return accum_shell / accum_angle;
   }
+
+  if (check_coincident_neighbors) {
+    BMIter iter;
+    BMEdge *e;
+    BM_ITER_ELEM (e, &iter, const_cast<BMVert *>(v), BM_EDGES_OF_VERT) {
+      if (BM_edge_is_wire(e)) {
+        continue;
+      }
+      const BMVert *v_other = BM_edge_other_vert(e, v);
+      if (equals_v3v3(v->co, v_other->co)) {
+        bm_vert_calc_shell_factor_accum(v_other, v->no, &accum_shell, &accum_angle);
+      }
+    }
+    if (accum_angle != 0.0f) {
+      return accum_shell / accum_angle;
+    }
+  }
+
   return 1.0f;
 }
-float BM_vert_calc_shell_factor_ex(const BMVert *v, const float no[3], const char hflag)
+
+float BM_vert_calc_shell_factor(const BMVert *v)
+{
+  return bm_vert_calc_shell_factor_impl(v, false);
+}
+
+float BM_vert_calc_shell_factor_with_coincident_neighbors(const BMVert *v)
+{
+  return bm_vert_calc_shell_factor_impl(v, true);
+}
+
+static float bm_vert_calc_shell_factor_ex_impl(const BMVert *v,
+                                               const float no[3],
+                                               const char hflag,
+                                               const bool check_coincident_neighbors)
 {
   BMIter iter;
   const BMLoop *l;
@@ -1458,11 +1500,13 @@ float BM_vert_calc_shell_factor_ex(const BMVert *v, const float no[3], const cha
   float accum_angle = 0.0f;
   int tot_sel = 0, tot = 0;
 
-  BM_ITER_ELEM (l, &iter, (BMVert *)v, BM_LOOPS_OF_VERT) {
+  BM_ITER_ELEM (l, &iter, const_cast<BMVert *>(v), BM_LOOPS_OF_VERT) {
     if (BM_elem_flag_test(l->f, hflag)) { /* <-- main difference to BM_vert_calc_shell_factor! */
-      const float face_angle = BM_loop_calc_face_angle(l);
-      accum_shell += shell_v3v3_normalized_to_dist(no, l->f->no) * face_angle;
-      accum_angle += face_angle;
+      if (!is_zero_v3(l->f->no)) {
+        const float face_angle = BM_loop_calc_face_angle(l);
+        accum_shell += shell_v3v3_normalized_to_dist(no, l->f->no) * face_angle;
+        accum_angle += face_angle;
+      }
       tot_sel++;
     }
     tot++;
@@ -1474,9 +1518,21 @@ float BM_vert_calc_shell_factor_ex(const BMVert *v, const float no[3], const cha
   /* other main difference from BM_vert_calc_shell_factor! */
   if (tot != 0 && tot_sel == 0) {
     /* none selected, so use all */
-    return BM_vert_calc_shell_factor(v);
+    return bm_vert_calc_shell_factor_impl(v, check_coincident_neighbors);
   }
   return 1.0f;
+}
+
+float BM_vert_calc_shell_factor_ex(const BMVert *v, const float no[3], const char hflag)
+{
+  return bm_vert_calc_shell_factor_ex_impl(v, no, hflag, false);
+}
+
+float BM_vert_calc_shell_factor_with_coincident_neighbors_ex(const BMVert *v,
+                                                             const float no[3],
+                                                             const char hflag)
+{
+  return bm_vert_calc_shell_factor_ex_impl(v, no, hflag, true);
 }
 
 float BM_vert_calc_median_tagged_edge_length(const BMVert *v)
@@ -2188,29 +2244,20 @@ double BM_mesh_calc_volume(BMesh *bm, bool is_signed)
   return vol;
 }
 
-int BM_mesh_calc_face_groups(BMesh *bm,
-                             int *r_groups_array,
-                             int (**r_group_index)[2],
-                             BMLoopFilterFunc filter_fn,
-                             BMLoopPairFilterFunc filter_pair_fn,
-                             void *user_data,
-                             const char hflag_test,
-                             const char htype_step)
+Vector<int2> BM_mesh_calc_face_groups(BMesh *bm,
+                                      int *r_groups_array,
+                                      BMLoopFilterFunc filter_fn,
+                                      BMLoopPairFilterFunc filter_pair_fn,
+                                      void *user_data,
+                                      const char hflag_test,
+                                      const char htype_step)
 {
   /* NOTE: almost duplicate of #BM_mesh_calc_edge_groups, keep in sync. */
 
-#ifndef NDEBUG
-  int group_index_len = 1;
-#else
-  int group_index_len = 32;
-#endif
-
-  int (*group_index)[2] = MEM_new_array_uninitialized<int[2]>(group_index_len, __func__);
+  Vector<int2> group_index;
 
   int *group_array = r_groups_array;
   STACK_DECLARE(group_array);
-
-  int group_curr = 0;
 
   uint tot_faces = 0;
   uint tot_touch = 0;
@@ -2247,7 +2294,6 @@ int BM_mesh_calc_face_groups(BMesh *bm,
   f_next = static_cast<BMFace *>(BM_iter_new(&iter, bm, BM_FACES_OF_MESH, nullptr));
 
   while (tot_touch != tot_faces) {
-    int *group_item;
     bool ok = false;
 
     BLI_assert(tot_touch < tot_faces);
@@ -2266,16 +2312,8 @@ int BM_mesh_calc_face_groups(BMesh *bm,
     BLI_assert(ok == true);
     UNUSED_VARS_NDEBUG(ok);
 
-    /* manage arrays */
-    if (group_index_len == group_curr) {
-      group_index_len *= 2;
-      group_index = static_cast<int (*)[2]>(
-          MEM_realloc_uninitialized(group_index, sizeof(*group_index) * group_index_len));
-    }
-
-    group_item = group_index[group_curr];
-    group_item[0] = STACK_SIZE(group_array);
-    group_item[1] = 0;
+    group_index.append(int2(int(STACK_SIZE(group_array)), 0));
+    int2 &group_item = group_index.last();
 
     while ((f = STACK_POP(stack))) {
       BMLoop *l_iter, *l_first;
@@ -2328,43 +2366,25 @@ int BM_mesh_calc_face_groups(BMesh *bm,
         } while ((l_iter = l_iter->next) != l_first);
       }
     }
-
-    group_curr++;
   }
 
   MEM_delete(stack);
 
-  /* Reduce allocation to the required size. */
-  if (group_index_len != group_curr) {
-    group_index = static_cast<int (*)[2]>(
-        MEM_realloc_uninitialized(group_index, sizeof(*group_index) * group_curr));
-  }
-  *r_group_index = group_index;
-
-  return group_curr;
+  return group_index;
 }
 
-int BM_mesh_calc_edge_groups(BMesh *bm,
-                             int *r_groups_array,
-                             int (**r_group_index)[2],
-                             BMVertFilterFunc filter_fn,
-                             void *user_data,
-                             const char hflag_test)
+Vector<int2> BM_mesh_calc_edge_groups(BMesh *bm,
+                                      int *r_groups_array,
+                                      BMVertFilterFunc filter_fn,
+                                      void *user_data,
+                                      const char hflag_test)
 {
   /* NOTE: almost duplicate of #BM_mesh_calc_face_groups, keep in sync. */
 
-#ifndef NDEBUG
-  int group_index_len = 1;
-#else
-  int group_index_len = 32;
-#endif
-
-  int (*group_index)[2] = MEM_new_array_uninitialized<int[2]>(group_index_len, __func__);
+  Vector<int2> group_index;
 
   int *group_array = r_groups_array;
   STACK_DECLARE(group_array);
-
-  int group_curr = 0;
 
   uint tot_edges = 0;
   uint tot_touch = 0;
@@ -2398,7 +2418,6 @@ int BM_mesh_calc_edge_groups(BMesh *bm,
   e_next = static_cast<BMEdge *>(BM_iter_new(&iter, bm, BM_EDGES_OF_MESH, nullptr));
 
   while (tot_touch != tot_edges) {
-    int *group_item;
     bool ok = false;
 
     BLI_assert(tot_touch < tot_edges);
@@ -2417,16 +2436,8 @@ int BM_mesh_calc_edge_groups(BMesh *bm,
     BLI_assert(ok == true);
     UNUSED_VARS_NDEBUG(ok);
 
-    /* manage arrays */
-    if (group_index_len == group_curr) {
-      group_index_len *= 2;
-      group_index = static_cast<int (*)[2]>(
-          MEM_realloc_uninitialized(group_index, sizeof(*group_index) * group_index_len));
-    }
-
-    group_item = group_index[group_curr];
-    group_item[0] = STACK_SIZE(group_array);
-    group_item[1] = 0;
+    group_index.append(int2(int(STACK_SIZE(group_array)), 0));
+    int2 &group_item = group_index.last();
 
     while ((e = STACK_POP(stack))) {
       BMIter viter;
@@ -2452,28 +2463,19 @@ int BM_mesh_calc_edge_groups(BMesh *bm,
         }
       }
     }
-
-    group_curr++;
   }
 
   MEM_delete(stack);
 
-  /* Reduce allocation to the required size. */
-  if (group_index_len != group_curr) {
-    group_index = static_cast<int (*)[2]>(
-        MEM_realloc_uninitialized(group_index, sizeof(*group_index) * group_curr));
-  }
-  *r_group_index = group_index;
-
-  return group_curr;
+  return group_index;
 }
 
-int BM_mesh_calc_edge_groups_as_arrays(
-    BMesh *bm, BMVert **verts, BMEdge **edges, BMFace **faces, int (**r_groups)[3])
+Vector<int3> BM_mesh_calc_edge_groups_as_arrays(BMesh *bm,
+                                                BMVert **verts,
+                                                BMEdge **edges,
+                                                BMFace **faces)
 {
-  int (*groups)[3] = MEM_new_array_uninitialized<int[3]>(bm->totvert, __func__);
-  STACK_DECLARE(groups);
-  STACK_INIT(groups, bm->totvert);
+  Vector<int3> groups;
 
   /* Clear all selected vertices */
   BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
@@ -2539,19 +2541,14 @@ int BM_mesh_calc_edge_groups_as_arrays(
       } while ((v_iter = STACK_POP(stack)));
     }
 
-    int *g = STACK_PUSH_RET(groups);
-    g[0] = STACK_SIZE(verts) - verts_init;
-    g[1] = STACK_SIZE(edges) - edges_init;
-    g[2] = STACK_SIZE(faces) - faces_init;
+    groups.append(int3(int(STACK_SIZE(verts) - verts_init),
+                       int(STACK_SIZE(edges) - edges_init),
+                       int(STACK_SIZE(faces) - faces_init)));
   }
 
   MEM_delete(stack);
 
-  /* Reduce allocation to the required size. */
-  groups = static_cast<int (*)[3]>(
-      MEM_realloc_uninitialized(groups, sizeof(*groups) * STACK_SIZE(groups)));
-  *r_groups = groups;
-  return STACK_SIZE(groups);
+  return groups;
 }
 
 float bmesh_subd_falloff_calc(const int falloff, float val)

@@ -30,6 +30,7 @@ from bl_ui.properties_paint_common import (
     brush_settings,
     brush_settings_advanced,
     draw_color_settings,
+    draw_texture_paint_automasking_settings,
     supports_shape_panel,
     show_experimental_texture_paint,
 )
@@ -44,18 +45,18 @@ class VIEW3D_MT_brush_context_menu(Menu):
 
         settings = UnifiedPaintPanel.paint_settings_from_active_tool(context)
         brush = getattr(settings, "brush", None)
+        is_editable_asset = brush.library and brush.library.is_editable
 
         # skip if no active brush
         if not brush:
             layout.label(text="No brush selected", icon='STATUS_INFO')
             return
 
-        if brush.library and brush.library.is_editable:
-            layout.operator("brush.asset_save_as", text="Duplicate Asset...", icon='DUPLICATE')
-            layout.operator("brush.asset_delete", text="Delete Asset")
-        else:
-            layout.operator("brush.asset_save_as", text="Save As Asset...", icon='FILE_TICK')
-            layout.operator("brush.asset_delete", text="Delete")
+        op_text = (
+            iface_("Duplicate Asset...", i18n_contexts.operator_default) if is_editable_asset
+            else iface_("Save As Asset...", i18n_contexts.operator_default)
+        )
+        layout.operator("brush.asset_save_as", text=op_text, icon='DUPLICATE', translate=False)
 
         layout.separator()
 
@@ -63,6 +64,14 @@ class VIEW3D_MT_brush_context_menu(Menu):
         layout.operator("brush.asset_load_preview", text="Edit Preview Image...")
         layout.operator("brush.asset_save", text="Save Changes to Asset")
         layout.operator("brush.asset_revert", text="Revert to Asset")
+
+        layout.separator()
+
+        op_text = (
+            iface_("Delete Asset", i18n_contexts.operator_default) if is_editable_asset
+            else iface_("Delete", i18n_contexts.operator_default)
+        )
+        layout.operator("brush.asset_delete", text=op_text)
 
 
 class View3DPanel:
@@ -305,6 +314,10 @@ class VIEW3D_PT_tools_brush_select(Panel, View3DPaintBrushPanel, BrushSelectPane
     bl_context = ".paint_common"
     bl_label = "Brush Asset"
 
+    @classmethod
+    def poll(cls, context):
+        return cls.active_tool_uses_brushes(context) and cls.get_brush_mode(context) is not None
+
 
 class VIEW3D_PT_tools_brush_settings(Panel, View3DPaintBrushPanel):
     bl_context = ".paint_common"
@@ -313,7 +326,7 @@ class VIEW3D_PT_tools_brush_settings(Panel, View3DPaintBrushPanel):
     @classmethod
     def poll(cls, context):
         settings = cls.paint_settings_from_active_tool(context)
-        return settings and settings.brush is not None
+        return cls.active_tool_uses_brushes(context) and settings and settings.brush is not None
 
     def draw(self, context):
         layout = self.layout
@@ -684,7 +697,12 @@ class VIEW3D_PT_mask(Panel):
     bl_options = {'DEFAULT_CLOSED'}
 
     def draw(self, context):
-        pass
+        ipaint = context.tool_settings.image_paint
+        if not show_experimental_texture_paint(ipaint.brush):
+            return
+
+        layout = self.layout
+        draw_texture_paint_automasking_settings(layout, ipaint.mesh_automasking_settings)
 
 
 class VIEW3D_PT_stencil_projectpaint(Panel):
@@ -712,6 +730,7 @@ class VIEW3D_PT_stencil_projectpaint(Panel):
 
         tool_settings = context.tool_settings
         ipaint = tool_settings.image_paint
+        brush = ipaint.brush
         ob = context.active_object
         mesh = ob.data
 
@@ -721,15 +740,16 @@ class VIEW3D_PT_stencil_projectpaint(Panel):
         col.label(text="Stencil Image")
         col.template_ID(ipaint, "stencil_image", new="image.new", open="image.open")
 
-        stencil_text = mesh.uv_layer_stencil.name if mesh.uv_layer_stencil else ""
+        if not show_experimental_texture_paint(brush):
+            stencil_text = mesh.uv_layer_stencil.name if mesh.uv_layer_stencil else ""
 
-        col.separator()
+            col.separator()
 
-        split = col.split()
-        colsub = split.column()
-        colsub.alignment = 'RIGHT'
-        colsub.label(text="UV Layer")
-        split.column().menu("VIEW3D_MT_tools_projectpaint_stencil", text=stencil_text, translate=False)
+            split = col.split()
+            colsub = split.column()
+            colsub.alignment = 'RIGHT'
+            colsub.label(text="UV Layer")
+            split.column().menu("VIEW3D_MT_tools_projectpaint_stencil", text=stencil_text, translate=False)
 
         col.separator()
 
@@ -1080,7 +1100,17 @@ class VIEW3D_PT_sculpt_symmetry(Panel, View3DPaintPanel):
         row.prop(sculpt, "tile_z", text="Z", toggle=True)
 
         layout.prop(sculpt, "use_symmetry_feather", text="Feather")
-        layout.prop(mesh, "radial_symmetry", text="Radial")
+
+        header, panel = layout.panel("radial_symmetry_panel", default_closed=True)
+        header.use_property_split = False
+        header.prop(mesh, "use_radial_symmetry", text="Radial Symmetry")
+        if panel:
+            panel.use_property_split = True
+            panel.use_property_decorate = False
+            col = panel.column()
+            col.enabled = mesh.use_radial_symmetry
+            col.prop(mesh, "radial_symmetry", text="Count")
+
         layout.prop(sculpt, "tile_offset", text="Tile Offset")
 
         layout.separator()
@@ -1161,13 +1191,20 @@ class VIEW3D_PT_tools_weightpaint_symmetry(Panel, View3DPaintPanel):
         row.prop(ob, "use_mesh_mirror_y", text="Y", toggle=True)
         row.prop(ob, "use_mesh_mirror_z", text="Z", toggle=True)
 
-        col = layout.column()
-        col.active = not mesh.use_mirror_vertex_groups
-        col.prop(mesh, "radial_symmetry", text="Radial")
-
         row = layout.row()
         row.active = mesh.use_mirror_vertex_groups
         row.prop(mesh, "use_mirror_topology")
+
+        header, panel = layout.panel("radial_symmetry_panel", default_closed=True)
+        header.use_property_split = False
+        header.active = not mesh.use_mirror_vertex_groups
+        header.prop(mesh, "use_radial_symmetry", text="Radial Symmetry")
+        if panel:
+            panel.use_property_split = True
+            panel.use_property_decorate = False
+            col = panel.column()
+            col.enabled = mesh.use_radial_symmetry and not mesh.use_mirror_vertex_groups
+            col.prop(mesh, "radial_symmetry", text="Count")
 
 
 class VIEW3D_PT_tools_weightpaint_symmetry_for_topbar(Panel):
@@ -1244,8 +1281,15 @@ class VIEW3D_PT_tools_vertexpaint_symmetry(Panel, View3DPaintPanel):
         row.prop(ob, "use_mesh_mirror_y", text="Y", toggle=True)
         row.prop(ob, "use_mesh_mirror_z", text="Z", toggle=True)
 
-        col = layout.column()
-        col.prop(mesh, "radial_symmetry", text="Radial")
+        header, panel = layout.panel("radial_symmetry_panel", default_closed=True)
+        header.use_property_split = False
+        header.prop(mesh, "use_radial_symmetry", text="Radial Symmetry")
+        if panel:
+            panel.use_property_split = True
+            panel.use_property_decorate = False
+            col = panel.column()
+            col.enabled = mesh.use_radial_symmetry
+            col.prop(mesh, "radial_symmetry", text="Count")
 
 
 class VIEW3D_PT_tools_vertexpaint_symmetry_for_topbar(Panel):
@@ -1273,17 +1317,15 @@ class VIEW3D_PT_tools_imagepaint_options_external(Panel, View3DPaintPanel):
         tool_settings = context.tool_settings
         ipaint = tool_settings.image_paint
 
-        layout.prop(ipaint, "screen_grab_size", text="Screen Grab Size")
+        layout.prop(ipaint, "screen_grab_size", text="Image Size")
 
         layout.separator()
 
-        flow = layout.grid_flow(row_major=True, columns=0, even_columns=True, even_rows=False, align=False)
-        col = flow.column()
-        col.operator("image.project_edit", text="Quick Edit")
-        col = flow.column()
-        col.operator("image.project_apply", text="Apply")
-        col = flow.column()
-        col.operator("paint.project_image", text="Apply Camera Image")
+        layout.operator("image.project_edit", text="Quick Edit...")
+
+        row = layout.row(align=True)
+        row.operator("image.project_apply", text="Apply")
+        row.operator("paint.project_image", text="Apply Camera Image")
 
 
 class VIEW3D_PT_tools_imagepaint_symmetry(Panel, View3DPaintPanel):
@@ -1319,7 +1361,17 @@ class VIEW3D_PT_tools_imagepaint_symmetry(Panel, View3DPaintPanel):
             row.prop(image_paint, "tile_z", text="Z", toggle=True)
 
             layout.prop(image_paint, "use_symmetry_feather", text="Feather")
-            layout.prop(mesh, "radial_symmetry", text="Radial")
+
+            header, panel = layout.panel("radial_symmetry_panel", default_closed=True)
+            header.use_property_split = False
+            header.prop(mesh, "use_radial_symmetry", text="Radial Symmetry")
+            if panel:
+                panel.use_property_split = True
+                panel.use_property_decorate = False
+                col = panel.column()
+                col.enabled = mesh.use_radial_symmetry
+                col.prop(mesh, "radial_symmetry", text="Count")
+
             layout.prop(image_paint, "tile_offset", text="Tile Offset")
 
 
@@ -1336,6 +1388,7 @@ class VIEW3D_PT_tools_imagepaint_options(View3DPaintPanel, Panel):
     bl_context = ".imagepaint"  # dot on purpose (access from topbar)
     bl_label = "Options"
     bl_options = {'DEFAULT_CLOSED'}
+    bl_ui_units_x = 14
 
     @classmethod
     def poll(cls, context):
@@ -1370,6 +1423,11 @@ class VIEW3D_PT_tools_imagepaint_options_cavity(Panel):
     bl_label = "Cavity Mask"
     bl_parent_id = "VIEW3D_PT_mask"
     bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        # Replaced by auto-masking.
+        return not show_experimental_texture_paint(context.tool_settings.image_paint.brush)
 
     def draw_header(self, context):
         tool_settings = context.tool_settings
@@ -1530,15 +1588,6 @@ class VIEW3D_PT_tools_particlemode_options_display(View3DPanel, Panel):
 
 # Grease Pencil drawing brushes
 
-def tool_use_brush(context):
-    from bl_ui.space_toolsystem_common import ToolSelectPanelHelper
-    tool = ToolSelectPanelHelper.tool_active_from_context(context)
-    if tool and tool.use_brushes is False:
-        return False
-
-    return True
-
-
 class GreasePencilSculptPanel:
     bl_context = ".grease_pencil_sculpt"
     bl_category = "Tool"
@@ -1546,6 +1595,10 @@ class GreasePencilSculptPanel:
 
 class VIEW3D_PT_tools_grease_pencil_sculpt_select(View3DPanel, Panel, GreasePencilSculptPanel, BrushSelectPanel):
     bl_label = "Brush Asset"
+
+    @classmethod
+    def poll(cls, context):
+        return cls.active_tool_uses_brushes(context) and cls.get_brush_mode(context) is not None
 
 
 class VIEW3D_PT_tools_grease_pencil_sculpt_settings(Panel, View3DPanel, GreasePencilSculptPanel):
@@ -1618,6 +1671,10 @@ class GreasePencilWeightPanel:
 class VIEW3D_PT_tools_grease_pencil_weight_paint_select(View3DPanel, Panel, GreasePencilWeightPanel, BrushSelectPanel):
     bl_label = "Brush Asset"
 
+    @classmethod
+    def poll(cls, context):
+        return cls.active_tool_uses_brushes(context) and cls.get_brush_mode(context) is not None
+
 
 class VIEW3D_PT_tools_grease_pencil_weight_paint_settings(Panel, View3DPanel, GreasePencilWeightPanel):
     bl_label = "Brush Settings"
@@ -1677,6 +1734,10 @@ class GreasePencilVertexPanel:
 
 class VIEW3D_PT_tools_grease_pencil_vertex_paint_select(View3DPanel, Panel, GreasePencilVertexPanel, BrushSelectPanel):
     bl_label = "Brush Asset"
+
+    @classmethod
+    def poll(cls, context):
+        return cls.active_tool_uses_brushes(context) and cls.get_brush_mode(context) is not None
 
 
 class VIEW3D_PT_tools_grease_pencil_vertex_paint_settings(Panel, View3DPanel, GreasePencilVertexPanel):
@@ -1827,7 +1888,7 @@ class VIEW3D_PT_gpencil_brush_presets(Panel, PresetPanel):
     preset_add_operator = "scene.gpencil_brush_preset_add"
 
 
-class GreasePencilV3PaintPanel:
+class GreasePencilV3PaintPanel(UnifiedPaintPanel):
     bl_context = ".grease_pencil_paint"
     bl_category = "Tool"
 
@@ -1835,7 +1896,7 @@ class GreasePencilV3PaintPanel:
     def poll(cls, context):
         if context.space_data.type in {'VIEW_3D', 'PROPERTIES'}:
             # Hide for tools not using brushes.
-            if tool_use_brush(context) is False:
+            if cls.active_tool_uses_brushes(context) is False:
                 return False
 
             return True
@@ -1845,6 +1906,10 @@ class GreasePencilV3PaintPanel:
 
 class VIEW3D_PT_tools_grease_pencil_v3_brush_select(Panel, View3DPanel, GreasePencilV3PaintPanel, BrushSelectPanel):
     bl_label = "Brush Asset"
+
+    @classmethod
+    def poll(cls, context):
+        return cls.active_tool_uses_brushes(context) and cls.get_brush_mode(context) is not None
 
 
 class VIEW3D_PT_tools_grease_pencil_v3_brush_settings(Panel, View3DPanel, GreasePencilV3PaintPanel):

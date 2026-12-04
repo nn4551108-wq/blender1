@@ -355,6 +355,11 @@ class TrackPositionOperation : public NodeOperation {
   {
     return id_cast<MovieClip *>(node().id);
   }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
+  }
 };
 
 static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
@@ -376,8 +381,10 @@ static void node_register()
   ntype.draw_buttons = node_draw_buttons;
   ntype.initfunc = node_init;
   ntype.initfunc_api = node_init_api;
-  bke::node_type_storage(
-      ntype, "NodeTrackPosData", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeTrackPosData",
+                         node_free_standard_storage<NodeTrackPosData>,
+                         node_copy_standard_storage<NodeTrackPosData>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

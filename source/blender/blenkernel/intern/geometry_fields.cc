@@ -7,6 +7,8 @@
  */
 
 #include "BLI_array_utils.hh"
+#include "BLI_generic_array.hh"
+#include "BLI_implicit_sharing_ptr.hh"
 
 #include "BKE_attribute.hh"
 #include "BKE_curves.hh"
@@ -655,7 +657,7 @@ GVArray EvaluateAtIndexInput::get_varray_for_context(const bke::GeometryFieldCon
   IndexMaskMemory memory;
   const IndexMask valid_mask = array_utils::indices_in_range(
       mask, indices, values.index_range(), memory);
-  bke::attribute_math::gather(values, indices, valid_mask, dst_array);
+  array_utils::gather(values, indices, valid_mask, dst_array);
   dst_array.type().value_initialize_indices(dst_array.data(), valid_mask.complement(mask, memory));
   return GVArray::from_garray(std::move(dst_array));
 }
@@ -747,7 +749,7 @@ void SampleIndexFunction::call(const IndexMask &mask,
   IndexMaskMemory memory;
   const IndexMask valid_mask = array_utils::indices_in_range(
       mask, indices, src_data_->index_range(), memory);
-  bke::attribute_math::gather(*src_data_, indices, valid_mask, dst);
+  array_utils::gather(*src_data_, indices, valid_mask, dst);
   dst.type().value_initialize_indices(dst.data(), valid_mask.complement(mask, memory));
 }
 
@@ -831,8 +833,13 @@ std::optional<AttrDomain> EvaluateOnDomainInput::preferred_domain(
 }
 
 NativeFieldDomain EvaluateOnDomainInput::native_domain_info(
-    const GeometryComponent & /*component*/) const
+    const GeometryComponent &component) const
 {
+  /* The domain may not exist on this geometry, like the instance domain on a mesh. */
+  const std::optional<AttributeAccessor> attributes = component.attributes();
+  if (!attributes || !attributes->domain_supported(src_domain_)) {
+    return NativeFieldDomain::None();
+  }
   return bke::NativeFieldDomain::Domain{src_domain_};
 }
 
@@ -875,6 +882,10 @@ NativeFieldDomain NormalFieldInput::native_domain_info(const GeometryComponent &
 {
   switch (component.type()) {
     case GeometryComponent::Type::Mesh: {
+      /* These evaluate to face normals on the face corner domain. */
+      if (legacy_corner_normals_ || true_normals_) {
+        return bke::NativeFieldDomain::Domain{AttrDomain::Face};
+      }
       if (const Mesh *mesh = static_cast<const MeshComponent &>(component).get()) {
         switch (mesh->normals_domain()) {
           case MeshNormalDomain::Face:
@@ -1031,7 +1042,7 @@ bool try_capture_fields_on_geometry(MutableAttributeAccessor attributes,
       void *value;
     };
     struct Array {
-      void *data;
+      ImplicitSharingPtr<ImplicitSharedValue<GArray<>>> data;
     };
     std::variant<Single, Array> new_data;
   };
@@ -1075,15 +1086,15 @@ bool try_capture_fields_on_geometry(MutableAttributeAccessor attributes,
     if (field.depends_on_input() || !selection_is_full) {
       /* Could avoid allocating a new buffer if:
        * - The field does not depend on that attribute (we can't easily check for that yet). */
-      void *buffer = MEM_new_uninitialized_aligned(
-          type.size * domain_size, type.alignment, __func__);
+      auto *data = new ImplicitSharedValue<GArray<>>(type, domain_size, NoInitialization());
+      void *buffer = data->data.data();
       if (!selection_is_full) {
         initialize_new_data(attributes, domain, domain_size, name, type, data_type, buffer);
       }
 
       GMutableSpan dst(type, buffer, domain_size);
       evaluator.add_with_destination(field, dst);
-      results_to_add.append({input_index, AddResult::Array{buffer}});
+      results_to_add.append({input_index, AddResult::Array{ImplicitSharingPtr(data)}});
     }
     else {
       void *value = scope.allocate_owned(field.cpp_type());
@@ -1120,11 +1131,10 @@ bool try_capture_fields_on_geometry(MutableAttributeAccessor attributes,
     const CPPType &type = fields[result.input_index].cpp_type();
     const bke::AttrType data_type = bke::cpp_type_to_attribute_type(type);
     if (auto *array = std::get_if<AddResult::Array>(&result.new_data)) {
-      if (!attributes.add(name, domain, data_type, AttributeInitMoveArray(array->data))) {
+      const ImplicitSharedValue<GArray<>> &data = *array->data;
+      if (!attributes.add(name, domain, data_type, AttributeInitShared(data.data.data(), data))) {
         /* If the name corresponds to a builtin attribute, removing the attribute might fail if
          * it's required, adding the attribute might fail if the domain or type is incorrect. */
-        type.destruct_n(array->data, domain_size);
-        MEM_delete_void(array->data);
         success = false;
       }
     }
@@ -1215,6 +1225,7 @@ std::optional<AttrDomain> try_detect_native_field_domain(const GeometryComponent
       if (const auto *value = std::get_if<NativeFieldDomain::Domain>(&domain_info.variant)) {
         domains.add(value->domain);
       }
+      continue;
     }
     if (component.type() == GeometryComponent::Type::Mesh) {
       if (const Mesh *mesh = static_cast<const MeshComponent &>(component).get()) {
@@ -1226,9 +1237,11 @@ std::optional<AttrDomain> try_detect_native_field_domain(const GeometryComponent
           if (const auto *value = std::get_if<NativeFieldDomain::Domain>(&domain_info.variant)) {
             domains.add(value->domain);
           }
+          continue;
         }
       }
     }
+    /* Unknown input type that may depend on the domain order, like the index. */
     return std::nullopt;
   }
   if (domains.size() != 1) {

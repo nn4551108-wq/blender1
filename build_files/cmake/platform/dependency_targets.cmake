@@ -120,6 +120,23 @@ target_include_directories(bf_deps_freetype SYSTEM INTERFACE ${FREETYPE_INCLUDE_
 target_link_libraries(bf_deps_freetype INTERFACE ${FREETYPE_LIBRARIES} ${BROTLI_LIBRARIES})
 
 # -----------------------------------------------------------------------------
+# Configure ThorVG
+
+add_library(bf_deps_thorvg INTERFACE)
+add_library(bf::dependencies::thorvg ALIAS bf_deps_thorvg)
+
+target_include_directories(bf_deps_thorvg SYSTEM INTERFACE ${THORVG_INCLUDE_DIRS})
+target_link_libraries(bf_deps_thorvg INTERFACE ${THORVG_LIBRARIES})
+# ThorVG is always linked statically. Without this, `thorvg.h` declares its API as
+# `__declspec(dllimport)` on Windows.
+target_compile_definitions(bf_deps_thorvg INTERFACE TVG_STATIC)
+# ThorVG is built without RTTI, so its `typeinfo` symbols required by UBSan's `vptr` check
+# are missing causing linking to fail. Fix temporarily by turning that off in affected code.
+if(WITH_COMPILER_ASAN AND NOT MSVC)
+  target_compile_options(bf_deps_thorvg INTERFACE -fno-sanitize=vptr)
+endif()
+
+# -----------------------------------------------------------------------------
 # Configure JPEG
 
 add_library(bf_deps_jpeg INTERFACE)
@@ -153,6 +170,17 @@ if(WITH_USD)
   target_compile_definitions(bf_deps_optional_usd INTERFACE WITH_USD)
   target_include_directories(bf_deps_optional_usd SYSTEM INTERFACE ${USD_INCLUDE_DIRS})
   target_link_libraries(bf_deps_optional_usd INTERFACE ${USD_LIBRARIES})
+endif()
+
+# -----------------------------------------------------------------------------
+# Configure MaterialX
+
+add_library(bf_deps_optional_materialx INTERFACE)
+add_library(bf::dependencies::optional::materialx ALIAS bf_deps_optional_materialx)
+
+if(WITH_MATERIALX)
+  target_compile_definitions(bf_deps_optional_materialx INTERFACE WITH_MATERIALX)
+  target_link_libraries(bf_deps_optional_materialx INTERFACE MaterialXCore MaterialXFormat)
 endif()
 
 # -----------------------------------------------------------------------------
@@ -505,12 +533,45 @@ if(TARGET meshoptimizer::meshoptimizer)
 endif()
 
 # -----------------------------------------------------------------------------
+# Configure KTX
+
+add_library(bf_deps_optional_ktx INTERFACE)
+add_library(bf::dependencies::optional::ktx ALIAS bf_deps_optional_ktx)
+
+if(TARGET KTX::ktx)
+  target_compile_definitions(bf_deps_optional_ktx INTERFACE WITH_KTX)
+  target_link_libraries(bf_deps_optional_ktx INTERFACE KTX::ktx)
+endif()
+
+# -----------------------------------------------------------------------------
 # Configure TracyClient
 
 add_library(bf_deps_optional_tracy_client INTERFACE)
 add_library(bf::dependencies::optional::tracy_client ALIAS bf_deps_optional_tracy_client)
 
-if(WITH_TRACY)
+if(TARGET Tracy::TracyClient)
   target_compile_definitions(bf_deps_optional_tracy_client INTERFACE WITH_TRACY)
   target_link_libraries(bf_deps_optional_tracy_client INTERFACE Tracy::TracyClient)
+endif()
+
+# -----------------------------------------------------------------------------
+# Configure Jolt
+
+add_library(bf_deps_optional_jolt INTERFACE)
+add_library(bf::dependencies::optional::jolt ALIAS bf_deps_optional_jolt)
+
+if(TARGET Jolt::Jolt)
+  target_compile_definitions(bf_deps_optional_jolt INTERFACE WITH_JOLT)
+  target_link_libraries(bf_deps_optional_jolt INTERFACE Jolt::Jolt)
+endif()
+
+# -----------------------------------------------------------------------------
+# Configure OpenTimelineIO
+
+add_library(bf_deps_optional_opentimelineio INTERFACE)
+add_library(bf::dependencies::optional::opentimelineio ALIAS bf_deps_optional_opentimelineio)
+
+if(TARGET OTIO::opentimelineio)
+  target_compile_definitions(bf_deps_optional_opentimelineio INTERFACE WITH_OPENTIMELINEIO)
+  target_link_libraries(bf_deps_optional_opentimelineio INTERFACE OTIO::opentimelineio)
 endif()

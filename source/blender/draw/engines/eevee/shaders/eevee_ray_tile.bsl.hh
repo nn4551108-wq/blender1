@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "draw_shader_shared.hh"
+#include "draw_command_shared.hh"
 #include "eevee_closure.bsl.hh"
 #include "eevee_gbuffer_read.bsl.hh"
 #include "eevee_uniform.bsl.hh"
@@ -13,11 +13,6 @@
 
 namespace eevee::raytracing {
 
-#if GBUFFER_LAYER_MAX > 4
-/* WORKAROUND: We can't use define inside shared variable definitions. */
-#  error Resize tile_contains_ray_tracing
-#endif
-
 struct TileClassify {
 
   [[image(0, write, RAYTRACE_TILEMASK_FORMAT)]] uimage2DArray tile_raytrace_denoise_img;
@@ -25,7 +20,7 @@ struct TileClassify {
   [[image(2, write, RAYTRACE_TILEMASK_FORMAT)]] uimage2DArray tile_fast_gi_denoise_img;
   [[image(3, write, RAYTRACE_TILEMASK_FORMAT)]] uimage2DArray tile_fast_gi_tracing_img;
 
-  [[shared]] uint tile_contains_ray_tracing[4];
+  [[shared]] uint tile_contains_ray_tracing[GBUFFER_LAYER_MAX];
   [[shared]] uint tile_contains_fast_gi_scan;
 };
 
@@ -65,11 +60,11 @@ void tile_classify([[resource_table]] TileClassify &srt,
     gbuffer::Header header = reader.read_header(texel);
 
     for (uchar i = 0; i < GBUFFER_LAYER_MAX; i++) {
-      ClosureUndetermined cl = reader.read_bin(header, texel, i);
+      BsdfClosure cl = reader.read_bin(header, texel, i);
       if (cl.type == CLOSURE_NONE_ID) {
         continue;
       }
-      float roughness = closure_apparent_roughness_get(cl);
+      float roughness = cl.perceived_roughness();
       float ray_roughness_fac = ray_roughness_factor(uni.raytrace_buf, roughness);
 
       /* We don't care about race condition here. */

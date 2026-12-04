@@ -123,6 +123,7 @@ void ED_spacetypes_init()
 
   ui::ED_operatortypes_view2d();
   ui::operatortypes_ui();
+  ui::menutypes_ui();
 
   ED_screen_user_menu_register();
 
@@ -221,15 +222,6 @@ void ED_spacetypes_keymap(wmKeyConfig *keyconf)
 }
 
 /* ********************** Custom Draw Call API ***************** */
-
-struct RegionDrawCB {
-  RegionDrawCB *next, *prev;
-
-  void (*draw)(const bContext *, ARegion *, void *);
-  void *customdata;
-
-  int type;
-};
 
 void *ED_region_draw_cb_activate(ARegionType *art,
                                  void (*draw)(const bContext *, ARegion *, void *),

@@ -59,6 +59,9 @@
 #include "DNA_volume_types.h"
 #include "DNA_world_types.h"
 
+#include "RNA_access.hh"
+#include "RNA_prototypes.hh"
+
 #include "MEM_guardedalloc.h"
 
 #include "BLI_alloca.hh"
@@ -549,7 +552,8 @@ bool ANIM_animdata_can_have_greasepencil(const eAnimCont_Types type)
   { \
     if ((id)->adt) { \
       if (!(filter_mode & ANIMFILTER_CURVE_VISIBLE) || \
-          !((id)->adt->flag & ADT_CURVES_NOT_VISIBLE)) { \
+          !((id)->adt->flag & ADT_CURVES_NOT_VISIBLE)) \
+      { \
         if (filter_mode & ANIMFILTER_ANIMDATA) { \
           adtOk \
         } \
@@ -1026,9 +1030,7 @@ static bool skip_fcurve_selected_data(bAnimContext *ac,
     char bone_name[sizeof(pchan->name)];
 
     /* Only consider if F-Curve involves `pose.bones`. */
-    if (BLI_str_quoted_substr(
-            fcu->rna_path().c_str(), "pose.bones[", bone_name, sizeof(bone_name)))
-    {
+    if (BLI_str_quoted_substr(fcu->rna_path().c_str(), "pose.bones[", bone_name)) {
       /* Get bone-name, and check if this bone is selected. */
       pchan = BKE_pose_channel_find_name(ob->pose, bone_name);
 
@@ -1060,9 +1062,7 @@ static bool skip_fcurve_selected_data(bAnimContext *ac,
     char strip_name[sizeof(strip->name)];
 
     /* Only consider if F-Curve involves `sequence_editor.strips`. */
-    if (BLI_str_quoted_substr(
-            fcu->rna_path().c_str(), "strips_all[", strip_name, sizeof(strip_name)))
-    {
+    if (BLI_str_quoted_substr(fcu->rna_path().c_str(), "strips_all[", strip_name)) {
       /* Get strip name, and check if this strip is selected. */
       Editing *ed = seq::editing_get(scene);
       if (ed) {
@@ -1103,7 +1103,7 @@ static bool skip_fcurve_selected_data(bAnimContext *ac,
     char node_name[sizeof(node->name)];
 
     /* Check for selected nodes. */
-    if (BLI_str_quoted_substr(fcu->rna_path().c_str(), "nodes[", node_name, sizeof(node_name))) {
+    if (BLI_str_quoted_substr(fcu->rna_path().c_str(), "nodes[", node_name)) {
       /* Get strip name, and check if this strip is selected. */
       node = bke::node_find_node_by_name(*ntree, node_name);
 
@@ -1200,15 +1200,13 @@ static bool ale_name_matches_dopesheet_filter(const bDopeSheet &ads, bAnimListEl
 /**
  * Check if F-Curve has errors and/or is disabled
  *
+ * \param path_root_ptr: Pointer to resolve the F-Curve path on. Can be a nullptr in which case the
+ * path resolve check will be skipped.
+ *
  * \return true if F-Curve has errors/is disabled
  */
-static bool fcurve_has_errors(bAnimContext *ac, const FCurve *fcu)
+static bool fcurve_has_errors(bAnimContext *ac, const PointerRNA *path_root_ptr, const FCurve *fcu)
 {
-  /* F-Curve disabled (path evaluation error). */
-  if (fcu->flag & FCURVE_DISABLED) {
-    return true;
-  }
-
   /* driver? */
   if (fcu->driver) {
     const ChannelDriver *driver = fcu->driver;
@@ -1239,12 +1237,21 @@ static bool fcurve_has_errors(bAnimContext *ac, const FCurve *fcu)
     }
   }
 
+  if (path_root_ptr) {
+    PointerRNA ptr;
+    PropertyRNA *prop;
+    if (!RNA_path_resolve_property(path_root_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
+      return true;
+    }
+  }
+
   /* no errors found */
   return false;
 }
 
 /* find the next F-Curve that is usable for inclusion */
 static FCurve *animfilter_fcurve_next(bAnimContext *ac,
+                                      ID *animated_id,
                                       FCurve *first,
                                       eAnim_ChannelType channel_type,
                                       const eAnimFilter_Flags filter_mode,
@@ -1300,8 +1307,14 @@ static FCurve *animfilter_fcurve_next(bAnimContext *ac,
 
             /* error-based filtering... */
             if ((ac->ads) && (ac->filters.flag & ADS_FILTER_ONLY_ERRORS)) {
+              /* NLA control curve paths are relative to the strip. */
+              const PointerRNA path_owner = (channel_type == ANIMTYPE_NLACURVE) ?
+                                                RNA_pointer_create_discrete(
+                                                    animated_id, RNA_NlaStrip, owner) :
+                                                RNA_id_pointer_create(animated_id);
+
               /* skip if no errors... */
-              if (!fcurve_has_errors(ac, fcu)) {
+              if (!fcurve_has_errors(ac, &path_owner, fcu)) {
                 continue;
               }
             }
@@ -1342,8 +1355,8 @@ static size_t animfilter_fcurves(bAnimContext *ac,
    *    so that we can keep going through the rest of the F-Curve list without an eternal loop.
    *    Back to step 2 :)
    */
-  for (fcu = first;
-       (fcu = animfilter_fcurve_next(ac, fcu, fcurve_type, filter_mode, owner, owner_id));
+  for (fcu = first; (fcu = animfilter_fcurve_next(
+                         ac, owner_id, fcu, fcurve_type, filter_mode, owner, owner_id));
        fcu = fcu->next)
   {
     if (fcurve_type == ANIMTYPE_NLACURVE) [[unlikely]] {
@@ -1413,6 +1426,8 @@ static size_t animfilter_fcurves_span(bAnimContext *ac,
   size_t num_items = 0;
   BLI_assert(animated_id);
 
+  const PointerRNA animated_id_ptr = RNA_id_pointer_create(animated_id);
+
   const bool active_matters = filter_mode & ANIMFILTER_ACTIVE;
   const bool selection_matters = fcurve_span_selection_matters(filter_mode);
   const bool must_be_selected = fcurve_span_must_be_selected(filter_mode);
@@ -1439,7 +1454,7 @@ static size_t animfilter_fcurves_span(bAnimContext *ac,
     if (visibility_matters && !(fcu->flag & FCURVE_VISIBLE)) {
       continue;
     }
-    if (show_only_errors && !fcurve_has_errors(ac, fcu)) {
+    if (show_only_errors && !fcurve_has_errors(ac, &animated_id_ptr, fcu)) {
       continue;
     }
     if (skip_fcurve_selected_data(ac, fcu, animated_id, filter_mode)) {
@@ -3725,7 +3740,7 @@ static size_t animdata_filter_dopesheet(bAnimContext *ac,
     return 0;
   }
 
-  /* augment the filter-flags with settings based on the dopesheet filterflags
+  /* augment the filter-flags with settings based on the dopesheet `filterflag`
    * so that some temp settings can get added automagically...
    */
   if (ac->filters.flag & ADS_FILTER_SELEDIT) {

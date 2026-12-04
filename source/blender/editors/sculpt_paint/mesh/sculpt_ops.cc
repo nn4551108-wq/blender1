@@ -956,7 +956,7 @@ static void apply_mask_from_settings(const Depsgraph &depsgraph,
     case bke::pbvh::Type::Mesh: {
       Mesh &mesh = *id_cast<Mesh *>(object.data);
       bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
-      bke::SpanAttributeWriter mask = attributes.lookup_or_add_for_write_span<float>(
+      bke::SpanAttributeWriter mask = attributes.ensure_for_write_span<float>(
           ".sculpt_mask", bke::AttrDomain::Point);
       const VArraySpan hide_vert = *attributes.lookup<bool>(".hide_vert", bke::AttrDomain::Point);
       MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
@@ -1024,7 +1024,7 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
   BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
   vert_random_access_ensure(ob);
 
-  const ApplyMaskMode mode = ApplyMaskMode(RNA_enum_get(op->ptr, "mix_mode"));
+  const ApplyMaskMode mode = RNA_enum_get<ApplyMaskMode>(op->ptr, "mix_mode");
   const float factor = RNA_float_get(op->ptr, "mix_factor");
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
@@ -1042,7 +1042,7 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
   /* TODO: This pattern of recreating the scene / brush and using them as the "settings" is weak
    * and can cause hard to find bugs due to modifying actual data. This should be refactored to
    * take in a options struct */
-  MaskSettingsSource src = MaskSettingsSource(RNA_enum_get(op->ptr, "settings_source"));
+  MaskSettingsSource src = RNA_enum_get<MaskSettingsSource>(op->ptr, "settings_source");
   switch (src) {
     case MaskSettingsSource::Operator:
       if (RNA_boolean_get(op->ptr, "invert")) {
@@ -1077,7 +1077,7 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
                                                        BRUSH_AUTOMASKING_CAVITY_USE_CURVE;
       }
       else {
-        scene_copy.mesh_automasking_settings->flags = 0;
+        scene_copy.mesh_automasking_settings->flags = eAutomasking_flag(0);
         BKE_report(op->reports, RPT_WARNING, "No active brush");
 
         return OPERATOR_CANCELLED;
@@ -1085,6 +1085,13 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
 
       break;
     case MaskSettingsSource::Scene:
+      scene_copy.mesh_automasking_settings->flags = sd.paint.mesh_automasking_settings->flags;
+      scene_copy.mesh_automasking_settings->cavity_factor =
+          sd.paint.mesh_automasking_settings->cavity_factor;
+      scene_copy.mesh_automasking_settings->cavity_curve =
+          sd.paint.mesh_automasking_settings->cavity_curve;
+      scene_copy.mesh_automasking_settings->cavity_blur_steps =
+          sd.paint.mesh_automasking_settings->cavity_blur_steps;
       /* Ensure only cavity masking is enabled. */
       scene_copy.mesh_automasking_settings->flags &= BRUSH_AUTOMASKING_CAVITY_ALL |
                                                      BRUSH_AUTOMASKING_CAVITY_USE_CURVE;
@@ -1099,7 +1106,7 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
   /* Create copy of brush with cleared automasking settings. */
   Brush brush_copy = dna::shallow_copy(*brush);
   MeshAutomaskingSettings brush_settings;
-  brush_settings.flags = 0;
+  brush_settings.flags = eAutomasking_flag(0);
   brush_settings.boundary_edges_propagation_steps = 1;
   brush_settings.cavity_curve = scene_copy.mesh_automasking_settings->cavity_curve;
 
@@ -1137,7 +1144,7 @@ static void mask_from_cavity_ui(bContext *C, wmOperator *op)
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
-  MaskSettingsSource source = MaskSettingsSource(RNA_enum_get(op->ptr, "settings_source"));
+  MaskSettingsSource source = RNA_enum_get<MaskSettingsSource>(op->ptr, "settings_source");
 
   if (!sd) {
     source = MaskSettingsSource::Operator;
@@ -1157,7 +1164,7 @@ static void mask_from_cavity_ui(bContext *C, wmOperator *op)
         template_curve_mapping(&layout,
                                &sculpt_ptr,
                                "automasking_cavity_curve_op",
-                               'v',
+                               ui::CurveMappingLabels::XYZ,
                                false,
                                false,
                                false,
@@ -1241,7 +1248,7 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
   BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
   vert_random_access_ensure(ob);
 
-  const ApplyMaskMode mode = ApplyMaskMode(RNA_enum_get(op->ptr, "mix_mode"));
+  const ApplyMaskMode mode = RNA_enum_get<ApplyMaskMode>(op->ptr, "mix_mode");
   const float factor = RNA_float_get(op->ptr, "mix_factor");
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
@@ -1256,11 +1263,11 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
   MeshAutomaskingSettings automasking_settings;
   scene_copy.mesh_automasking_settings = &automasking_settings;
 
-  MaskSettingsSource src = MaskSettingsSource(RNA_enum_get(op->ptr, "settings_source"));
+  MaskSettingsSource src = RNA_enum_get<MaskSettingsSource>(op->ptr, "settings_source");
   switch (src) {
     case MaskSettingsSource::Operator: {
-      const MaskBoundaryMode boundary_mode = MaskBoundaryMode(
-          RNA_enum_get(op->ptr, "boundary_mode"));
+      const MaskBoundaryMode boundary_mode = RNA_enum_get<MaskBoundaryMode>(op->ptr,
+                                                                            "boundary_mode");
       switch (boundary_mode) {
         case MaskBoundaryMode::Mesh:
           scene_copy.mesh_automasking_settings->flags = BRUSH_AUTOMASKING_BOUNDARY_EDGES;
@@ -1283,7 +1290,7 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
                                                        BRUSH_AUTOMASKING_BOUNDARY_FACE_SETS;
       }
       else {
-        scene_copy.mesh_automasking_settings->flags = 0;
+        scene_copy.mesh_automasking_settings->flags = eAutomasking_flag(0);
         BKE_report(op->reports, RPT_WARNING, "No active brush");
 
         return OPERATOR_CANCELLED;
@@ -1291,6 +1298,10 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
 
       break;
     case MaskSettingsSource::Scene:
+      scene_copy.mesh_automasking_settings->flags = sd.paint.mesh_automasking_settings->flags;
+      scene_copy.mesh_automasking_settings->boundary_edges_propagation_steps =
+          sd.paint.mesh_automasking_settings->boundary_edges_propagation_steps;
+
       scene_copy.mesh_automasking_settings->flags &= BRUSH_AUTOMASKING_BOUNDARY_EDGES |
                                                      BRUSH_AUTOMASKING_BOUNDARY_FACE_SETS;
       break;
@@ -1299,7 +1310,7 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
   /* Create copy of brush with cleared automasking settings. */
   Brush brush_copy = dna::shallow_copy(*brush);
   MeshAutomaskingSettings brush_settings;
-  brush_settings.flags = 0;
+  brush_settings.flags = eAutomasking_flag(0);
   brush_settings.boundary_edges_propagation_steps = 1;
   /* Set a brush type that doesn't change topology so automasking isn't "disabled". */
   brush_copy.mesh_automasking_settings = &brush_settings;
@@ -1334,7 +1345,7 @@ static void mask_from_boundary_ui(bContext *C, wmOperator *op)
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
-  MaskSettingsSource source = MaskSettingsSource(RNA_enum_get(op->ptr, "settings_source"));
+  MaskSettingsSource source = RNA_enum_get<MaskSettingsSource>(op->ptr, "settings_source");
 
   if (!sd) {
     source = MaskSettingsSource::Operator;

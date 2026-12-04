@@ -39,7 +39,7 @@ float4 closure_to_rgba_hybrid(KernelGlobals &kg, ShadingData &sd, Closure /*cl*/
       float3 V = -kg.view.get(0).world_incident_vector(sd.P);
       eevee::LightProbeSample samp = kg.lightprobes.load(frag_co, sd.P, sd.N, V);
       float3 radiance_behind = kg.lightprobes.spheres.spherical_sample_normalized_with_parallax(
-          samp, sd.P, V, 0.0);
+          samp, sd.P, V, 0.0f);
 
       int2 texel = int2(frag_co);
       if (texelFetchExtend(kg.previous_layer_hiz.hiz_prev_tx, texel, 0).x != 1.0f) {
@@ -118,6 +118,7 @@ void surf_hybrid([[resource_table]] KernelGlobals &kg,
                  [[in]] [[condition(is_pointcloud)]] const VertOutPointcloud &ptcloud_interp,
                  [[frag_coord]] const float4 frag_co,
                  [[out]] HybridFragOut &frag_out,
+                 [[bary_coord]] [[condition(use_barycentric)]] const float3 bary_co,
                  [[front_facing]] const bool front_face)
 {
   draw::ID id{interp.resource_id_raw};
@@ -125,9 +126,14 @@ void surf_hybrid([[resource_table]] KernelGlobals &kg,
 
   const ViewMatrices view = views.get(0);
 
-  ShadingData sd = init_globals(uni, interp, view, front_face, frag_co);
+  float3 barycentric_co = float3(0.0f);
+  if (pipe.use_barycentric) [[static_branch]] {
+    barycentric_co = bary_co;
+  }
+
+  ShadingData sd = init_globals(pipe, uni, interp, view, front_face, frag_co);
   if (pipe.is_mesh) [[static_branch]] {
-    init_globals_mesh(interp, sd);
+    init_globals_mesh(interp, sd, barycentric_co);
   }
   else if (pipe.is_curves) [[static_branch]] {
     init_globals_curves(interp, curves_interp, sd, view);
@@ -169,7 +175,7 @@ void surf_hybrid([[resource_table]] KernelGlobals &kg,
   int2 out_texel = int2(frag_co.xy);
 
   bool use_light_linking = receiver_light_set_get(object_infos) != 0;
-  bool use_terminator_offset = object_infos.shadow_terminator_normal_offset > 0.0;
+  bool use_terminator_offset = object_infos.shadow_terminator_normal_offset > 0.0f;
 
   /* ----- Render Passes output ----- */
 
@@ -245,7 +251,7 @@ void surf_hybrid([[resource_table]] KernelGlobals &kg,
   }
   for (int i = 0; i < 3; i++) [[unroll]] {
     if (pipe.closure_bin_count > i) [[static_branch]] {
-      gbuf_data.closure[i] = sd.closure_get_resolved(i, alpha_rcp);
+      gbuf_data.closure[i] = sd.closure_get_resolved(kg.pipe, i, alpha_rcp);
     }
   }
   const bool use_object_id = pipe.use_sss || use_light_linking || use_terminator_offset;

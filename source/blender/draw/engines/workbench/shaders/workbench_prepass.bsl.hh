@@ -17,12 +17,12 @@
 #include "workbench_material.bsl.hh"
 #include "workbench_world_light.bsl.hh"
 
-namespace workbench::prepass {
+#if defined(GPU_NVIDIA) && defined(GPU_OPENGL)
+/* WORKAROUND: Fix legacy driver compiler issue (see #148472). */
+#  define const
+#endif
 
-/* TODO(fclem): Move to workbench. */
-#define WORKBENCH_LIGHTING_STUDIO 0
-#define WORKBENCH_LIGHTING_MATCAP 1
-#define WORKBENCH_LIGHTING_FLAT 2
+namespace workbench::prepass {
 
 struct ClippingConstant {
   [[compilation_constant]] const bool use_clipping;
@@ -109,13 +109,12 @@ float3 hair_random_normal(float3 tangent, float3 binor, float3 nor, float rand)
   return nor;
 }
 
-void hair_random_material(float rand, float3 &color, float &roughness, float &metallic)
+void hair_random_material(float rand, float3 &color, float &roughness)
 {
   /* Center noise around 0. */
   rand -= 0.5f;
   rand *= 0.1f;
   /* Add some variation to the hairs to avoid uniform look. */
-  metallic = saturate(metallic + rand);
   roughness = saturate(roughness + rand);
   /* Modulate by color intensity to reduce very high contrast when color is dark. */
   color = saturate(color + rand * (color + 0.05f));
@@ -248,7 +247,7 @@ struct Curves {
    * So we lower their alpha artificially. */
   v_out.alpha *= 0.3f;
 
-  hair_random_material(hair_rand, v_out.color, v_out.roughness, v_out.metallic);
+  hair_random_material(hair_rand, v_out.color, v_out.roughness);
 
   v_out.object_id = int(id.resource_id<1>() & 0xFFFFu) + 1;
 
@@ -366,9 +365,9 @@ struct Resources {
 
   [[push_constant]] const bool force_shadowing;
 
-  [[resource_table, condition(use_texture)]] srt_t<color::Texture> texture;
+  [[resource_table, condition(use_texture)]] color::Texture texture;
 
-  [[sampler(WB_MATCAP_SLOT), condition(lighting_mode == 1 /* WORKBENCH_LIGHTING_MATCAP */)]]
+  [[sampler(WB_MATCAP_SLOT), condition(lighting_mode == WORKBENCH_LIGHTING_MATCAP)]]
   sampler2DArray matcap_tx;
 };
 
@@ -564,3 +563,8 @@ PipelineGraphic gsplat_transparent_flat_texture_no_clip(     vert_gsplat,     fr
 /* clang-format on */
 
 }  // namespace workbench::prepass
+
+#if defined(GPU_NVIDIA) && defined(GPU_OPENGL)
+/* WORKAROUND: Fix legacy driver compiler issue (see #148472). */
+#  undef const
+#endif

@@ -38,7 +38,6 @@
 #include "ED_asset_shelf.hh"
 #include "ED_buttons.hh"
 #include "ED_image.hh"
-#include "ED_ime.hh"
 #include "ED_screen.hh"
 #include "ED_screen_types.hh"
 #include "ED_space_api.hh"
@@ -118,6 +117,7 @@ void ED_region_do_listen(wmRegionListenerParams *params)
       if (notifier->data == ND_UI_FONT) {
         ui::invalidate_text_wrap_cache(*region);
         ED_region_tag_redraw(region);
+        ED_region_tag_refresh_ui(region);
       }
       break;
   }
@@ -545,17 +545,15 @@ void ED_region_do_draw(bContext *C, ARegion *region)
   }
 
 #ifdef WITH_INPUT_IME
-  /* Evaluated by the refresh below, reused by the preview so `cursor_ime` runs once per draw. */
-  ARegionIMECursor ime_cursor;
-  bool ime_cursor_is_set = false;
-
   /* Manage the IME candidate window for the active region based on `cursor_ime`,
    * see #ARegionIMECursorState for how each result is handled.
-   * Deferred during animation playback, keeping `do_ime` set for when it stops. */
+   * Deferred during animation playback, keeping `do_ime` set for when it stops,
+   * the preview keeps its last position meanwhile. */
   if (at->cursor_ime && region->runtime->do_ime) {
     const bScreen *screen = WM_window_get_active_screen(win);
     if (!screen->animtimer && !screen->scrubbing && region == screen->active_region) {
-      ime_cursor_is_set = WM_window_IME_region_refresh(win, area, region, true, &ime_cursor);
+      /* Store the cursor for the preview, drawn over the region by the window. */
+      region->runtime->ime_cursor = WM_window_IME_region_refresh(win, area, region, true);
       region->runtime->do_ime = false;
     }
   }
@@ -568,14 +566,6 @@ void ED_region_do_draw(bContext *C, ARegion *region)
   /* Remove sRGB override by rebinding the framebuffer. */
   gpu::FrameBuffer *fb = GPU_framebuffer_active_get();
   GPU_framebuffer_bind(fb);
-
-#ifdef WITH_INPUT_IME
-  /* Draw over the region contents, using the pixel space set up above.
-   * Skipped whenever the refresh above was, e.g. during animation playback. */
-  if (ime_cursor_is_set) {
-    ed::ime::region_overlay_draw(win, region, U.pixelsize, ime_cursor);
-  }
-#endif
 
   ED_region_draw_cb_draw(C, region, REGION_DRAW_POST_PIXEL);
 
@@ -693,10 +683,8 @@ void ED_region_tag_redraw(ARegion *region)
   }
 }
 
-void ED_region_activate_rna_prop(bContext *C,
-                                 ARegion *region,
-                                 const void *data,
-                                 StringRefNull prop_name)
+void ED_region_activate_rna_prop(
+    bContext *C, ScrArea *area, ARegion *region, const void *data, StringRefNull prop_name)
 {
   /* Try first to open the button, otherwise try after region redraw. */
   if (!(region->runtime->do_draw & (RGN_DRAW | RGN_DRAWING)) &&
@@ -712,7 +700,7 @@ void ED_region_activate_rna_prop(bContext *C,
       });
 
   if (region->flag & RGN_FLAG_HIDDEN) {
-    ED_region_toggle_hidden(C, region);
+    ED_region_toggle_hidden(C, area, region);
   }
   ED_region_tag_redraw(region);
 }
@@ -720,7 +708,7 @@ void ED_region_activate_rna_prop(bContext *C,
 void ED_region_tag_redraw_cursor(ARegion *region)
 {
   if (region) {
-    region->runtime->do_draw_paintcursor = RGN_DRAW;
+    region->runtime->do_draw_cursor_overlay = RGN_DRAW;
   }
 }
 
@@ -2603,14 +2591,14 @@ void ED_region_visibility_change_update(bContext *C, ScrArea *area, ARegion *reg
   ED_region_visibility_change_update_ex(C, area, region, is_hidden, do_init);
 }
 
-void region_toggle_hidden(bContext *C, ARegion *region, const bool do_fade)
+void region_toggle_hidden(bContext *C, ScrArea *area, ARegion *region, const bool do_fade)
 {
-  ScrArea *area = CTX_wm_area(C);
+  BLI_assert(area != nullptr);
 
   region->flag ^= RGN_FLAG_HIDDEN;
 
   if (do_fade && region->overlap && !(U.uiflag & USER_REDUCE_MOTION) &&
-      !region->runtime->regiontimer)
+      !region->runtime->regiontimer && (area == CTX_wm_area(C)))
   {
     /* starts a timer, and in end calls the stuff below itself (region_sblend_invoke()) */
     ED_region_visibility_change_update_animated(C, area, region);
@@ -2620,9 +2608,9 @@ void region_toggle_hidden(bContext *C, ARegion *region, const bool do_fade)
   }
 }
 
-void ED_region_toggle_hidden(bContext *C, ARegion *region)
+void ED_region_toggle_hidden(bContext *C, ScrArea *area, ARegion *region)
 {
-  region_toggle_hidden(C, region, true);
+  region_toggle_hidden(C, area, region, true);
 }
 
 void ED_area_data_copy(ScrArea *area_dst, ScrArea *area_src, const bool do_free)
@@ -2906,16 +2894,6 @@ void ED_area_swapspace(bContext *C, ScrArea *sa1, ScrArea *sa2)
 
   BKE_screen_area_free(tmp);
   MEM_delete(tmp);
-
-  /* The areas being swapped could be between different windows,
-   * so clear screen active region pointers. This is set later
-   * through regular operations. #141313. */
-  wmWindowManager *wm = CTX_wm_manager(C);
-  for (wmWindow &win : wm->windows) {
-    if (bScreen *screen = WM_window_get_active_screen(&win)) {
-      screen->active_region = nullptr;
-    }
-  }
 
   /* tell WM to refresh, cursor types etc */
   WM_event_add_mousemove(win);
@@ -3243,7 +3221,7 @@ static void ed_panel_draw(const bContext *C,
   char block_name[BKE_ST_MAXNAME + INSTANCED_PANEL_UNIQUE_STR_SIZE];
   if (unique_panel_str) {
     /* Instanced panels should have already been added at this point. */
-    BLI_string_join(block_name, sizeof(block_name), pt->idname, unique_panel_str);
+    BLI_string_join(block_name, pt->idname, unique_panel_str);
   }
   else {
     STRNCPY_UTF8(block_name, pt->idname);

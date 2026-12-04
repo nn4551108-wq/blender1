@@ -118,7 +118,7 @@ struct TagUsageTransparent {
     inflate_scale *= 0.5f;
 
     float3 ws_inflate_vector = obj.normal_object_to_world(sign(lP - ls_center));
-    float3 vs_inflate_vector = view.normal_view_to_world(ws_inflate_vector);
+    float3 vs_inflate_vector = view.normal_world_to_view(ws_inflate_vector);
     vs_inflate_vector.z = 0;
     /* Scale the vector so the largest axis length is 1 */
     vs_inflate_vector /= reduce_max(abs(vs_inflate_vector.xy));
@@ -154,10 +154,10 @@ void tag_usage_vert([[resource_table]] TagUsageTransparent &srt,
   const ObjectMatrices obj = models.get(resource_id);
   const ViewMatrices view = views.get(0);
 
-  v_out.P = float3(0.0);
-  v_out.vP = float3(0.0);
-  v_out.ls_aabb_min = float3(0.0);
-  v_out.ls_aabb_max = float3(0.0);
+  v_out.P = float3(0.0f);
+  v_out.vP = float3(0.0f);
+  v_out.ls_aabb_min = float3(0.0f);
+  v_out.ls_aabb_max = float3(0.0f);
   v_out.resource_id = resource_id;
 
   ObjectBounds bounds = srt.bounds_buf[resource_id];

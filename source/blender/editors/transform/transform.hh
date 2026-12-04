@@ -347,6 +347,11 @@ enum {
   TFM_MODAL_NODE_FRAME = 37,
 
   TFM_MODAL_STRIP_CLAMP = 38,
+
+  TFM_MODAL_STRIP_OVERLAP_SHUFFLE = 39,
+  TFM_MODAL_STRIP_OVERLAP_RIPPLE = 40,
+  TFM_MODAL_STRIP_OVERLAP_OVERWRITE = 41,
+  TFM_MODAL_STRIP_RIPPLE_INSERT = 42,
 };
 
 /** \} */
@@ -626,8 +631,16 @@ struct MouseInput {
   float precision_factor;
   bool precision;
 
-  /** Additional data, if needed by the particular function. */
-  void *data;
+  /** Accumulated rotation, for #INPUT_ANGLE and #INPUT_ANGLE_SPRING. */
+  struct {
+    double angle;
+    double2 mval_prev;
+  } angle_data;
+
+  /** Start and end points, for #INPUT_CUSTOM_RATIO and #INPUT_CUSTOM_RATIO_FLIP. */
+  int4 custom_points;
+  /** True after #setCustomPoints has been called. */
+  bool use_custom_points;
 
   /**
    * Use virtual cursor, which takes precision into account
@@ -646,7 +659,9 @@ struct MouseInput {
 
 struct TransCustomData {
   void *data;
+  /** Callback to override automatic freeing done by #use_free. Must null #data.  */
   void (*free_cb)(TransInfo *, TransDataContainer *tc, TransCustomData *custom_data);
+  /** Whether to automatically attempt to `MEM_delete_void` #data if not already null. */
   unsigned int use_free : 1;
 };
 

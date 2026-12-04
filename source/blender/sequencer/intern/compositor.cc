@@ -12,6 +12,7 @@
 
 #include "BKE_compute_contexts.hh"
 #include "BKE_node_runtime.hh"
+#include "BKE_scene.hh"
 
 #include "PRF_profile.hh"
 
@@ -59,7 +60,7 @@ static void set_single_input_from_rna_value(PointerRNA *input_props_ptr,
   using namespace nodes;
 
   /* Only consider inputs explicitly set to Value type. */
-  if (CompositorNodesInputType(RNA_enum_get(input_props_ptr, "type")) !=
+  if (RNA_enum_get<CompositorNodesInputType>(input_props_ptr, "type") !=
       CompositorNodesInputType::Value)
   {
     return;
@@ -161,6 +162,7 @@ static void set_single_input_from_rna_value(PointerRNA *input_props_ptr,
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
     case SOCK_SHADER:
+    case SOCK_DYNAMIC:
     case SOCK_CUSTOM:
       break;
   }
@@ -187,6 +189,12 @@ void set_input_result_from_rna(PointerRNA &inputs_ptr,
   result.allocate_single_value();
   set_single_input_from_rna_value(
       &input_props_ptr, socket_type, result, get_socket_dimension(&socket, socket_type));
+}
+
+StringRef CompositorContext::get_view_name() const
+{
+  return BKE_scene_multiview_render_view_name_get(&this->render_data_.scene->r,
+                                                  this->render_data_.view_id);
 }
 
 compositor::ResultPrecision CompositorContext::get_precision() const
@@ -387,7 +395,7 @@ void CompositorContext::set_output_refcount(const bNodeTree &node_group,
 
   /* If the node group has no viewer node in the active context, and the context requires a viewer
    * output, we use the group output as a viewer. */
-  const bool has_viewer = this->get_viewer_compute_context_hash().has_value();
+  const bool has_viewer = this->viewer_compute_context() != nullptr;
   const bool needs_viewer_output = flag_is_set(this->needed_side_effect_output_types(),
                                                SideEffectOutputTypes::ViewerNode);
   const bool use_group_output_as_viewer = (!has_viewer && needs_viewer_output);

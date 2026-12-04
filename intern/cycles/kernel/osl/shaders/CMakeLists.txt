@@ -99,7 +99,6 @@ set(SRC_OSL
   node_vector_map_range.osl
   node_vector_rotate.osl
   node_vector_transform.osl
-  node_vertex_color.osl
   node_voronoi_texture.osl
   node_wavelength.osl
   node_blackbody.osl
@@ -111,6 +110,7 @@ set(SRC_OSL
   node_uv_map.osl
   node_principled_bsdf.osl
   node_rgb_to_bw.osl
+  node_open_pbr_bsdf.osl
 )
 
 get_filename_component(OSL_SHADER_HINT ${OSL_COMPILER} DIRECTORY)

@@ -194,6 +194,10 @@ static void do_radial_symmetry(const Depsgraph &depsgraph,
   SculptSession &ss = *object.runtime->sculpt_session;
   const Mesh &mesh = *id_cast<Mesh *>(object.data);
 
+  if (!(mesh.symmetry & ME_SYMMETRY_RADIAL)) {
+    return;
+  }
+
   for (int i = 1; i < mesh.radial_symmetry[axis - 'X']; i++) {
     const float angle = 2.0f * M_PI * i / mesh.radial_symmetry[axis - 'X'];
     ss.cache->radial_symmetry_pass = i;
@@ -266,6 +270,10 @@ static float calc_radial_symmetry_feather(const Mesh &mesh,
 {
   float overlap = 0.0f;
 
+  if (!(mesh.symmetry & ME_SYMMETRY_RADIAL)) {
+    return 0.0f;
+  }
+
   for (int i = 1; i < mesh.radial_symmetry[axis - 'X']; i++) {
     const float angle = 2.0f * M_PI * i / mesh.radial_symmetry[axis - 'X'];
     overlap += calc_overlap(cache, symm, axis, angle);
@@ -322,8 +330,10 @@ static void do_tiled(const Depsgraph &depsgraph,
 
   /* Position of the "prototype" stroke for tiling. */
   float orgLoc[3];
+  float original_last_location[3];
   float original_initial_location[3];
   copy_v3_v3(orgLoc, cache->location_symm);
+  copy_v3_v3(original_last_location, cache->last_location_symm);
   copy_v3_v3(original_initial_location, cache->initial_location_symm);
 
   for (int dim = 0; dim < 3; dim++) {
@@ -353,10 +363,11 @@ static void do_tiled(const Depsgraph &depsgraph,
         ++cache->tile_pass;
 
         for (int dim = 0; dim < 3; dim++) {
-          cache->location_symm[dim] = cur[dim] * step[dim] + orgLoc[dim];
           cache->plane_offset[dim] = cur[dim] * step[dim];
+          cache->location_symm[dim] = cur[dim] * step[dim] + orgLoc[dim];
           cache->initial_location_symm[dim] = cur[dim] * step[dim] +
                                               original_initial_location[dim];
+          cache->last_location_symm[dim] = cur[dim] * step[dim] + original_last_location[dim];
         }
         action_fn(depsgraph, scene, brush, object, paint_mode_data);
       }
@@ -376,6 +387,10 @@ static void do_radial_symmetry_with_tiling(const Depsgraph &depsgraph,
 {
   SculptSession &ss = *object.runtime->sculpt_session;
   const Mesh &mesh = *id_cast<Mesh *>(object.data);
+
+  if (!(mesh.symmetry & ME_SYMMETRY_RADIAL)) {
+    return;
+  }
 
   for (int i = 1; i < mesh.radial_symmetry[axis - 'X']; i++) {
     const float angle = 2.0f * M_PI * i / mesh.radial_symmetry[axis - 'X'];
@@ -479,7 +494,7 @@ IndexMask gather_brush_nodes(const Object &ob,
         if (node_ignore_fn(node)) {
           return false;
         }
-        return node_in_sphere(node, ss.cache->location_symm, ss.cache->radius_squared, true);
+        return node_in_sphere(node, ss.cache->location_symm, ss.cache->radius, true);
       });
     case PAINT_FALLOFF_SHAPE_TUBE:
       const DistRayAABB_Precalc ray_dist_precalc = dist_squared_ray_to_aabb_v3_precalc(
@@ -488,7 +503,7 @@ IndexMask gather_brush_nodes(const Object &ob,
         if (node_ignore_fn(node)) {
           return false;
         }
-        return node_in_cylinder(ray_dist_precalc, node, ss.cache->radius_squared, true);
+        return node_in_cylinder(ray_dist_precalc, node, ss.cache->radius, true);
       });
   }
   BLI_assert_unreachable();

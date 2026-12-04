@@ -18,6 +18,8 @@
 
 #include "BKE_context.hh"
 
+#include "RNA_access.hh"
+
 #include "ED_markers.hh"
 #include "ED_sequencer.hh"
 
@@ -64,6 +66,26 @@ struct TransDataSeq {
 /** \name Sequencer Transform Creation
  * \{ */
 
+int transform_convert_sequencer_time_extend_flag(const Scene *scene,
+                                                 const Strip *strip,
+                                                 const char frame_side)
+{
+  const int cfra = scene->r.cfra;
+  const int left = strip->left_handle();
+  const int right = strip->right_handle(scene);
+
+  if (frame_side == 'R') {
+    if (right <= cfra) {
+      return 0;
+    }
+    return (left > cfra) ? SEQ_SELECT : SEQ_RIGHTSEL;
+  }
+  if (left >= cfra) {
+    return 0;
+  }
+  return (right < cfra) ? SEQ_SELECT : SEQ_LEFTSEL;
+}
+
 /* This function applies the rules for transforming a strip so duplicate
  * checks don't need to be added in multiple places.
  *
@@ -79,37 +101,20 @@ static void SeqTransInfo(TransInfo *t, Strip *strip, int *r_count, int *r_flag)
   if (t->mode == TFM_TIME_EXTEND) {
 
     /* *** Extend Transform *** */
-    int cfra = scene->r.cfra;
-    int left = strip->left_handle();
-    int right = strip->right_handle(scene);
+    const int extend_flag = transform_convert_sequencer_time_extend_flag(
+        scene, strip, t->frame_side);
 
-    if ((strip->flag & SEQ_SELECT) == 0 || seq::transform_is_locked(channels, strip)) {
+    if ((strip->flag & SEQ_SELECT) == 0 || seq::transform_is_locked(channels, strip) ||
+        extend_flag == 0)
+    {
       *r_count = 0;
       *r_flag = 0;
     }
     else {
       *r_count = 1; /* Unless its set to 0, extend will never set 2 handles at once. */
       *r_flag = (strip->flag | SEQ_SELECT) & ~(SEQ_LEFTSEL | SEQ_RIGHTSEL);
-
-      if (t->frame_side == 'R') {
-        if (right <= cfra) {
-          *r_count = *r_flag = 0;
-        } /* Ignore. */
-        else if (left > cfra) {
-        } /* Keep the selection. */
-        else {
-          *r_flag |= SEQ_RIGHTSEL;
-        }
-      }
-      else {
-        if (left >= cfra) {
-          *r_count = *r_flag = 0;
-        } /* Ignore. */
-        else if (right < cfra) {
-        } /* Keep the selection. */
-        else {
-          *r_flag |= SEQ_LEFTSEL;
-        }
+      if (extend_flag != SEQ_SELECT) {
+        *r_flag |= extend_flag;
       }
     }
   }
@@ -277,9 +282,7 @@ static void seq_transform_cancel(TransInfo *t, Span<Strip *> transformed_strips)
   for (Strip *strip : transformed_strips) {
     /* Handle pre-existing overlapping strips even when operator is canceled.
      * This is necessary for #SEQUENCER_OT_duplicate_move macro for example. */
-    if (seq::transform_test_overlap(scene, seqbase, strip)) {
-      seq::transform_seqbase_shuffle(seqbase, strip, scene);
-    }
+    seq::transform_shuffle_vertical(seqbase, {strip}, scene);
   }
 }
 
@@ -315,10 +318,13 @@ static void freeSeqData(TransInfo *t, TransDataContainer *tc, TransCustomData *c
 {
   Scene *scene = CTX_data_sequencer_scene(t->context);
   Editing *ed = seq::editing_get(scene);
+  TransSeq *ts = static_cast<TransSeq *>(tc->custom.type.data);
   if (ed == nullptr) {
     free_transform_custom_data(custom_data);
     return;
   }
+
+  ed->edit_point_set(scene, std::nullopt);
 
   VectorSet transformed_strips = seq_transform_collection_from_transdata(tc);
   seq::expand_strips(ed, transformed_strips, seq::StripRelation::Effects);
@@ -329,18 +335,10 @@ static void freeSeqData(TransInfo *t, TransDataContainer *tc, TransCustomData *c
   }
 
   if (t->state == TRANS_CANCEL) {
+    seq::tool_settings_overlap_mode_set(scene, ts->overlap_mode_orig);
     seq_transform_cancel(t, transformed_strips);
     free_transform_custom_data(custom_data);
     return;
-  }
-
-  TransSeq *ts = static_cast<TransSeq *>(tc->custom.type.data);
-  ListBaseT<Strip> *seqbasep = seqbase_active_get(t);
-  const bool use_sync_markers = ((t->area->spacedata.first_as<SpaceSeq>())->flag &
-                                 SEQ_MARKER_TRANS) != 0;
-  if (seq_transform_check_overlap(transformed_strips)) {
-    seq::transform_handle_overlap(
-        scene, seqbasep, transformed_strips, ts->time_dependent_strips, use_sync_markers);
   }
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
@@ -498,7 +496,7 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
 
     /* If both handles are selected, there must be enough underlying content to clamp holds. */
     bool can_clamp_holds = !(left_sel && right_sel) ||
-                           (strip->content_length() >=
+                           (strip->source_duration() >=
                             strip->right_handle(scene) - strip->left_handle());
     can_clamp_holds &= !seq::transform_single_image_check(strip);
 
@@ -617,6 +615,8 @@ static void createTransSeqData(bContext *C, TransInfo *t)
   create_trans_seq_clamp_data(t, scene);
 
   query_time_dependent_strips_strips(t, ts->time_dependent_strips);
+
+  ts->overlap_mode_orig = seq::tool_settings_overlap_mode_get(scene);
 }
 
 /** \} */
@@ -774,6 +774,22 @@ static void flushTransSeq(TransInfo *t)
   }
 }
 
+static void seq_transform_edit_point_update(Scene *scene)
+{
+  Editing *ed = seq::editing_get(scene);
+  const Strip *strip = ed->act_strip;
+  std::optional<int> edit_point;
+  if (strip != nullptr && (strip->flag & SEQ_SELECT)) {
+    if (strip->flag & SEQ_RIGHTSEL) {
+      edit_point = strip->right_handle(scene) - 1;
+    }
+    else if (strip->flag & SEQ_LEFTSEL) {
+      edit_point = strip->left_handle();
+    }
+  }
+  ed->edit_point_set(scene, edit_point);
+}
+
 static void recalcData_sequencer(TransInfo *t)
 {
   TransData *td;
@@ -798,6 +814,7 @@ static void recalcData_sequencer(TransInfo *t)
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
 
   flushTransSeq(t);
+  seq_transform_edit_point_update(scene);
 }
 
 /** \} */
@@ -806,25 +823,65 @@ static void recalcData_sequencer(TransInfo *t)
 /** \name Special After Transform Sequencer
  * \{ */
 
-static void special_aftertrans_update__sequencer(bContext *C, TransInfo *t)
+static void seq_transform_handle_overlap(Scene *scene,
+                                         TransDataContainer *tc,
+                                         wmOperator *op,
+                                         const bool use_sync_markers)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  SpaceSeq *sseq = t->area->spacedata.first_as<SpaceSeq>();
-  if ((sseq->flag & SPACE_SEQ_DESELECT_STRIP_HANDLE) != 0 &&
-      transform_mode_edge_seq_slide_use_restore_handle_selection(t))
-  {
-    TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
-    VectorSet<Strip *> strips = seq_transform_collection_from_transdata(tc);
-    for (Strip *strip : strips) {
-      strip->flag &= ~(SEQ_LEFTSEL | SEQ_RIGHTSEL);
-    }
+  const TransSeq *ts = static_cast<TransSeq *>(tc->custom.type.data);
+
+  Editing *ed = seq::editing_get(scene);
+  VectorSet transformed_strips = seq_transform_collection_from_transdata(tc);
+  seq::expand_strips(ed, transformed_strips, seq::StripRelation::Effects);
+  if (!seq_transform_check_overlap(transformed_strips)) {
+    return;
   }
 
+  eSeqOverlapMode overlap_mode = seq::tool_settings_overlap_mode_get(scene);
+  eSeqRippleFlag ripple_flag = seq::tool_settings_ripple_flag_get(scene);
+  /* We need to check that the props exist because "time extend" on `E` press can reach here. */
+  if (op != nullptr && RNA_struct_property_is_set(op->ptr, "overlap_mode")) {
+    overlap_mode = RNA_enum_get<eSeqOverlapMode>(op->ptr, "overlap_mode");
+    SET_FLAG_FROM_TEST(
+        ripple_flag, RNA_boolean_get(op->ptr, "all_channels"), SEQ_RIPPLE_ALL_CHANNELS);
+    SET_FLAG_FROM_TEST(ripple_flag, RNA_boolean_get(op->ptr, "markers"), SEQ_RIPPLE_MARKERS);
+    SET_FLAG_FROM_TEST(ripple_flag, RNA_boolean_get(op->ptr, "insert"), SEQ_RIPPLE_INSERT);
+  }
+
+  seq::transform_handle_overlap(scene,
+                                seq::active_seqbase_get(ed),
+                                transformed_strips,
+                                use_sync_markers,
+                                overlap_mode,
+                                ripple_flag,
+                                ts->time_dependent_strips);
+}
+
+/* Restore handles to their deselected state. */
+static void seq_transform_restore_handle_selection(TransDataContainer *tc)
+{
+  VectorSet<Strip *> strips = seq_transform_collection_from_transdata(tc);
+  for (Strip *strip : strips) {
+    strip->flag &= ~(SEQ_LEFTSEL | SEQ_RIGHTSEL);
+  }
+}
+
+static void special_aftertrans_update__sequencer(bContext *C, TransInfo *t)
+{
+  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  Scene *scene = CTX_data_sequencer_scene(C);
+  SpaceSeq *sseq = t->area->spacedata.first_as<SpaceSeq>();
+
+  const bool deselect_handles = (sseq->flag & SPACE_SEQ_DESELECT_STRIP_HANDLE) != 0 &&
+                                transform_mode_edge_seq_slide_use_restore_handle_selection(t);
   sseq->flag &= ~SPACE_SEQ_DESELECT_STRIP_HANDLE;
 
   /* #freeSeqData in `transform_conversions.cc` does this
    * keep here so the `else` at the end won't run. */
   if (t->state == TRANS_CANCEL) {
+    if (deselect_handles) {
+      seq_transform_restore_handle_selection(tc);
+    }
     return;
   }
 
@@ -844,6 +901,17 @@ static void special_aftertrans_update__sequencer(bContext *C, TransInfo *t)
       ED_markers_post_apply_transform(
           &scene->markers, scene, TFM_TIME_EXTEND, t->values_final[0], t->frame_side);
     }
+  }
+
+  seq_transform_handle_overlap(scene,
+                               tc,
+                               transform_mode_edge_seq_slide_operator_get(t),
+                               (sseq->flag & SEQ_MARKER_TRANS) != 0);
+
+  vse::sync_active_scene_and_time_with_scene_strip(*C);
+
+  if (deselect_handles) {
+    seq_transform_restore_handle_selection(tc);
   }
 }
 

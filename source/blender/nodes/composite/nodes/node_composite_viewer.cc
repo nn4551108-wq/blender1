@@ -42,6 +42,11 @@ class ViewerOperation : public NodeOperation {
   {
     this->context().write_viewer(this->get_input("Image"));
   }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
+  }
 };
 
 static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
@@ -62,8 +67,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
   ntype.initfunc_api = node_init_api;
-  bke::node_type_storage(
-      ntype, "ImageUser", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "ImageUser",
+                         node_free_standard_storage<ImageUser>,
+                         node_copy_standard_storage<ImageUser>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   ntype.no_muting = true;

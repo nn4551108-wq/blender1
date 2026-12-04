@@ -10,6 +10,8 @@
 
 #define DNA_DEPRECATED_ALLOW
 
+#include <algorithm>
+
 #include "MEM_guardedalloc.h"
 
 #include "DNA_customdata_types.h"
@@ -1189,10 +1191,15 @@ static void mesh_tessface_calc(Mesh &mesh)
 
   /* Not essential but without this we store over-allocated memory in the #CustomData layers. */
   if (corner_tris_num != totface) [[likely]] {
-    mface = static_cast<MFace *>(
-        MEM_realloc_uninitialized(mface, sizeof(*mface) * size_t(totface)));
-    mface_to_poly_map = static_cast<int *>(MEM_realloc_uninitialized(
-        mface_to_poly_map, sizeof(*mface_to_poly_map) * size_t(totface)));
+    MFace *new_mface = MEM_new_array_uninitialized<MFace>(size_t(totface), __func__);
+    std::copy_n(mface, totface, new_mface);
+    MEM_delete(mface);
+    mface = new_mface;
+
+    int *new_mface_to_poly_map = MEM_new_array_uninitialized<int>(size_t(totface), __func__);
+    std::copy_n(mface_to_poly_map, totface, new_mface_to_poly_map);
+    MEM_delete(mface_to_poly_map);
+    mface_to_poly_map = new_mface_to_poly_map;
   }
 
   CustomData_add_layer_with_data(fdata_legacy, CD_MFACE, mface, totface, nullptr);
@@ -1266,11 +1273,11 @@ void BKE_mesh_legacy_sharp_faces_from_flags(Mesh *mesh)
   const Span<MPoly> polys(
       static_cast<const MPoly *>(CustomData_get_layer(&mesh->face_data, CD_MPOLY)),
       mesh->faces_num);
-  if (std::any_of(polys.begin(), polys.end(), [](const MPoly &poly) {
-        return !(poly.flag_legacy & ME_SMOOTH);
-      }))
+  if (std::any_of(polys.begin(),
+                  polys.end(),
+                  [](const MPoly &poly) { return !(poly.flag_legacy & ME_SMOOTH); }))
   {
-    SpanAttributeWriter<bool> sharp_faces = attributes.lookup_or_add_for_write_only_span<bool>(
+    SpanAttributeWriter<bool> sharp_faces = attributes.ensure_for_write_only_span<bool>(
         "sharp_face", AttrDomain::Face);
     threading::parallel_for(polys.index_range(), 4096, [&](const IndexRange range) {
       for (const int i : range) {
@@ -1329,9 +1336,6 @@ void BKE_mesh_legacy_face_set_to_generic(Mesh *mesh)
 
 static void move_face_map_data_to_attributes(Mesh *mesh)
 {
-  if (mesh->attributes().contains("face_maps")) {
-    return;
-  }
   int *data = nullptr;
   const ImplicitSharingInfo *sharing_info = nullptr;
   for (const int i : IndexRange(mesh->face_data.totlayer)) {
@@ -1349,12 +1353,6 @@ static void move_face_map_data_to_attributes(Mesh *mesh)
     return;
   }
 
-  CustomData_add_layer_named_with_data(
-      &mesh->face_data, CD_PROP_INT32, data, mesh->faces_num, "face_maps", sharing_info);
-  if (sharing_info != nullptr) {
-    sharing_info->remove_user_and_delete_if_last();
-  }
-
   MultiValueMap<int, int> groups;
   for (const int i : IndexRange(mesh->faces_num)) {
     if (data[i] == -1) {
@@ -1366,12 +1364,14 @@ static void move_face_map_data_to_attributes(Mesh *mesh)
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
   for (const auto item : groups.items()) {
-    bke::SpanAttributeWriter<bool> attribute = attributes.lookup_or_add_for_write_span<bool>(
+    bke::SpanAttributeWriter<bool> attribute = attributes.ensure_for_write_span<bool>(
         ".temp_face_map_" + std::to_string(item.key), bke::AttrDomain::Face);
-    if (attribute) {
-      attribute.span.fill_indices(item.value.as_span(), true);
-      attribute.finish();
-    }
+    attribute.span.fill_indices(item.value.as_span(), true);
+    attribute.finish();
+  }
+
+  if (sharing_info != nullptr) {
+    sharing_info->remove_user_and_delete_if_last();
   }
 }
 
@@ -1518,11 +1518,11 @@ void BKE_mesh_legacy_sharp_edges_from_flags(Mesh *mesh)
   if (attributes.contains("sharp_edge")) {
     return;
   }
-  if (std::any_of(edges.begin(), edges.end(), [](const MEdge &edge) {
-        return edge.flag_legacy & ME_SHARP;
-      }))
+  if (std::any_of(edges.begin(),
+                  edges.end(),
+                  [](const MEdge &edge) { return edge.flag_legacy & ME_SHARP; }))
   {
-    SpanAttributeWriter<bool> sharp_edges = attributes.lookup_or_add_for_write_only_span<bool>(
+    SpanAttributeWriter<bool> sharp_edges = attributes.ensure_for_write_only_span<bool>(
         "sharp_edge", AttrDomain::Edge);
     threading::parallel_for(edges.index_range(), 4096, [&](const IndexRange range) {
       for (const int i : range) {
@@ -1550,11 +1550,11 @@ void BKE_mesh_legacy_uv_seam_from_flags(Mesh *mesh)
   if (attributes.contains(".uv_seam")) {
     return;
   }
-  if (std::any_of(edges.begin(), edges.end(), [](const MEdge &edge) {
-        return edge.flag_legacy & ME_SEAM;
-      }))
+  if (std::any_of(edges.begin(),
+                  edges.end(),
+                  [](const MEdge &edge) { return edge.flag_legacy & ME_SEAM; }))
   {
-    SpanAttributeWriter<bool> uv_seams = attributes.lookup_or_add_for_write_only_span<bool>(
+    SpanAttributeWriter<bool> uv_seams = attributes.ensure_for_write_only_span<bool>(
         ".uv_seam", AttrDomain::Edge);
     threading::parallel_for(edges.index_range(), 4096, [&](const IndexRange range) {
       for (const int i : range) {
@@ -1581,11 +1581,11 @@ void BKE_mesh_legacy_convert_flags_to_hide_layers(Mesh *mesh)
     return;
   }
   const Span<MVert> verts(mesh->mvert, mesh->verts_num);
-  if (std::any_of(verts.begin(), verts.end(), [](const MVert &vert) {
-        return vert.flag_legacy & ME_HIDE;
-      }))
+  if (std::any_of(verts.begin(),
+                  verts.end(),
+                  [](const MVert &vert) { return vert.flag_legacy & ME_HIDE; }))
   {
-    SpanAttributeWriter<bool> hide_vert = attributes.lookup_or_add_for_write_only_span<bool>(
+    SpanAttributeWriter<bool> hide_vert = attributes.ensure_for_write_only_span<bool>(
         ".hide_vert", AttrDomain::Point);
     threading::parallel_for(verts.index_range(), 4096, [&](IndexRange range) {
       for (const int i : range) {
@@ -1597,11 +1597,11 @@ void BKE_mesh_legacy_convert_flags_to_hide_layers(Mesh *mesh)
 
   if (mesh->medge) {
     const Span<MEdge> edges(mesh->medge, mesh->edges_num);
-    if (std::any_of(edges.begin(), edges.end(), [](const MEdge &edge) {
-          return int(edge.flag_legacy) & ME_HIDE;
-        }))
+    if (std::any_of(edges.begin(),
+                    edges.end(),
+                    [](const MEdge &edge) { return int(edge.flag_legacy) & ME_HIDE; }))
     {
-      SpanAttributeWriter<bool> hide_edge = attributes.lookup_or_add_for_write_only_span<bool>(
+      SpanAttributeWriter<bool> hide_edge = attributes.ensure_for_write_only_span<bool>(
           ".hide_edge", AttrDomain::Edge);
       threading::parallel_for(edges.index_range(), 4096, [&](IndexRange range) {
         for (const int i : range) {
@@ -1615,11 +1615,11 @@ void BKE_mesh_legacy_convert_flags_to_hide_layers(Mesh *mesh)
   const Span<MPoly> polys(
       static_cast<const MPoly *>(CustomData_get_layer(&mesh->face_data, CD_MPOLY)),
       mesh->faces_num);
-  if (std::any_of(polys.begin(), polys.end(), [](const MPoly &poly) {
-        return int(poly.flag_legacy) & ME_HIDE;
-      }))
+  if (std::any_of(polys.begin(),
+                  polys.end(),
+                  [](const MPoly &poly) { return int(poly.flag_legacy) & ME_HIDE; }))
   {
-    SpanAttributeWriter<bool> hide_poly = attributes.lookup_or_add_for_write_only_span<bool>(
+    SpanAttributeWriter<bool> hide_poly = attributes.ensure_for_write_only_span<bool>(
         ".hide_poly", AttrDomain::Face);
     threading::parallel_for(polys.index_range(), 4096, [&](IndexRange range) {
       for (const int i : range) {
@@ -1649,7 +1649,7 @@ void BKE_mesh_legacy_convert_mpoly_to_material_indices(Mesh *mesh)
   if (std::any_of(
           polys.begin(), polys.end(), [](const MPoly &poly) { return poly.mat_nr_legacy != 0; }))
   {
-    SpanAttributeWriter<int> material_indices = attributes.lookup_or_add_for_write_only_span<int>(
+    SpanAttributeWriter<int> material_indices = attributes.ensure_for_write_only_span<int>(
         "material_index", AttrDomain::Face);
     threading::parallel_for(polys.index_range(), 4096, [&](IndexRange range) {
       for (const int i : range) {
@@ -1777,7 +1777,7 @@ void BKE_mesh_legacy_convert_flags_to_selection_layers(Mesh *mesh)
   if (std::any_of(
           verts.begin(), verts.end(), [](const MVert &vert) { return vert.flag_legacy & SELECT; }))
   {
-    SpanAttributeWriter<bool> select_vert = attributes.lookup_or_add_for_write_only_span<bool>(
+    SpanAttributeWriter<bool> select_vert = attributes.ensure_for_write_only_span<bool>(
         ".select_vert", AttrDomain::Point);
     threading::parallel_for(verts.index_range(), 4096, [&](IndexRange range) {
       for (const int i : range) {
@@ -1789,11 +1789,11 @@ void BKE_mesh_legacy_convert_flags_to_selection_layers(Mesh *mesh)
 
   if (mesh->medge) {
     const Span<MEdge> edges(mesh->medge, mesh->edges_num);
-    if (std::any_of(edges.begin(), edges.end(), [](const MEdge &edge) {
-          return edge.flag_legacy & SELECT;
-        }))
+    if (std::any_of(edges.begin(),
+                    edges.end(),
+                    [](const MEdge &edge) { return edge.flag_legacy & SELECT; }))
     {
-      SpanAttributeWriter<bool> select_edge = attributes.lookup_or_add_for_write_only_span<bool>(
+      SpanAttributeWriter<bool> select_edge = attributes.ensure_for_write_only_span<bool>(
           ".select_edge", AttrDomain::Edge);
       threading::parallel_for(edges.index_range(), 4096, [&](IndexRange range) {
         for (const int i : range) {
@@ -1807,11 +1807,11 @@ void BKE_mesh_legacy_convert_flags_to_selection_layers(Mesh *mesh)
   const Span<MPoly> polys(
       static_cast<const MPoly *>(CustomData_get_layer(&mesh->face_data, CD_MPOLY)),
       mesh->faces_num);
-  if (std::any_of(polys.begin(), polys.end(), [](const MPoly &poly) {
-        return poly.flag_legacy & ME_FACE_SEL;
-      }))
+  if (std::any_of(polys.begin(),
+                  polys.end(),
+                  [](const MPoly &poly) { return poly.flag_legacy & ME_FACE_SEL; }))
   {
-    SpanAttributeWriter<bool> select_poly = attributes.lookup_or_add_for_write_only_span<bool>(
+    SpanAttributeWriter<bool> select_poly = attributes.ensure_for_write_only_span<bool>(
         ".select_poly", AttrDomain::Face);
     threading::parallel_for(polys.index_range(), 4096, [&](IndexRange range) {
       for (const int i : range) {
@@ -2447,13 +2447,14 @@ void mesh_freestyle_marks_to_generic(Mesh &mesh)
     if (data != nullptr) {
       static_assert(sizeof(FreestyleEdge) == sizeof(bool));
       static_assert(char(FREESTYLE_EDGE_MARK) == char(true));
-      Attribute::ArrayData array_data{};
+      GList::ArrayData array_data{};
       array_data.data = data;
-      array_data.size = mesh.edges_num;
       sharing_info->add_user();
       array_data.sharing_info = ImplicitSharingPtr<>(sharing_info);
       mesh.attribute_storage.wrap().add(
-          "freestyle_edge", bke::AttrDomain::Edge, bke::AttrType::Bool, std::move(array_data));
+          "freestyle_edge",
+          bke::AttrDomain::Edge,
+          GList(CPPType::get<bool>(), std::move(array_data), mesh.edges_num));
     }
     if (sharing_info != nullptr) {
       sharing_info->remove_user_and_delete_if_last();
@@ -2476,13 +2477,14 @@ void mesh_freestyle_marks_to_generic(Mesh &mesh)
     if (data != nullptr) {
       static_assert(sizeof(FreestyleFace) == sizeof(bool));
       static_assert(char(FREESTYLE_FACE_MARK) == char(true));
-      Attribute::ArrayData array_data{};
+      GList::ArrayData array_data{};
       array_data.data = data;
-      array_data.size = mesh.faces_num;
       sharing_info->add_user();
       array_data.sharing_info = ImplicitSharingPtr<>(sharing_info);
       mesh.attribute_storage.wrap().add(
-          "freestyle_face", bke::AttrDomain::Face, bke::AttrType::Bool, std::move(array_data));
+          "freestyle_face",
+          bke::AttrDomain::Face,
+          GList(CPPType::get<bool>(), std::move(array_data), mesh.faces_num));
     }
     if (sharing_info != nullptr) {
       sharing_info->remove_user_and_delete_if_last();
@@ -2522,12 +2524,13 @@ void mesh_skin_to_generic(Mesh &mesh)
   CustomData_free_layers(&mesh.vert_data, CD_MVERT_SKIN);
 
   AttributeStorage &storage = mesh.attribute_storage.wrap();
-  auto add_array = [&](const StringRef name, const AttrType type, void *array_data) {
-    Attribute::ArrayData array{};
+  auto add_array = [&]<typename T>(const StringRef name, const AttrType type, T *array_data) {
+    GList::ArrayData array{};
     array.data = array_data;
-    array.size = mesh.verts_num;
     array.sharing_info = ImplicitSharingPtr<>(implicit_sharing::info_for_mem_free(array_data));
-    storage.add(name, AttrDomain::Point, type, std::move(array));
+    storage.add(name,
+                AttrDomain::Point,
+                GList(attribute_type_to_cpp_type(type), std::move(array), mesh.verts_num));
   };
   add_array("skin_modifier_radius", AttrType::Float2, radius_data);
   add_array("skin_modifier_root", AttrType::Bool, root_data);
@@ -2585,7 +2588,7 @@ void mesh_skin_to_legacy(AttributeStorage::BlendWriteData &attr_write_data,
       attrs_to_remove.add("skin_modifier_loose");
     }
   }
-  if (radius_array == nullptr) {
+  if (radius_array == nullptr && radius_single == nullptr) {
     return;
   }
 
@@ -2805,12 +2808,12 @@ void BKE_mesh_calc_edges_tessface(Mesh *mesh)
     mesh->attribute_storage.wrap().remove(name);
   }
   OrderedEdge *vector_data = eh.extract_vector().release().data;
-  bke::Attribute::ArrayData data{};
-  data.size = numEdges;
+  bke::GList::ArrayData data{};
   data.data = reinterpret_cast<int2 *>(vector_data);
   data.sharing_info = ImplicitSharingPtr<>(implicit_sharing::info_for_mem_free(vector_data));
-  mesh->attribute_storage.wrap().add(
-      ".edge_verts", bke::AttrDomain::Edge, bke::AttrType::Int32_2D, std::move(data));
+  mesh->attribute_storage.wrap().add(".edge_verts",
+                                     bke::AttrDomain::Edge,
+                                     bke::GList(CPPType::get<int2>(), std::move(data), numEdges));
   mesh->edge_data = edgeData;
   mesh->edges_num = numEdges;
 }

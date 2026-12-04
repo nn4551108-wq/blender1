@@ -31,7 +31,7 @@ struct wmTimer;
  * printed to the console then.
  */
 
-/** Keep in sync with 'rna_enum_wm_report_items' in `wm_rna.c`. */
+/** Keep in sync with 'rna_enum_wm_report_items' in `rna_wm.cc`. */
 enum eReportType : uint16_t {
   RPT_DEBUG = (1 << 0),
   RPT_INFO = (1 << 1),
@@ -138,7 +138,7 @@ void BKE_report_print_level_set(ReportList *reports, eReportType level);
 eReportType BKE_report_store_level(ReportList *reports);
 void BKE_report_store_level_set(ReportList *reports, eReportType level);
 
-char *BKE_reports_string(ReportList *reports, eReportType level);
+[[nodiscard]] char *BKE_reports_string(ReportList *reports, eReportType level) ATTR_MALLOC;
 
 /**
  * \return true when reports of this type will print to the `stdout`.

@@ -311,7 +311,7 @@ class DenoiseOperation : public NodeOperation {
     const CMPNodeDenoiseQuality node_quality = this->get_quality_mode();
 
     if (node_quality == CMP_NODE_DENOISE_QUALITY_SCENE) {
-      const eCompositorDenoiseQaulity scene_quality = context().get_denoise_quality();
+      const eCompositorDenoiseQuality scene_quality = context().get_denoise_quality();
       switch (scene_quality) {
 #    if OIDN_VERSION >= 20300
         case SCE_COMPOSITOR_DENOISE_FAST:
@@ -386,8 +386,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.draw_buttons = node_draw_buttons;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeDenoise", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeDenoise",
+                         node_free_standard_storage<NodeDenoise>,
+                         node_copy_standard_storage<NodeDenoise>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

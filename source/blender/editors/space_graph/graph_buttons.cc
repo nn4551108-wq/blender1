@@ -220,9 +220,7 @@ static void graph_panel_properties(const bContext *C, Panel *panel)
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
 
-  /* RNA-Path Editing - only really should be enabled when things aren't working */
   ui::Layout &rna_col = layout.column(false);
-  rna_col.enabled_set((fcu->flag & FCURVE_DISABLED) != 0);
   rna_col.prop(&fcu_ptr, "data_path", UI_ITEM_NONE, "", ICON_RNA);
   rna_col.prop(&fcu_ptr, "array_index", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
@@ -487,7 +485,7 @@ static void graph_panel_key_properties(const bContext *C, Panel *panel)
                       0,
                       0,
                       0,
-                      "Type of left handle");
+                      TIP_("Type of left handle"));
       button_func_set(but, graphedit_activekey_handle_left_cb, fcu, bezt);
 
       uiItemL_respect_property_split(&col, IFACE_("Frame"), ICON_NONE);
@@ -542,7 +540,7 @@ static void graph_panel_key_properties(const bContext *C, Panel *panel)
                       0,
                       0,
                       0,
-                      "Type of right handle");
+                      TIP_("Type of right handle"));
       button_func_set(but, graphedit_activekey_handle_right_cb, fcu, bezt);
 
       uiItemL_respect_property_split(&col, IFACE_("Frame"), ICON_NONE);
@@ -604,7 +602,7 @@ static void graph_panel_key_properties(const bContext *C, Panel *panel)
 /** \name Drivers
  * \{ */
 
-static void do_graph_region_driver_buttons(bContext *C, void * /*id_p*/, int /*event*/)
+static void do_graph_region_driver_buttons(bContext *C, void * /*id_p*/)
 {
   /* default for now */
   WM_event_add_notifier(
@@ -686,7 +684,6 @@ static void driver_update_flags_cb(FCurve *fcu)
   ChannelDriver *driver = fcu->driver;
 
   /* clear invalid flags */
-  fcu->flag &= ~FCURVE_DISABLED;
   driver->flag &= ~DRIVER_FLAG_INVALID;
 }
 

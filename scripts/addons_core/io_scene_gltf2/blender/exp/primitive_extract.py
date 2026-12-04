@@ -54,7 +54,7 @@ class LoopData:
             warning_already_displayed,
             warning_already_displayed_vc_nodetree):
         self.vc_infos = []
-        self.material_idxs_using_vc = {}
+        self.material_idxs_using_vc = []
         self.vc_infos_index = vc_infos_index
         self.materials_use_vc = materials_use_vc
         self.warning_already_displayed = warning_already_displayed
@@ -496,10 +496,12 @@ class PrimitiveCreator:
                             'gltf_name': 'COLOR_' + str(loop_data.vc_infos_index),
                             'forced': False
                         })
-                        loop_data.material_idxs_using_vc[material_idx] = 'COLOR_' + str(loop_data.vc_infos_index)
+                        loop_data.material_idxs_using_vc.append(
+                            'COLOR_' + str(loop_data.vc_infos_index))
                         loop_data.vc_infos_index += 1
                     else:
-                        loop_data.material_idxs_using_vc[material_idx] = 'COLOR_' + str(loop_data.vc_infos_index - 1)
+                        loop_data.material_idxs_using_vc.append(
+                            'COLOR_' + str(loop_data.vc_infos_index - 1))
                         pass  # Using the same Vertex Color
             elif base_material is not None and export_settings['gltf_vertex_color'] == "MATERIAL":
                 # Check if there is an active Vertex Color in mesh
@@ -574,11 +576,12 @@ class PrimitiveCreator:
                         'gltf_name': 'COLOR_' + str(loop_data.vc_infos_index),
                         'forced': False
                     })
-                    loop_data.material_idxs_using_vc[material_idx] = 'COLOR_' + str(loop_data.vc_infos_index)
+                    loop_data.material_idxs_using_vc.append('COLOR_' + str(loop_data.vc_infos_index))
                     loop_data.vc_infos_index += 1
 
                 else:
-                    loop_data.material_idxs_using_vc[material_idx] = 'COLOR_' + str(loop_data.vc_infos_index - 1)
+                    loop_data.material_idxs_using_vc.append(
+                        'COLOR_' + str(loop_data.vc_infos_index - 1))
                     pass  # Using the same Vertex Color
 
         return vc_infos
@@ -601,6 +604,9 @@ class PrimitiveCreator:
         warning_already_displayed_vc_nodetree = False
 
         for material_idx in self.prim_indices.keys():
+
+            self.material_idxs_using_vc[int(material_idx)] = []
+
             _, base_material, material_info = get_base_material(material_idx, self.materials, self.export_settings)
 
             # UVMaps
@@ -688,7 +694,7 @@ class PrimitiveCreator:
             vc_infos = PrimitiveCreator.manage_VC(
                 base_material, material_idx, material_info, self.blender_mesh, loop_data, self.export_settings)
             self.vc_infos.extend(vc_infos)
-            self.material_idxs_using_vc.update(loop_data.material_idxs_using_vc)
+            self.material_idxs_using_vc[int(material_idx)] = loop_data.material_idxs_using_vc
             self.vc_infos_index = loop_data.vc_infos_index
             materials_use_vc = loop_data.materials_use_vc
             warning_already_displayed = loop_data.warning_already_displayed
@@ -711,13 +717,15 @@ class PrimitiveCreator:
             all_uvmaps = {}
             for tex in material_info['udim_info'].keys():
                 if material_info['uv_info'][tex]['type'] == "Render":
-                    index_uvmap = self.blender_mesh.uv_layers.active_render_index
+                    active_render_index = self.blender_mesh.uv_layers.active_render_index
+                    index_uvmap = active_render_index if active_render_index >= 0 else 0
                     uvmap_name = "TEXCOORD_" + str(index_uvmap)
                 elif material_info['uv_info'][tex]['type'] == "Fixed":
                     index_uvmap = self.blender_mesh.uv_layers.find(material_info['uv_info'][tex]['value'])
                     if index_uvmap < 0:
                         # Using render index
-                        index_uvmap = self.blender_mesh.uv_layers.active_render_index
+                        active_render_index = self.blender_mesh.uv_layers.active_render_index
+                        index_uvmap = active_render_index if active_render_index >= 0 else 0
                     uvmap_name = "TEXCOORD_" + str(index_uvmap)
                 else:  # Attribute
                     # This can be a regular UVMap, or a custom attribute
@@ -808,6 +816,23 @@ class PrimitiveCreator:
                     get_new_material_texture_shared(base_material, new_material)
 
                     for tex in material_info['udim_info'].keys():
+
+                        kind = 'DATA' if tex in [
+                            'normalTexture',
+                            'metallicRoughnessTexture',
+                            'occlusionTexture',
+                            'clearcoatTexture',
+                            'clearcoatRoughnessTexture',
+                            'clearcoatNormalTexture',
+                            'sheenRoughnessTexture',
+                            'specularTexture',
+                            'transmissionTexture',
+                            'thicknessTexture',
+                            'anisotropyTexture',
+                            'iridescenceTexture',
+                            'iridescenceThicknessTexture',
+                            'volumeTexture'] else 'DEFAULT'
+
                         new_tex = gather_udim_texture_info(
                             material_info['udim_info'][tex]['sockets'][0],
                             material_info['udim_info'][tex]['sockets'],
@@ -816,7 +841,8 @@ class PrimitiveCreator:
                                 'image': material_info['udim_info'][tex]['image']
                             },
                             tex,
-                            self.export_settings)
+                            self.export_settings,
+                            kind=kind)
 
                         if tex == "baseColorTexture":
                             new_material.pbr_metallic_roughness.base_color_texture = new_tex
@@ -870,7 +896,7 @@ class PrimitiveCreator:
                     })
                     # This fake Vertex Color will be used by all materials
                     for material_idx in self.prim_indices.keys():
-                        self.material_idxs_using_vc[material_idx] = 'COLOR_0'
+                        self.material_idxs_using_vc[int(material_idx)].append('COLOR_0')
                     self.vc_infos_index += 1
 
             # Now, loop on existing Vertex Color, and add the missing ones
@@ -888,7 +914,7 @@ class PrimitiveCreator:
                         })
                         # This Vertex Color will be used by all materials
                         for material_idx in self.prim_indices.keys():
-                            self.material_idxs_using_vc[material_idx] = 'COLOR_' + str(self.vc_infos_index)
+                            self.material_idxs_using_vc[int(material_idx)].append('COLOR_' + str(self.vc_infos_index))
                         self.vc_infos_index += 1
 
         # Now, we need to populate Vertex Color data
@@ -1350,7 +1376,7 @@ class PrimitiveCreator:
                 # We need to artificially set data to 1.0 for any dots that are
                 # corresponding to a material not using this Vertex Color
                 for material_idx, prim_info in self.prim_indices.items():
-                    if self.material_idxs_using_vc.get(material_idx) == vc['gltf_name']:
+                    if vc['gltf_name'] in self.material_idxs_using_vc.get(material_idx, []):
                         # This material is using this Vertex Color, so keep real values
                         continue
 
@@ -1735,3 +1761,26 @@ class PrimitiveCreator:
                             ]["component_type"] = gltf2_blender_conversion.get_component_type(attr['blender_data_type'])
             self.attributes[attr['gltf_attribute_name']
                             ]["data_type"] = gltf2_blender_conversion.get_data_type(attr['blender_data_type'])
+
+
+def single_extract_attribute_data(attribute, export_settings):
+
+    if not attribute:
+        return None
+
+    len_attr = gltf2_blender_conversion.get_data_length(attribute.data_type)
+
+    data = extract_attribute_data(
+        attribute,
+        len(attribute.data),
+        np.float32,
+        attribute.data_type,
+        attribute.domain,
+        len_attr,
+        export_settings=export_settings
+    )
+
+    if len_attr > 1:
+        data = data.reshape(-1, len_attr)
+
+    return data
