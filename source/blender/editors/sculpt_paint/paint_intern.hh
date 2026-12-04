@@ -296,7 +296,7 @@ struct PaintStroke : NonCopyable, NonMovable {
   std::optional<float3> update_anchored_stroke(const Brush &brush, PaintMode mode, float2 &mouse);
   /**
    * Update rake rotation. Returns false when the stroke is still a dry run.
-   * */
+   */
   bool update_rake_rotation(const Brush &brush, PaintMode mode, const float2 mouse_init);
   bool update(bContext *C,
               const Brush &brush,
