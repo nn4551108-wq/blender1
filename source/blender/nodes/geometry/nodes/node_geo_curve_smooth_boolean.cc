@@ -850,19 +850,41 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
       BLI_assert(xy_points_n0.size() <= 2);
       BLI_assert(xy_points_n1.size() <= 2);
 
-      if (xy_points_n0.is_empty() || xy_points_n1.is_empty()) {
-        continue;
-      }
-
-      if (xy_points_n0.size() != xy_points_n1.size()) {
-        continue;
-      }
-
-      for (const int k : xy_points_n0.index_range()) {
+      if (xy_points_n0.size() == 2 && xy_points_n1.size() == 0) {
         add_offset();
+        points.append(xy_points_n0[0]);
+        points.append(xy_points_n0[1]);
+      }
+      else if (xy_points_n0.size() == 1 && xy_points_n1.size() == 1) {
+        add_offset();
+        points.append(xy_points_n0[0]);
+        points.append(xy_points_n1[0]);
+      }
+      else if (xy_points_n0.size() == 2 && xy_points_n1.size() == 1) {
+        add_offset();
+        points.append(xy_points_n0[0]);
+        points.append(xy_points_n1[0]);
+        points.append(xy_points_n0[1]);
+      }
+      else if (xy_points_n0.size() == 0 && xy_points_n1.size() == 2) {
+        add_offset();
+        points.append(xy_points_n1[0]);
+        points.append(xy_points_n1[1]);
+      }
+      else if (xy_points_n0.size() == 1 && xy_points_n1.size() == 2) {
+        add_offset();
+        points.append(xy_points_n1[0]);
+        points.append(xy_points_n0[0]);
+        points.append(xy_points_n1[1]);
+      }
+      else if (xy_points_n0.size() == 2 && xy_points_n1.size() == 2) {
+        add_offset();
+        points.append(xy_points_n0[0]);
+        points.append(xy_points_n1[0]);
 
-        points.append(xy_points_n0[k]);
-        points.append(xy_points_n1[k]);
+        add_offset();
+        points.append(xy_points_n0[1]);
+        points.append(xy_points_n1[1]);
       }
     }
   };
