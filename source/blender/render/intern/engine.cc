@@ -1396,7 +1396,7 @@ void RE_engine_gpu_context_disable(RenderEngine *engine)
 void RE_engine_gpu_context_lock(RenderEngine *engine)
 {
   if (engine->use_drw_render_context) {
-    /* Locking already handled by the draw manager. */
+    /* Locking handled granularily the draw engines. */
   }
   else {
     if (engine->system_gpu_context) {
@@ -1408,7 +1408,7 @@ void RE_engine_gpu_context_lock(RenderEngine *engine)
 void RE_engine_gpu_context_unlock(RenderEngine *engine)
 {
   if (engine->use_drw_render_context) {
-    /* Locking already handled by the draw manager. */
+    /* Locking handled granularily the draw engines. */
   }
   else {
     if (engine->system_gpu_context) {

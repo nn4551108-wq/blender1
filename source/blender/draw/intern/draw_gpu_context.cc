@@ -30,18 +30,15 @@ namespace blender {
  * between render engine instances, we cannot allow pass submissions in a concurrent manner.
  * \{ */
 
-static TicketMutex *draw_mutex = nullptr;
 static TicketMutex *submission_mutex = nullptr;
 
 void DRW_mutexes_init()
 {
-  draw_mutex = BLI_ticket_mutex_alloc();
   submission_mutex = BLI_ticket_mutex_alloc();
 }
 
 void DRW_mutexes_exit()
 {
-  BLI_ticket_mutex_free(draw_mutex);
   BLI_ticket_mutex_free(submission_mutex);
 }
 
