@@ -6854,7 +6854,11 @@ void BLO_read_struct_list_with_type_size(BlendDataReader *reader,
       continue;
     }
 
-    newdataadr_entry_increase_user(fd, entry, false);
+    if (!newdataadr_entry_increase_user(fd, entry, false)) {
+      /* Cannot keep reading this linked list. Failing call to `newdataadr_entry_increase_user`
+       * will invalidate the read Main anyway. */
+      break;
+    }
     ln->next = nullptr;
     ln->prev = prev;
     if (prev) {
@@ -6884,7 +6888,9 @@ void *blo_read_struct_with_type_size_impl(BlendDataReader *reader,
   {
     return nullptr;
   }
-  newdataadr_entry_increase_user(fd, entry, false);
+  if (!newdataadr_entry_increase_user(reader->fd, entry, false)) {
+    return nullptr;
+  }
   return new_address;
 }
 
@@ -6971,8 +6977,11 @@ bool blo_read_pointer_array_impl(BlendDataReader *reader, const int64_t array_si
     *ptr_p = nullptr;
     return false;
   }
+  if (!newdataadr_entry_increase_user(reader->fd, entry, false)) {
+    *ptr_p = nullptr;
+    return false;
+  }
 
-  newdataadr_entry_increase_user(fd, entry, false);
   void *orig_array = entry->newp;
   void *final_array = nullptr;
 
