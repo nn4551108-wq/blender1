@@ -31,7 +31,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
   b.add_output<decl::Color>("Color"_ustr);
   b.add_output<decl::Vector>("Vector"_ustr);
-  b.add_output<decl::Float>("Fac"_ustr);
+  b.add_output<decl::Float>("Factor"_ustr, "Fac"_ustr);
   b.add_output<decl::Float>("Alpha"_ustr);
 }
 
