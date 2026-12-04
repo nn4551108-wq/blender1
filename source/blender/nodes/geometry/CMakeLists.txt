@@ -367,6 +367,7 @@ set(LIB
   PRIVATE bf::windowmanager
   PRIVATE bf::dependencies::optional::gmp
   PRIVATE bf::dependencies::optional::bullet
+  PRIVATE bf::dependencies::optional::meshoptimizer
 )
 
 if(WITH_IO_SPZ)

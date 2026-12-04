@@ -40,7 +40,6 @@ set(SRC
   intern/mesh_primitive_uv_sphere.cc
   intern/mesh_primitive_ico_sphere.cc
   intern/mesh_selection.cc
-  intern/mesh_simplify.cc
   intern/mesh_split_edges.cc
   intern/mesh_to_curve_convert.cc
   intern/mesh_to_volume.cc
@@ -91,7 +90,6 @@ set(SRC
   GEO_mesh_primitive_ico_sphere.hh
   GEO_mesh_primitive_uv_sphere.hh
   GEO_mesh_selection.hh
-  GEO_mesh_simplify.hh
   GEO_mesh_split_edges.hh
   GEO_mesh_to_curve.hh
   GEO_mesh_to_volume.hh
@@ -154,7 +152,6 @@ set(LIB
   PRIVATE bf::extern::curve_fit_nd
   PRIVATE bf::dependencies::optional::manifold
   PRIVATE bf::dependencies::optional::gmp
-  PRIVATE bf::dependencies::optional::meshoptimizer
 )
 
 if(WITH_UV_SLIM)

@@ -2,156 +2,176 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include <atomic>
-
-#include "BLI_array.hh"
-#include "BLI_math_base.hh"
-
+#include "BKE_attribute.hh"
+#include "BKE_attribute_filter.hh"
+#include "BKE_mesh.hh"
+#include "BLI_offset_indices.hh"
 #include "DNA_mesh_types.h"
 
 #include "GEO_foreach_geometry.hh"
-#include "GEO_mesh_simplify.hh"
 #include "GEO_randomize.hh"
 
 #include "node_geometry_util.hh"
 
+#ifdef WITH_MESHOPTIMIZER
+#  include <meshoptimizer.h>
+#endif
+
 namespace blender::nodes::node_geo_simplify_mesh_cc {
-
-enum class SymmetryAxis : int8_t {
-  X = 0,
-  Y = 1,
-  Z = 2,
-};
-
-static const EnumPropertyItem symmetry_axis_items[] = {
-    {int(SymmetryAxis::X), "X", 0, N_("X"), N_("Mirror over the YZ plane")},
-    {int(SymmetryAxis::Y), "Y", 0, N_("Y"), N_("Mirror over the XZ plane")},
-    {int(SymmetryAxis::Z), "Z", 0, N_("Z"), N_("Mirror over the XY plane")},
-    {0, nullptr, 0, nullptr, nullptr},
-};
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
   b.use_custom_socket_order();
   b.allow_any_socket_order();
+
   b.add_input<decl::Geometry>("Mesh"_ustr)
       .supported_type(GeometryComponent::Type::Mesh)
       .is_default_link_socket()
       .description("Mesh to simplify");
-  b.add_output<decl::Geometry>("Mesh"_ustr).propagate_all_geometry().align_with_previous();
+  b.add_output<decl::Geometry>("Mesh"_ustr).propagate_all().align_with_previous();
+  b.add_input<decl::Int>("Target"_ustr).default_value(100).min(1);
+  b.add_input<decl::Float>("Error"_ustr).default_value(0.1f);
   b.add_input<decl::Bool>("Selection"_ustr)
       .default_value(true)
-      .hide_value()
       .evaluated_geometry_field()
-      .description("Faces to simplify, other faces are kept as they are");
-  b.add_input<decl::Float>("Ratio"_ustr)
-      .default_value(0.5f)
-      .min(0.0f)
-      .max(1.0f)
-      .subtype(PROP_FACTOR)
-      .description("Fraction of the triangles of the selected faces to keep");
-  b.add_input<decl::Float>("UV Weight"_ustr)
-      .default_value(4.0f)
-      .min(0.0f)
-      .max(10.0f)
-      .description(
-          "How strongly to avoid texture distortion compared to shape error. UV seams stay "
-          "closed and UVs at vertices stay exact for any value, zero only ignores the texture "
-          "when choosing which edges to collapse");
-  b.add_input<decl::Bool>("Preserve Vertex Positions"_ustr)
+      .hide_value();
+  b.add_input<decl::Bool>("Lock Vertex"_ustr)
       .default_value(false)
-      .description(
-          "Keep remaining vertices at their original positions instead of moving them to fit "
-          "the original shape. The UVs stay exact at every vertex, but the shape is less "
-          "accurate");
-  b.add_input<decl::Bool>("Protect Seams"_ustr)
-      .default_value(false)
-      .description(
-          "Keep UV seams, sharp edges, creases and bevel weights as continuous lines by only "
-          "collapsing them along themselves, which can leave more faces");
-  b.add_input<decl::Bool>("Triangulate"_ustr)
-      .default_value(false)
-      .description(
-          "Keep the triangles instead of joining them back into the faces they came from");
-  b.add_input<decl::Bool>("Symmetry"_ustr)
-      .default_value(false)
-      .description(
-          "Simplify one half of the mesh and mirror it to the other, so a symmetric mesh stays "
-          "symmetric. Faces without a mirrored counterpart are simplified on their own");
-  b.add_input<decl::Menu>("Axis"_ustr)
-      .static_items(symmetry_axis_items)
-      .default_value(MenuValue(SymmetryAxis::X))
-      .optional_label()
-      .usage_by_bool("Symmetry"_ustr, true)
-      .description("Axis that the mesh is symmetric along");
+      .evaluated_geometry_field()
+      .hide_value();
+  b.add_input<decl::Bool>("Regularize"_ustr);
+  b.add_input<decl::Bool>("Permissive"_ustr);
+  b.add_input<decl::Bool>("Absolute Error"_ustr);
 }
+
+#ifdef WITH_MESHOPTIMIZER
+
+static Mesh *simplify_mesh(const Mesh &src_mesh,
+                           const bke::AttributeFilter &attribute_filter,
+                           const int target_index_count,
+                           const float error,
+                           const Field<bool> &lock_vertex_field,
+                           const bool regularize,
+                           const bool permissive,
+                           const bool absolute_error)
+{
+  const Span<int3> corner_tris = src_mesh.corner_tris();
+  Array<int3> vert_tris(corner_tris.size());
+  bke::mesh::vert_tris_from_corner_tris(src_mesh.corner_verts(), corner_tris, vert_tris);
+  const Span<int> src_indices = vert_tris.as_span().cast<int>();
+
+  bke::MeshFieldContext context(src_mesh, bke::AttrDomain::Point);
+  fn::FieldEvaluator evaluator{context, src_mesh.verts_num};
+  evaluator.add(lock_vertex_field);
+  evaluator.evaluate();
+  const IndexMask locked_vertices = evaluator.get_evaluated_as_mask(0);
+  if (locked_vertices.size() == src_mesh.verts_num) {
+    return BKE_mesh_copy_for_eval(src_mesh);
+  }
+
+  Array<uchar> vertex_lock;
+  if (!locked_vertices.is_empty()) {
+    vertex_lock = Array<uchar>(src_mesh.verts_num, 0);
+    index_mask::masked_fill<uchar>(vertex_lock, meshopt_SimplifyVertex_Lock, locked_vertices);
+  }
+
+  int options = 0;
+  if (regularize) {
+    options |= meshopt_SimplifyRegularize;
+  }
+  if (permissive) {
+    options |= meshopt_SimplifyPermissive;
+  }
+  if (absolute_error) {
+    options |= meshopt_SimplifyErrorAbsolute;
+  }
+
+  Array<int> dst_vertices(src_indices.size());
+  const int dst_indices_num = meshopt_simplifyWithAttributes(
+      dst_vertices.data(),
+      src_indices.data(),
+      src_indices.size(),
+      src_mesh.vert_positions().cast<float>().data(),
+      src_mesh.verts_num,
+      sizeof(float3),
+      nullptr,
+      0,
+      nullptr,
+      0,
+      vertex_lock.is_empty() ? nullptr : vertex_lock.data(),
+      target_index_count,
+      error,
+      options,
+      nullptr);
+
+  Mesh *dst_mesh = bke::mesh_new_no_attributes(
+      src_mesh.verts_num, 0, dst_indices_num / 3, dst_indices_num);
+  offset_indices::fill_constant_group_size(3, 0, dst_mesh->face_offsets_for_write());
+  bke::MutableAttributeAccessor dst_attributes = dst_mesh->attributes_for_write();
+  dst_attributes.add<int>(".corner_vert",
+                          bke::AttrDomain::Corner,
+                          bke::AttributeInitVArray(VArray<int>::from_span(
+                              dst_vertices.as_span().take_front(dst_indices_num))));
+  bke::copy_attributes(src_mesh.attributes(),
+                       bke::AttrDomain::Point,
+                       bke::AttrDomain::Point,
+                       attribute_filter,
+                       dst_attributes);
+  bke::mesh_calc_edges(*dst_mesh, false, false);
+
+  return dst_mesh;
+}
+
+#endif /* WITH_MESHOPTIMIZER */
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
   GeometrySet geometry_set = params.extract_input<GeometrySet>("Mesh"_ustr);
-  const Field<bool> selection_field = params.extract_input<Field<bool>>("Selection"_ustr);
+#ifdef WITH_MESHOPTIMIZER
+  Field<bool> selection_field = params.extract_input<Field<bool>>("Selection"_ustr);
   const AttributeFilter &attribute_filter = params.get_attribute_filter("Mesh"_ustr);
+  const int target_index_count = params.extract_input<int>("Target"_ustr);
+  const float error = params.extract_input<float>("Error"_ustr);
+  const Field<bool> lock_vertex_field = params.extract_input<Field<bool>>("Lock Vertex"_ustr);
+  const bool regularize = params.extract_input<bool>("Regularize"_ustr);
+  const bool permissive = params.extract_input<bool>("Permissive"_ustr);
+  const bool absolute_error = params.extract_input<bool>("Absolute Error"_ustr);
 
-  /* Linked and typed values are not limited to the soft range of the sockets. UV Weight can be
-   * typed up to the same limit as in the Decimate modifier. */
-  auto finite_or_zero = [](const float value) { return std::isfinite(value) ? value : 0.0f; };
-  geometry::MeshSimplifyParams simplify_params;
-  simplify_params.ratio = math::clamp(
-      finite_or_zero(params.extract_input<float>("Ratio"_ustr)), 0.0f, 1.0f);
-  simplify_params.uv_weight = math::clamp(
-      finite_or_zero(params.extract_input<float>("UV Weight"_ustr)), 0.0f, 100.0f);
-  simplify_params.keep_vertex_positions = params.extract_input<bool>(
-      "Preserve Vertex Positions"_ustr);
-  simplify_params.keep_marked_edges = params.extract_input<bool>("Protect Seams"_ustr);
-  simplify_params.triangulate = params.extract_input<bool>("Triangulate"_ustr);
-  const bool use_symmetry = params.extract_input<bool>("Symmetry"_ustr);
-  const SymmetryAxis axis = params.extract_input<SymmetryAxis>("Axis"_ustr);
-  simplify_params.symmetry_axis = use_symmetry ? int(axis) : -1;
-
-  if (simplify_params.ratio >= 1.0f) {
-    /* Every triangle is kept, the mesh would not change. */
-    params.set_output("Mesh"_ustr, std::move(geometry_set));
-    return;
-  }
-
-  std::atomic<bool> is_unavailable = false;
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
     const Mesh *src_mesh = geometry_set.get_mesh();
-    if (!src_mesh || src_mesh->faces_num == 0) {
+    if (!src_mesh) {
       return;
     }
 
     const bke::MeshFieldContext context(*src_mesh, AttrDomain::Face);
     FieldEvaluator evaluator{context, src_mesh->faces_num};
-    evaluator.set_selection(selection_field);
+    evaluator.add(selection_field);
     evaluator.evaluate();
-    const IndexMask selection = evaluator.get_evaluated_selection_as_mask();
+    const IndexMask selection = evaluator.get_evaluated_as_mask(0);
     if (selection.is_empty()) {
       return;
     }
 
-    geometry::MeshSimplifyParams mesh_params = simplify_params;
-    Array<bool> face_selection;
-    if (selection.size() < src_mesh->faces_num) {
-      face_selection.reinitialize(src_mesh->faces_num);
-      selection.to_bools(face_selection);
-      mesh_params.face_selection = face_selection;
-    }
-
-    const std::optional<Mesh *> mesh = geometry::mesh_simplify(
-        *src_mesh, mesh_params, attribute_filter);
+    Mesh *mesh = simplify_mesh(*src_mesh,
+                               attribute_filter,
+                               target_index_count,
+                               error,
+                               lock_vertex_field,
+                               regularize,
+                               permissive,
+                               absolute_error);
     if (!mesh) {
-      is_unavailable = true;
       return;
     }
-    geometry::debug_randomize_mesh_order(*mesh);
-    geometry_set.replace_mesh(*mesh);
-  });
 
-  if (is_unavailable) {
-    params.error_message_add(NodeWarningType::Error,
-                             TIP_("Disabled, Blender was compiled without meshoptimizer"));
-  }
+    geometry::debug_randomize_mesh_order(mesh);
+
+    geometry_set.replace_mesh(mesh);
+  });
+#else
+  params.error_message_add(NodeWarningType::Error,
+                           TIP_("Disabled, Blender was compiled without meshoptimizer"));
+#endif /* WITH_MESHOPTIMIZER */
 
   params.set_output("Mesh"_ustr, std::move(geometry_set));
 }
@@ -160,14 +180,12 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSimplifyMesh"_ustr, std::nullopt);
+  geo_node_type_base(&ntype, "GeometryNodeSimplifyMesh"_ustr);
   ntype.ui_name = "Simplify Mesh";
-  ntype.ui_description =
-      "Reduce the number of faces of a mesh while keeping its shape and texture in place";
+  ntype.ui_description = "Reduce the number of triangles in a mesh";
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
-  ntype.default_width = bke::NodeWidth::_180;
   bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
