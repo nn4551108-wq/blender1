@@ -1551,7 +1551,7 @@ static wmOperatorStatus curve_split_exec(bContext *C, wmOperator *op)
 
     changed = true;
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 
   if (changed == false) {
@@ -2635,7 +2635,7 @@ static wmOperatorStatus switch_direction_exec(bContext *C, wmOperator * /*op*/)
       WM_event_add_notifier(C, NC_OBJECT | ND_KEYS, obedit);
     }
 
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
   }
   return OPERATOR_FINISHED;
@@ -2694,7 +2694,7 @@ static wmOperatorStatus set_goal_weight_exec(bContext *C, wmOperator *op)
       }
     }
 
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
   }
 
@@ -2768,7 +2768,7 @@ static wmOperatorStatus set_radius_exec(bContext *C, wmOperator *op)
     }
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 
   return totobjects ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
@@ -2933,7 +2933,7 @@ static wmOperatorStatus smooth_exec(bContext *C, wmOperator *op)
     }
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 
   return totobjects ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
@@ -3162,7 +3162,7 @@ static wmOperatorStatus curve_smooth_weight_exec(bContext *C, wmOperator * /*op*
     curve_smooth_value(editnurb, offsetof(BezTriple, weight), offsetof(BPoint, weight));
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 
   return OPERATOR_FINISHED;
@@ -3213,7 +3213,7 @@ static wmOperatorStatus curve_smooth_radius_exec(bContext *C, wmOperator *op)
     curve_smooth_value(editnurb, offsetof(BezTriple, radius), offsetof(BPoint, radius));
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 
   return totobjects ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
@@ -3263,7 +3263,7 @@ static wmOperatorStatus curve_smooth_tilt_exec(bContext *C, wmOperator *op)
     curve_smooth_value(editnurb, offsetof(BezTriple, tilt), offsetof(BPoint, tilt));
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 
   return totobjects ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
@@ -3908,7 +3908,7 @@ static wmOperatorStatus subdivide_exec(bContext *C, wmOperator *op)
     }
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, cu);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 
   return OPERATOR_FINISHED;
@@ -3981,7 +3981,7 @@ static wmOperatorStatus set_spline_type_exec(bContext *C, wmOperator *op)
         WM_event_add_notifier(C, NC_OBJECT | ND_KEYS, obedit);
       }
 
-      DEG_id_tag_update(obedit->data, 0);
+      DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
       WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
 
       if (changed_size) {
@@ -4057,7 +4057,7 @@ static wmOperatorStatus set_handle_type_exec(bContext *C, wmOperator *op)
     BKE_nurbList_handles_set(editnurb, handle_mode, handle_type);
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
   return OPERATOR_FINISHED;
 }
@@ -4128,7 +4128,7 @@ static wmOperatorStatus curve_normals_make_consistent_exec(bContext *C, wmOperat
     BKE_nurbList_handles_recalculate(editnurb, calc_length, BEZT_FLAG_SELECT);
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
   return totobjects ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
@@ -4792,7 +4792,7 @@ static wmOperatorStatus make_segment_exec(bContext *C, wmOperator *op)
 
   curve_merge_tag_object:
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 
   if (status.unselected == objects.size()) {
@@ -5186,7 +5186,7 @@ static wmOperatorStatus spin_exec(bContext *C, wmOperator *op)
     }
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 
   if (changed == false) {
@@ -5661,7 +5661,7 @@ static wmOperatorStatus add_vertex_exec(bContext *C, wmOperator *op)
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
     WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
 
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
 
     return OPERATOR_FINISHED;
   }
@@ -5832,7 +5832,7 @@ static wmOperatorStatus curve_extrude_exec(bContext *C, wmOperator * /*op*/)
       }
 
       WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-      DEG_id_tag_update(obedit->data, 0);
+      DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
     }
   }
   return OPERATOR_FINISHED;
@@ -5967,7 +5967,7 @@ static wmOperatorStatus toggle_cyclic_exec(bContext *C, wmOperator *op)
     if (curve_toggle_cyclic(v3d, editnurb, direction)) {
       changed_multi = true;
       WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-      DEG_id_tag_update(obedit->data, 0);
+      DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
     }
   }
 
@@ -6578,7 +6578,7 @@ static wmOperatorStatus curve_delete_exec(bContext *C, wmOperator *op)
       }
 
       WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-      DEG_id_tag_update(obedit->data, 0);
+      DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
     }
   }
 
@@ -6765,7 +6765,7 @@ static wmOperatorStatus curve_dissolve_exec(bContext *C, wmOperator * /*op*/)
     }
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
   return OPERATOR_FINISHED;
 }
@@ -6851,7 +6851,7 @@ static wmOperatorStatus curve_decimate_exec(bContext *C, wmOperator *op)
       }
 
       WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-      DEG_id_tag_update(obedit->data, 0);
+      DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
     }
   }
 
@@ -6916,7 +6916,7 @@ static wmOperatorStatus shade_smooth_exec(bContext *C, wmOperator *op)
     }
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
     ret_value = OPERATOR_FINISHED;
   }
 
@@ -7132,7 +7132,7 @@ static wmOperatorStatus clear_tilt_exec(bContext *C, wmOperator *op)
     }
 
     WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
   return totobjects ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
