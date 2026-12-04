@@ -115,69 +115,113 @@ static VFontData *vfont_data_ensure(VFont *vfont)
 }
 
 /**
- * Lookup `key` in one of the #VFontData caches,
- * null when not found or for keys known not to exist in the font.
+ * The caller is responsible for locking.
  *
  * \note Even when characters are known to exist, locking is needed
  * as the hash-table may be added to (and resized) by another thread.
  */
-static VChar *vfont_vchar_find(const Map<uint, VChar *> &vchars, const uint key)
+static bool vfont_char_find_no_lock(const VFontData *vfd, char32_t charcode, VChar **r_che)
+{
+  if (VChar **che_p = vfd->characters->lookup_ptr(charcode)) {
+    *r_che = *che_p;
+    return true;
+  }
+  *r_che = nullptr;
+  return false;
+}
+
+static bool vfont_char_find(const VFontData *vfd, char32_t charcode, VChar **r_che)
 {
   BLI_rw_mutex_lock(&vfont_rwlock, THREAD_LOCK_READ);
-  VChar *vchar = vchars.lookup_default(key, nullptr);
+  bool che_found = vfont_char_find_no_lock(vfd, charcode, r_che);
   BLI_rw_mutex_unlock(&vfont_rwlock);
-  return vchar;
+  return che_found;
 }
 
 /**
- * Find the #VChar for `key` or lazily load it with `load_fn` (which adds it to `vchars`).
+ * Find the character or lazily initialize it.
  *
  * The intended use-case for this function is that characters are initialized once.
- * Any future access can then use #vfont_vchar_find or #vfont_char_find_or_placeholder.
+ * Any future access can then use #vfont_char_find or #vfont_char_find_or_placeholder.
  */
-static VChar *vfont_vchar_ensure(VFont *vfont,
-                                 Map<uint, VChar *> &vchars,
-                                 const uint key,
-                                 VChar *(*load_fn)(VFont *, uint))
+static VChar *vfont_char_ensure(VFont *vfont, char32_t charcode)
 {
-  BLI_rw_mutex_lock(&vfont_rwlock, THREAD_LOCK_READ);
-  if (VChar *const *found = vchars.lookup_ptr(key)) {
-    VChar *vchar = *found;
-    BLI_rw_mutex_unlock(&vfont_rwlock);
-    return vchar;
-  }
-  BLI_rw_mutex_unlock(&vfont_rwlock);
+  VChar *che;
+  if (vfont && vfont->data) {
+    VFontData *vfd = vfont->data;
+    bool che_found = vfont_char_find(vfd, charcode, &che);
 
-  BLI_rw_mutex_lock(&vfont_rwlock, THREAD_LOCK_WRITE);
-  /* Check again, another thread may have loaded it between the locks.  */
-  VChar *vchar;
-  if (VChar *const *found = vchars.lookup_ptr(key)) {
-    vchar = *found;
+    /* The character wasn't in the current curve base so load it. */
+    if (che_found == false) {
+      BLI_rw_mutex_lock(&vfont_rwlock, THREAD_LOCK_WRITE);
+      /* Check it once again, char might have been already load
+       * between previous #BLI_rw_mutex_unlock() and this #BLI_rw_mutex_lock().
+       *
+       * Such a check should not be a bottleneck since it wouldn't
+       * happen often once all the chars are load. */
+      che_found = vfont_char_find_no_lock(vfd, charcode, &che);
+      if (che_found == false) {
+        che = BKE_vfontdata_char_from_freetypefont(vfont, charcode);
+      }
+      BLI_rw_mutex_unlock(&vfont_rwlock);
+    }
   }
   else {
-    vchar = load_fn(vfont, key);
+    che = nullptr;
   }
+  return che;
+}
+
+static bool vfont_glyph_find_no_lock(const VFontData *vfd, uint glyph_index, VChar **r_che)
+{
+  if (VChar **che_p = vfd->glyphs->lookup_ptr(glyph_index)) {
+    *r_che = *che_p;
+    return true;
+  }
+  *r_che = nullptr;
+  return false;
+}
+
+static bool vfont_glyph_find(const VFontData *vfd, uint glyph_index, VChar **r_che)
+{
+  BLI_rw_mutex_lock(&vfont_rwlock, THREAD_LOCK_READ);
+  bool che_found = vfont_glyph_find_no_lock(vfd, glyph_index, r_che);
   BLI_rw_mutex_unlock(&vfont_rwlock);
-
-  return vchar;
+  return che_found;
 }
 
-static VChar *vfont_char_ensure(VFont *vfont, const char32_t charcode)
+/**
+ * Find the glyph or lazily initialize it.
+ *
+ * The intended use-case for this function is that glyphs are initialized once.
+ * Any future access can then use #vfont_glyph_find or #vfont_glyph_find_or_placeholder.
+ */
+static VChar *vfont_glyph_ensure(VFont *vfont, uint glyph_index)
 {
-  if (!vfont || !vfont->data) {
-    return nullptr;
-  }
-  return vfont_vchar_ensure(
-      vfont, *vfont->data->characters, uint(charcode), BKE_vfontdata_char_from_freetypefont);
-}
+  VChar *che;
+  if (vfont && vfont->data) {
+    VFontData *vfd = vfont->data;
+    bool che_found = vfont_glyph_find(vfd, glyph_index, &che);
 
-static VChar *vfont_glyph_ensure(VFont *vfont, const uint glyph_index)
-{
-  if (!vfont || !vfont->data) {
-    return nullptr;
+    /* The glyph wasn't in the current curve base so load it. */
+    if (che_found == false) {
+      BLI_rw_mutex_lock(&vfont_rwlock, THREAD_LOCK_WRITE);
+      /* Check it once again, glyph might have been already loaded
+       * between previous #BLI_rw_mutex_unlock() and this #BLI_rw_mutex_lock().
+       *
+       * Such a check should not be a bottleneck since it wouldn't
+       * happen often once all the glyphs are loaded. */
+      che_found = vfont_glyph_find_no_lock(vfd, glyph_index, &che);
+      if (che_found == false) {
+        che = BKE_vfontdata_glyph_from_freetypefont(vfont, glyph_index);
+      }
+      BLI_rw_mutex_unlock(&vfont_rwlock);
+    }
   }
-  return vfont_vchar_ensure(
-      vfont, *vfont->data->glyphs, glyph_index, BKE_vfontdata_glyph_from_freetypefont);
+  else {
+    che = nullptr;
+  }
+  return che;
 }
 
 /** \} */
@@ -294,58 +338,62 @@ static VChar *vfont_placeholder_ensure(VCharPlaceHolder &che_placeholder, char32
 }
 
 /**
- * A version of #vfont_vchar_find that returns a place-holder (for `placeholder_charcode`)
- * if `key` cannot be found in `vchars` (or `vchars` is null).
+ * A version of #vfont_char_find that returns a place-holder if the glyph cannot be found.
  *
- * This relies on a previous lookup having ensured the character or glyph has been loaded.
+ * This relies on a previous lookup having ensured the character has been loaded.
  */
-static VChar *vfont_vchar_find_or_placeholder(const Map<uint, VChar *> *vchars,
-                                              const uint key,
-                                              const char32_t placeholder_charcode,
-                                              VCharPlaceHolder &vchar_placeholder)
-{
-  if (vchars) {
-    if (VChar *vchar = vfont_vchar_find(*vchars, key)) [[likely]] {
-      return vchar;
-    }
-  }
-  return vfont_placeholder_ensure(vchar_placeholder, placeholder_charcode);
-}
-
 static VChar *vfont_char_find_or_placeholder(const VFontData *vfd,
-                                             const char32_t charcode,
-                                             VCharPlaceHolder &vchar_placeholder)
+                                             char32_t charcode,
+                                             VCharPlaceHolder &che_placeholder)
 {
-  return vfont_vchar_find_or_placeholder(
-      vfd ? vfd->characters : nullptr, uint(charcode), charcode, vchar_placeholder);
+  VChar *che = nullptr;
+  if (vfd) {
+    /* While the characters are known to exist, locking is needed
+     * as the hash-table may be added to (and resized) by another thread. */
+    vfont_char_find(vfd, charcode, &che);
+  }
+  if (che == nullptr) [[unlikely]] {
+    che = vfont_placeholder_ensure(che_placeholder, charcode);
+  }
+  return che;
 }
 
 static VChar *vfont_glyph_find_or_placeholder(const VFontData *vfd,
-                                              const uint glyph_index,
-                                              VCharPlaceHolder &vchar_placeholder)
+                                              uint glyph_index,
+                                              VCharPlaceHolder &che_placeholder)
 {
-  return vfont_vchar_find_or_placeholder(
-      vfd ? vfd->glyphs : nullptr, glyph_index, 0, vchar_placeholder);
+  VChar *che = nullptr;
+  if (vfd) {
+    /* While the glyphs are known to exist, locking is needed
+     * as the hash-table may be added to (and resized) by another thread. */
+    vfont_glyph_find(vfd, glyph_index, &che);
+  }
+  if (che == nullptr) [[unlikely]] {
+    che = vfont_placeholder_ensure(che_placeholder, 0);
+  }
+  return che;
 }
 
 static VChar *vfont_char_ensure_or_placeholder(VFont *vfont,
-                                               const char32_t charcode,
-                                               VCharPlaceHolder &vchar_placeholder)
+                                               char32_t charcode,
+                                               VCharPlaceHolder &che_placeholder)
 {
-  if (VChar *vchar = vfont_char_ensure(vfont, charcode)) [[likely]] {
-    return vchar;
+  VChar *che = vfont_char_ensure(vfont, charcode);
+  if (che == nullptr) [[unlikely]] {
+    che = vfont_placeholder_ensure(che_placeholder, charcode);
   }
-  return vfont_placeholder_ensure(vchar_placeholder, charcode);
+  return che;
 }
 
 static VChar *vfont_glyph_ensure_or_placeholder(VFont *vfont,
-                                                const uint glyph_index,
-                                                VCharPlaceHolder &vchar_placeholder)
+                                                uint glyph_index,
+                                                VCharPlaceHolder &che_placeholder)
 {
-  if (VChar *vchar = vfont_glyph_ensure(vfont, glyph_index)) [[likely]] {
-    return vchar;
+  VChar *che = vfont_glyph_ensure(vfont, glyph_index);
+  if (che == nullptr) [[unlikely]] {
+    che = vfont_placeholder_ensure(che_placeholder, 0);
   }
-  return vfont_placeholder_ensure(vchar_placeholder, 0);
+  return che;
 }
 
 /** \} */
