@@ -2248,6 +2248,7 @@ def supports_rake_controls(mode, brush):
 
 
 def brush_tip_orientation_settings(layout, mode, brush):
+    """Used by ShapePanel to draw tip orientation settings."""
     tip_settings = brush.tip_settings
     has_rake = supports_rake_controls(mode, brush)
 
