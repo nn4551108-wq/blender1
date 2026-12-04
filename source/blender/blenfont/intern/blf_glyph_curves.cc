@@ -134,9 +134,9 @@ static FT_Fixed to_16dot16(const double val)
  * B3=P2
  */
 
-static void blf_outline_to_curves(const FT_Outline &ftoutline,
-                                  ListBaseT<Nurb> *nurbsbase,
-                                  const float scale)
+static void blf_glyph_to_curves(const FT_Outline &ftoutline,
+                                ListBaseT<Nurb> *nurbsbase,
+                                const float scale)
 {
   const float eps = 0.0001f;
   const float eps_sq = eps * eps;
@@ -376,29 +376,6 @@ static FT_GlyphSlot blf_glyphslot_ensure_outline(FontBLF *font, uint charcode, b
   return glyph;
 }
 
-static bool blf_glyphslot_to_curves(const FT_GlyphSlot glyph,
-                                    ListBaseT<Nurb> *nurbsbase,
-                                    const float scale,
-                                    float *r_advance,
-                                    rctf *r_bounds)
-{
-  if (!glyph) {
-    *r_advance = 0.0f;
-    *r_bounds = {0.0f, 0.0f, 0.0f, 0.0f};
-    return false;
-  }
-
-  blf_outline_to_curves(glyph->outline, nurbsbase, scale);
-  *r_advance = float(glyph->advance.x) * scale;
-
-  const FT_Glyph_Metrics &m = glyph->metrics;
-  r_bounds->xmin = float(m.horiBearingX) * scale;
-  r_bounds->xmax = float(m.horiBearingX + m.width) * scale;
-  r_bounds->ymin = float(m.horiBearingY - m.height) * scale;
-  r_bounds->ymax = float(m.horiBearingY) * scale;
-  return true;
-}
-
 bool blf_character_to_curves(FontBLF *font,
                              uint unicode,
                              ListBaseT<Nurb> *nurbsbase,
@@ -410,7 +387,21 @@ bool blf_character_to_curves(FontBLF *font,
   std::scoped_lock lock(ft_lib_mutex);
 
   FT_GlyphSlot glyph = blf_glyphslot_ensure_outline(font, unicode, use_fallback);
-  return blf_glyphslot_to_curves(glyph, nurbsbase, scale, r_advance, r_bounds);
+  if (!glyph) {
+    *r_advance = 0.0f;
+    *r_bounds = {0.0f, 0.0f, 0.0f, 0.0f};
+    return false;
+  }
+
+  blf_glyph_to_curves(glyph->outline, nurbsbase, scale);
+  *r_advance = float(glyph->advance.x) * scale;
+
+  const FT_Glyph_Metrics &m = glyph->metrics;
+  r_bounds->xmin = float(m.horiBearingX) * scale;
+  r_bounds->xmax = float(m.horiBearingX + m.width) * scale;
+  r_bounds->ymin = float(m.horiBearingY - m.height) * scale;
+  r_bounds->ymax = float(m.horiBearingY) * scale;
+  return true;
 }
 
 bool blf_glyph_to_curves(FontBLF *font,
@@ -426,7 +417,21 @@ bool blf_glyph_to_curves(FontBLF *font,
   if (glyph_index && blf_ensure_face(font)) {
     glyph = blf_glyph_render_outline(font, font, glyph_index, 0, 0);
   }
-  return blf_glyphslot_to_curves(glyph, nurbsbase, scale, r_advance, r_bounds);
+  if (!glyph) {
+    *r_advance = 0.0f;
+    *r_bounds = {0.0f, 0.0f, 0.0f, 0.0f};
+    return false;
+  }
+
+  blf_glyph_to_curves(glyph->outline, nurbsbase, scale);
+  *r_advance = float(glyph->advance.x) * scale;
+
+  const FT_Glyph_Metrics &m = glyph->metrics;
+  r_bounds->xmin = float(m.horiBearingX) * scale;
+  r_bounds->xmax = float(m.horiBearingX + m.width) * scale;
+  r_bounds->ymin = float(m.horiBearingY - m.height) * scale;
+  r_bounds->ymax = float(m.horiBearingY) * scale;
+  return true;
 }
 
 /** \} */

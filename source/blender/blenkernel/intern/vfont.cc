@@ -243,35 +243,46 @@ void BKE_vfont_data_ensure(VFont *vfont)
   }
 }
 
-static void vfontdata_chars_free(Map<uint, VChar *> *chars)
-{
-  for (VChar *che : chars->values()) {
-    if (che == nullptr) {
-      continue;
-    }
-
-    while (che->nurbsbase.first()) {
-      Nurb *nu = che->nurbsbase.first();
-      if (nu->bezt) {
-        MEM_delete(nu->bezt);
-      }
-      BLI_freelinkN(&che->nurbsbase, nu);
-    }
-
-    MEM_delete(che);
-  }
-
-  MEM_delete(chars);
-}
-
 void BKE_vfont_data_free(VFont *vfont)
 {
   if (vfont->data) {
     if (vfont->data->characters) {
-      vfontdata_chars_free(vfont->data->characters);
+      for (VChar *che : vfont->data->characters->values()) {
+        if (che == nullptr) {
+          continue;
+        }
+
+        while (che->nurbsbase.first()) {
+          Nurb *nu = che->nurbsbase.first();
+          if (nu->bezt) {
+            MEM_delete(nu->bezt);
+          }
+          BLI_freelinkN(&che->nurbsbase, nu);
+        }
+
+        MEM_delete(che);
+      }
+
+      MEM_delete(vfont->data->characters);
     }
     if (vfont->data->glyphs) {
-      vfontdata_chars_free(vfont->data->glyphs);
+      for (VChar *che : vfont->data->glyphs->values()) {
+        if (che == nullptr) {
+          continue;
+        }
+
+        while (che->nurbsbase.first()) {
+          Nurb *nu = che->nurbsbase.first();
+          if (nu->bezt) {
+            MEM_delete(nu->bezt);
+          }
+          BLI_freelinkN(&che->nurbsbase, nu);
+        }
+
+        MEM_delete(che);
+      }
+
+      MEM_delete(vfont->data->glyphs);
     }
 
     MEM_delete(vfont->data);

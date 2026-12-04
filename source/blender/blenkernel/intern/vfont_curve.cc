@@ -777,6 +777,10 @@ static void vfont_hb_blob_data_free(void *data)
 
 static hb_font_t *vfont_hb_font_create(const VFont *vfont, const VFontData *vfd)
 {
+  if (BKE_vfont_is_builtin(vfont)) {
+    return nullptr;
+  }
+
   const Span<uint8_t> data = BKE_vfont_file_data(vfont);
   if (data.is_empty()) {
     return nullptr;
