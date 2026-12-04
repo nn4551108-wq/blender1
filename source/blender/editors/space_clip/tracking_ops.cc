@@ -717,7 +717,7 @@ static wmOperatorStatus slide_marker_modal(bContext *C, wmOperator *op, const wm
         data->pos[1] += dy;
 
         WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
-        DEG_id_tag_update(&sc->clip->id, 0);
+        DEG_id_tag_update(&sc->clip->id, ID_RECALC_SYNC_TO_EVAL);
       }
       else if (data->area == TRACK_AREA_PAT) {
         if (data->action == SLIDE_ACTION_POS) {
@@ -980,7 +980,7 @@ static wmOperatorStatus disable_markers_exec(bContext *C, wmOperator *op)
     }
   }
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
 
   WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
 
@@ -1295,7 +1295,7 @@ static wmOperatorStatus join_tracks_exec(bContext *C, wmOperator *op)
     BKE_tracking_track_plane_from_existing_motion(plane_track, framenr);
   }
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
 
   WM_event_add_notifier(C, NC_MOVIECLIP | NA_EDITED, clip);
 
@@ -1363,7 +1363,7 @@ static wmOperatorStatus average_tracks_exec(bContext *C, wmOperator *op)
   tracking_object->active_plane_track = nullptr;
 
   /* Inform the dependency graph and interface about changes. */
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
   WM_event_add_notifier(C, NC_MOVIECLIP | NA_EDITED, clip);
 
   /* Free memory. */
@@ -1563,7 +1563,7 @@ static wmOperatorStatus track_copy_color_exec(bContext *C, wmOperator * /*op*/)
     }
   }
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
   WM_event_add_notifier(C, NC_MOVIECLIP | ND_DISPLAY, clip);
 
   return OPERATOR_FINISHED;
@@ -1746,7 +1746,7 @@ static wmOperatorStatus clean_tracks_exec(bContext *C, wmOperator *op)
     }
   }
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
   BKE_tracking_dopesheet_tag_update(tracking);
 
   WM_event_add_notifier(C, NC_MOVIECLIP | ND_SELECT, clip);

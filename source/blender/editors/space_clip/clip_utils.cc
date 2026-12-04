@@ -336,7 +336,7 @@ void clip_delete_track(bContext *C, MovieClip *clip, MovieTrackingTrack *track)
     WM_event_add_notifier(C, NC_MOVIECLIP | ND_DISPLAY, clip);
   }
   /* Inform dependency graph. */
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
   if (has_bundle) {
     WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
   }
@@ -379,7 +379,7 @@ void clip_delete_plane_track(bContext *C, MovieClip *clip, MovieTrackingPlaneTra
   /* TODO(sergey): Any notifiers to be sent here? */
   (void)C;
   /* Inform dependency graph. */
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
 }
 
 void clip_view_offset_for_center_to_point(

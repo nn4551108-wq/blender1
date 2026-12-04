@@ -277,7 +277,7 @@ static void marker_block_handler(bContext *C, MarkerUpdateCb *cb, int event)
     marker->pos[1] = cb->marker_pos[1] / height;
 
     /* to update position of "parented" objects */
-    DEG_id_tag_update(&cb->clip->id, 0);
+    DEG_id_tag_update(&cb->clip->id, ID_RECALC_SYNC_TO_EVAL);
     WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
     ok = true;
@@ -360,7 +360,7 @@ static void marker_block_handler(bContext *C, MarkerUpdateCb *cb, int event)
     }
 
     /* to update position of "parented" objects */
-    DEG_id_tag_update(&cb->clip->id, 0);
+    DEG_id_tag_update(&cb->clip->id, ID_RECALC_SYNC_TO_EVAL);
     WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
     ok = true;

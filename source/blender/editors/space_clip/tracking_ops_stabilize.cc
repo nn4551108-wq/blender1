@@ -58,7 +58,7 @@ static wmOperatorStatus stabilize_2d_add_exec(bContext *C, wmOperator * /*op*/)
   }
 
   if (update) {
-    DEG_id_tag_update(&clip->id, 0);
+    DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
     WM_event_add_notifier(C, NC_MOVIECLIP | ND_DISPLAY, clip);
   }
 
@@ -107,7 +107,7 @@ static wmOperatorStatus stabilize_2d_remove_exec(bContext *C, wmOperator * /*op*
   }
 
   if (update) {
-    DEG_id_tag_update(&clip->id, 0);
+    DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
     WM_event_add_notifier(C, NC_MOVIECLIP | ND_DISPLAY, clip);
   }
 
@@ -187,7 +187,7 @@ static wmOperatorStatus stabilize_2d_rotation_add_exec(bContext *C, wmOperator *
   }
 
   if (update) {
-    DEG_id_tag_update(&clip->id, 0);
+    DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
     WM_event_add_notifier(C, NC_MOVIECLIP | ND_DISPLAY, clip);
   }
 
@@ -236,7 +236,7 @@ static wmOperatorStatus stabilize_2d_rotation_remove_exec(bContext *C, wmOperato
   }
 
   if (update) {
-    DEG_id_tag_update(&clip->id, 0);
+    DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
     WM_event_add_notifier(C, NC_MOVIECLIP | ND_DISPLAY, clip);
   }
 

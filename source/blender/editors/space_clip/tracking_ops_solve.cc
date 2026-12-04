@@ -167,7 +167,7 @@ static void solve_camera_freejob(void *scv)
   MEM_delete(tracking->stats);
   tracking->stats = nullptr;
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
 
   WM_main_add_notifier(NC_MOVIECLIP | NA_EVALUATED, clip);
   WM_main_add_notifier(NC_OBJECT | ND_TRANSFORM, nullptr);
@@ -304,7 +304,7 @@ static wmOperatorStatus clear_solution_exec(bContext *C, wmOperator * /*op*/)
   reconstruction->camnr = 0;
   reconstruction->flag &= ~TRACKING_RECONSTRUCTED;
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
 
   WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
   WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);

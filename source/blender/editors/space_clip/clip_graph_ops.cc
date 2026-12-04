@@ -751,7 +751,7 @@ static wmOperatorStatus graph_disable_markers_exec(bContext *C, wmOperator *op)
     }
   }
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
 
   WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
 

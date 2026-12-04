@@ -210,7 +210,7 @@ static wmOperatorStatus set_origin_exec(bContext *C, wmOperator *op)
     copy_v3_v3(object->loc, vec);
   }
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
   DEG_id_tag_update(&object->id, ID_RECALC_TRANSFORM);
 
   WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
@@ -482,7 +482,7 @@ static wmOperatorStatus set_plane_exec(bContext *C, wmOperator *op)
 
   set_axis(scene, object, clip, tracking_object, axis_track, 'X');
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
   DEG_id_tag_update(&object->id, ID_RECALC_TRANSFORM);
 
   WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
@@ -552,7 +552,7 @@ static wmOperatorStatus set_axis_exec(bContext *C, wmOperator *op)
 
   set_axis(scene, object, clip, tracking_object, track, axis == 0 ? 'X' : 'Y');
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
   DEG_id_tag_update(&object->id, ID_RECALC_TRANSFORM);
 
   WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
@@ -672,7 +672,7 @@ static wmOperatorStatus do_set_scale(bContext *C,
         tracking_object->scale = scale;
       }
 
-      DEG_id_tag_update(&clip->id, 0);
+      DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
 
       if (object) {
         DEG_id_tag_update(&object->id, ID_RECALC_TRANSFORM);
