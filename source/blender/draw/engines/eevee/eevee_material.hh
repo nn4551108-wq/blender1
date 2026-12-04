@@ -362,7 +362,7 @@ class MaterialModule {
   blender::Material *default_volume;
   blender::Material *default_gsplat;
 
-  /* Fallback materials is material slot is empty. */
+  /* Fallback materials if material slot is empty. */
   blender::Material *fallback_surface;
   blender::Material *fallback_volume;
   blender::Material *fallback_gsplat;
