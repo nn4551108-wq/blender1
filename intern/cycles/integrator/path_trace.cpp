@@ -113,6 +113,7 @@ bool PathTrace::ready_to_reset()
    * Consider reset happening after redraw "slow" enough to not clog anything. This is a bit
    * arbitrary, but seems to work very well with viewport navigation in Blender. */
 
+  const thread_scoped_lock lock(draw_state_mutex_);
   if (did_draw_after_reset_) {
     return true;
   }
@@ -134,14 +135,17 @@ void PathTrace::reset(const BufferParams &full_params,
   /* NOTE: GPU display checks for buffer modification and avoids unnecessary re-allocation.
    * It is requires to inform about reset whenever it happens, so that the redraw state tracking is
    * properly updated. */
-  if (display_) {
-    display_->reset(big_tile_params, reset_rendering);
+  {
+    const thread_scoped_lock lock(draw_state_mutex_);
+    if (display_) {
+      display_->reset(big_tile_params, reset_rendering);
+    }
+    ++reset_generation_;
+    did_draw_after_reset_ = false;
   }
 
   render_state_.has_denoised_result = false;
   render_state_.tile_written = false;
-
-  did_draw_after_reset_ = false;
 }
 
 void PathTrace::device_free()
@@ -766,7 +770,18 @@ void PathTrace::draw()
     return;
   }
 
-  did_draw_after_reset_ |= display_->draw();
+  uint64_t draw_generation;
+  {
+    const thread_scoped_lock lock(draw_state_mutex_);
+    draw_generation = reset_generation_;
+  }
+
+  const bool drew_fresh_result = display_->draw();
+  const thread_scoped_lock lock(draw_state_mutex_);
+  /* A draw started before a reset must not make the new render eligible for cancellation. */
+  if (draw_generation == reset_generation_) {
+    did_draw_after_reset_ |= drew_fresh_result;
+  }
 }
 
 void PathTrace::flush_display()

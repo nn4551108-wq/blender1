@@ -359,6 +359,12 @@ class PathTrace {
    * Used by `ready_to_reset()` to implement logic which feels the most interactive. */
   bool did_draw_after_reset_ = true;
 
+  /* Protects the draw flag and reset generation across the display and render threads. */
+  thread_mutex draw_state_mutex_;
+
+  /* Identifies the reset associated with a draw, so draws spanning a reset can be ignored. */
+  uint64_t reset_generation_ = 0;
+
   /* State of the full frame processing and writing to the software. */
   struct {
     RenderBuffers *render_buffers = nullptr;
