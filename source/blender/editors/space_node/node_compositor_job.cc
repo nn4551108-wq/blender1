@@ -7,7 +7,6 @@
  */
 
 #include "BLI_listbase.hh"
-#include "BLI_threads.hh"
 
 #include "GPU_capabilities.hh"
 
@@ -229,22 +228,15 @@ static compositor::SideEffectOutputTypes get_needed_side_effect_outputs(
   return needed_side_effect_outputs;
 }
 
-/* Free the data of the compositor viewer image, if it exists, such that it doesn't display a
- * stale result. Any running compositor job is stopped first, since it would write the viewer image
- * again when done. */
+/* Free the data of the compositor viewer image such that it doesn't display a stale result. A
+ * running compositor job is stopped first, since it would write the viewer image when done. */
 static void clear_viewer_image(Main &bmain, wmWindowManager &window_manager, Scene &scene)
 {
   WM_jobs_kill_type(&window_manager, &scene, WM_JOB_TYPE_COMPOSITE);
 
-  for (Image &image : bmain.images) {
-    if (image.source != IMA_SRC_VIEWER || image.type != IMA_TYPE_COMPOSITE) {
-      continue;
-    }
-    BLI_thread_lock(LOCK_DRAW_IMAGE);
-    BKE_image_free_buffers(&image);
-    BLI_thread_unlock(LOCK_DRAW_IMAGE);
-    WM_main_add_notifier(NC_SCENE | ND_COMPO_RESULT, nullptr);
-  }
+  Image *image = BKE_image_ensure_viewer(&bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
+  BKE_image_free_buffers_ex(image, true);
+  WM_main_add_notifier(NC_SCENE | ND_COMPO_RESULT, nullptr);
 }
 
 static eWM_JobFlag get_job_flags(const bool triggered_by_user)
