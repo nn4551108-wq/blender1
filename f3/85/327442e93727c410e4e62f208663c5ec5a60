@@ -3,3 +3,4 @@ Referenced by issue #150880, Sequencer in Blender 5.0: No Strip Options
 Referenced by issue #147667, No modifer tab for strips in VSE
 Referenced by issue #147577, Runtime Error warning on loading default workspace
 Referenced by issue #147415, VSE: Equalizer brings audio crackling due to wipe's animated fader
+Referenced by pull request #158748, VSE: update startup template
