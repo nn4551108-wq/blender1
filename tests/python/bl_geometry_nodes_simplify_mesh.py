@@ -399,6 +399,50 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
         self.assertEqual(mesh_hash(named, "UVMap"), mesh_hash(anonymous, "UVMap"))
 
 
+class SimplifyMeshUVWeightTest(SimplifyMeshTestBase):
+
+    @staticmethod
+    def add_plane_with_curved_uvs():
+        """A flat grid whose UVs change non-linearly in X, so only the UVs tell the vertices apart."""
+        size = 24
+        verts = [(x / size, y / size, 0.0) for y in range(size + 1) for x in range(size + 1)]
+        faces = [(y * (size + 1) + x, y * (size + 1) + x + 1, (y + 1) * (size + 1) + x + 1, (y + 1) * (size + 1) + x)
+                 for y in range(size) for x in range(size)]
+        obj = add_mesh_object(verts, faces)
+        uv = obj.data.uv_layers.new(name="UVMap")
+        for loop in obj.data.loops:
+            co = obj.data.vertices[loop.vertex_index].co
+            uv.data[loop.index].uv = (co.x ** 3, co.y)
+        return obj
+
+    @staticmethod
+    def max_uv_error(obj, mesh):
+        """Largest difference between the UVs of the input and the result at the input vertices."""
+        from mathutils import Vector
+        from mathutils.geometry import barycentric_transform, intersect_point_tri_2d
+        uv = mesh.uv_layers.active.data
+        mesh.calc_loop_triangles()
+        tris = [([mesh.vertices[v].co for v in tri.vertices], [uv[c].uv for c in tri.loops])
+                for tri in mesh.loop_triangles]
+        worst = 0.0
+        for vert in obj.data.vertices:
+            for cos, uvs in tris:
+                if intersect_point_tri_2d(vert.co.xy, cos[0].xy, cos[1].xy, cos[2].xy):
+                    mapped = barycentric_transform(vert.co, *cos, *(Vector((u.x, u.y, 0.0)) for u in uvs))
+                    worst = max(worst, abs(mapped.x - vert.co.x ** 3))
+                    break
+        return worst
+
+    def test_uv_weight_reduces_texture_distortion(self):
+        obj = self.add_plane_with_curved_uvs()
+        target = target_for(obj, 0.1)
+        ignored = simplify(obj, Target=target, Error=1.0, UV_Weight=0.0)
+        weighted = simplify(obj, Target=target, Error=1.0, UV_Weight=4.0)
+        self.assertValid(weighted)
+        self.assertLessEqual(triangle_count(weighted), target // 3)
+        self.assertLess(self.max_uv_error(obj, weighted), self.max_uv_error(obj, ignored) * 0.5)
+
+
 class SimplifyMeshSelectionTest(SimplifyMeshTestBase):
 
     def test_unselected_faces_kept(self):

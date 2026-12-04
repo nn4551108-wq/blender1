@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include <algorithm>
+#include <cfloat>
+#include <cmath>
 
 #include "BKE_anonymous_attribute_id.hh"
 #include "BKE_attribute.hh"
@@ -13,6 +15,8 @@
 #include "BLI_disjoint_set.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector.hh"
 #include "BLI_ordered_edge.hh"
 #include "BLI_set.hh"
 #include "DNA_mesh_types.h"
@@ -41,6 +45,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Geometry>("Mesh"_ustr).propagate_all().align_with_previous();
   b.add_input<decl::Int>("Target"_ustr).default_value(100).min(1);
   b.add_input<decl::Float>("Error"_ustr).default_value(0.1f);
+  b.add_input<decl::Float>("UV Weight"_ustr)
+      .default_value(4.0f)
+      .min(0.0f)
+      .max(10.0f)
+      .description(
+          "How strongly to avoid texture distortion compared to shape error. Zero ignores the "
+          "texture when choosing which edges to collapse");
   b.add_input<decl::Bool>("Selection"_ustr)
       .default_value(true)
       .evaluated_geometry_field()
@@ -176,6 +187,55 @@ static Wedges build_wedges(const Mesh &mesh, const Span<GVArraySpan> values)
     }
   }
   return wedges;
+}
+
+/**
+ * The UV maps whose texture is kept, the active one first. UV maps that are not copied to the
+ * result (anonymous attributes that nothing reads later) must not change it.
+ */
+static Vector<VArraySpan<float2>> uv_maps(const Mesh &mesh,
+                                          const bke::AttributeFilter &attribute_filter)
+{
+  /* meshoptimizer supports up to 32 attribute values per vertex. */
+  constexpr int max_uv_maps = 16;
+  const StringRefNull active_name = mesh.active_uv_map_name();
+  Vector<StringRefNull> names;
+  for (const StringRefNull name : mesh.uv_map_names()) {
+    const bool is_internal = name.startswith(".") && !bke::attribute_name_is_anonymous(name);
+    if (is_internal || attribute_filter.allow_skip(name)) {
+      continue;
+    }
+    if (name == active_name) {
+      names.insert(0, name);
+    }
+    else {
+      names.append(name);
+    }
+  }
+  Vector<VArraySpan<float2>> maps;
+  for (const StringRefNull name : names.as_span().take_front(max_uv_maps)) {
+    maps.append(*mesh.attributes().lookup<float2>(name, bke::AttrDomain::Corner));
+  }
+  return maps;
+}
+
+/** The length on the surface of one unit of the UV map, from the areas of all triangles. */
+static float uv_length_scale(const Mesh &mesh, const Span<float2> uv)
+{
+  const Span<float3> positions = mesh.vert_positions();
+  const Span<int> corner_verts = mesh.corner_verts();
+  double area_3d = 0.0;
+  double area_uv = 0.0;
+  for (const int3 &tri : mesh.corner_tris()) {
+    area_3d += area_tri_v3(positions[corner_verts[tri[0]]],
+                           positions[corner_verts[tri[1]]],
+                           positions[corner_verts[tri[2]]]);
+    area_uv += area_tri_v2(uv[tri[0]], uv[tri[1]], uv[tri[2]]);
+  }
+  if (area_uv < 1e-30) {
+    return 0.0f;
+  }
+  return float(std::sqrt(area_3d / area_uv));
 }
 
 /** The faces of the result, as the input elements they copy their attributes from. */
@@ -411,6 +471,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const bke::AttributeFilter &attribute_filter,
                            const int target_index_count,
                            const float error,
+                           const float uv_weight,
                            const Field<bool> &lock_vertex_field,
                            const Field<bool> &protected_edges_field,
                            const bool regularize,
@@ -494,6 +555,35 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     }
   }
 
+  /* UV error counts like shape error: UVs are scaled to lengths on the surface, relative to the
+   * size of the simplified part like positions in meshoptimizer. UV maps after the active one
+   * count less. */
+  Vector<float> uv_weights;
+  Array<float> wedge_uvs;
+  if (uv_weight > 0.0f && !src_indices.is_empty()) {
+    float3 min(FLT_MAX);
+    float3 max(-FLT_MAX);
+    for (const int wedge : src_indices) {
+      min = math::min(min, wedge_positions[wedge]);
+      max = math::max(max, wedge_positions[wedge]);
+    }
+    const float extent = std::max(math::reduce_max(max - min), 1e-12f);
+    const Vector<VArraySpan<float2>> maps = uv_maps(src_mesh, attribute_filter);
+    for (const int map : maps.index_range()) {
+      const float map_weight = map == 0 ? 1.0f : 0.25f;
+      uv_weights.append_n_times(
+          map_weight * uv_weight * uv_length_scale(src_mesh, maps[map]) / extent, 2);
+    }
+    wedge_uvs.reinitialize(int64_t(wedges_num) * uv_weights.size());
+    for (const int wedge : IndexRange(wedges_num)) {
+      for (const int map : maps.index_range()) {
+        const float2 uv = maps[map][wedges.wedge_to_corner[wedge]];
+        wedge_uvs[int64_t(wedge) * uv_weights.size() + map * 2] = uv.x;
+        wedge_uvs[int64_t(wedge) * uv_weights.size() + map * 2 + 1] = uv.y;
+      }
+    }
+  }
+
   int options = 0;
   if (regularize) {
     options |= meshopt_SimplifyRegularize;
@@ -513,10 +603,10 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       reinterpret_cast<const float *>(wedge_positions.data()),
       wedges_num,
       sizeof(float3),
-      nullptr,
-      0,
-      nullptr,
-      0,
+      uv_weights.is_empty() ? nullptr : wedge_uvs.data(),
+      sizeof(float) * uv_weights.size(),
+      uv_weights.is_empty() ? nullptr : uv_weights.data(),
+      uv_weights.size(),
       wedge_flags.is_empty() ? nullptr : wedge_flags.data(),
       std::clamp<int64_t>(target_index_count, 0, src_indices.size()),
       error,
@@ -539,6 +629,11 @@ static void node_geo_exec(GeoNodeExecParams params)
   const AttributeFilter &attribute_filter = params.get_attribute_filter("Mesh"_ustr);
   const int target_index_count = params.extract_input<int>("Target"_ustr);
   const float error = params.extract_input<float>("Error"_ustr);
+  /* Linked and typed values are not limited to the soft range of the socket. */
+  const float uv_weight_input = params.extract_input<float>("UV Weight"_ustr);
+  const float uv_weight = std::isfinite(uv_weight_input) ?
+                              std::clamp(uv_weight_input, 0.0f, 100.0f) :
+                              0.0f;
   const Field<bool> lock_vertex_field = params.extract_input<Field<bool>>("Lock Vertex"_ustr);
   const Field<bool> protected_edges_field = params.extract_input<Field<bool>>(
       "Protected Edges"_ustr);
@@ -566,6 +661,7 @@ static void node_geo_exec(GeoNodeExecParams params)
                                attribute_filter,
                                target_index_count,
                                error,
+                               uv_weight,
                                lock_vertex_field,
                                protected_edges_field,
                                regularize,
