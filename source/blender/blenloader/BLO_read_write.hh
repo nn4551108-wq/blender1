@@ -473,6 +473,14 @@ struct BLO_Write_IDBuffer {
  * Avoid using the generic #BLO_read_raw_address when possible, use the typed functions instead.
  * Only data written with #BlendWriter::write_raw should typically be read with
  * #BLO_read_raw_address.
+ *
+ * \note About the `_multi_users` variants of the API: By default, regular blocks of data read from
+ * the blendfile are expected to be only used once (in other words, `BLO_read_struct` or similar
+ * API should only be called once for a given address).
+ * This is not always true however, certain usages are valid multi-users of a same address/data,
+ * e.g. 'active item' pointers, certain types of hierarchical relationships (bone
+ * parents/children), etc.
+ * For these cases, the `_multi_users` variants of the API must be used.
  * \{ */
 
 void *blo_read_raw_address_impl(BlendDataReader *reader,

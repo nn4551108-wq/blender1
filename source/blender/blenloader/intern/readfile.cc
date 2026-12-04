@@ -280,11 +280,25 @@ struct NewAddress {
    */
   int64_t alloc_len;
 
-  /** `nr` is "user count" for data, and ID code (uint16_t bits only) for libdata. */
+  /**
+   * `nr` is "user count" for data, and ID code (uint16_t bits only) for libdata (IDs).
+   *
+   * \note Typically, regular blocks of data should only have one user, multi-user cases are the
+   * exception. Typical examples:
+   *   - 'Active item' pointers (where all the items are also read/used by an array or linked
+   *     list).
+   *   - 'Parent' pointers (e.g. for bones).
+   */
   int nr;
 
+  /** Tags defining specific aspects of this entry.  */
   enum Tag : uint8_t {
-    IS_SHARED = 1 << 0,
+    /** This entry is an ID one (it's `nr` value is the ID type code, _not_ its user count). */
+    IS_ID = 1 << 0,
+    /**
+     * This entry is expected to be shared (used by more than one user). Incompatible with #IS_ID.
+     */
+    IS_SHARED = 1 << 1,
   };
   Tag tag;
 };
@@ -294,6 +308,10 @@ static bool newdataadr_entry_increase_user(FileData *fd,
                                            NewAddress *entry,
                                            const bool allow_multi_users)
 {
+  if (entry->tag & NewAddress::Tag::IS_ID) {
+    blo_readfile_invalidate_current(fd, "Read block of data used as both ID and regular data");
+    return false;
+  }
   if (entry->nr == INT_MAX) {
     blo_readfile_invalidate_current(
         fd, "Read block of data unexpectedly used more than INT_MAX times");
@@ -344,26 +362,28 @@ static bool oldnewmap_insert(OldNewMap *onm,
                              const void *oldaddr,
                              void *newaddr,
                              const uint16_t nr,
+                             const NewAddress::Tag tags = {},
                              const int64_t alloc_len = 0)
 {
   if (!oldnewmap_key_is_valid(oldaddr) || newaddr == nullptr) {
     return false;
   }
 
-  return onm->map.add_overwrite(oldaddr, NewAddress{newaddr, alloc_len, nr, {}});
+  return onm->map.add_overwrite(oldaddr, NewAddress{newaddr, alloc_len, nr, tags});
 }
 /** Same as above, but never overwrites a key already present in the #OldNewMap. */
 static bool oldnewmap_insert_no_overwrite(OldNewMap *onm,
                                           const void *oldaddr,
                                           void *newaddr,
                                           const uint16_t nr,
+                                          const NewAddress::Tag tags = {},
                                           const int64_t alloc_len = 0)
 {
   if (!oldnewmap_key_is_valid(oldaddr) || newaddr == nullptr) {
     return false;
   }
 
-  return onm->map.add(oldaddr, NewAddress{newaddr, alloc_len, nr, {}});
+  return onm->map.add(oldaddr, NewAddress{newaddr, alloc_len, nr, tags});
 }
 
 static void oldnewmap_lib_insert(FileData *fd,
@@ -371,7 +391,7 @@ static void oldnewmap_lib_insert(FileData *fd,
                                  ID *newaddr,
                                  const uint16_t id_code)
 {
-  oldnewmap_insert(fd->libmap, oldaddr, newaddr, id_code);
+  oldnewmap_insert(fd->libmap, oldaddr, newaddr, id_code, NewAddress::Tag::IS_ID);
 }
 
 void blo_do_versions_oldnewmap_insert(OldNewMap *onm,
@@ -3097,7 +3117,7 @@ static BHead *read_data_into_datamap(FileData *fd,
     void *data = read_struct(fd, bhead, allocname, id_type_index, &alloc_len);
     if (data) {
       const bool is_new = oldnewmap_insert_no_overwrite(
-          fd->datamap, bhead->old, data, 0, alloc_len);
+          fd->datamap, bhead->old, data, 0, {}, alloc_len);
       if (!is_new) {
         CLOG_ERROR(&LOG,
                    "Blendfile corruption: Invalid, or multiple `bhead` with same old address "
