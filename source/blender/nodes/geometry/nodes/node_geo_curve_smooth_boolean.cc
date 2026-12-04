@@ -30,6 +30,12 @@
 
 namespace blender::nodes::node_geo_curve_smooth_boolean_cc {
 
+enum class OperationMode : int8_t {
+  Intersect = 0,
+  Union = 1,
+  Difference = 2,
+};
+
 namespace algo {
 
 enum class SiteType : int8_t {
@@ -845,7 +851,8 @@ class VoronoiDiagram {
 
 static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
                                                 const VoronoiDiagram &vori_b,
-                                                const float smooth_k)
+                                                const float smooth_k,
+                                                const OperationMode operation_mode)
 {
   constexpr int num_ab_points = 63;
   Array<float2> ab_points(num_ab_points);
@@ -897,6 +904,10 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
       }
     }
 
+    if (curve.size() <= 2) {
+      return false;
+    }
+
     if (!isect_point_poly_v2(xy, reinterpret_cast<const float (*)[2]>(curve.data()), curve.size()))
     {
       return false;
@@ -906,15 +917,16 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
   };
 
   auto check_operation_rule = [&](const bool inside_a, const bool inside_b) {
-    if (true) {
-      return inside_a || inside_b;
+    if (operation_mode == OperationMode::Union) {
+      return !(inside_a || inside_b);
     }
-    if (false) {
+    if (operation_mode == OperationMode::Intersect) {
       return inside_a && inside_b;
     }
-    if (false) {
+    if (operation_mode == OperationMode::Difference) {
       return inside_a && !inside_b;
     }
+    BLI_assert_unreachable();
     return false;
   };
 
@@ -942,7 +954,7 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
         const bool inside_a = point_inside(xy, vori_a);
         const bool inside_b = point_inside(xy, vori_b);
         /* Skip any points inside. */
-        if (check_operation_rule(inside_a, inside_b)) {
+        if (!check_operation_rule(inside_a, inside_b)) {
           continue;
         }
         xy_n0.append(xy);
@@ -958,7 +970,7 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
         const bool inside_a = point_inside(xy, vori_a);
         const bool inside_b = point_inside(xy, vori_b);
         /* Skip any points inside. */
-        if (check_operation_rule(inside_a, inside_b)) {
+        if (!check_operation_rule(inside_a, inside_b)) {
           continue;
         }
         xy_n1.append(xy);
@@ -1566,6 +1578,13 @@ static const EnumPropertyItem projection_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
+static const EnumPropertyItem operation_items[] = {
+    {int(OperationMode::Intersect), "INTERSECT", 0, N_("Intersect"), N_("TODO")},
+    {int(OperationMode::Union), "UNION", 0, N_("Union"), N_("TODO")},
+    {int(OperationMode::Difference), "DIFFERENCE", 0, N_("Difference"), N_("TODO")},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
 static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_input<decl::Geometry>("Geometry"_ustr)
@@ -1581,6 +1600,11 @@ static void node_declare(NodeDeclarationBuilder &b)
       .evaluated_geometry_field()
       .hide_value()
       .description("TODO");
+
+  b.add_input<decl::Menu>("Operation"_ustr)
+      .static_items(operation_items)
+      .default_value(MenuValue(OperationMode::Difference))
+      .optional_label();
 
   b.add_input<decl::Menu>("Projection"_ustr)
       .static_items(projection_items)
@@ -1608,6 +1632,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   GeometrySet geometry = params.extract_input<GeometrySet>("Geometry"_ustr);
   Field<int> group_index = params.extract_input<Field<int>>("Group ID"_ustr);
   Field<bool> is_hint = params.extract_input<Field<bool>>("Is Hint"_ustr);
+  const OperationMode operation_mode = params.extract_input<OperationMode>("Operation"_ustr);
 
   const ProjectionMode projection_mode = params.extract_input<ProjectionMode>("Projection"_ustr);
   const Object *camera_obj = params.extract_input<Object *>("Camera"_ustr);
@@ -1700,7 +1725,7 @@ static void node_geo_exec(GeoNodeExecParams params)
             curves, curves.curves_range().drop_front(1), viewinv);
 
         const float smooth_k = 1.0f;
-        curves = algo::create_smooth_curves(vori_a, vori_b, smooth_k);
+        curves = algo::create_smooth_curves(vori_a, vori_b, smooth_k, operation_mode);
         drawing->tag_topology_changed();
       }
     }
