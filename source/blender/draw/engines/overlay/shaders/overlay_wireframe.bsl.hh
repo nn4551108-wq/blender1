@@ -143,14 +143,18 @@ struct Resources {
     if (!srt.use_custom_depth_bias) {
       float facing_ratio = clamp(1.0f - facing * facing, 0.0f, 1.0f);
       float flip = sign(facing); /* Flip when not facing the normal (i.e.: back-facing). */
-      float3 ws_ofs = ws_nor * (facing_ratio * flip);
+      /* The shading normal is used instead of the geometric normal. In curvy areas it can point
+       * away from the faces next to the edge, so a full offset can push the wire into the surface
+       * and make it flicker or disappear. Reduce the offset to limit that. */
+      constexpr float curvature = 1.0f - (254.0f / 255.0f) * 0.75f;
+      float3 ws_ofs = ws_nor * (facing_ratio * curvature * flip);
       float3 vs_ofs = view.normal_world_to_view(ws_ofs);
 
       /* Push vertex half a pixel (maximum) in normal direction. */
       out_pos.xy += vs_ofs.xy * uni.uniform_buf.size_viewport_inv * out_pos.w;
 
       /* Push the vertex towards the camera. Helps a bit. */
-      out_pos.z -= facing_ratio * 1.0e-6f * out_pos.w;
+      out_pos.z -= facing_ratio * curvature * 1.0e-6f * out_pos.w;
     }
   }
 
