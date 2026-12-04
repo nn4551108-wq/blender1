@@ -790,7 +790,8 @@ class VoronoiDiagram {
   Array<Cell> cells;
 };
 
-static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori)
+static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
+                                                const VoronoiDiagram &vori_b)
 {
   /* Smoothness scale. */
   const float k = 1.0f;
@@ -807,27 +808,30 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori)
   Vector<int> points_offsets;
   int point_offset = 0;
 
-  auto create_cell = [&](const int cell_i) {
-    // const Cell &cell = cells[cell_i];
-
-    const SiteInfo &site_i = vori.sites[cell_i];
-
-    const float2 e10 = float2(0.0f, 0.0f);
-    const float2 e11 = float2(0.0f, 1.0f);
+  auto create_cell = [&](const int cell_i, const int cell_j) {
+    const SiteInfo &site_i = vori_a.sites[cell_i];
+    const SiteInfo &site_j = vori_b.sites[cell_j];
 
     auto add_ab_to_xy = [&](const float2 ab) {
-      if (site_i.site_type == SiteType::Line) {
+      if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Line) {
         const float2 &e00 = site_i.vert.co;
         const float2 &e01 = site_i.other_vert.co;
+        const float2 &e10 = site_j.vert.co;
+        const float2 &e11 = site_j.other_vert.co;
         points.append(ab_to_xy_2_line(ab, e00, e01, e10, e11));
         point_offset++;
         return;
       }
-      else if (site_i.site_type == SiteType::Point) {
+      else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Line) {
         const float2 &p0 = site_i.vert.co;
+        const float2 &e10 = site_j.vert.co;
+        const float2 &e11 = site_j.other_vert.co;
         Array<float2> xy = ab_to_xy_line_point(ab, e10, e11, p0);
         points.extend(xy);
         point_offset += xy.size();
+        return;
+      }
+      else {
         return;
       }
       BLI_assert_unreachable();
@@ -841,8 +845,10 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori)
     }
   };
 
-  for (const int cell_i : vori.cells.index_range()) {
-    create_cell(cell_i);
+  for (const int cell_i : vori_a.cells.index_range()) {
+    for (const int cell_j : vori_b.cells.index_range()) {
+      create_cell(cell_i, cell_j);
+    }
   }
 
   points_offsets.append(point_offset);
@@ -1517,11 +1523,25 @@ static void node_geo_exec(GeoNodeExecParams params)
         }
         bke::CurvesGeometry &curves = drawing->strokes_for_write();
 
-        const algo::VoronoiDiagram vori_a = algo::create_curves_center_line(
-            curves, curves.curves_range(), viewinv);
+        if (curves.curves_num() == 0) {
+          return;
+        }
 
-        // curves = create_curves_from_cells(vori_a.cells, vori_a.all_edge, vori_a.out_points);
-        curves = algo::create_smooth_curves(vori_a);
+        if (curves.curves_num() == 1) {
+          const algo::VoronoiDiagram vori = algo::create_curves_center_line(
+              curves, curves.curves_range(), viewinv);
+
+          curves = algo::create_curves_from_cells(vori.cells, vori.all_edge, vori.out_points);
+          drawing->tag_topology_changed();
+          continue;
+        }
+
+        const algo::VoronoiDiagram vori_a = algo::create_curves_center_line(
+            curves, IndexRange::from_single(0), viewinv);
+        const algo::VoronoiDiagram vori_b = algo::create_curves_center_line(
+            curves, IndexRange::from_single(1), viewinv);
+
+        curves = algo::create_smooth_curves(vori_a, vori_b);
         drawing->tag_topology_changed();
       }
     }
