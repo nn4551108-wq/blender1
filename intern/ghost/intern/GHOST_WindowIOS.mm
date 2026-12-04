@@ -280,13 +280,6 @@ struct KeyInputTarget {
 
   /* Keyboard handling, typing is sent as key events, see #GHOSTUIKeyInputView. */
   GHOSTUIKeyInputView *key_input_view;
-  KeyInputRequest key_input_request;
-  /* Accessory bar above the on-screen keyboard, holding #key_input_toolbar. */
-  UIView *key_input_bar;
-  UIToolbar *key_input_toolbar;
-  /* Where an editor was tapped to request key input, in cursor event coordinates. The cursor is
-   * moved back there before each key, see #keyInputMoveCursorToTarget. */
-  CGPoint key_input_location;
   /* Unset until known: a text button reports its extent and an editor its caret when drawn. */
   std::optional<KeyInputTarget> key_input_target;
   /* How much of the window the on-screen keyboard and its accessory bar cover, zero while it's
@@ -326,10 +319,7 @@ struct KeyInputTarget {
 - (void)detachWindowIOS;
 
 /* Called by #GHOSTUIKeyInputView. */
-- (bool)hasKeyInputRequest;
-- (void)keyInputPushKey:(GHOST_TKey)key utf8:(const char *)utf8_buf;
-- (void)keyInputInsertText:(NSString *)text;
-- (void)keyInputDidResign;
+- (void)updateViewShift;
 - (void)handlePresses:(NSSet<UIPress *> *)presses;
 
 - (const GHOST_TabletData)getTabletData;
@@ -357,38 +347,31 @@ struct KeyInputTarget {
 
 @implementation GHOSTUITextRange
 {
-  GHOSTUITextPosition *start_;
-  GHOSTUITextPosition *end_;
+  NSInteger start_;
+  NSInteger end_;
 }
 
 + (instancetype)rangeWithStart:(NSInteger)start end:(NSInteger)end
 {
   GHOSTUITextRange *range = [[[GHOSTUITextRange alloc] init] autorelease];
-  range->start_ = [[GHOSTUITextPosition positionWithOffset:MIN(start, end)] retain];
-  range->end_ = [[GHOSTUITextPosition positionWithOffset:MAX(start, end)] retain];
+  range->start_ = MIN(start, end);
+  range->end_ = MAX(start, end);
   return range;
-}
-
-- (void)dealloc
-{
-  [start_ release];
-  [end_ release];
-  [super dealloc];
 }
 
 - (UITextPosition *)start
 {
-  return start_;
+  return [GHOSTUITextPosition positionWithOffset:start_];
 }
 
 - (UITextPosition *)end
 {
-  return end_;
+  return [GHOSTUITextPosition positionWithOffset:end_];
 }
 
 - (BOOL)isEmpty
 {
-  return start_.offset == end_.offset;
+  return start_ == end_;
 }
 @end
 
@@ -404,83 +387,154 @@ static NSInteger text_offset(UITextPosition *position)
  * UIKit sees is a placeholder character followed by any text being composed (e.g. kana before
  * conversion). It's only sent to Blender once composed. */
 @interface GHOSTUIKeyInputView : UIView <UITextInput>
+@property(nonatomic, readonly) KeyInputRequest request;
+/* Where an editor was tapped to request key input, in cursor event coordinates. */
+@property(nonatomic) CGPoint location;
 @property(nonatomic) UIKeyboardType keyboardType;
-/* Shown above the keyboard, owned by the window. */
-@property(nonatomic, assign) UIView *accessoryView;
-- (void)cancelComposition;
-- (void)commitComposition;
+/* Names and code are typed here, set so the keyboard doesn't change the text. */
+@property(nonatomic) UITextAutocapitalizationType autocapitalizationType;
+@property(nonatomic) UITextAutocorrectionType autocorrectionType;
+@property(nonatomic) UITextSpellCheckingType spellCheckingType;
+@property(nonatomic) UITextSmartQuotesType smartQuotesType;
+@property(nonatomic) UITextSmartDashesType smartDashesType;
+@property(nonatomic) UITextSmartInsertDeleteType smartInsertDeleteType;
+- (instancetype)initWithWindow:(GHOST_WindowIOS *)window;
+/* The window is being freed, end key input and stop sending events to it. */
+- (void)detach;
+- (bool)begin:(KeyInputRequest)request;
+- (void)end;
+- (void)finishComposition:(bool)commit;
+- (void)updateKeyInputBar;
+- (void)pushKey:(GHOST_TKey)key utf8:(const char *)utf8_buf modifiers:(NSInteger)modifiers;
 @end
 
 static NSString *const key_input_placeholder = @"_";
 
 @implementation GHOSTUIKeyInputView
 {
+  GHOST_WindowIOS *ghost_window_;
+  /* Bar above the on-screen keyboard, see #updateKeyInputBar. */
+  UIToolbar *toolbar_;
   NSString *marked_text_;
   NSRange marked_selected_range_;
-  NSDictionary *marked_text_style_;
   UITextInputStringTokenizer *tokenizer_;
   id<UITextInputDelegate> input_delegate_;
 }
 
-- (instancetype)initWithFrame:(CGRect)frame
+- (instancetype)initWithWindow:(GHOST_WindowIOS *)window
 {
-  self = [super initWithFrame:frame];
+  self = [super initWithFrame:CGRectZero];
   if (self) {
+    ghost_window_ = window;
     /* Empty the shortcut row, its undo, redo and paste act on UIKit's text editing rather than
      * Blender's. */
     self.inputAssistantItem.leadingBarButtonGroups = @[];
     self.inputAssistantItem.trailingBarButtonGroups = @[];
+    self.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    self.autocorrectionType = UITextAutocorrectionTypeNo;
+    self.spellCheckingType = UITextSpellCheckingTypeNo;
+    self.smartQuotesType = UITextSmartQuotesTypeNo;
+    self.smartDashesType = UITextSmartDashesTypeNo;
+    self.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
+
+    /* Leave a gap above the keyboard on iOS 26 and later. UIKit sizes an accessory view's width
+     * itself, only its height is used. */
+    CGFloat gap = 0.0f;
+    if (@available(iOS 26.0, *)) {
+      gap = 8.0f;
+    }
+    toolbar_ = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320.0f, 44.0f + gap)];
+    toolbar_.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   }
   return self;
 }
 
 - (void)dealloc
 {
+  [toolbar_ release];
   [marked_text_ release];
-  [marked_text_style_ release];
   [tokenizer_ release];
   [super dealloc];
+}
+
+- (void)detach
+{
+  [self end];
+  ghost_window_ = nullptr;
 }
 
 /* Only when requested, so UIKit restoring focus by itself can't bring up a keyboard that Blender
  * has no way to hide. */
 - (BOOL)canBecomeFirstResponder
 {
-  return [(GHOSTUIWindow *)self.window hasKeyInputRequest];
+  return _request != KeyInputRequest::None;
 }
 
 - (BOOL)resignFirstResponder
 {
   const BOOL did_resign = [super resignFirstResponder];
-  if (did_resign) {
-    [(GHOSTUIWindow *)self.window keyInputDidResign];
+  if (!did_resign || !ghost_window_) {
+    return did_resign;
   }
+  /* Resigned by UIKit rather than #end (e.g. with the keyboard's dismiss key): finish editing a
+   * text button like Done does. The request is kept until editing ends so drawing it doesn't
+   * bring the keyboard back. */
+  if (_request == KeyInputRequest::TextButton) {
+    [self finishComposition:true];
+    [self pushKey:GHOST_kKeyEnter utf8:nullptr modifiers:0];
+  }
+  else {
+    _request = KeyInputRequest::None;
+  }
+  [(GHOSTUIWindow *)self.window updateViewShift];
   return did_resign;
 }
 
+/* The bar is removed while a hardware keyboard is connected, otherwise UIKit shows it at the
+ * bottom. */
 - (UIView *)inputAccessoryView
 {
-  return self.accessoryView;
+  return [GCKeyboard coalescedKeyboard] != nil ? nil : toolbar_;
 }
 
-/* Drop text being composed, e.g. when typing moves to another button or editor. */
-- (void)cancelComposition
+/* Focus the key input view, which stays focused while a hardware keyboard is connected. UIKit
+ * shows the on-screen keyboard again when it's disconnected. */
+- (bool)begin:(KeyInputRequest)request
 {
-  if (marked_text_) {
-    [input_delegate_ textWillChange:self];
-    [self setMarkedText:nil selectedRange:NSMakeRange(0, 0)];
-    [input_delegate_ textDidChange:self];
+  [self finishComposition:false];
+  _request = request;
+  /* Also applies the keyboard type when already focused. */
+  [self updateKeyInputBar];
+  const bool focused = self.isFirstResponder || [self becomeFirstResponder];
+  if (!focused) {
+    _request = KeyInputRequest::None;
   }
+  return focused;
 }
 
-/* Type text being composed, e.g. before a key from the accessory bar. */
-- (void)commitComposition
+/* The request is cleared first, so #resignFirstResponder doesn't finish a text button with
+ * Enter. */
+- (void)end
 {
-  if (marked_text_) {
-    [input_delegate_ textWillChange:self];
+  _request = KeyInputRequest::None;
+  [self finishComposition:false];
+  [self resignFirstResponder];
+}
+
+- (void)finishComposition:(bool)commit
+{
+  if (!marked_text_)
+    return;
+  [input_delegate_ textWillChange:self];
+  if (commit) {
+    /* Type text being composed, e.g. before a key from the accessory bar. */
     [self unmarkText];
-    [input_delegate_ textDidChange:self];
   }
+  else {
+    /* Drop text being composed, e.g. when typing moves to another button or editor. */
+    [self setMarkedText:nil selectedRange:NSMakeRange(0, 0)];
+  }
+  [input_delegate_ textDidChange:self];
 }
 
 - (NSString *)documentText
@@ -500,7 +554,7 @@ static NSString *const key_input_placeholder = @"_";
 {
   /* Replaces the text being composed. */
   [self setMarkedText:nil selectedRange:NSMakeRange(0, 0)];
-  [(GHOSTUIWindow *)self.window keyInputInsertText:text];
+  [self pushText:text];
 }
 
 - (void)deleteBackward
@@ -512,7 +566,136 @@ static NSString *const key_input_placeholder = @"_";
     [self setMarkedText:text selectedRange:NSMakeRange(text.length, 0)];
     return;
   }
-  [(GHOSTUIWindow *)self.window keyInputPushKey:GHOST_kKeyBackSpace utf8:nullptr];
+  [self pushKey:GHOST_kKeyBackSpace utf8:nullptr modifiers:0];
+}
+
+#pragma mark - Key events
+
+/* Takes ownership of `item`, which sends `key` with `modifiers` (#UIKeyModifierFlags held while
+ * it's sent), both stored in its tag. */
+static UIBarButtonItem *bar_item(UIBarButtonItem *item, GHOST_TKey key, NSInteger modifiers)
+{
+  item.tag = key | modifiers;
+  return [item autorelease];
+}
+
+/* Buttons for keys the on-screen keyboard doesn't have. */
+- (void)updateKeyInputBar
+{
+  const SEL key_action = @selector(handleKeyInputBarKey:);
+  auto symbol_item = [&](NSString *symbol_name, GHOST_TKey key, NSInteger modifiers = 0) {
+    return bar_item([[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:symbol_name]
+                                                     style:UIBarButtonItemStylePlain
+                                                    target:self
+                                                    action:key_action],
+                    key,
+                    modifiers);
+  };
+  auto system_item = [&](UIBarButtonSystemItem system_item, GHOST_TKey key) {
+    return bar_item([[UIBarButtonItem alloc] initWithBarButtonSystemItem:system_item
+                                                                  target:self
+                                                                  action:key_action],
+                    key,
+                    0);
+  };
+
+  NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray arrayWithArray:@[
+    symbol_item(@"arrow.left", GHOST_kKeyLeftArrow),
+    symbol_item(@"arrow.up", GHOST_kKeyUpArrow),
+    symbol_item(@"arrow.down", GHOST_kKeyDownArrow),
+    symbol_item(@"arrow.right", GHOST_kKeyRightArrow),
+    [UIBarButtonItem flexibleSpaceItem],
+    symbol_item(@"arrow.uturn.backward", GHOST_kKeyZ, UIKeyModifierControl),
+    symbol_item(@"arrow.uturn.forward", GHOST_kKeyZ, UIKeyModifierControl | UIKeyModifierShift),
+    symbol_item(@"scissors", GHOST_kKeyX, UIKeyModifierControl),
+    symbol_item(@"doc.on.doc", GHOST_kKeyC, UIKeyModifierControl),
+    symbol_item(@"doc.on.clipboard", GHOST_kKeyV, UIKeyModifierControl),
+  ]];
+  if (_request == KeyInputRequest::TextButton) {
+    /* Each bar item can only be placed once, so this is a second spacer. */
+    [items addObjectsFromArray:@[
+      [UIBarButtonItem flexibleSpaceItem],
+      system_item(UIBarButtonSystemItemCancel, GHOST_kKeyEsc),
+      system_item(UIBarButtonSystemItemDone, GHOST_kKeyEnter),
+    ]];
+  }
+  toolbar_.items = items;
+  if (self.isFirstResponder) {
+    [self reloadInputViews];
+  }
+}
+
+/* Text being composed is typed before the key, except Cancel (Escape) drops it. */
+- (void)handleKeyInputBarKey:(UIBarButtonItem *)item
+{
+  const GHOST_TKey key = GHOST_TKey(item.tag & 0xFFFF);
+  [self finishComposition:key != GHOST_kKeyEsc];
+  [self pushKey:key utf8:nullptr modifiers:item.tag & ~0xFFFF];
+}
+
+/* Key events go to the region under the cursor, which may have moved to another editor since the
+ * tap that requested key input, so move it back. A text button being edited takes key events
+ * wherever the cursor is. */
+- (void)pushKey:(GHOST_TKey)key utf8:(const char *)utf8_buf modifiers:(NSInteger)modifiers
+{
+  /* Detached from its freed window, see #detach. */
+  if (!ghost_window_)
+    return;
+  GHOST_SystemIOS *system = static_cast<GHOST_SystemIOS *>(GHOST_ISystem::getSystem());
+  const std::pair<NSInteger, GHOST_TKey> modifier_keys[] = {
+      {UIKeyModifierControl, GHOST_kKeyLeftControl},
+      {UIKeyModifierShift, GHOST_kKeyLeftShift},
+  };
+  auto push = [&](GHOST_TEventType type, GHOST_TKey event_key, const char *utf8) {
+    system->pushEvent(std::make_unique<GHOST_EventKey>(
+        system->getMilliSeconds(), type, ghost_window_, event_key, false, utf8));
+  };
+  if (_request == KeyInputRequest::Editor) {
+    system->pushEvent(
+        std::make_unique<GHOST_EventCursor>(system->getMilliSeconds(),
+                                            GHOST_kEventCursorMove,
+                                            ghost_window_,
+                                            _location.x,
+                                            _location.y,
+                                            [(GHOSTUIWindow *)self.window getTabletData]));
+  }
+  for (const auto &[flag, modifier] : modifier_keys) {
+    if (modifiers & flag) {
+      push(GHOST_kEventKeyDown, modifier, nullptr);
+    }
+  }
+  push(GHOST_kEventKeyDown, key, utf8_buf);
+  push(GHOST_kEventKeyUp, key, nullptr);
+  for (int i = int(std::size(modifier_keys)) - 1; i >= 0; i--) {
+    if (modifiers & modifier_keys[i].first) {
+      push(GHOST_kEventKeyUp, modifier_keys[i].second, nullptr);
+    }
+  }
+}
+
+- (void)pushText:(NSString *)text
+{
+  /* Each key event holds one code point, UIKit may insert several at once. */
+  for (const char *utf8 = text.UTF8String; utf8 && *utf8;) {
+    const uchar lead = uchar(*utf8);
+    const int utf8_size = (lead < 0x80) ? 1 : (lead < 0xE0) ? 2 : (lead < 0xF0) ? 3 : 4;
+
+    /* The on-screen keyboard's Return and Tab keys arrive as text, send them as keys. */
+    if (ELEM(*utf8, '\n', '\r')) {
+      [self pushKey:GHOST_kKeyEnter utf8:nullptr modifiers:0];
+    }
+    else if (*utf8 == '\t') {
+      [self pushKey:GHOST_kKeyTab utf8:nullptr modifiers:0];
+    }
+    else {
+      /* The key is unknown so that text never activates a key-map item for an actual key. */
+      char utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)] = {0};
+      memcpy(utf8_buf, utf8, utf8_size);
+      [self pushKey:GHOST_kKeyUnknown utf8:utf8_buf modifiers:0];
+    }
+
+    utf8 += utf8_size;
+  }
 }
 
 #pragma mark - UITextInput
@@ -537,7 +720,7 @@ static NSString *const key_input_placeholder = @"_";
   /* The range before the composed text stands for Blender's text, send a Backspace for each
    * character of it. */
   for (NSInteger i = start; i < MIN(end, composed_start); i++) {
-    [(GHOSTUIWindow *)self.window keyInputPushKey:GHOST_kKeyBackSpace utf8:nullptr];
+    [self pushKey:GHOST_kKeyBackSpace utf8:nullptr modifiers:0];
   }
 
   if (marked_text_) {
@@ -584,15 +767,14 @@ static NSString *const key_input_placeholder = @"_";
   return [GHOSTUITextRange rangeWithStart:composed_start end:composed_start + marked_text_.length];
 }
 
+/* The text being composed isn't drawn, so its style is unused. */
 - (NSDictionary<NSAttributedStringKey, id> *)markedTextStyle
 {
-  return marked_text_style_;
+  return nil;
 }
 
 - (void)setMarkedTextStyle:(NSDictionary<NSAttributedStringKey, id> *)style
 {
-  [marked_text_style_ release];
-  marked_text_style_ = [style copy];
 }
 
 - (void)setMarkedText:(NSString *)marked_text selectedRange:(NSRange)selected_range
@@ -609,7 +791,7 @@ static NSString *const key_input_placeholder = @"_";
   }
   NSString *text = [[marked_text_ retain] autorelease];
   [self setMarkedText:nil selectedRange:NSMakeRange(0, 0)];
-  [(GHOSTUIWindow *)self.window keyInputInsertText:text];
+  [self pushText:text];
 }
 
 - (UITextPosition *)beginningOfDocument
@@ -700,7 +882,6 @@ static NSString *const key_input_placeholder = @"_";
 }
 
 /* The document isn't drawn, so has no geometry. */
-
 - (CGRect)firstRectForRange:(UITextRange *)range
 {
   return CGRectZero;
@@ -731,39 +912,9 @@ static NSString *const key_input_placeholder = @"_";
   return nil;
 }
 
-/* Names and code are typed here, don't let the keyboard change the text. */
-- (UITextAutocapitalizationType)autocapitalizationType
-{
-  return UITextAutocapitalizationTypeNone;
-}
-
-- (UITextAutocorrectionType)autocorrectionType
-{
-  return UITextAutocorrectionTypeNo;
-}
-
-- (UITextSpellCheckingType)spellCheckingType
-{
-  return UITextSpellCheckingTypeNo;
-}
-
-- (UITextSmartQuotesType)smartQuotesType
-{
-  return UITextSmartQuotesTypeNo;
-}
-
-- (UITextSmartDashesType)smartDashesType
-{
-  return UITextSmartDashesTypeNo;
-}
-
-- (UITextSmartInsertDeleteType)smartInsertDeleteType
-{
-  return UITextSmartInsertDeleteTypeNo;
-}
-
 /* This view stays first responder while a hardware keyboard is connected, so its key presses
- * arrive here. Super isn't called, which would also type them as text. */
+ * arrive here. Neither super nor the next responder is called, UIKit would also type them as
+ * text at the end of the responder chain. */
 - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
 {
   [(GHOSTUIWindow *)self.window handlePresses:presses];
@@ -793,25 +944,9 @@ static NSString *const key_input_placeholder = @"_";
   window = win;
   current_pencil_touch = nil;
   tablet_data = GHOST_TABLET_DATA_NONE;
-  key_input_request = KeyInputRequest::None;
   keyboard_overlap = 0.0f;
-
-  key_input_view = [[GHOSTUIKeyInputView alloc] initWithFrame:CGRectZero];
+  key_input_view = [[GHOSTUIKeyInputView alloc] initWithWindow:window];
   [self addSubview:key_input_view];
-
-  /* The toolbar sits at the top of a taller view, leaving a gap above the keyboard. */
-  const CGFloat toolbar_height = 44.0f;
-  const CGFloat width = self.bounds.size.width;
-  CGFloat gap = 0.0f;
-  if (@available(iOS 26.0, *)) {
-    gap = 8.0f;
-  }
-  key_input_bar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, toolbar_height + gap)];
-  key_input_bar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  key_input_toolbar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, width, toolbar_height)];
-  key_input_toolbar.autoresizingMask = UIViewAutoresizingFlexibleWidth |
-                                       UIViewAutoresizingFlexibleBottomMargin;
-  [key_input_bar addSubview:key_input_toolbar];
 
   /* Register for notifications of changes to the on-screen keyboard. */
   [[NSNotificationCenter defaultCenter] addObserver:self
@@ -1492,7 +1627,7 @@ static NSString *const key_input_placeholder = @"_";
   }
   /* UIKit hides and shows the on-screen keyboard itself and the key input view stays focused,
    * only the accessory bar needs updating. */
-  [self updateKeyInputBar];
+  [key_input_view updateKeyInputBar];
 }
 
 - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
@@ -1527,8 +1662,6 @@ static NSString *const key_input_placeholder = @"_";
 - (void)dealloc
 {
   [key_input_view release];
-  [key_input_bar release];
-  [key_input_toolbar release];
   [super dealloc];
 }
 
@@ -1538,8 +1671,8 @@ static NSString *const key_input_placeholder = @"_";
 - (void)setFrame:(CGRect)frame
 {
   if (window && !CGSizeEqualToSize(frame.size, self.frame.size)) {
-    if (key_input_request == KeyInputRequest::Editor) {
-      [self endKeyInput];
+    if (key_input_view.request == KeyInputRequest::Editor) {
+      [key_input_view end];
     }
     window->getView().transform = CGAffineTransformIdentity;
     key_input_target = std::nullopt;
@@ -1551,7 +1684,7 @@ static NSString *const key_input_placeholder = @"_";
 - (void)detachWindowIOS
 {
   [[NSNotificationCenter defaultCenter] removeObserver:self];
-  [self endKeyInput];
+  [key_input_view detach];
   window = nullptr;
   system = nullptr;
 }
@@ -1565,7 +1698,7 @@ static NSString *const key_input_placeholder = @"_";
   const KeyInputTarget target = {height - keyboard_properties.text_ymax / scale,
                                  height - keyboard_properties.text_ymin / scale};
 
-  if (key_input_request == KeyInputRequest::TextButton) {
+  if (key_input_view.request == KeyInputRequest::TextButton) {
     key_input_target = target;
     [self updateViewShift];
     return GHOST_kSuccess;
@@ -1583,15 +1716,16 @@ static NSString *const key_input_placeholder = @"_";
       key_input_view.keyboardType = UIKeyboardTypeNumberPad;
       break;
   }
-  return [self beginKeyInput:KeyInputRequest::TextButton target:target] ? GHOST_kSuccess :
-                                                                          GHOST_kFailure;
+  key_input_target = target;
+  [self updateViewShift];
+  return [key_input_view begin:KeyInputRequest::TextButton] ? GHOST_kSuccess : GHOST_kFailure;
 }
 
 /* Only a text button's keyboard, an editor's is hidden by the WM with #setOnScreenKeyInput. */
 - (GHOST_TSuccess)hideOnScreenKeyboard
 {
-  if (key_input_request == KeyInputRequest::TextButton) {
-    [self endKeyInput];
+  if (key_input_view.request == KeyInputRequest::TextButton) {
+    [key_input_view end];
   }
   return GHOST_kSuccess;
 }
@@ -1599,204 +1733,28 @@ static NSString *const key_input_placeholder = @"_";
 - (GHOST_TSuccess)setOnScreenKeyInput:(bool)active x:(int32_t)x y:(int32_t)y
 {
   /* A text button keeps the keyboard until its editing ends. */
-  if (key_input_request == KeyInputRequest::TextButton) {
+  if (key_input_view.request == KeyInputRequest::TextButton) {
     return GHOST_kSuccess;
   }
 
   if (!active) {
-    if (key_input_request == KeyInputRequest::Editor) {
-      [self endKeyInput];
+    if (key_input_view.request == KeyInputRequest::Editor) {
+      [key_input_view end];
     }
     return GHOST_kSuccess;
   }
 
   /* Updated on every tap, which may be on a different editor than the last one. */
-  key_input_location = CGPointMake(x, y);
-  if (key_input_request != KeyInputRequest::Editor || !key_input_view.isFirstResponder) {
+  key_input_view.location = CGPointMake(x, y);
+  if (key_input_view.request != KeyInputRequest::Editor || !key_input_view.isFirstResponder) {
     /* A number button may have left a numeric keyboard. */
     key_input_view.keyboardType = UIKeyboardTypeDefault;
     /* The editor reports its caret after drawing. */
-    [self beginKeyInput:KeyInputRequest::Editor target:std::nullopt];
+    key_input_target = std::nullopt;
+    [key_input_view begin:KeyInputRequest::Editor];
+    [self updateViewShift];
   }
   return GHOST_kSuccess;
-}
-
-- (bool)hasKeyInputRequest
-{
-  return key_input_request != KeyInputRequest::None;
-}
-
-/* Focus the key input view, which stays focused while a hardware keyboard is connected. UIKit
- * shows the on-screen keyboard again when it's disconnected. */
-- (bool)beginKeyInput:(KeyInputRequest)request target:(std::optional<KeyInputTarget>)target
-{
-  [key_input_view cancelComposition];
-  key_input_request = request;
-  key_input_target = target;
-  /* Also applies the keyboard type when already focused. */
-  [self updateKeyInputBar];
-  const bool focused = key_input_view.isFirstResponder || [key_input_view becomeFirstResponder];
-  if (!focused) {
-    key_input_request = KeyInputRequest::None;
-  }
-  [self updateViewShift];
-  return focused;
-}
-
-/* The request is cleared first, so #keyInputDidResign doesn't finish a text button with Enter. */
-- (void)endKeyInput
-{
-  key_input_request = KeyInputRequest::None;
-  [key_input_view cancelComposition];
-  [key_input_view resignFirstResponder];
-}
-
-- (void)keyInputDidResign
-{
-  /* Resigned by UIKit rather than #endKeyInput (e.g. with the keyboard's dismiss key): finish
-   * editing a text button like Done does. The request is kept until editing ends so drawing it
-   * doesn't bring the keyboard back. */
-  if (key_input_request == KeyInputRequest::TextButton) {
-    [key_input_view commitComposition];
-    [self keyInputPushKey:GHOST_kKeyEnter utf8:nullptr];
-  }
-  else {
-    key_input_request = KeyInputRequest::None;
-  }
-  [self updateViewShift];
-}
-
-/* Takes ownership of `item`, which sends `key` (stored as its tag). */
-static UIBarButtonItem *key_input_bar_item(UIBarButtonItem *item, GHOST_TKey key)
-{
-  item.tag = key;
-  return [item autorelease];
-}
-
-/* Buttons for keys the on-screen keyboard doesn't have. The bar is removed while a hardware
- * keyboard is connected, otherwise UIKit shows it at the bottom. */
-- (void)updateKeyInputBar
-{
-  const SEL key_action = @selector(handleKeyInputBarKey:);
-  const SEL control_key_action = @selector(handleKeyInputBarControlKey:);
-  auto symbol_item = [&](NSString *symbol_name, SEL action, GHOST_TKey key) {
-    return key_input_bar_item([[UIBarButtonItem alloc]
-                                  initWithImage:[UIImage systemImageNamed:symbol_name]
-                                          style:UIBarButtonItemStylePlain
-                                         target:self
-                                         action:action],
-                              key);
-  };
-  auto system_item = [&](UIBarButtonSystemItem system_item, GHOST_TKey key) {
-    return key_input_bar_item([[UIBarButtonItem alloc] initWithBarButtonSystemItem:system_item
-                                                                            target:self
-                                                                            action:key_action],
-                              key);
-  };
-
-  NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray arrayWithArray:@[
-    symbol_item(@"arrow.left", key_action, GHOST_kKeyLeftArrow),
-    symbol_item(@"arrow.up", key_action, GHOST_kKeyUpArrow),
-    symbol_item(@"arrow.down", key_action, GHOST_kKeyDownArrow),
-    symbol_item(@"arrow.right", key_action, GHOST_kKeyRightArrow),
-    [UIBarButtonItem flexibleSpaceItem],
-    symbol_item(@"scissors", control_key_action, GHOST_kKeyX),
-    symbol_item(@"doc.on.doc", control_key_action, GHOST_kKeyC),
-    symbol_item(@"doc.on.clipboard", control_key_action, GHOST_kKeyV),
-  ]];
-  if (key_input_request == KeyInputRequest::TextButton) {
-    /* Each bar item can only be placed once, so this is a second spacer. */
-    [items addObjectsFromArray:@[
-      [UIBarButtonItem flexibleSpaceItem],
-      system_item(UIBarButtonSystemItemCancel, GHOST_kKeyEsc),
-      system_item(UIBarButtonSystemItemDone, GHOST_kKeyEnter),
-    ]];
-  }
-  key_input_toolbar.items = items;
-
-  const bool hardware_keyboard = [GCKeyboard coalescedKeyboard] != nil;
-  key_input_view.accessoryView = hardware_keyboard ? nil : key_input_bar;
-  if (key_input_view.isFirstResponder) {
-    [key_input_view reloadInputViews];
-  }
-}
-
-/* Text being composed is typed before the key, except Cancel (Escape) drops it. */
-- (void)handleKeyInputBarKey:(UIBarButtonItem *)item
-{
-  if (item.tag == GHOST_kKeyEsc) {
-    [key_input_view cancelComposition];
-  }
-  else {
-    [key_input_view commitComposition];
-  }
-  [self keyInputPushKey:GHOST_TKey(item.tag) utf8:nullptr];
-}
-
-/* Cut, copy and paste as Ctrl+X, Ctrl+C and Ctrl+V, which text buttons and every editor taking
- * key input map. */
-- (void)handleKeyInputBarControlKey:(UIBarButtonItem *)item
-{
-  [key_input_view commitComposition];
-  [self keyInputMoveCursorToTarget];
-  [self keyInputPushKeyEvent:GHOST_kEventKeyDown key:GHOST_kKeyLeftControl utf8:nullptr];
-  [self keyInputPushKeyEvent:GHOST_kEventKeyDown key:GHOST_TKey(item.tag) utf8:nullptr];
-  [self keyInputPushKeyEvent:GHOST_kEventKeyUp key:GHOST_TKey(item.tag) utf8:nullptr];
-  [self keyInputPushKeyEvent:GHOST_kEventKeyUp key:GHOST_kKeyLeftControl utf8:nullptr];
-}
-
-/* Key events go to the region under the cursor, which may have moved to another editor since the
- * tap that requested key input, so move it back. A text button being edited takes key events
- * wherever the cursor is. */
-- (void)keyInputMoveCursorToTarget
-{
-  if (key_input_request != KeyInputRequest::Editor) {
-    return;
-  }
-  system->pushEvent(std::make_unique<GHOST_EventCursor>(system->getMilliSeconds(),
-                                                        GHOST_kEventCursorMove,
-                                                        window,
-                                                        key_input_location.x,
-                                                        key_input_location.y,
-                                                        tablet_data));
-}
-
-- (void)keyInputPushKeyEvent:(GHOST_TEventType)type key:(GHOST_TKey)key utf8:(const char *)utf8_buf
-{
-  system->pushEvent(std::make_unique<GHOST_EventKey>(
-      system->getMilliSeconds(), type, window, key, false, utf8_buf));
-}
-
-- (void)keyInputPushKey:(GHOST_TKey)key utf8:(const char *)utf8_buf
-{
-  [self keyInputMoveCursorToTarget];
-  [self keyInputPushKeyEvent:GHOST_kEventKeyDown key:key utf8:utf8_buf];
-  [self keyInputPushKeyEvent:GHOST_kEventKeyUp key:key utf8:nullptr];
-}
-
-- (void)keyInputInsertText:(NSString *)text
-{
-  /* Each key event holds one code point, UIKit may insert several at once. */
-  for (const char *utf8 = text.UTF8String; utf8 && *utf8;) {
-    const uchar lead = uchar(*utf8);
-    const int utf8_size = (lead < 0x80) ? 1 : (lead < 0xE0) ? 2 : (lead < 0xF0) ? 3 : 4;
-
-    /* The on-screen keyboard's Return and Tab keys arrive as text, send them as keys. */
-    if (ELEM(*utf8, '\n', '\r')) {
-      [self keyInputPushKey:GHOST_kKeyEnter utf8:nullptr];
-    }
-    else if (*utf8 == '\t') {
-      [self keyInputPushKey:GHOST_kKeyTab utf8:nullptr];
-    }
-    else {
-      /* The key is unknown so that text never activates a key-map item for an actual key. */
-      char utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)] = {0};
-      memcpy(utf8_buf, utf8, utf8_size);
-      [self keyInputPushKey:GHOST_kKeyUnknown utf8:utf8_buf];
-    }
-
-    utf8 += utf8_size;
-  }
 }
 
 - (void)handlePresses:(NSSet<UIPress *> *)presses
@@ -1814,7 +1772,7 @@ static UIBarButtonItem *key_input_bar_item(UIBarButtonItem *item, GHOST_TKey key
 {
   /* Text buttons also report a position for an IME window, theirs comes from
    * #popupOnScreenKeyboard instead. */
-  if (key_input_request != KeyInputRequest::Editor) {
+  if (key_input_view.request != KeyInputRequest::Editor) {
     return;
   }
 
