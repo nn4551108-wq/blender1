@@ -160,7 +160,7 @@ struct Nurb {
   char _pad[4] = {};
   /** Tessellation resolution in the U or V directions. */
   short resolu = 0, resolv = 0;
-  short degree_u = 0, degree_v = 0;
+  short degree_u = -1, degree_v = -1;
   eNurbKnotFlag flagu = eNurbKnotFlag{}, flagv = eNurbKnotFlag{};
 
   float *knotsu = nullptr, *knotsv = nullptr;

@@ -26,7 +26,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .default_value(true)
       .hide_value()
       .evaluated_geometry_field();
-  b.add_input<decl::Int>("Degree"_ustr).default_value(4).min(1).max(127).evaluated_geometry_field();
+  b.add_input<decl::Int>("Degree"_ustr).default_value(3).min(1).max(127).evaluated_geometry_field();
 }
 
 static void set_grease_pencil_degree(GreasePencil &grease_pencil,

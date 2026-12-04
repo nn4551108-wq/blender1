@@ -4353,10 +4353,10 @@ static bool merge_2_nurb(Curve *cu, ListBaseT<Nurb> *editnurb, Nurb *nu1, Nurb *
     /* pass */
   }
   else {
-    /* For 2D curves blender uses (degree_v = 0). It doesn't make any sense mathematically. */
-    /* but after rotating (degree_u = 0) will be confusing. */
-    if (nu1->degree_v == 0) {
-      nu1->degree_v = 1;
+    /* For 2D curves blender uses (degree_v = -1). It doesn't make any sense mathematically. */
+    /* but after rotating (degree_u = -1) will be confusing. */
+    if (nu1->degree_v == -1) {
+      nu1->degree_v = 0;
     }
 
     rotate_direction_nurb(nu1);
@@ -4389,8 +4389,8 @@ static bool merge_2_nurb(Curve *cu, ListBaseT<Nurb> *editnurb, Nurb *nu1, Nurb *
     /* pass */
   }
   else {
-    if (nu2->degree_v == 0) {
-      nu2->degree_v = 1;
+    if (nu2->degree_v == -1) {
+      nu2->degree_v = 0;
     }
     rotate_direction_nurb(nu2);
     if (is_u_selected(nu2, 0)) {
@@ -4446,10 +4446,10 @@ static bool merge_2_nurb(Curve *cu, ListBaseT<Nurb> *editnurb, Nurb *nu1, Nurb *
   /* merge */
   origu = nu1->pntsu;
   nu1->pntsu += nu2->pntsu;
-  if (nu1->degree_u < 2 && nu1->degree_u + 1 < nu1->pntsu) {
+  if (nu1->degree_u < 2 && nu1->degree_u < nu1->pntsu - 1) {
     nu1->degree_u++;
   }
-  if (nu1->degree_v < 2 && nu1->degree_v + 1 < nu1->pntsv) {
+  if (nu1->degree_v < 2 && nu1->degree_v < nu1->pntsv - 1) {
     nu1->degree_v++;
   }
   temp = nu1->bp;
