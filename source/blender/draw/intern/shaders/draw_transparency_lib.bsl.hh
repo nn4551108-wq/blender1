@@ -32,7 +32,7 @@ namespace draw::transparency {
  * \param hash_offset: A source of randomness for repeated accumulation with identical P.
  * \param P:           World-space position.
  */
-float alpha_threshold(float hash_scale, float hash_offset, float3 P)
+float hashed_alpha_threshold(float hash_scale, float hash_offset, float3 P)
 {
   /* Find the discretized derivatives of our coordinates. */
   float max_deriv = max(length(gpu_dfdx(P)), length(gpu_dfdy(P)));

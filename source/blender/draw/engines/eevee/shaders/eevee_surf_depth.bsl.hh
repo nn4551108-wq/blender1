@@ -91,7 +91,7 @@ void surf_depth([[resource_table]] KernelGlobals &kg,
 
     /* Hashed alpha test. Transparency is 1 - alpha, so `(1 - alpha) > alpha_threshold`. */
     const float alpha_hash_offset = sampling.rng_1D_get(SAMPLING_TRANSPARENCY);
-    const float alpha_threshold = draw::transparency::alpha_threshold(
+    const float alpha_threshold = draw::transparency::hashed_alpha_threshold(
         uni.pipeline_buf.alpha_hash_scale, alpha_hash_offset, sd.P);
     const float transparency = average(sd.transmittance);
     if (transparency > alpha_threshold) {

@@ -24,31 +24,6 @@
 
 namespace workbench::prepass {
 
-namespace detail {
-
-uint encode_object_id(uint object_id)
-{
-  return object_id & 0xFFFFu;
-}
-
-uint decode_object_id(uint i)
-{
-  /* Add 1 to output object_id to distinguiush from background. */
-  return (i & 0xFFFFu) + 1u;
-}
-
-uint encode_object_gsplat_id(uint object_id, uint gs_id)
-{
-  return (object_id & 0xFFFFu) | (gs_id << 16u);
-}
-
-uint decode_gs_id_truncated(uint i)
-{
-  return i >> 16u;
-}
-
-}  // namespace detail
-
 struct ClippingConstant {
   [[compilation_constant]] const bool use_clipping;
 };
@@ -200,7 +175,7 @@ struct MeshIn {
 
   v_out.normal = normalize(obj.normal_object_to_view(view, v_in.nor));
 
-  v_out.object_id = detail::encode_object_id(id.resource_id<1>());
+  v_out.object_id = uint(id.resource_id<1>() & 0xFFFFu);
 
   materials.material_data_get(
       custom_id, v_in.ac.rgb, v_out.color, v_out.alpha, v_out.roughness, v_out.metallic);
@@ -278,9 +253,9 @@ struct Curves {
 
   hair_random_material(hair_rand, v_out.color, v_out.roughness);
 
-  v_out.object_id = detail::encode_object_id(id.resource_id<1>());
+  v_out.object_id = uint(id.resource_id<1>() & 0xFFFFu);
   if (srt.emitter_object_id != 0) {
-    v_out.object_id = detail::encode_object_id(srt.emitter_object_id);
+    v_out.object_id = uint(srt.emitter_object_id & 0xFFFFu);
   }
 }
 
@@ -332,7 +307,7 @@ struct Curves {
   materials.material_data_get(
       custom_id, float3(1.0f), v_out.color, v_out.alpha, v_out.roughness, v_out.metallic);
 
-  v_out.object_id = detail::encode_object_id(id.resource_id<1>());
+  v_out.object_id = uint(id.resource_id<1>() & 0xFFFFu);
 }
 
 [[vertex]] void vert_gsplat(
@@ -367,7 +342,7 @@ struct Curves {
   v_out.normal = normalize(view.normal_world_to_view(gs.wN));
   v_out.uv = gs.shape_offset;
   /* Encode a modulo of the splat id with the object id. */
-  v_out.object_id = detail::encode_object_gsplat_id(id.resource_id<1>(), gs.id);
+  v_out.object_id = uint(id.resource_id<1>() & 0xFFFFu) | (gs.id << 16u);
 
   out_position = gs.hP;
 
@@ -416,7 +391,8 @@ struct OpaqueOut {
                               [[front_facing]] const bool facing,
                               [[out]] OpaqueOut &frag_out)
 {
-  frag_out.object_id = detail::decode_object_id(v_out.object_id) + 1;
+  /* Add 1 to object_id to distinguiush from background. */
+  frag_out.object_id = (v_out.object_id & 0xFFFFu) + 1;
 
   frag_out.normal = normal_encode(facing, v_out.normal);
 
@@ -436,8 +412,8 @@ struct OpaqueOut {
     alpha = saturate(alpha * (256.0f / 255.0f));
 
     /* Hashed alpha test. Splats do a dithered discard instead of proper transparency. */
-    const float alpha_hash_offset = float(detail::decode_gs_id_truncated(v_out.object_id));
-    const float alpha_threshold = draw::transparency::alpha_threshold(
+    const float alpha_hash_offset = float(v_out.object_id >> 16u);
+    const float alpha_threshold = draw::transparency::hashed_alpha_threshold(
         world.world_data.alpha_hash_scale, alpha_hash_offset, v_out_gs.P);
     if (alpha_threshold > alpha) {
       gpu_discard_fragment();
