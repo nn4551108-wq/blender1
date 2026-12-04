@@ -2,11 +2,19 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include <algorithm>
+
+#include "BKE_anonymous_attribute_id.hh"
 #include "BKE_attribute.hh"
 #include "BKE_attribute_filter.hh"
+#include "BKE_deform.hh"
 #include "BKE_mesh.hh"
-#include "BLI_offset_indices.hh"
+#include "BLI_listbase.hh"
+#include "BLI_map.hh"
+#include "BLI_ordered_edge.hh"
+#include "BLI_set.hh"
 #include "DNA_mesh_types.h"
+#include "DNA_meshdata_types.h"
 
 #include "GEO_foreach_geometry.hh"
 #include "GEO_randomize.hh"
@@ -46,6 +54,219 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 #ifdef WITH_MESHOPTIMIZER
 
+/**
+ * Corners of a vertex that have the same values in all corner attributes and the same material
+ * share a "wedge". meshoptimizer gets one vertex per wedge. It treats vertices with the same
+ * position as one vertex with an attribute discontinuity, so UV seams and material borders are
+ * kept, and every result corner can copy its values from an input corner.
+ */
+struct Wedges {
+  /** The wedge of every corner. */
+  Array<int> corner_to_wedge;
+  /** One corner of every wedge, the source of its values. */
+  Vector<int> wedge_to_corner;
+};
+
+static Vector<GVArraySpan> wedge_values(const Mesh &mesh,
+                                        const bke::AttributeFilter &attribute_filter)
+{
+  const bke::AttributeAccessor attributes = mesh.attributes();
+  Vector<GVArraySpan> values;
+  attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
+    if (iter.domain != bke::AttrDomain::Corner) {
+      return;
+    }
+    /* Skip the topology, but not anonymous attributes, which are user data. */
+    if (iter.name.startswith(".") && !bke::attribute_name_is_anonymous(iter.name)) {
+      return;
+    }
+    if (attribute_filter.allow_skip(iter.name)) {
+      return;
+    }
+    values.append(*iter.get());
+  });
+  if (GVArray material = *attributes.lookup("material_index", bke::AttrDomain::Corner)) {
+    values.append(std::move(material));
+  }
+  return values;
+}
+
+static Wedges build_wedges(const Mesh &mesh, const Span<GVArraySpan> values)
+{
+  const GroupedSpan<int> vert_to_corner = mesh.vert_to_corner_map();
+  auto corners_match = [&](const int a, const int b) {
+    return std::all_of(values.begin(), values.end(), [&](const GVArraySpan &attribute) {
+      return attribute.type().is_equal_or_false(attribute[a], attribute[b]);
+    });
+  };
+  Wedges wedges;
+  wedges.corner_to_wedge.reinitialize(mesh.corners_num);
+  for (const int vert : IndexRange(mesh.verts_num)) {
+    const int first_wedge = wedges.wedge_to_corner.size();
+    for (const int corner : vert_to_corner[vert]) {
+      int wedge = first_wedge;
+      while (wedge < wedges.wedge_to_corner.size() &&
+             !corners_match(corner, wedges.wedge_to_corner[wedge]))
+      {
+        wedge++;
+      }
+      if (wedge == wedges.wedge_to_corner.size()) {
+        wedges.wedge_to_corner.append(corner);
+      }
+      wedges.corner_to_wedge[corner] = wedge;
+    }
+  }
+  return wedges;
+}
+
+/** The faces of the result, as the input elements they copy their attributes from. */
+struct ResultFaces {
+  /** Where every face starts in #src_corners, and the corner count at the end. */
+  Vector<int> offsets = {0};
+  Vector<int> src_faces;
+  /** The vertex of a result corner is the vertex of its input corner. */
+  Vector<int> src_corners;
+};
+
+/** Add the simplified triangles, skipping degenerate and duplicate ones. */
+static void add_triangles(const Mesh &mesh,
+                          const Wedges &wedges,
+                          const Span<int> tris,
+                          ResultFaces &faces)
+{
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int> corner_to_face = mesh.corner_to_face_map();
+  Set<int3> added;
+  for (int i = 0; i < tris.size(); i += 3) {
+    const int3 corners(wedges.wedge_to_corner[tris[i]],
+                       wedges.wedge_to_corner[tris[i + 1]],
+                       wedges.wedge_to_corner[tris[i + 2]]);
+    int3 verts(corner_verts[corners[0]], corner_verts[corners[1]], corner_verts[corners[2]]);
+    if (verts[0] == verts[1] || verts[1] == verts[2] || verts[2] == verts[0]) {
+      continue;
+    }
+    std::sort(&verts[0], &verts[0] + 3);
+    if (!added.add(verts)) {
+      continue;
+    }
+    faces.src_corners.extend({corners[0], corners[1], corners[2]});
+    faces.src_faces.append(corner_to_face[corners[0]]);
+    faces.offsets.append(faces.src_corners.size());
+  }
+}
+
+/** Edges that existed in the input keep their attributes, new edges get default values. */
+static void copy_edge_attributes(const Mesh &src_mesh,
+                                 const Span<int> vert_map,
+                                 const Span<bool> vert_used,
+                                 const bke::AttributeFilter &attribute_filter,
+                                 Mesh &dst_mesh)
+{
+  const Span<int2> src_edges = src_mesh.edges();
+  Map<OrderedEdge, int> edge_map;
+  for (const int edge : src_edges.index_range()) {
+    const int2 verts = src_edges[edge];
+    if (vert_used[verts[0]] && vert_used[verts[1]]) {
+      edge_map.add(OrderedEdge(vert_map[verts[0]], vert_map[verts[1]]), edge);
+    }
+  }
+  const Span<int2> dst_edges = dst_mesh.edges();
+  Array<int> src_edge_indices(dst_edges.size());
+  for (const int edge : dst_edges.index_range()) {
+    src_edge_indices[edge] = edge_map.lookup_default(OrderedEdge(dst_edges[edge]), -1);
+  }
+
+  bke::MutableAttributeAccessor dst_attributes = dst_mesh.attributes_for_write();
+  src_mesh.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
+    if (iter.domain != bke::AttrDomain::Edge || iter.name == ".edge_verts" ||
+        attribute_filter.allow_skip(iter.name))
+    {
+      return;
+    }
+    const GVArraySpan src = *iter.get();
+    bke::GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_span(
+        iter.name, bke::AttrDomain::Edge, iter.data_type);
+    for (const int edge : dst_edges.index_range()) {
+      if (src_edge_indices[edge] != -1) {
+        src.type().copy_assign(src[src_edge_indices[edge]], dst.span[edge]);
+      }
+    }
+    dst.finish();
+  });
+}
+
+/**
+ * Build the result mesh. Vertices of the input that are not used by any face are kept, with the
+ * loose edges.
+ */
+static Mesh *build_result(const Mesh &src_mesh,
+                          const ResultFaces &faces,
+                          const bke::AttributeFilter &attribute_filter)
+{
+  const Span<int> src_corner_verts = src_mesh.corner_verts();
+  const Span<int2> src_edges = src_mesh.edges();
+  const bke::AttributeAccessor src_attributes = src_mesh.attributes();
+
+  Array<bool> vert_used(src_mesh.verts_num, false);
+  src_mesh.verts_no_face().to_bools(vert_used);
+  for (const int corner : faces.src_corners) {
+    vert_used[src_corner_verts[corner]] = true;
+  }
+  IndexMaskMemory memory;
+  const IndexMask vert_mask = IndexMask::from_bools(vert_used, memory);
+  Array<int> vert_map(src_mesh.verts_num);
+  index_mask::build_reverse_map<int>(vert_mask, vert_map);
+  const IndexMask &loose_edges = src_mesh.loose_edges();
+
+  Mesh *dst_mesh = bke::mesh_new_no_attributes(
+      vert_mask.size(), loose_edges.size(), faces.src_faces.size(), faces.src_corners.size());
+  BKE_mesh_copy_parameters_for_eval(dst_mesh, &src_mesh);
+  bke::MutableAttributeAccessor dst_attributes = dst_mesh->attributes_for_write();
+  dst_mesh->face_offsets_for_write().copy_from(faces.offsets);
+  dst_attributes.add<int>(".corner_vert", bke::AttrDomain::Corner, bke::AttributeInitConstruct());
+  MutableSpan<int> dst_corner_verts = dst_mesh->corner_verts_for_write();
+  for (const int corner : faces.src_corners.index_range()) {
+    dst_corner_verts[corner] = vert_map[src_corner_verts[faces.src_corners[corner]]];
+  }
+  dst_attributes.add<int2>(".edge_verts", bke::AttrDomain::Edge, bke::AttributeInitConstruct());
+  MutableSpan<int2> dst_edges = dst_mesh->edges_for_write();
+  loose_edges.foreach_index([&](const int src_edge, const int dst_edge) {
+    dst_edges[dst_edge] = int2(vert_map[src_edges[src_edge][0]], vert_map[src_edges[src_edge][1]]);
+  });
+  bke::mesh_calc_edges(*dst_mesh, true, false);
+
+  /* Vertex groups are copied separately, like in #geometry::mesh_copy_selection. */
+  Set<std::string> vertex_group_names;
+  for (const bDeformGroup &group : src_mesh.vertex_group_names) {
+    vertex_group_names.add(group.name);
+  }
+  const Span<MDeformVert> src_dverts = src_mesh.deform_verts();
+  if (!vertex_group_names.is_empty() && !src_dverts.is_empty()) {
+    bke::gather_deform_verts(src_dverts, vert_mask, dst_mesh->deform_verts_for_write());
+  }
+  bke::gather_attributes(src_attributes,
+                         bke::AttrDomain::Point,
+                         bke::AttrDomain::Point,
+                         bke::attribute_filter_with_skip_ref(attribute_filter, vertex_group_names),
+                         vert_mask,
+                         dst_attributes);
+  bke::gather_attributes(src_attributes,
+                         bke::AttrDomain::Face,
+                         bke::AttrDomain::Face,
+                         attribute_filter,
+                         faces.src_faces,
+                         dst_attributes);
+  bke::gather_attributes(
+      src_attributes,
+      bke::AttrDomain::Corner,
+      bke::AttrDomain::Corner,
+      bke::attribute_filter_with_skip_ref(attribute_filter, {".corner_vert", ".corner_edge"}),
+      faces.src_corners,
+      dst_attributes);
+  copy_edge_attributes(src_mesh, vert_map, vert_used, attribute_filter, *dst_mesh);
+  return dst_mesh;
+}
+
 static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const bke::AttributeFilter &attribute_filter,
                            const int target_index_count,
@@ -55,11 +276,6 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const bool permissive,
                            const bool absolute_error)
 {
-  const Span<int3> corner_tris = src_mesh.corner_tris();
-  Array<int3> vert_tris(corner_tris.size());
-  bke::mesh::vert_tris_from_corner_tris(src_mesh.corner_verts(), corner_tris, vert_tris);
-  const Span<int> src_indices = vert_tris.as_span().cast<int>();
-
   bke::MeshFieldContext context(src_mesh, bke::AttrDomain::Point);
   fn::FieldEvaluator evaluator{context, src_mesh.verts_num};
   evaluator.add(lock_vertex_field);
@@ -69,10 +285,33 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     return BKE_mesh_copy_for_eval(src_mesh);
   }
 
-  Array<uchar> vertex_lock;
+  const Span<float3> positions = src_mesh.vert_positions();
+  const Span<int> corner_verts = src_mesh.corner_verts();
+  const Span<int3> corner_tris = src_mesh.corner_tris();
+  const Wedges wedges = build_wedges(src_mesh, wedge_values(src_mesh, attribute_filter));
+  const int wedges_num = wedges.wedge_to_corner.size();
+
+  Array<float3> wedge_positions(wedges_num);
+  for (const int wedge : IndexRange(wedges_num)) {
+    wedge_positions[wedge] = positions[corner_verts[wedges.wedge_to_corner[wedge]]];
+  }
+  Array<int> src_indices(corner_tris.size() * 3);
+  for (const int tri : corner_tris.index_range()) {
+    for (const int i : IndexRange(3)) {
+      src_indices[tri * 3 + i] = wedges.corner_to_wedge[corner_tris[tri][i]];
+    }
+  }
+
+  Array<uchar> wedge_lock;
   if (!locked_vertices.is_empty()) {
-    vertex_lock = Array<uchar>(src_mesh.verts_num, 0);
-    index_mask::masked_fill<uchar>(vertex_lock, meshopt_SimplifyVertex_Lock, locked_vertices);
+    Array<bool> vert_locked(src_mesh.verts_num);
+    locked_vertices.to_bools(vert_locked);
+    wedge_lock = Array<uchar>(wedges_num, 0);
+    for (const int wedge : IndexRange(wedges_num)) {
+      if (vert_locked[corner_verts[wedges.wedge_to_corner[wedge]]]) {
+        wedge_lock[wedge] = meshopt_SimplifyVertex_Lock;
+      }
+    }
   }
 
   int options = 0;
@@ -86,40 +325,27 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     options |= meshopt_SimplifyErrorAbsolute;
   }
 
-  Array<int> dst_vertices(src_indices.size());
+  Array<int> dst_indices(src_indices.size());
   const int dst_indices_num = meshopt_simplifyWithAttributes(
-      dst_vertices.data(),
+      dst_indices.data(),
       src_indices.data(),
       src_indices.size(),
-      src_mesh.vert_positions().cast<float>().data(),
-      src_mesh.verts_num,
+      reinterpret_cast<const float *>(wedge_positions.data()),
+      wedges_num,
       sizeof(float3),
       nullptr,
       0,
       nullptr,
       0,
-      vertex_lock.is_empty() ? nullptr : vertex_lock.data(),
+      wedge_lock.is_empty() ? nullptr : wedge_lock.data(),
       target_index_count,
       error,
       options,
       nullptr);
 
-  Mesh *dst_mesh = bke::mesh_new_no_attributes(
-      src_mesh.verts_num, 0, dst_indices_num / 3, dst_indices_num);
-  offset_indices::fill_constant_group_size(3, 0, dst_mesh->face_offsets_for_write());
-  bke::MutableAttributeAccessor dst_attributes = dst_mesh->attributes_for_write();
-  dst_attributes.add<int>(".corner_vert",
-                          bke::AttrDomain::Corner,
-                          bke::AttributeInitVArray(VArray<int>::from_span(
-                              dst_vertices.as_span().take_front(dst_indices_num))));
-  bke::copy_attributes(src_mesh.attributes(),
-                       bke::AttrDomain::Point,
-                       bke::AttrDomain::Point,
-                       attribute_filter,
-                       dst_attributes);
-  bke::mesh_calc_edges(*dst_mesh, false, false);
-
-  return dst_mesh;
+  ResultFaces faces;
+  add_triangles(src_mesh, wedges, dst_indices.as_span().take_front(dst_indices_num), faces);
+  return build_result(src_mesh, faces, attribute_filter);
 }
 
 #endif /* WITH_MESHOPTIMIZER */
@@ -139,7 +365,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
     const Mesh *src_mesh = geometry_set.get_mesh();
-    if (!src_mesh) {
+    if (!src_mesh || src_mesh->faces_num == 0) {
       return;
     }
 

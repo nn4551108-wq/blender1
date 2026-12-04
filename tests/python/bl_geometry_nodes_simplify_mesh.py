@@ -89,8 +89,64 @@ def add_mesh_object(verts, faces, edges=()):
     return obj
 
 
+def add_monkey(levels=1):
+    bpy.ops.mesh.primitive_monkey_add(calc_uvs=True)
+    obj = bpy.context.active_object
+    mod = obj.modifiers.new("Subdivision", 'SUBSURF')
+    mod.levels = levels
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    return obj
+
+
 def triangle_count(mesh):
     return sum(len(poly.vertices) - 2 for poly in mesh.polygons)
+
+
+def add_index_attribute(obj):
+    """Store the index of every vertex, to trace result vertices back to the input."""
+    attribute = obj.data.attributes.new("orig_index", 'INT', 'POINT')
+    attribute.data.foreach_set("value", list(range(len(obj.data.vertices))))
+
+
+def vertex_uvs(mesh, vert_ids=None):
+    """The set of (input vertex, UV) pairs of the corners of a mesh."""
+    uv = mesh.uv_layers.active.data
+    result = set()
+    for loop in mesh.loops:
+        vert = vert_ids[loop.vertex_index] if vert_ids else loop.vertex_index
+        result.add((vert, tuple(round(c, 6) for c in uv[loop.index].uv)))
+    return result
+
+
+def uv_islands(mesh):
+    """Island of every (vertex, UV) pair: connected through faces and shared (vertex, UV) pairs."""
+    uv = mesh.uv_layers.active.data
+    parent = {}
+
+    def find(key):
+        parent.setdefault(key, key)
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    for poly in mesh.polygons:
+        keys = [(mesh.loops[i].vertex_index, tuple(round(c, 6) for c in uv[i].uv)) for i in poly.loop_indices]
+        for key in keys[1:]:
+            parent[find(key)] = find(keys[0])
+    return {key: find(key) for key in list(parent)}
+
+
+def mesh_hash(mesh, uv_name=None):
+    co = [tuple(round(c, 5) for c in v.co) for v in mesh.vertices]
+    uv_layer = mesh.uv_layers[uv_name] if uv_name else mesh.uv_layers.active
+    uv = [tuple(round(c, 5) for c in d.uv) for d in uv_layer.data] if uv_layer else []
+    return hash((tuple(co), tuple(uv), tuple(tuple(p.vertices) for p in mesh.polygons)))
+
+
+def faces_without_vertices(mesh):
+    used = {v for poly in mesh.polygons for v in poly.vertices}
+    return len(mesh.vertices) - len(used)
 
 
 # -----------------------------------------------------------------------------
@@ -167,6 +223,119 @@ class SimplifyMeshTest(SimplifyMeshTestBase):
         tree.links.new(to_mesh.outputs[0], tree.group_out.inputs[0])
         mesh = tree.evaluate(obj)
         self.assertEqual(len(mesh.vertices), 10)
+
+
+class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
+
+    def test_uvs_are_input_uvs(self):
+        """Every result corner has a UV that its vertex had in the input."""
+        obj = add_monkey()
+        add_index_attribute(obj)
+        mesh = simplify(obj, Target=target_for(obj, 0.2), Error=1.0)
+        self.assertEqual(mesh.uv_layers.active.name, obj.data.uv_layers.active.name)
+        ids = [0] * len(mesh.vertices)
+        mesh.attributes["orig_index"].data.foreach_get("value", ids)
+        self.assertTrue(vertex_uvs(mesh, ids) <= vertex_uvs(obj.data))
+
+    def test_faces_stay_in_uv_islands(self):
+        """Without Permissive, no face takes its corners from different UV islands."""
+        obj = add_monkey()
+        add_index_attribute(obj)
+        islands = uv_islands(obj.data)
+        for ratio in (0.5, 0.2, 0.05):
+            mesh = simplify(obj, Target=target_for(obj, ratio), Error=1.0)
+            ids = [0] * len(mesh.vertices)
+            mesh.attributes["orig_index"].data.foreach_get("value", ids)
+            uv = mesh.uv_layers.active.data
+            for poly in mesh.polygons:
+                face_islands = {islands[(ids[mesh.loops[i].vertex_index],
+                                         tuple(round(c, 6) for c in uv[i].uv))] for i in poly.loop_indices}
+                self.assertEqual(len(face_islands), 1, f"ratio {ratio}")
+
+    def test_no_new_loose_vertices(self):
+        obj = add_uv_sphere()
+        mesh = simplify(obj, Target=target_for(obj, 0.1), Error=1.0)
+        self.assertValid(mesh)
+        self.assertEqual(faces_without_vertices(mesh), 0)
+        self.assertLess(len(mesh.vertices), len(obj.data.vertices))
+
+    def test_loose_geometry_kept(self):
+        obj = add_uv_sphere(16, 8)
+        me = obj.data
+        verts_num = len(me.vertices)
+        me.vertices.add(3)
+        me.vertices[-3].co = (3.0, 0.0, 0.0)
+        me.vertices[-2].co = (4.0, 0.0, 0.0)
+        me.vertices[-1].co = (5.0, 0.0, 0.0)
+        me.edges.add(1)
+        me.edges[-1].vertices = (verts_num, verts_num + 1)
+        weight = me.attributes.new("weight", 'FLOAT', 'POINT')
+        weight.data.foreach_set("value", [float(i) for i in range(len(me.vertices))])
+        me.update()
+        mesh = simplify(obj, Target=target_for(obj, 0.3), Error=1.0)
+        self.assertValid(mesh)
+        loose = {tuple(round(c, 5) for c in v.co): mesh.attributes["weight"].data[v.index].value
+                 for v in mesh.vertices if v.co.x > 2.0}
+        self.assertEqual(loose, {(3.0, 0.0, 0.0): verts_num, (4.0, 0.0, 0.0): verts_num + 1,
+                                 (5.0, 0.0, 0.0): verts_num + 2})
+        loose_edges = {tuple(sorted(round(mesh.vertices[v].co.x, 5) for v in e.vertices))
+                       for e in mesh.edges if mesh.vertices[e.vertices[0]].co.x > 2.0}
+        self.assertEqual(loose_edges, {(3.0, 4.0)})
+
+    def test_face_and_edge_attributes(self):
+        """Materials stay on their faces, edges of the input keep their flags, new edges get none."""
+        obj = add_monkey()
+        me = obj.data
+        me.materials.append(bpy.data.materials.new("A"))
+        me.materials.append(bpy.data.materials.new("B"))
+        for poly in me.polygons:
+            poly.material_index = int(poly.center.x > 0.0)
+        sharp = me.attributes.new("sharp_edge", 'BOOLEAN', 'EDGE')
+        sharp.data.foreach_set("value", [i % 3 == 0 for i in range(len(me.edges))])
+        sharp_input = {tuple(sorted(e.vertices)) for e, s in zip(me.edges, sharp.data) if s.value}
+        add_index_attribute(obj)
+        mesh = simplify(obj, Target=target_for(obj, 0.2), Error=1.0)
+        self.assertEqual(len(mesh.materials), 2)
+        self.assertEqual({p.material_index for p in mesh.polygons}, {0, 1})
+        for poly in mesh.polygons:
+            if abs(poly.center.x) > 0.1:
+                self.assertEqual(poly.material_index, int(poly.center.x > 0.0))
+        ids = [0] * len(mesh.vertices)
+        mesh.attributes["orig_index"].data.foreach_get("value", ids)
+        for edge, value in zip(mesh.edges, mesh.attributes["sharp_edge"].data):
+            key = tuple(sorted(ids[v] for v in edge.vertices))
+            self.assertEqual(value.value, key in sharp_input)
+
+    def test_anonymous_uv_map(self):
+        """A UV map only known as a field (anonymous attribute) keeps its seams like a named one."""
+        bpy.ops.object.add(type='MESH')
+        obj = bpy.context.active_object
+
+        def build(store_before):
+            tree = SimplifyTree()
+            tree.set_inputs(Target=3 * 400, Error=1.0)
+            sphere = tree.nodes.new('GeometryNodeMeshUVSphere')
+            sphere.inputs["Segments"].default_value = 48
+            sphere.inputs["Rings"].default_value = 24
+            store = tree.nodes.new('GeometryNodeStoreNamedAttribute')
+            store.data_type = 'FLOAT2'
+            store.domain = 'CORNER'
+            store.inputs["Name"].default_value = "UVMap"
+            tree.links.new(sphere.outputs["UV Map"], store.inputs["Value"])
+            if store_before:
+                tree.links.new(sphere.outputs["Mesh"], store.inputs["Geometry"])
+                tree.links.new(store.outputs["Geometry"], tree.simplify.inputs["Mesh"])
+                tree.links.new(tree.simplify.outputs["Mesh"], tree.group_out.inputs[0])
+            else:
+                tree.links.new(sphere.outputs["Mesh"], tree.simplify.inputs["Mesh"])
+                tree.links.new(tree.simplify.outputs["Mesh"], store.inputs["Geometry"])
+                tree.links.new(store.outputs["Geometry"], tree.group_out.inputs[0])
+            return tree.evaluate(obj)
+
+        named = build(store_before=True)
+        anonymous = build(store_before=False)
+        self.assertEqual(triangle_count(named), 400)
+        self.assertEqual(mesh_hash(named, "UVMap"), mesh_hash(anonymous, "UVMap"))
 
 
 class SimplifyMeshCornerCaseTest(SimplifyMeshTestBase):
