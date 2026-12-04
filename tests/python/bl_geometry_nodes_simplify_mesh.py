@@ -229,7 +229,8 @@ class SimplifyMeshTest(SimplifyMeshTestBase):
     def test_ratio_reached(self):
         obj = add_uv_sphere()
         target = triangles_for(obj, 0.25)
-        mesh = simplify(obj, Ratio=0.25, Error=1.0)
+        # The default Error does not stop the simplification before Ratio is reached.
+        mesh = simplify(obj, Ratio=0.25)
         self.assertValid(mesh)
         self.assertLessEqual(triangle_count(mesh), target)
         self.assertGreater(triangle_count(mesh), 0.8 * target)

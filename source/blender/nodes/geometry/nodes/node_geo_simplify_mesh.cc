@@ -52,7 +52,14 @@ static void node_declare(NodeDeclarationBuilder &b)
           "Share of the triangles of the selected faces to keep. The result can have more when "
           "the Error limit is reached first or when locked and protected parts cannot be "
           "simplified further");
-  b.add_input<decl::Float>("Error"_ustr).default_value(0.1f);
+  b.add_input<decl::Float>("Error"_ustr)
+      .default_value(1.0f)
+      .min(0.0f)
+      .max(1.0f)
+      .description(
+          "Largest allowed change of the shape, as a fraction of the mesh size (0.1 is 10% of "
+          "the longest side of its bounding box). Simplification stops before the change gets "
+          "larger, even when Ratio is not reached. Texture distortion from UV Weight counts too");
   b.add_input<decl::Float>("UV Weight"_ustr)
       .default_value(4.0f)
       .min(0.0f)
@@ -68,7 +75,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Bool>("Lock Vertex"_ustr)
       .default_value(false)
       .evaluated_geometry_field()
-      .hide_value();
+      .hide_value()
+      .description("Vertices that are not moved or removed");
   b.add_input<decl::Bool>("Protected Edges"_ustr)
       .default_value(false)
       .evaluated_geometry_field()
@@ -76,14 +84,20 @@ static void node_declare(NodeDeclarationBuilder &b)
       .description(
           "Edges that keep their place, like UV seams, sharp edges or creases. They are only "
           "simplified along their own lines, and the ends of the lines do not move");
-  b.add_input<decl::Bool>("Regularize"_ustr);
+  b.add_input<decl::Bool>("Regularize"_ustr)
+      .description(
+          "Prefer triangles of even size and shape, at the cost of a slightly less accurate "
+          "shape and texture");
   b.add_input<decl::Bool>("Keep UV Islands"_ustr)
       .default_value(true)
       .description(
           "Do not merge faces across the borders of UV islands, materials and other face corner "
           "data. When disabled, the mesh can be simplified further, but the texture can stretch "
           "where islands are merged. Protected Edges are kept either way");
-  b.add_input<decl::Bool>("Absolute Error"_ustr);
+  b.add_input<decl::Bool>("Absolute Error"_ustr)
+      .description(
+          "Measure Error as a distance in the units of the mesh instead of as a fraction of its "
+          "size. Values above 1 can be typed in");
 }
 
 #ifdef WITH_MESHOPTIMIZER
