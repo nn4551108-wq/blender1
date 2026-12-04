@@ -290,7 +290,13 @@ struct PaintStroke : NonCopyable, NonMovable {
               float pressure,
               float r_location[3],
               bool *r_location_is_set);
-  void add_step(bContext *C, wmOperator *op, float2 mval, float pressure);
+  /**
+   * Sample the current stroke input and prepare a new step when one should be emitted.
+   *
+   * Returns an unset value when there is no valid location, when smooth-stroke is still
+   * waiting for enough motion, or when the sample falls inside a dash gap.
+   */
+  std::optional<StrokeStep> sample_step(bContext *C, float2 mval, float pressure);
 
   void add_sample(int input_samples, float x, float y, float pressure);
   void calc_average_sample(PaintSample *average);

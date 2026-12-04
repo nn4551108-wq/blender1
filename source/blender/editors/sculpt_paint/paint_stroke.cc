@@ -481,8 +481,10 @@ float2 paint_stroke_jitter_pos(Paint *paint,
   return mval;
 }
 
-/* Put the location of the next stroke dot into the stroke RNA and apply it to the mesh */
-void PaintStroke::add_step(bContext *C, wmOperator *op, const float2 mval, float pressure)
+/* Sample the current input and prepare a stroke step when one should be added. */
+std::optional<PaintStroke::StrokeStep> PaintStroke::sample_step(bContext *C,
+                                                                const float2 mval,
+                                                                float pressure)
 {
   PRF_scope(ProfileCategory::Editor);
   const PaintMode mode = BKE_paintmode_get_active_from_context(C);
@@ -499,7 +501,7 @@ void PaintStroke::add_step(bContext *C, wmOperator *op, const float2 mval, float
       ((pop->s.brush.flag & BRUSH_SPACING_PRESSURE) ||
        BKE_brush_use_alpha_pressure(pop->s.brush) || BKE_brush_use_size_pressure(pop->s.brush)))
   {
-    return;
+    return std::nullopt;
   }
 
   /* This can be removed once fixed properly in
@@ -512,7 +514,7 @@ void PaintStroke::add_step(bContext *C, wmOperator *op, const float2 mval, float
       ((pop->s.brush.flag & BRUSH_SPACING_PRESSURE) ||
        BKE_brush_use_alpha_pressure(pop->s.brush) || BKE_brush_use_size_pressure(pop->s.brush)))
   {
-    return;
+    return std::nullopt;
   }
 #endif
 
@@ -539,41 +541,41 @@ void PaintStroke::add_step(bContext *C, wmOperator *op, const float2 mval, float
 
   float3 location;
   bool is_location_is_set;
-  paint_runtime->last_hit = update(
+  const bool is_step_ready = update(
       C, brush, mode, mval, mouse_out, pressure, location, &is_location_is_set);
+  paint_runtime->last_hit = is_step_ready;
   if (is_location_is_set) {
     copy_v3_v3(paint_runtime->last_location, location);
   }
-  if (!paint_runtime->last_hit) {
-    return;
+  if (!is_step_ready) {
+    return std::nullopt;
   }
 
   /* Dash */
-  bool add_step = true;
+  bool is_in_dash_gap = false;
   if (paint_stroke_use_dash(brush)) {
     const int dash_samples = tot_samples_ % brush.dash_samples;
     const float dash = float(dash_samples) / float(brush.dash_samples);
-    if (dash > brush.dash_ratio) {
-      add_step = false;
-    }
-  }
-
-  /* Add to stroke */
-  if (add_step) {
-    StrokeStep step;
-    step.size = paint_runtime->pixel_radius;
-    step.location = location;
-    /* Mouse coordinates modified by the stroke type options. */
-    step.mouse = mouse_out;
-    /* Original mouse coordinates. */
-    step.mouse_event = mval;
-    step.pressure = pressure;
-    step.tilt = tilt_;
-
-    this->update_step(op, step);
+    is_in_dash_gap = dash > brush.dash_ratio;
   }
 
   tot_samples_++;
+
+  if (is_in_dash_gap) {
+    return std::nullopt;
+  }
+
+  StrokeStep step;
+  step.size = paint_runtime->pixel_radius;
+  step.location = location;
+  /* Mouse coordinates modified by the stroke type options. */
+  step.mouse = mouse_out;
+  /* Original mouse coordinates. */
+  step.mouse_event = mval;
+  step.pressure = pressure;
+  step.tilt = tilt_;
+
+  return step;
 }
 
 /* Returns zero if no sculpt changes should be made, non-zero otherwise */
@@ -857,7 +859,9 @@ int PaintStroke::space_stroke(bContext *C,
           brush, spacing / no_pressure_spacing);
 
       stroke_distance_ += spacing / zoom_2d_;
-      this->add_step(C, op, mouse, pressure);
+      if (std::optional<StrokeStep> step = this->sample_step(C, mouse, pressure)) {
+        this->update_step(op, *step);
+      }
 
       length -= spacing;
       pressure = last_pressure_;
@@ -1261,7 +1265,9 @@ void PaintStroke::lines_spacing(bContext *C,
       paint_runtime->overlap_factor = paint_stroke_integrate_overlap(brush, 1.0);
 
       stroke_distance_ += spacing / zoom_2d_;
-      this->add_step(C, op, mouse, 1.0);
+      if (std::optional<StrokeStep> step = this->sample_step(C, mouse, 1.0)) {
+        this->update_step(op, *step);
+      }
 
       length -= spacing;
       spacing_final = spacing;
@@ -1282,7 +1288,9 @@ void PaintStroke::line_end(bContext *C, wmOperator *op, const float2 mouse)
   if (stroke_started_ && br->stroke_method == BRUSH_STROKE_LINE) {
     paint_runtime->overlap_factor = paint_stroke_integrate_overlap(*br, 1.0);
 
-    this->add_step(C, op, this->last_mouse_position, 1.0);
+    if (std::optional<StrokeStep> step = this->sample_step(C, this->last_mouse_position, 1.0)) {
+      this->update_step(op, *step);
+    }
     this->space_stroke(C, op, mouse, 1.0);
   }
 }
@@ -1360,7 +1368,9 @@ bool PaintStroke::curve_end(bContext *C, wmOperator *op)
         stroke_started_ = this->test_start(op, this->last_mouse_position);
 
         if (stroke_started_) {
-          this->add_step(C, op, data + 2 * j, 1.0);
+          if (std::optional<StrokeStep> step = this->sample_step(C, data + 2 * j, 1.0)) {
+            this->update_step(op, *step);
+          }
           this->lines_spacing(
               C, op, no_pressure_spacing, &length_residue, data + 2 * j, data + 2 * (j + 1));
         }
@@ -1452,7 +1462,9 @@ bool PaintStroke::update_stroke_step(bContext *C,
 
   const float2 mouse_delta = mouse - this->last_mouse_position;
   stroke_distance_ += math::length(mouse_delta);
-  this->add_step(C, op, mouse, pressure);
+  if (std::optional<StrokeStep> step = this->sample_step(C, mouse, pressure)) {
+    this->update_step(op, *step);
+  }
   return true;
 }
 
@@ -1639,7 +1651,11 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
    * instead of waiting till we have moved the space distance */
   if (first_dab && paint_space_stroke_enabled(*br, mode) && !(br->flag & BRUSH_SMOOTH_STROKE)) {
     paint_runtime.overlap_factor = paint_stroke_integrate_overlap(*br, 1.0);
-    this->add_step(C, op, sample_average.mouse, sample_average.pressure);
+    if (std::optional<StrokeStep> step = this->sample_step(
+            C, sample_average.mouse, sample_average.pressure))
+    {
+      this->update_step(op, *step);
+    }
     needs_redraw = true;
   }
 
