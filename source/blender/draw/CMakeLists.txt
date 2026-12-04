@@ -540,11 +540,9 @@ set(SHADER_SRC_EEVEE
 
 set(SHADER_SRC_OVERLAY
   engines/overlay/shaders/infos/overlay_armature_infos.hh
-  engines/overlay/shaders/infos/overlay_background_infos.hh
   engines/overlay/shaders/infos/overlay_common_infos.hh
   engines/overlay/shaders/infos/overlay_edit_mode_infos.hh
   engines/overlay/shaders/infos/overlay_extra_infos.hh
-  engines/overlay/shaders/infos/overlay_facing_infos.hh
   engines/overlay/shaders/infos/overlay_fullscreen_infos.hh
   engines/overlay/shaders/infos/overlay_grid_infos.hh
   engines/overlay/shaders/infos/overlay_outline_infos.hh
@@ -552,45 +550,31 @@ set(SHADER_SRC_OVERLAY
   engines/overlay/shaders/infos/overlay_sculpt_curves_infos.hh
   engines/overlay/shaders/infos/overlay_sculpt_infos.hh
   engines/overlay/shaders/infos/overlay_viewer_attribute_infos.hh
-  engines/overlay/shaders/infos/overlay_wireframe_infos.hh
 
   engines/overlay/shaders/overlay_antialiasing.bsl.hh
   engines/overlay/shaders/overlay_armature.bsl.hh
-  engines/overlay/shaders/overlay_background_frag.glsl
-  engines/overlay/shaders/overlay_clipbound_vert.glsl
+  engines/overlay/shaders/overlay_background.bsl.hh
   engines/overlay/shaders/overlay_common_lib.glsl
   engines/overlay/shaders/overlay_common.bsl.hh
   engines/overlay/shaders/overlay_depth_only_vert.glsl
   engines/overlay/shaders/overlay_depth_only.bsl.hh
-  engines/overlay/shaders/overlay_edit_curve_handle_vert.glsl
-  engines/overlay/shaders/overlay_edit_curve_normals_vert.glsl
-  engines/overlay/shaders/overlay_edit_curve_point_vert.glsl
-  engines/overlay/shaders/overlay_edit_curve_wire_vert.glsl
+  engines/overlay/shaders/overlay_edit_curve.bsl.hh
   engines/overlay/shaders/overlay_edit_curves_handle_vert.glsl
   engines/overlay/shaders/overlay_edit_gpencil_canvas.bsl.hh
   engines/overlay/shaders/overlay_edit_lattice.bsl.hh
   engines/overlay/shaders/overlay_edit_mesh.bsl.hh
-  engines/overlay/shaders/overlay_edit_mesh_analysis_frag.glsl
-  engines/overlay/shaders/overlay_edit_mesh_analysis_vert.glsl
   engines/overlay/shaders/overlay_edit_mesh_normal.bsl.hh
   engines/overlay/shaders/overlay_edit_mesh_skin_root_vert.glsl
   engines/overlay/shaders/overlay_edit_particle_point_vert.glsl
   engines/overlay/shaders/overlay_edit_particle_strand_vert.glsl
   engines/overlay/shaders/overlay_edit_pointcloud_vert.glsl
-  engines/overlay/shaders/overlay_edit_uv_edges_frag.glsl
-  engines/overlay/shaders/overlay_edit_uv_edges_vert.glsl
-  engines/overlay/shaders/overlay_edit_uv_face_dots_vert.glsl
-  engines/overlay/shaders/overlay_edit_uv_faces_vert.glsl
+  engines/overlay/shaders/overlay_edit_uv.bsl.hh
   engines/overlay/shaders/overlay_edit_uv_image_mask_frag.glsl
   engines/overlay/shaders/overlay_edit_uv_image_vert.glsl
-  engines/overlay/shaders/overlay_edit_uv_stretching_vert.glsl
   engines/overlay/shaders/overlay_edit_uv_tiled_image_borders_vert.glsl
-  engines/overlay/shaders/overlay_edit_uv_verts_frag.glsl
-  engines/overlay/shaders/overlay_edit_uv_verts_vert.glsl
   engines/overlay/shaders/overlay_extra_frag.glsl
   engines/overlay/shaders/overlay_extra.bsl.hh
-  engines/overlay/shaders/overlay_facing_frag.glsl
-  engines/overlay/shaders/overlay_facing_vert.glsl
+  engines/overlay/shaders/overlay_facing.bsl.hh
   engines/overlay/shaders/overlay_fullscreen_vert.glsl
   engines/overlay/shaders/overlay_grid_frag.glsl
   engines/overlay/shaders/overlay_grid_vert.glsl
@@ -609,8 +593,7 @@ set(SHADER_SRC_OVERLAY
   engines/overlay/shaders/overlay_paint_point_vert.glsl
   engines/overlay/shaders/overlay_paint_texture_frag.glsl
   engines/overlay/shaders/overlay_paint_texture_vert.glsl
-  engines/overlay/shaders/overlay_paint_weight_frag.glsl
-  engines/overlay/shaders/overlay_paint_weight_vert.glsl
+  engines/overlay/shaders/overlay_paint_weight.bsl.hh
   engines/overlay/shaders/overlay_paint_wire_vert.glsl
   engines/overlay/shaders/overlay_particle.bsl.hh
   engines/overlay/shaders/overlay_point_varying_color_frag.glsl
