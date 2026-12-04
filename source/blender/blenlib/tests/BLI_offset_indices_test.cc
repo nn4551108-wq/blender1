@@ -244,7 +244,7 @@ TEST(offset_indices, FindGroup)
   const OffsetIndices<int> offsets(data);
   Array<int> expected(offsets.total_size());
   build_reverse_map(offsets, expected);
-  for (const int i : expected.index_range()) {
+  for (const int64_t i : expected.index_range()) {
     EXPECT_EQ(offsets.find_group(i), expected[i]);
   }
 

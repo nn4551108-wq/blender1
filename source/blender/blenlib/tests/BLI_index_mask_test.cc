@@ -1457,7 +1457,7 @@ TEST(index_mask, ForeachGroupWithIndices)
           indices_match[group] = indices == mask.slice_content(groups[group]);
         },
         mode);
-    for (const int group : groups.index_range()) {
+    for (const int64_t group : groups.index_range()) {
       const bool has_indices = !mask.slice_content(groups[group]).is_empty();
       EXPECT_EQ(call_counts[group], has_indices ? 1 : 0);
       EXPECT_EQ(indices_match[group], has_indices);
