@@ -27,6 +27,7 @@
 #include "BLI_math_color_blend.hh"
 #include "BLI_math_color_c.hh"
 #include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_task.hh"
@@ -2103,54 +2104,25 @@ static std::optional<float2> project_to_region(const ARegion &region,
   return std::nullopt;
 }
 
-static std::optional<Bounds<float2>> project_bounds_to_region(const ARegion &region,
-                                                              const float4x4 &projection_mat,
-                                                              const Bounds<float3> &bounds)
-{
-  std::optional<Bounds<float2>> result;
-  for (const float3 &corner : bounds::corners(bounds)) {
-    const std::optional<float2> co = project_to_region(region, projection_mat, corner);
-    if (!co) {
-      return std::nullopt;
-    }
-    result = bounds::min_max(result, *co);
-  }
-  return result;
-}
-
 /**
- * Region space bounds of every pixel the brush step can paint, or nothing when e.g. they are
- * behind the view.
+ * Region space bounds of every pixel the brush step can paint: the square around the projected
+ * brush center with the brush radius in pixels. Returns nothing when the center is behind the
+ * view.
  */
-static std::optional<Bounds<float2>> calc_clone_target_bounds(
-    const StrokeCache &cache,
-    const Brush &brush,
-    const Span<bke::pbvh::MeshNode> nodes,
-    const IndexMask &node_mask)
+static std::optional<Bounds<float2>> calc_clone_target_bounds(const StrokeCache &cache,
+                                                              const Object &ob)
 {
-  const ARegion &region = *cache.vc->region;
-
-  Bounds<float3> nodes_bounds = nodes[node_mask.first()].bounds();
-  node_mask.foreach_index(
-      [&](const int i) { nodes_bounds = bounds::merge(nodes_bounds, nodes[i].bounds()); });
-
-  const std::optional<Bounds<float2>> target_bounds = project_bounds_to_region(
-      region, cache.projection_mat, nodes_bounds);
-  if (brush.falloff_shape != PAINT_FALLOFF_SHAPE_SPHERE) {
-    return target_bounds;
+  const std::optional<float2> center = project_to_region(
+      *cache.vc->region, cache.projection_mat, cache.location_symm);
+  if (!center) {
+    return std::nullopt;
   }
-
-  const Bounds<float3> sphere_bounds(cache.location_symm - cache.radius,
-                                     cache.location_symm + cache.radius);
-  const std::optional<Bounds<float2>> sphere_target_bounds = project_bounds_to_region(
-      region, cache.projection_mat, sphere_bounds);
-  if (!target_bounds) {
-    return sphere_target_bounds;
-  }
-  if (!sphere_target_bounds) {
-    return target_bounds;
-  }
-  return bounds::intersect(*target_bounds, *sphere_target_bounds).value_or(*target_bounds);
+  /* Inverse of #paint_calc_object_space_radius. */
+  const float3 center_world = math::transform_point(ob.object_to_world(), cache.location_symm);
+  const float scale = math::abs(mat4_to_scale(ob.object_to_world().ptr()));
+  const float pixel_size = ED_view3d_pixel_size_no_ui_scale(cache.vc->rv3d, center_world);
+  const float pixel_radius = cache.radius * (scale == 0.0f ? 1.0f : scale) / pixel_size;
+  return Bounds<float2>(*center - pixel_radius, *center + pixel_radius);
 }
 
 static void do_paint_pixels_from_clone_source(const PaintStepContext &ctx,
@@ -2360,8 +2332,7 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
   /* Sample the source before painting, as the source and target regions can overlap. When the
    * target bounds are unknown, sample the whole region. The sampling is clamped to the region. */
   const ARegion &region = *cache.vc->region;
-  const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(
-      cache, brush, nodes, node_mask);
+  const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(cache, ob);
   const Bounds<int2> source_bounds =
       target_bounds ? Bounds<int2>(int2(math::floor(target_bounds->min + source_offset)) - 1,
                                    int2(math::ceil(target_bounds->max + source_offset)) + 1) :
