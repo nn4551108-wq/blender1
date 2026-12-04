@@ -851,10 +851,12 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
     }
   }
 
-  points_offsets.append(point_offset);
-
   if (points.is_empty()) {
     return {};
+  }
+
+  if (points_offsets.last() != point_offset) {
+    points_offsets.append(point_offset);
   }
 
   bke::CurvesGeometry dst_curves(points.size(), points_offsets.size() - 1);
