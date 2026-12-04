@@ -839,15 +839,28 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
     const SiteInfo &site_i = vori_a.sites[cell_i];
     const SiteInfo &site_j = vori_b.sites[cell_j];
 
-    if (points_offsets.is_empty() || points_offsets.last() != point_offset) {
-      points_offsets.append(point_offset);
-    }
+    for (const int n : ab_points.index_range().drop_back(1)) {
+      const Array<float2> xy_points_n0 = ab_to_xy_site(ab_points[n + 0], site_i, site_j);
+      const Array<float2> xy_points_n1 = ab_to_xy_site(ab_points[n + 1], site_i, site_j);
+      BLI_assert(xy_points_n0.size() <= 2);
+      BLI_assert(xy_points_n1.size() <= 2);
 
-    for (const int n : ab_points.index_range()) {
-      const Array<float2> xy_points = ab_to_xy_site(ab_points[n], site_i, site_j);
+      if (xy_points_n0.is_empty() || xy_points_n1.is_empty()) {
+        continue;
+      }
 
-      for (const int k : xy_points.index_range()) {
-        points.append(xy_points[k]);
+      if (xy_points_n0.size() != xy_points_n1.size()) {
+        continue;
+      }
+
+      for (const int k : xy_points_n0.index_range()) {
+        if (points_offsets.is_empty() || points_offsets.last() != point_offset) {
+          points_offsets.append(point_offset);
+        }
+
+        points.append(xy_points_n0[k]);
+        points.append(xy_points_n1[k]);
+        point_offset++;
         point_offset++;
       }
     }
