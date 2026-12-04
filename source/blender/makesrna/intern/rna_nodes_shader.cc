@@ -466,7 +466,7 @@ static void rna_Attribute_name_set(PointerRNA *ptr, const char *value)
   bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "Name"_ustr);
   bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
 
-  strcpy(socket_value->value, value);
+  STRNCPY_UTF8(socket_value->value, value);
 }
 
 static void rna_UV_map_get(PointerRNA *ptr, char *value)
@@ -493,7 +493,7 @@ static void rna_UV_map_set(PointerRNA *ptr, const char *value)
   bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "UV Map"_ustr);
   bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
 
-  strcpy(socket_value->value, value);
+  STRNCPY_UTF8(socket_value->value, value);
 }
 
 static void rna_Color_Attribute_get(PointerRNA *ptr, char *value)
@@ -520,7 +520,7 @@ static void rna_Color_Attribute_set(PointerRNA *ptr, const char *value)
   bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "Color Attribute"_ustr);
   bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
 
-  strcpy(socket_value->value, value);
+  STRNCPY_UTF8(socket_value->value, value);
 }
 }  // namespace blender
 
