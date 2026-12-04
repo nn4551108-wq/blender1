@@ -665,16 +665,15 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
   }
 
   /* Denoising passes. */
+  const bool is_metalfx = scene->integrator->get_denoiser_type() == DENOISER_MTLFX;
+  
   film->set_denoising_pass_follow_reflections(
       get_boolean(crl, "denoising_pass_follow_reflections"));
   film->set_denoising_pass_use_albedo_roughness_weighting(
-      get_boolean(crl, "denoising_pass_use_albedo_roughness_weighting"));
-  film->set_denoising_pass_use_world_normals(
-      scene->integrator->get_denoiser_type() == DENOISER_MTLFX);
-  film->set_denoising_pass_use_roughness_reflections(
-      scene->integrator->get_denoiser_type() == DENOISER_MTLFX);
-  film->set_denoising_pass_use_normalized_depth(
-      scene->integrator->get_denoiser_type() == DENOISER_MTLFX);
+      get_boolean(crl, "denoising_pass_use_albedo_roughness_weighting") && !is_metalfx);
+  film->set_denoising_pass_use_world_normals(is_metalfx);
+  film->set_denoising_pass_use_roughness_reflections(is_metalfx);
+  film->set_denoising_pass_use_normalized_depth(is_metalfx);
 }
 
 /* Render Layer */
