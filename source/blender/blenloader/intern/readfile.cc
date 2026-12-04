@@ -279,26 +279,31 @@ struct NewAddress {
    */
   int64_t alloc_len;
 
-  /** `nr` is "user count" for data, and ID code for libdata. */
-  uint16_t nr;
+  /** `nr` is "user count" for data, and ID code (uint16_t bits only) for libdata. */
+  int nr;
 
-  enum Tag : uint16_t {
+  enum Tag : uint8_t {
     IS_SHARED = 1 << 0,
   };
   Tag tag;
 };
 ENUM_OPERATORS(NewAddress::Tag);
 
-static void newdataadr_entry_increase_user(NewAddress *entry, const bool allow_multi_users)
+static bool newdataadr_entry_increase_user(NewAddress *entry, const bool allow_multi_users)
 {
   entry->nr++;
   if (allow_multi_users) {
     entry->tag |= NewAddress::Tag::IS_SHARED;
   }
   else if (entry->nr > 1 && !flag_is_set(entry->tag, NewAddress::Tag::IS_SHARED)) {
-    printf("foo\n");
-    BLI_assert_unreachable();
+    CLOG_ERROR(&LOG, "Read block of data unexpectedly used more than once.");
+    return false;
   }
+  else if (entry->nr < 0) {
+    CLOG_ERROR(&LOG, "Read block of data unexpectedly used more than MAX_INT times.");
+    return false;
+  }
+  return true;
 }
 
 struct OldNewMap {
@@ -383,8 +388,8 @@ static void *oldnewmap_lookup_and_inc(OldNewMap *onm,
   if (entry == nullptr) {
     return nullptr;
   }
-  if (increase_users) {
-    newdataadr_entry_increase_user(entry, allow_multi_users);
+  if (increase_users && !newdataadr_entry_increase_user(entry, allow_multi_users)) {
+    return nullptr;
   }
   if (r_alloc_len) {
     *r_alloc_len = entry->alloc_len;
@@ -6652,8 +6657,8 @@ void *blo_read_struct_impl(BlendDataReader *reader,
   }
   void *new_address = blo_verify_data_address(
       reader->fd, entry->newp, old_address, entry->alloc_len, expected_size);
-  if (new_address) {
-    newdataadr_entry_increase_user(entry, allow_multi_users);
+  if (new_address && !newdataadr_entry_increase_user(entry, allow_multi_users)) {
+    return nullptr;
   }
   return new_address;
 }
@@ -6730,8 +6735,13 @@ bool blo_read_array_impl(BlendDataReader *reader,
     }
   }
   BLI_assert((reader->fd->flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
-  newdataadr_entry_increase_user(entry, allow_multi_users);
-  *ptr_p = entry->newp;
+  if (!newdataadr_entry_increase_user(entry, allow_multi_users)) {
+    *ptr_p = nullptr;
+    return false;
+  }
+  else {
+    *ptr_p = entry->newp;
+  }
   return true;
 }
 
