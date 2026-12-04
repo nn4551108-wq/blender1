@@ -834,6 +834,29 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
   Vector<float2> points;
   Vector<int> points_offsets;
 
+  auto check_point = [&](const float2 xy, const VoronoiDiagram &vori, const SiteInfo &site) {
+    const std::optional<float> d = site_distance(site, xy);
+
+    if (!d) {
+      return false;
+    }
+
+    for (const int l : vori.sites.index_range()) {
+      const std::optional<float> l_d = site_distance(vori.sites[l], xy);
+      if (!l_d) {
+        continue;
+      }
+      if (is_close(*l_d - *d, 0.01f)) {
+        continue;
+      }
+      if (*l_d < *d) {
+        return false;
+      }
+    }
+
+    return true;
+  };
+
   auto add_offset = [&]() {
     if (points_offsets.is_empty() || points_offsets.last() != points.size()) {
       points_offsets.append(points.size());
@@ -850,41 +873,57 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
       BLI_assert(xy_points_n0.size() <= 2);
       BLI_assert(xy_points_n1.size() <= 2);
 
-      if (xy_points_n0.size() == 2 && xy_points_n1.size() == 0) {
-        add_offset();
-        points.append(xy_points_n0[0]);
-        points.append(xy_points_n0[1]);
+      Vector<float2> xy_n0;
+      Vector<float2> xy_n1;
+
+      for (const int k : xy_points_n0.index_range()) {
+        const float2 xy = xy_points_n0[k];
+        if (check_point(xy, vori_a, site_i) && check_point(xy, vori_b, site_j)) {
+          xy_n0.append(xy);
+        }
       }
-      else if (xy_points_n0.size() == 1 && xy_points_n1.size() == 1) {
-        add_offset();
-        points.append(xy_points_n0[0]);
-        points.append(xy_points_n1[0]);
+      for (const int k : xy_points_n1.index_range()) {
+        const float2 xy = xy_points_n1[k];
+        if (check_point(xy, vori_a, site_i) && check_point(xy, vori_b, site_j)) {
+          xy_n1.append(xy);
+        }
       }
-      else if (xy_points_n0.size() == 2 && xy_points_n1.size() == 1) {
+
+      if (xy_n0.size() == 2 && xy_n1.size() == 0) {
         add_offset();
-        points.append(xy_points_n0[0]);
-        points.append(xy_points_n1[0]);
-        points.append(xy_points_n0[1]);
+        points.append(xy_n0[0]);
+        points.append(xy_n0[1]);
       }
-      else if (xy_points_n0.size() == 0 && xy_points_n1.size() == 2) {
+      else if (xy_n0.size() == 1 && xy_n1.size() == 1) {
         add_offset();
-        points.append(xy_points_n1[0]);
-        points.append(xy_points_n1[1]);
+        points.append(xy_n0[0]);
+        points.append(xy_n1[0]);
       }
-      else if (xy_points_n0.size() == 1 && xy_points_n1.size() == 2) {
+      else if (xy_n0.size() == 2 && xy_n1.size() == 1) {
         add_offset();
-        points.append(xy_points_n1[0]);
-        points.append(xy_points_n0[0]);
-        points.append(xy_points_n1[1]);
+        points.append(xy_n0[0]);
+        points.append(xy_n1[0]);
+        points.append(xy_n0[1]);
       }
-      else if (xy_points_n0.size() == 2 && xy_points_n1.size() == 2) {
+      else if (xy_n0.size() == 0 && xy_n1.size() == 2) {
         add_offset();
-        points.append(xy_points_n0[0]);
-        points.append(xy_points_n1[0]);
+        points.append(xy_n1[0]);
+        points.append(xy_n1[1]);
+      }
+      else if (xy_n0.size() == 1 && xy_n1.size() == 2) {
+        add_offset();
+        points.append(xy_n1[0]);
+        points.append(xy_n0[0]);
+        points.append(xy_n1[1]);
+      }
+      else if (xy_n0.size() == 2 && xy_n1.size() == 2) {
+        add_offset();
+        points.append(xy_n0[0]);
+        points.append(xy_n1[0]);
 
         add_offset();
-        points.append(xy_points_n0[1]);
-        points.append(xy_points_n1[1]);
+        points.append(xy_n0[1]);
+        points.append(xy_n1[1]);
       }
     }
   };
