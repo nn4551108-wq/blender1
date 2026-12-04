@@ -876,6 +876,92 @@ class FBXExportTest(unittest.TestCase):
         self.assert_close(world_positions(obj), rest_positions)
         self.assert_close(attachment.matrix_world, rest_attachment)
 
+    def skeleton_with_pose(self):
+        """Armature with a bent rest pose, an animated bone, and a posed bone without animation."""
+        rig = self.armature_object('Rig', [('Root', None, (0, 0, 0), (0, 0, 1)),
+                                           ('Spine', 'Root', (0, 0, 1), (0, 0, 2)),
+                                           ('Arm', 'Spine', (0, 0, 2), (1, 0, 2)),
+                                           ('Hand', 'Arm', (1, 0, 2), (2, 0, 2))])
+        spine = rig.pose.bones['Spine']
+        spine.rotation_mode = 'XYZ'
+        for frame, angle in ((1, 0), (9, 40)):
+            spine.rotation_euler.x = math.radians(angle)
+            spine.keyframe_insert(data_path='rotation_euler', index=0, frame=frame)
+        hand = rig.pose.bones['Hand']
+        hand.rotation_mode = 'XYZ'
+        hand.rotation_euler.z = math.radians(30)
+        bpy.context.scene.frame_start, bpy.context.scene.frame_end = 1, 9
+        bpy.context.scene.frame_set(5)
+        return rig
+
+    def assert_rig_rest_pose(self):
+        """The imported rig's rest pose matches the one built by ``skeleton_with_pose``."""
+        rig = bpy.data.objects['Rig']
+        for name, head, tail in (('Spine', (0, 0, 1), (0, 0, 2)), ('Arm', (0, 0, 2), (1, 0, 2)),
+                                 ('Hand', (1, 0, 2), (2, 0, 2))):
+            with self.subTest(bone=name):
+                bone = rig.data.bones[name]
+                self.assert_close(rig.matrix_world @ bone.head_local, head)
+                self.assert_close(rig.matrix_world @ bone.tail_local, tail)
+
+    def test_skeleton_only_rest_pose(self):
+        self.skeleton_with_pose()
+        posed_tails = sample_frames((1, 5, 9), lambda: {
+            name: tuple(bpy.data.objects['Rig'].matrix_world @ bpy.data.objects['Rig'].pose.bones[name].tail)
+            for name in ('Spine', 'Hand')})
+        text = self.export(ascii=True)
+        # Without skin clusters, the rest pose is written as a bind pose, and as the static bone
+        # transforms that other importers (e.g. Godot) use as rest.
+        self.assertEqual(len(re.findall(r'Pose: \d+, "Pose::Rig", "BindPose"', text)), 1)
+        self.assertIn('NbPoseNodes: 5', text)
+
+        self.import_exported(use_anim=False)
+        self.assert_rig_rest_pose()
+        rig = bpy.data.objects['Rig']
+        for bone in rig.pose.bones:
+            with self.subTest(static=bone.name):
+                self.assert_close(bone.matrix_basis, Matrix.Identity(4))
+
+        # The pose, including the posed bone without animation, is carried by the take.
+        self.import_exported(anim_offset=0)
+        self.assert_rig_rest_pose()
+        rig = bpy.data.objects['Rig']
+        for frame, tails in posed_tails.items():
+            bpy.context.scene.frame_set(frame)
+            for name, tail in tails.items():
+                with self.subTest(frame=frame, bone=name):
+                    self.assert_close(rig.matrix_world @ rig.pose.bones[name].tail, tail)
+
+    def test_skeleton_only_pose_without_animation(self):
+        self.skeleton_with_pose()
+        hand_tail = tuple(bpy.data.objects['Rig'].pose.bones['Hand'].tail)
+        # Static transforms keep the pose when there is no take; the bind pose has the rest pose.
+        for kwargs in ({'export_animation': False}, {'export_animation': True, 'animation_mode': 'ACTIONS'}):
+            if kwargs['export_animation']:
+                bpy.data.objects['Rig'].animation_data_clear()
+                bpy.context.view_layer.update()
+                hand_tail = tuple(bpy.data.objects['Rig'].pose.bones['Hand'].tail)
+            with self.subTest(**kwargs):
+                text = self.export(ascii=True, **kwargs)
+                self.assertNotIn('AnimationStack:', text)
+                self.assertEqual(len(re.findall(r'"Pose::Rig", "BindPose"', text)), 1)
+                self.import_exported()
+                self.assert_rig_rest_pose()
+                rig = bpy.data.objects['Rig']
+                self.assert_close(rig.matrix_world @ rig.pose.bones['Hand'].tail, hand_tail)
+                bpy.ops.wm.read_factory_settings(use_empty=True)
+                self.skeleton_with_pose()
+
+    def test_skinned_armature_has_single_bind_pose(self):
+        rig = self.skeleton_with_pose()
+        body = self.mesh_object('Body', quad_mesh('BodyMesh'), parent=rig)
+        skin_to(body, rig, {'Spine': {0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0}})
+        text = self.export(ascii=True)
+        # The skin's bind pose carries the rest pose; the bones keep their current pose as static
+        # transforms.
+        self.assertEqual(len(re.findall(r'"BindPose" \{', text)), 1)
+        self.assertNotIn('"Pose::Rig", "BindPose"', text)
+
     def test_baked_bone_animation(self):
         scene = bpy.context.scene
         scene.frame_end = 4

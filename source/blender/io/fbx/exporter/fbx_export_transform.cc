@@ -21,6 +21,8 @@
 #include "DNA_armature_types.h"
 #include "DNA_object_types.h"
 
+#include <algorithm>
+
 namespace blender::io::fbx {
 
 static float3 axis_vector(const eIOAxis axis)
@@ -131,6 +133,33 @@ float4x4 export_bone_rest_matrix(const FbxExportContext &ctx, const Bone &bone)
   return convert_bone_local(ctx, float4x4(bone.arm_mat));
 }
 
+float4x4 export_bone_rest_local_matrix(const FbxExportContext &ctx, const Bone &bone)
+{
+  const float4x4 matrix(bone.arm_mat);
+  if (!bone.parent) {
+    return convert_bone_local(ctx, matrix);
+  }
+  float4x4 parent_inverse;
+  invert_m4_m4_safe(parent_inverse.ptr(), bone.parent->arm_mat);
+  return convert_bone_local(ctx, parent_inverse * matrix);
+}
+
+static bool armature_is_skeleton_only(const FbxExportContext &ctx, const int64_t armature_index)
+{
+  for (const FbxExportNode &record : ctx.nodes) {
+    if (record.skin_armatures.contains(armature_index)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool export_bones_static_rest(const FbxExportContext &ctx, const int64_t armature_index)
+{
+  /* Without animation, the static transforms are the only place for the pose. */
+  return ctx.params.export_animation && armature_is_skeleton_only(ctx, armature_index);
+}
+
 ufbxw_node create_fbx_node(ufbxw_scene *fbx, const char *name)
 {
   const ufbxw_node node = ufbxw_create_node(fbx);
@@ -168,6 +197,7 @@ static void export_bones(const FbxExportContext &ctx,
                          const Object &armature,
                          const ListBaseT<Bone> &bones,
                          const Set<const Bone *> *exported_bones,
+                         const bool static_rest,
                          ufbxw_node parent,
                          FbxExportArmature &bone_nodes)
 {
@@ -178,7 +208,10 @@ static void export_bones(const FbxExportContext &ctx,
       continue;
     }
     const ufbxw_node node = create_bone_node(fbx, bone.name, parent);
-    set_local_transform(fbx, node, export_bone_local_matrix(ctx, bone, pose));
+    set_local_transform(fbx,
+                        node,
+                        static_rest ? export_bone_rest_local_matrix(ctx, bone) :
+                                      export_bone_local_matrix(ctx, bone, pose));
     if (const bPoseChannel *pchan = BKE_pose_channel_find_name(pose, bone.name)) {
       export_custom_properties(ctx, node.id, armature, *pchan);
     }
@@ -186,7 +219,7 @@ static void export_bones(const FbxExportContext &ctx,
     bone_nodes.bones.append({&bone, node});
 
     const int64_t exported_num = bone_nodes.bones.size();
-    export_bones(ctx, armature, bone.childbase, exported_bones, node, bone_nodes);
+    export_bones(ctx, armature, bone.childbase, exported_bones, static_rest, node, bone_nodes);
     if (ctx.params.add_leaf_bones && bone_nodes.bones.size() == exported_num) {
       /* Static child at the bone tail, so that importers know the length of the last bone. */
       const std::string leaf_name = std::string(bone.name) + "_end";
@@ -245,6 +278,7 @@ void export_transforms(FbxExportContext &ctx)
                    *ctx.get_evaluated_object(i),
                    armature->bonebase,
                    ctx.params.only_deform_bones ? &deform_bones : nullptr,
+                   export_bones_static_rest(ctx, i),
                    record.fnode,
                    ctx.armature_bones.lookup_or_add_default(i));
     }
@@ -255,6 +289,41 @@ void export_transforms(FbxExportContext &ctx)
     const float4x4 local = export_local_matrix(ctx, record, &parent);
     ufbxw_node_set_parent(ctx.fbx, record.fnode, parent);
     set_local_transform(ctx.fbx, record.fnode, local);
+  }
+
+  /* Armatures without skinned meshes have no skin clusters to carry the rest pose, so write it as
+   * a bind pose of the armature and its bones. Some importers read it, others only use static
+   * transforms, see #export_bones_static_rest. */
+  for (const auto item : ctx.armature_bones.items()) {
+    if (!armature_is_skeleton_only(ctx, item.key) || item.value.bones.is_empty()) {
+      continue;
+    }
+    const FbxExportNode &armature = ctx.nodes[item.key];
+    const ufbxw_bind_pose pose = ufbxw_create_bind_pose(ctx.fbx);
+    ufbxw_set_name(ctx.fbx, pose.id, armature.name.c_str());
+    const ufbxw_matrix armature_bind = ufbxw_node_get_global_transform(ctx.fbx, armature.fnode);
+    ufbxw_bind_pose_add_node(ctx.fbx, pose, armature.fnode, armature_bind);
+    const double4x4 armature_matrix(armature_bind.m);
+    for (const FbxExportBone &bone : item.value.bones) {
+      const double4x4 bone_bind = armature_matrix *
+                                  double4x4(export_bone_rest_matrix(ctx, *bone.bone));
+      ufbxw_matrix matrix;
+      std::copy_n(bone_bind.base_ptr(), 16, matrix.m);
+      ufbxw_bind_pose_add_node(ctx.fbx, pose, bone.node, matrix);
+    }
+  }
+}
+
+void export_bones_static_pose(FbxExportContext &ctx)
+{
+  for (const auto item : ctx.armature_bones.items()) {
+    if (!export_bones_static_rest(ctx, item.key)) {
+      continue;
+    }
+    const bPose *pose = ctx.get_evaluated_object(item.key)->pose;
+    for (const FbxExportBone &bone : item.value.bones) {
+      set_local_transform(ctx.fbx, bone.node, export_bone_local_matrix(ctx, *bone.bone, pose));
+    }
   }
 }
 

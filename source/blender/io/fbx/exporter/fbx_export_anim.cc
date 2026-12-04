@@ -699,8 +699,12 @@ static AnimTracks collect_anim_tracks(FbxExportContext &ctx)
     }
     if (const auto *bones = ctx.armature_bones.lookup_ptr(i)) {
       const bPose *pose = ctx.get_evaluated_object(i)->pose;
+      /* With rest pose static transforms, channels that differ from the rest pose are written,
+       * also for posed bones without animation. */
+      const bool static_rest = export_bones_static_rest(ctx, i);
       for (const FbxExportBone &bone : bones->bones) {
-        const float4x4 bone_local = export_bone_local_matrix(ctx, *bone.bone, pose);
+        const float4x4 bone_local = static_rest ? export_bone_rest_local_matrix(ctx, *bone.bone) :
+                                                  export_bone_local_matrix(ctx, *bone.bone, pose);
         tracks.transforms.append({i, bone.node, bone.bone, decompose_transform(bone_local), {}});
       }
     }
@@ -843,13 +847,13 @@ static ufbxw_time_mode time_mode_from_fps(const double fps)
   return UFBXW_TIME_MODE_CUSTOM;
 }
 
-void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
+bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
 {
   Scene &scene = *DEG_get_input_scene(ctx.depsgraph);
   const double fps = scene.frames_per_second();
   const double frame_step = ctx.params.animation_frame_step;
   if (fps <= 0.0 || frame_step <= 0.0 || !std::isfinite(frame_step)) {
-    return;
+    return false;
   }
   ufbxw_scene_set_time_mode(ctx.fbx, time_mode_from_fps(fps));
   ufbxw_scene_set_custom_frame_rate(ctx.fbx, fps);
@@ -897,7 +901,7 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
                                  nullptr,
                                  nullptr);
     }
-    return;
+    return evaluated;
   }
 
   VectorSet<const ID *> targets;
@@ -972,6 +976,7 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
                                 &take,
                                 &isolation);
   }
+  return evaluated;
 }
 
 }  // namespace blender::io::fbx

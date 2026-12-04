@@ -13,6 +13,7 @@ namespace blender::io::fbx {
 struct FbxExportContext;
 class FbxHierarchyIterator;
 
-void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator);
+/* Returns whether any take was written. */
+bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator);
 
 }  // namespace blender::io::fbx

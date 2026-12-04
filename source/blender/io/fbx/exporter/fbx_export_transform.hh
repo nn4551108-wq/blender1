@@ -43,6 +43,17 @@ float4x4 export_bone_local_matrix(const FbxExportContext &ctx,
                                   const bPose *pose);
 /* Rest matrix of a bone relative to its armature, in exported space. */
 float4x4 export_bone_rest_matrix(const FbxExportContext &ctx, const Bone &bone);
+/* Rest matrix of a bone relative to its parent bone, in exported space. */
+float4x4 export_bone_rest_local_matrix(const FbxExportContext &ctx, const Bone &bone);
+
+/* Whether the bones of the armature at this node index store their rest pose as
+ * static transforms, with the pose written as animation. This is the case for armatures
+ * that no exported mesh is skinned to, since importers then take the rest pose from
+ * the static transforms. */
+bool export_bones_static_rest(const FbxExportContext &ctx, int64_t armature_index);
+/* Write the current pose as static bone transforms, when no animation was written. */
+void export_bones_static_pose(FbxExportContext &ctx);
+
 FbxNodeTransform decompose_transform(const float4x4 &local,
                                      const float3 *previous_rotation = nullptr);
 

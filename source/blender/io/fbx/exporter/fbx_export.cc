@@ -243,7 +243,9 @@ void exporter_main(bContext *C, const FBXExportParams &params)
   export_transforms(ctx);
   export_object_data(ctx);
   if (params.export_animation) {
-    export_animation(ctx, iterator);
+    if (!export_animation(ctx, iterator)) {
+      export_bones_static_pose(ctx);
+    }
   }
 
   ufbxw_save_info info = {};
