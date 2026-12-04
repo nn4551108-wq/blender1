@@ -627,6 +627,17 @@ void VKBackend::detect_workarounds(VKDevice &device)
     extensions.vertex_input_dynamic_state = false;
   }
 
+  /* Disable SPIR-V 1.4 for Qualcomm devices.
+   *
+   * The Adreno Vulkan driver renders corrupted shadow maps on the first draw after a frame change
+   * when shaders are compiled for SPIR-V 1.4. The same shaders targeting SPIR-V 1.3 render
+   * correctly, and both core and synchronization validation report no errors, so this is a driver
+   * bug. See #XXXXXX.
+   */
+  if (GPU_type_matches(GPU_DEVICE_QUALCOMM, GPU_OS_ANY, GPU_DRIVER_ANY)) {
+    extensions.spirv_1_4 = false;
+  }
+
   /* When using host image copy on certain NVIDIA platforms the allocation of textures that only
    * use GPU_TEXTURE_USAGE_SHADER_READ/WRITE will fail to allocate the memory. This needs some more
    * research as this might just be a missing flag when allocating. Another solution is to not
