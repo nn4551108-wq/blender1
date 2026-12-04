@@ -395,7 +395,7 @@ static wmOperatorStatus wm_link_append_exec(bContext *C, wmOperator *op)
    * But afraid first we need to change collection evaluation in DEG
    * according to depsgraph manifesto. */
   if (scene) {
-    DEG_id_tag_update(&scene->id, 0);
+    DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
   }
 
   /* Recreate dependency graph to include new objects. */
@@ -658,7 +658,7 @@ static wmOperatorStatus wm_id_linked_relocate_exec(bContext *C, wmOperator *op)
    * But afraid first we need to change collection evaluation in DEG
    * according to depsgraph manifesto. */
   if (scene) {
-    DEG_id_tag_update(&scene->id, 0);
+    DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
   }
 
   /* Recreate dependency graph to include new objects. */
