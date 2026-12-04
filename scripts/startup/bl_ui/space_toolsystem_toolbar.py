@@ -638,6 +638,8 @@ class _defs_view3d_add:
 
             props = tool.operator_properties("mesh.primitive_cone_add")
 
+            # Use triangle fans in Sculpt Mode so the caps can be subdivided for sculpting.
+            # Keep the standard n-gon default in other modes, unless explicitly set by the user.
             if not props.is_property_set("end_fill_type"):
                 if context.mode == 'SCULPT':
                     props.end_fill_type = 'TRIFAN'
@@ -676,6 +678,8 @@ class _defs_view3d_add:
 
             props = tool.operator_properties("mesh.primitive_cylinder_add")
 
+            # Use triangle fans in Sculpt Mode so the caps can be subdivided for sculpting.
+            # Keep the standard n-gon default in other modes, unless explicitly set by the user.
             if not props.is_property_set("end_fill_type"):
                 if context.mode == 'SCULPT':
                     props.end_fill_type = 'TRIFAN'
