@@ -248,8 +248,12 @@ struct IDTypeInfo {
    * This may be slow, only run it on request, see #G_DEBUG_IO.
    *
    * \note Part of the intent of this feature is for developers to be able to
-   * easily detect of a bug is caused by corrupt blend-file data.
-   * It shouldn't be used as a way to side-step fixing underlying bugs.
+   * easily detect of a bug is caused by invalid data-blocks, examples include:
+   * a mesh with duplicate edges, invalid UTF8 encoding in text.
+   *
+   * - It shouldn't be used as a way to side-step fixing underlying bugs.
+   * - As this runs late in the reading process, it shouldn't be used to handle
+   *   low-level blend-file corruption where file-reading is typically aborted.
    */
   IDTypeSanitizeDataFunction sanitize_data = InvalidPointer<IDTypeSanitizeDataFunction>();
 
