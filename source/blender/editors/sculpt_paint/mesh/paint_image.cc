@@ -700,7 +700,9 @@ static wmOperatorStatus paint_clone_source_set_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
   const float2 position(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
-  if (!clone_source_location_set(C, *paint_clone_source_sculpt_session(C), *region, *v3d, position)) {
+  if (!clone_source_location_set(
+          C, *paint_clone_source_sculpt_session(C), *region, *v3d, position))
+  {
     return OPERATOR_CANCELLED;
   }
   return OPERATOR_FINISHED;
@@ -732,6 +734,9 @@ static wmOperatorStatus paint_clone_source_set_modal(bContext *C,
   if (event->type == MOUSEMOVE) {
     /* Let the window manager update the active region and redraw the paint cursor. */
     wmWindow *win = CTX_wm_window(C);
+    /* TODO: Is this safe? I was testing running the operator from the side panel and without
+     * changing the active region, the cursor would not be drawn. */
+    ED_screen_set_active_region(C, win, event->xy);
     WM_cursor_overlay_tag_redraw(win, nullptr);
     return OPERATOR_RUNNING_MODAL | OPERATOR_PASS_THROUGH;
   }
