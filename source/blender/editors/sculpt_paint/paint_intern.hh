@@ -282,22 +282,14 @@ struct PaintStroke : NonCopyable, NonMovable {
 
  private:
   void done(bContext *C, bool is_cancel);
-  struct TextureRandomizationSupport {
-    bool do_random = false;
-    bool do_random_mask = false;
-  };
-
   /**
-   * Update texture coordinates and report which brush textures use random directions.
+   * Update texture coordinates for the current stroke input.
    */
-  TextureRandomizationSupport update_texture_coords(const Brush &brush,
-                                                    PaintMode mode,
-                                                    const float2 mouse);
+  void update_texture_coords(const Brush &brush, PaintMode mode, const float2 mouse);
   /**
    * Apply random brush rotations after the stroke-specific rotation was calculated.
    */
-  void apply_texture_randomization(const Brush &brush,
-                                   const TextureRandomizationSupport &randomization);
+  void apply_texture_randomization(const Brush &brush, PaintMode mode);
   /**
    * Update the anchored stroke position.
    *

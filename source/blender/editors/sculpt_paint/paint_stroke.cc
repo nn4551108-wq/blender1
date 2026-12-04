@@ -232,18 +232,15 @@ static bool paint_brush_type_require_inbetween_mouse_events(const Brush &brush,
   return true;
 }
 
-PaintStroke::TextureRandomizationSupport PaintStroke::update_texture_coords(const Brush &brush,
-                                                                            const PaintMode mode,
-                                                                            const float2 mouse)
+void PaintStroke::update_texture_coords(const Brush &brush,
+                                        const PaintMode mode,
+                                        const float2 mouse)
 {
-  TextureRandomizationSupport result;
   if (!paint_supports_dynamic_tex_coords(brush, mode)) {
-    return result;
+    return;
   }
 
   bke::PaintRuntime &paint_runtime = *this->paint->runtime;
-  result.do_random = ELEM(
-      brush.mtex.brush_map_mode, MTEX_MAP_MODE_VIEW, MTEX_MAP_MODE_AREA, MTEX_MAP_MODE_RANDOM);
   if (brush.mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
     BKE_brush_randomize_texture_coords(this->paint, false);
   }
@@ -253,10 +250,6 @@ PaintStroke::TextureRandomizationSupport PaintStroke::update_texture_coords(cons
 
   /* take care of mask texture, if any */
   if (brush.mask_mtex.tex) {
-    result.do_random_mask = ELEM(brush.mask_mtex.brush_map_mode,
-                                 MTEX_MAP_MODE_VIEW,
-                                 MTEX_MAP_MODE_AREA,
-                                 MTEX_MAP_MODE_RANDOM);
     if (brush.mask_mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
       BKE_brush_randomize_texture_coords(this->paint, true);
     }
@@ -264,27 +257,35 @@ PaintStroke::TextureRandomizationSupport PaintStroke::update_texture_coords(cons
       copy_v2_v2(paint_runtime.mask_tex_mouse, mouse);
     }
   }
-
-  return result;
 }
 
-void PaintStroke::apply_texture_randomization(const Brush &brush,
-                                              const TextureRandomizationSupport &randomization)
+void PaintStroke::apply_texture_randomization(const Brush &brush, const PaintMode mode)
 {
-  if ((randomization.do_random || randomization.do_random_mask) && !rng_) {
+  const bool use_dynamic_tex_coords = paint_supports_dynamic_tex_coords(brush, mode);
+  const bool do_random = use_dynamic_tex_coords && ELEM(brush.mtex.brush_map_mode,
+                                                        MTEX_MAP_MODE_VIEW,
+                                                        MTEX_MAP_MODE_AREA,
+                                                        MTEX_MAP_MODE_RANDOM);
+  const bool do_random_mask = use_dynamic_tex_coords && brush.mask_mtex.tex &&
+                              ELEM(brush.mask_mtex.brush_map_mode,
+                                   MTEX_MAP_MODE_VIEW,
+                                   MTEX_MAP_MODE_AREA,
+                                   MTEX_MAP_MODE_RANDOM);
+
+  if ((do_random || do_random_mask) && !rng_) {
     /* Lazy initialization. */
     rng_ = RandomNumberGenerator::from_random_seed();
   }
 
   bke::PaintRuntime &paint_runtime = *this->paint->runtime;
-  if (randomization.do_random) {
+  if (do_random) {
     if (brush.mtex.brush_angle_mode & MTEX_ANGLE_RANDOM) {
       paint_runtime.brush_rotation += -brush.mtex.random_angle / 2.0f +
                                       brush.mtex.random_angle * rng_->get_float();
     }
   }
 
-  if (randomization.do_random_mask) {
+  if (do_random_mask) {
     if (brush.mask_mtex.brush_angle_mode & MTEX_ANGLE_RANDOM) {
       paint_runtime.brush_rotation_sec += -brush.mask_mtex.random_angle / 2.0f +
                                           brush.mask_mtex.random_angle * rng_->get_float();
@@ -421,8 +422,7 @@ bool PaintStroke::update(bContext *C,
                                paint_runtime.size_pressure_value;
   paint_runtime.initial_pixel_radius = BKE_brush_radius_get(paint, &brush);
 
-  const TextureRandomizationSupport texture_randomization = this->update_texture_coords(
-      brush, mode, mouse);
+  this->update_texture_coords(brush, mode, mouse);
 
   if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
     if (std::optional<float3> location = this->update_anchored_stroke(brush, mode, mouse)) {
@@ -436,7 +436,7 @@ bool PaintStroke::update(bContext *C,
     is_dry_run = !this->update_rake_rotation(brush, mode, mouse_init);
   }
 
-  this->apply_texture_randomization(brush, texture_randomization);
+  this->apply_texture_randomization(brush, mode);
 
   if (!location_sampled) {
     if (mode != PaintMode::Texture2D) {
