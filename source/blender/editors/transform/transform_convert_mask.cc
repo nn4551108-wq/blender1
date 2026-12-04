@@ -443,7 +443,7 @@ static void recalcData_mask_common(TransInfo *t)
 
   flushTransMasking(t);
 
-  DEG_id_tag_update(&mask->id, 0);
+  DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
 }
 
 /** \} */
@@ -479,7 +479,7 @@ static void special_aftertrans_update__mask(bContext *C, TransInfo *t)
 
     if (ED_mask_layer_shape_auto_key_select(C, mask, scene->r.cfra)) {
       WM_event_add_notifier(C, NC_MASK | ND_DATA, &mask->id);
-      DEG_id_tag_update(&mask->id, 0);
+      DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
     }
   }
 }

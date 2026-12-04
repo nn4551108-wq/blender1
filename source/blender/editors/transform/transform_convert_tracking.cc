@@ -564,7 +564,7 @@ static void recalcData_tracking(TransInfo *t)
       }
     }
 
-    DEG_id_tag_update(&clip->id, 0);
+    DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
   }
 }
 
