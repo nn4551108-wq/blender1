@@ -791,17 +791,15 @@ class VoronoiDiagram {
 };
 
 static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
-                                                const VoronoiDiagram &vori_b)
+                                                const VoronoiDiagram &vori_b,
+                                                const float smooth_k)
 {
-  /* Smoothness scale. */
-  const float k = 1.0f;
-
-  constexpr int num_ab_points = 10;
+  constexpr int num_ab_points = 63;
   Array<float2> ab_points(num_ab_points);
 
   for (const int i : ab_points.index_range()) {
     const float t = float(i) / float(num_ab_points - 1);
-    ab_points[i] = float2((1.0f - t) * (1.0f - t), t * t) * 4.0f * k;
+    ab_points[i] = float2((1.0f - t) * (1.0f - t), t * t) * 4.0f * smooth_k;
   }
 
   Vector<float2> points;
@@ -1543,7 +1541,8 @@ static void node_geo_exec(GeoNodeExecParams params)
         const algo::VoronoiDiagram vori_b = algo::create_curves_center_line(
             curves, IndexRange::from_single(1), viewinv);
 
-        curves = algo::create_smooth_curves(vori_a, vori_b);
+        const float smooth_k = 1.0f;
+        curves = algo::create_smooth_curves(vori_a, vori_b, smooth_k);
         drawing->tag_topology_changed();
       }
     }
