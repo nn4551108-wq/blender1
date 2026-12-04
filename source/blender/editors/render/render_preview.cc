@@ -370,6 +370,7 @@ static World *preview_get_localized_world(ShaderPreview *sp, World *world)
                                    LIB_ID_COPY_NO_ANIMDATA);
   sp->worldcopy = id_cast<World *>(id_copy);
   BLI_addtail(&sp->pr_main->worlds, sp->worldcopy);
+  BKE_libblock_owner_bmain_set(sp->worldcopy->id, sp->pr_main);
   return sp->worldcopy;
 }
 
@@ -571,6 +572,7 @@ static Scene *preview_prepare_scene(
         mat = sp->matcopy = id_cast<Material *>(sp->id_copy);
         sp->id_copy = nullptr;
         BLI_addtail(&pr_main->materials, mat);
+        BKE_libblock_owner_bmain_set(mat->id, pr_main);
 
         /* Use current scene world for lighting. */
         if (mat->pr_flag == MA_PREVIEW_WORLD && sp->pr_method == PR_BUTS_RENDER) {
@@ -629,6 +631,7 @@ static Scene *preview_prepare_scene(
         tex = sp->texcopy = id_cast<Tex *>(sp->id_copy);
         sp->id_copy = nullptr;
         BLI_addtail(&pr_main->textures, tex);
+        BKE_libblock_owner_bmain_set(tex->id, pr_main);
       }
     }
     else if (id_type == ID_LA) {
@@ -640,6 +643,7 @@ static Scene *preview_prepare_scene(
         la = sp->lampcopy = id_cast<Light *>(sp->id_copy);
         sp->id_copy = nullptr;
         BLI_addtail(&pr_main->lights, la);
+        BKE_libblock_owner_bmain_set(la->id, pr_main);
       }
 
       ED_preview_set_visibility(pr_main, sce, view_layer, MA_LAMP, sp->pr_method);
@@ -668,6 +672,7 @@ static Scene *preview_prepare_scene(
         wrld = sp->worldcopy = id_cast<World *>(sp->id_copy);
         sp->id_copy = nullptr;
         BLI_addtail(&pr_main->worlds, wrld);
+        BKE_libblock_owner_bmain_set(wrld->id, pr_main);
       }
 
       ED_preview_set_visibility(pr_main, sce, view_layer, MA_SKY, sp->pr_method);
@@ -875,6 +880,7 @@ static Scene *object_preview_scene_create(const ObjectPreviewData *preview_data,
 
   BLI_assert(preview_data->object != nullptr);
   BLI_addtail(&preview_data->pr_main->objects, preview_data->object);
+  BKE_libblock_owner_bmain_set(preview_data->object->id, preview_data->pr_main);
 
   BKE_collection_object_add(preview_data->pr_main, scene->master_collection, preview_data->object);
 
@@ -1020,10 +1026,14 @@ static void action_preview_render_cleanup(IconPreview *preview, PoseBackup *pose
   DEG_id_tag_update(&preview->active_object->id, ID_RECALC_GEOMETRY);
 }
 
-/* Render a pose from the scene camera. It is assumed that the scene camera is
+/**
+ * Render a pose from the scene camera. It is assumed that the scene camera is
  * capturing the pose. The pose is applied temporarily to the current object
- * before rendering. */
-static void action_preview_render(const PreviewImage *prv_img,
+ * before rendering.
+ *
+ * \return whether a preview was actually rendered.
+ */
+static bool action_preview_render(const PreviewImage *prv_img,
                                   IconPreview *preview,
                                   const eIconSizes icon_size)
 {
@@ -1045,7 +1055,7 @@ static void action_preview_render(const PreviewImage *prv_img,
     printf("Scene has no camera, unable to render preview of %s without it.\n",
            preview->id->name + 2);
     action_preview_render_cleanup(preview, pose_backup);
-    return;
+    return false;
   }
 
   /* This renders with the Workbench engine settings stored on the Scene. */
@@ -1069,11 +1079,13 @@ static void action_preview_render(const PreviewImage *prv_img,
   if (err_out[0] != '\0') {
     printf("Error rendering Action %s preview: %s\n", preview->id->name + 2, err_out);
   }
-
-  if (ibuf) {
-    icon_copy_rect(ibuf, prv_img->w[icon_size], prv_img->h[icon_size], prv_img->rect[icon_size]);
-    IMB_freeImBuf(ibuf);
+  if (!ibuf) {
+    return false;
   }
+
+  icon_copy_rect(ibuf, prv_img->w[icon_size], prv_img->h[icon_size], prv_img->rect[icon_size]);
+  IMB_freeImBuf(ibuf);
+  return true;
 }
 
 /** \} */
@@ -1358,11 +1370,13 @@ static void shader_preview_free(void *customdata)
   if (sp->matcopy) {
     main_id_copy = id_cast<ID *>(sp->matcopy);
     BLI_remlink(&pr_main->materials, sp->matcopy);
+    BKE_libblock_owner_bmain_set(*main_id_copy, nullptr);
   }
   if (sp->texcopy) {
     BLI_assert(main_id_copy == nullptr);
     main_id_copy = id_cast<ID *>(sp->texcopy);
     BLI_remlink(&pr_main->textures, sp->texcopy);
+    BKE_libblock_owner_bmain_set(*main_id_copy, nullptr);
   }
   if (sp->worldcopy) {
     /* worldcopy is also created for material with `Preview World` enabled */
@@ -1373,11 +1387,13 @@ static void shader_preview_free(void *customdata)
       main_id_copy = id_cast<ID *>(sp->worldcopy);
     }
     BLI_remlink(&pr_main->worlds, sp->worldcopy);
+    BKE_libblock_owner_bmain_set(sp->worldcopy->id, nullptr);
   }
   if (sp->lampcopy) {
     BLI_assert(main_id_copy == nullptr);
     main_id_copy = id_cast<ID *>(sp->lampcopy);
     BLI_remlink(&pr_main->lights, sp->lampcopy);
+    BKE_libblock_owner_bmain_set(*main_id_copy, nullptr);
   }
   if (sp->world_simple) {
     BKE_id_free_ex(
@@ -1653,7 +1669,15 @@ static void icon_preview_startjob_all_sizes(void *customdata, wmJobWorkerStatus 
           rendered = true;
           break;
         case ID_AC:
-          action_preview_render(prv, ip, icon_size);
+          if (!action_preview_render(prv, ip, icon_size)) {
+            /* Free the preview image, as it's already been overwritten in `icon_set_image()` in
+             * interface_icons.cc. */
+            BKE_previewimg_id_free(ip->id);
+            /* Avoid freeing the preview again in icon_preview_endjob(). */
+            ip->owner = nullptr;
+          }
+          /* Always mark as 'rendered' as the call to other_id_types_preview_render() should be
+           * skipped. */
           rendered = true;
           break;
         case ID_SCE:

@@ -772,13 +772,14 @@ static void playanim_toscreen_ex(GhostData &ghost_data,
     float fsizex_inv, fsizey_inv;
     char label[32 + FILE_MAX];
     if (ibuf) {
-      SNPRINTF(label, "%s | %.2f frames/s", picture->filepath, frame_step / g_playanim.swap_time);
+      SNPRINTF_UTF8(
+          label, "%s | %.2f frames/s", picture->filepath, frame_step / g_playanim.swap_time);
     }
     else {
-      SNPRINTF(label,
-               "%s | %s",
-               picture->filepath,
-               picture->error_message ? picture->error_message : "<unknown error>");
+      SNPRINTF_UTF8(label,
+                    "%s | %s",
+                    picture->filepath,
+                    picture->error_message ? picture->error_message : "<unknown error>");
     }
 
     const int2 window_size = playanim_window_size_get(ghost_data.window);
@@ -993,12 +994,8 @@ static void build_pict_list_from_image_sequence(ListBaseT<PlayAnimPict> &picsbas
 
   char filepath[FILE_MAX];
   STRNCPY(filepath, filepath_first);
-  fp_framenr = BLI_path_sequence_decode(filepath,
-                                        fp_decoded.head,
-                                        sizeof(fp_decoded.head),
-                                        fp_decoded.tail,
-                                        sizeof(fp_decoded.tail),
-                                        &fp_decoded.digits);
+  fp_framenr = BLI_path_sequence_decode(
+      filepath, fp_decoded.head, fp_decoded.tail, &fp_decoded.digits);
 
   pupdate_time();
   g_playanim.total_time = 1.0;
@@ -1066,12 +1063,8 @@ static void build_pict_list_from_image_sequence(ListBaseT<PlayAnimPict> &picsbas
 
     /* Create a new file-path each time. */
     fp_framenr += frame_step;
-    BLI_path_sequence_encode(filepath,
-                             sizeof(filepath),
-                             fp_decoded.head,
-                             fp_decoded.tail,
-                             fp_decoded.digits,
-                             fp_framenr);
+    BLI_path_sequence_encode(
+        filepath, fp_decoded.head, fp_decoded.tail, fp_decoded.digits, fp_framenr);
 
     while (ghost_data.system->processEvents(false)) {
       ghost_data.system->dispatchEvents();

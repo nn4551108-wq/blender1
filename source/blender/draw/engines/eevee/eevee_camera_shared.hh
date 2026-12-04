@@ -16,7 +16,7 @@
 namespace blender::eevee {
 #endif
 
-enum [[host_shared]] eCameraType : uint32_t {
+enum eCameraType : uint32_t {
   CAMERA_PERSP = 0u,
   CAMERA_ORTHO = 1u,
   CAMERA_PANO_EQUIRECT = 2u,
@@ -34,7 +34,7 @@ static inline bool is_panoramic(eCameraType type)
 }
 
 /** Index of panoramic camera's 6 cube map faces. */
-enum [[host_shared]] ePanoramicFace : uint32_t {
+enum ePanoramicFace : uint32_t {
   PANORAMIC_FACE_POS_X = 0u,
   PANORAMIC_FACE_NEG_X = 1u,
   PANORAMIC_FACE_POS_Y = 2u,
@@ -43,7 +43,7 @@ enum [[host_shared]] ePanoramicFace : uint32_t {
   PANORAMIC_FACE_NEG_Z = 5u,
 };
 
-struct [[host_shared]] CameraData {
+struct CameraData {
   /* View Matrices of the camera, not from any view! */
   float4x4 persmat;
   float4x4 persinv;
@@ -51,6 +51,10 @@ struct [[host_shared]] CameraData {
   float4x4 viewinv;
   float4x4 winmat;
   float4x4 wininv;
+  /** Camera space of shading nodes. Same as `viewmat` and `viewinv` with the panoramic camera
+   * axes of Cycles. */
+  float4x4 shading_viewmat;
+  float4x4 shading_viewinv;
   /** Camera UV scale and bias. */
   float2 uv_scale;
   float2 uv_bias;
@@ -65,6 +69,7 @@ struct [[host_shared]] CameraData {
   float2 fisheye_sensor;
   float fisheye_polynomial_bias;
   float panoramic_view_overscan;
+  float panoramic_front_face_extent;
   /** Enabled cubemap face bitmask for panoramic rendering. */
   uint panoramic_view_mask;
   /** Clipping distances. */
@@ -74,7 +79,6 @@ struct [[host_shared]] CameraData {
   /** World space distance between view corners at unit distance from camera. */
   float screen_diagonal_length;
   float _pad1;
-  float _pad2;
 
   bool32_t initialized;
 

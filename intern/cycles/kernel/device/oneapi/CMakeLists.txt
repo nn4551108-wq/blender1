@@ -76,6 +76,8 @@ if(WITH_CYCLES_DEVICE_ONEAPI)
     -DWITH_ONEAPI
     -O2
     -ffast-math
+    # strict aliasing is the default on Linux - use the same on all OSes.
+    -fstrict-aliasing
     -o"${cycles_kernel_oneapi_lib}"
     -I"${CMAKE_CURRENT_SOURCE_DIR}/../../.."
   )
@@ -197,6 +199,10 @@ if(WITH_CYCLES_DEVICE_ONEAPI)
 
   if(WITH_CYCLES_DEBUG)
     list(APPEND sycl_compiler_flags -DWITH_CYCLES_DEBUG)
+  endif()
+
+  if(WITH_CYCLES_ONEAPI_SOFTWARE_TEXTURING)
+    list(APPEND sycl_compiler_flags -DWITH_CYCLES_ONEAPI_SOFTWARE_TEXTURING)
   endif()
 
   get_filename_component(sycl_compiler_root ${SYCL_COMPILER} DIRECTORY)

@@ -113,9 +113,9 @@ static bool object_materials_supported_poll_ex(bContext *C, const Object *ob);
 /** \name Local Utilities
  * \{ */
 
-static void material_copybuffer_filepath_get(char filepath[FILE_MAX], size_t filepath_maxncpy)
+static void material_copybuffer_filepath_get(MutableCStr filepath)
 {
-  BLI_path_join(filepath, filepath_maxncpy, BKE_tempdir_base(), "copybuffer_material.blend");
+  BLI_path_join(filepath, BKE_tempdir_base(), "copybuffer_material.blend");
 }
 
 static bool object_array_for_shading_edit_mode_enabled_filter(const Object *ob, void *user_data)
@@ -436,10 +436,10 @@ static wmOperatorStatus material_slot_de_select(bContext *C, bool select)
     bool changed = false;
 
     if (ob->type == OB_MESH) {
-      BMEditMesh *em = BKE_editmesh_from_object(ob);
+      EditMesh *em = BKE_editmesh_from_object(ob);
 
       if (em) {
-        BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob);
+        BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
         changed = EDBM_deselect_by_material(bm, mat_nr_active, select);
       }
     }
@@ -2738,9 +2738,24 @@ static wmOperatorStatus copy_material_exec(bContext *C, wmOperator *op)
   if (ma == nullptr) {
     return OPERATOR_CANCELLED;
   }
+  if (ID_IS_LINKED(&ma->id)) {
+    /* Direct link/append of linked IDs is not supported currently, so neither is their
+     * copy/pasting. */
+    BKE_reportf(op->reports,
+                RPT_INFO,
+                "Cannot copy the linked material '%s' to the internal clipboard",
+                BKE_id_name(ma->id));
+    return OPERATOR_CANCELLED;
+  }
   if (ID_IS_PACKED(&ma->id)) {
     /* Direct link/append of packed IDs is not supported currently, so neither is their
      * copy/pasting. */
+    /* NOTE: In practice, always shadowed currently by the more general check on linked status
+     * above. */
+    BKE_reportf(op->reports,
+                RPT_INFO,
+                "Cannot copy the linked packed material '%s' to the internal clipboard",
+                BKE_id_name(ma->id));
     return OPERATOR_CANCELLED;
   }
 
@@ -2756,7 +2771,7 @@ static wmOperatorStatus copy_material_exec(bContext *C, wmOperator *op)
       nullptr);
 
   char filepath[FILE_MAX];
-  material_copybuffer_filepath_get(filepath, sizeof(filepath));
+  material_copybuffer_filepath_get(filepath);
   copybuffer.write_as_copypaste_buffer(filepath, *op->reports);
 
   /* We are all done! */
@@ -2836,9 +2851,16 @@ static wmOperatorStatus paste_material_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
+  if (!BKE_id_is_editable(bmain, &ma->id)) {
+    BKE_report(op->reports,
+               RPT_ERROR,
+               "Cannot paste into a library linked or non-editable override material");
+    return OPERATOR_CANCELLED;
+  }
+
   /* Read copy buffer .blend file. */
   char filepath[FILE_MAX];
-  material_copybuffer_filepath_get(filepath, sizeof(filepath));
+  material_copybuffer_filepath_get(filepath);
 
   /* NOTE(@ideasman42) The node tree might reference different kinds of ID types.
    * It's not clear-cut which ID types should be included, although it's unlikely
@@ -2882,7 +2904,6 @@ static wmOperatorStatus paste_material_exec(bContext *C, wmOperator *op)
 
   /* Keep animation by moving local animation to the paste node-tree. */
   if (ma->nodetree && ma_from->nodetree) {
-    BLI_assert(ma_from->nodetree->adt == nullptr);
     std::swap(ma->nodetree->adt, ma_from->nodetree->adt);
   }
 
@@ -2952,6 +2973,7 @@ static wmOperatorStatus paste_material_exec(bContext *C, wmOperator *op)
         bmain, &ma->nodetree->id, paste_material_nodetree_ids_relink_or_clear, bmain, IDWALK_NOP);
 
     ma->nodetree->owner_id = &ma->id;
+    BKE_libblock_owner_bmain_set(ma->nodetree->id, bmain, false);
   }
   BKE_main_free(temp_bmain);
 
@@ -2964,6 +2986,7 @@ static wmOperatorStatus paste_material_exec(bContext *C, wmOperator *op)
 
   /* There are some custom updates to the node tree above, better do a full update pass. */
   BKE_ntree_update_tag_all(ma->nodetree);
+  bke::animdata::action_slots_user_cache_invalidate(*bmain);
   BKE_main_ensure_invariants(*bmain);
 
   DEG_id_tag_update(&ma->id, ID_RECALC_SYNC_TO_EVAL);

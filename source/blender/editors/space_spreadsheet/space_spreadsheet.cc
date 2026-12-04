@@ -697,6 +697,12 @@ static void spreadsheet_dataset_region_listener(const wmRegionListenerParams *pa
     case NC_TEXTURE:
       ED_region_tag_redraw(region);
       break;
+    case NC_ID: {
+      if (wmn->action == NA_RENAME) {
+        ED_region_tag_redraw(region);
+      }
+      break;
+    }
   }
 
   spreadsheet_header_region_listener(params);
@@ -742,8 +748,9 @@ static void spreadsheet_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
   spreadsheet_table_id_blend_read(reader, &sspreadsheet->geometry_id.base);
 }
 
-static void spreadsheet_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void spreadsheet_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
+  BlendWriter *writer = screen_writer.writer;
   writer->write_struct_cast<SpaceSpreadsheet>(
       sl, [](BlendStructWriter<SpaceSpreadsheet> &struct_writer) {
         struct_writer.shallow_data.runtime = nullptr;
@@ -787,6 +794,7 @@ void register_spacetype()
 
   st->spaceid = SPACE_SPREADSHEET;
   STRNCPY_UTF8(st->name, "Spreadsheet");
+  st->struct_size = sizeof(SpaceSpreadsheet);
 
   st->create = spreadsheet_create;
   st->free = spreadsheet_free;

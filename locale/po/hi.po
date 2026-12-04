@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Alpha (b'c02032f9693d')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'62e45a516c66')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-05 07:25+0000\n"
+"POT-Creation-Date: 2026-11-30 08:37+0000\n"
 "PO-Revision-Date: 2025-12-04 22:18+0000\n"
 "Last-Translator: Jackson Zheng <business.jackson.zheng@gmail.com>\n"
 "Language-Team: Hindi <https://translate.blender.org/projects/blender-ui/ui/hi/>\n"
@@ -729,14 +729,6 @@ msgstr "पुनरूक्तियाँ"
 
 msgid "Hue"
 msgstr "छटा"
-
-
-msgid "Fill"
-msgstr "भरण"
-
-
-msgid "Both"
-msgstr "दोनों"
 
 
 msgid "Background Image"
@@ -1553,6 +1545,10 @@ msgid "Sound"
 msgstr "ध्वनि"
 
 
+msgid "Dynamic"
+msgstr "गतिकी"
+
+
 msgid "Border"
 msgstr "सीमांत"
 
@@ -1571,10 +1567,6 @@ msgstr "रेखा खंड"
 
 msgid "Grid"
 msgstr "जालक"
-
-
-msgid "Dynamic"
-msgstr "गतिकी"
 
 
 msgid "Items"
@@ -2578,72 +2570,40 @@ msgid "Placement"
 msgstr "नियोजन"
 
 
+msgid "Import"
+msgstr "आयात करें"
+
+
 msgid "Snap"
 msgstr "स्नैप"
-
-
-msgid "Bone Roll"
-msgstr "हड्डी पंजी"
-
-
-msgid "Show/Hide"
-msgstr "छुपाएँ / दिखाएँ"
-
-
-msgid "Light"
-msgstr "प्रकाश"
-
-
-msgid "Mirror"
-msgstr "दर्पण"
-
-
-msgid "Apply"
-msgstr "लागू करें"
-
-
-msgid "Merge"
-msgstr "विलय करें"
-
-
-msgid "Toggle Bone Options"
-msgstr "हड्डी विकल्प बंद/बुझ"
-
-
-msgid "Names"
-msgstr "नाम"
-
-
-msgid "Enable Bone Options"
-msgstr "हड्डी विकल्प को सक्षम करें"
-
-
-msgid "Hooks"
-msgstr "खूँटी"
-
-
-msgid "UV"
-msgstr "यूवी"
 
 
 msgid "Math"
 msgstr "गणित"
 
 
-msgid "Make Single User"
-msgstr "एकल प्रयोक्ता बनाएँ"
+msgid "UV"
+msgstr "यूवी"
+
+
+msgid "Mirror"
+msgstr "दर्पण"
+
+
+msgid "Light"
+msgstr "प्रकाश"
 
 
 msgid "Keying"
 msgstr "कुंजीयन"
 
 
-msgid "Import"
-msgstr "आयात करें"
-
-
 msgid "Rigid Body"
 msgstr "कठोर-पदार्थ"
+
+
+msgid "Apply"
+msgstr "लागू करें"
 
 
 msgid "Track"
@@ -2652,6 +2612,38 @@ msgstr "ट्रैक"
 
 msgid "Quick Effects"
 msgstr "त्वरित प्रभाव"
+
+
+msgid "Show/Hide"
+msgstr "छुपाएँ / दिखाएँ"
+
+
+msgid "Make Single User"
+msgstr "एकल प्रयोक्ता बनाएँ"
+
+
+msgid "Hooks"
+msgstr "खूँटी"
+
+
+msgid "Names"
+msgstr "नाम"
+
+
+msgid "Toggle Bone Options"
+msgstr "हड्डी विकल्प बंद/बुझ"
+
+
+msgid "Enable Bone Options"
+msgstr "हड्डी विकल्प को सक्षम करें"
+
+
+msgid "Merge"
+msgstr "विलय करें"
+
+
+msgid "Bone Roll"
+msgstr "हड्डी पंजी"
 
 
 msgid "Basic"
@@ -2901,6 +2893,10 @@ msgid "Grow"
 msgstr "विस्तार"
 
 
+msgid "Fill"
+msgstr "भरण"
+
+
 msgctxt "Curve"
 msgid "Curve"
 msgstr "वक्र"
@@ -3049,6 +3045,10 @@ msgstr "बराबर"
 
 msgid "Bake"
 msgstr "भर्जन"
+
+
+msgid "Both"
+msgstr "दोनों"
 
 
 msgid "Warning"
@@ -4486,10 +4486,6 @@ msgid "Shaded"
 msgstr "छायांकित"
 
 
-msgid "Text Style"
-msgstr "पाठ शैली"
-
-
 msgctxt "Operator"
 msgid "Draw"
 msgstr "चित्रण"
@@ -4867,6 +4863,10 @@ msgstr "अशुद्ध"
 
 msgid "Clip Editor"
 msgstr "छांटन संपादक"
+
+
+msgid "Text Style"
+msgstr "पाठ शैली"
 
 
 msgid "Theme Bone Color Set"
@@ -6310,10 +6310,6 @@ msgid "Size:"
 msgstr "आकार:"
 
 
-msgid "fps: %i"
-msgstr "एफपीएस: %i"
-
-
 msgid "(Sphere)"
 msgstr "(गोला)"
 
@@ -6332,22 +6328,6 @@ msgstr "प्रमाण: %s : %s%s %s"
 
 msgid "Scale: %s : %s : %s%s %s"
 msgstr "प्रमाण: %s : %s : %s%s %s"
-
-
-msgid "Time: +%s %s"
-msgstr "समय: +%s %s"
-
-
-msgid "Time: %s %s"
-msgstr "समय: %s %s"
-
-
-msgid "Time: +%.3f %s"
-msgstr "समय: +%.3f %s"
-
-
-msgid "Time: %.3f %s"
-msgstr "समय: %.3f %s"
 
 
 msgid "Roll: %s"
@@ -6377,10 +6357,6 @@ msgstr "रिक्त स्थान"
 
 msgid "Overwrite %s"
 msgstr "अधिलेखित करें %s"
-
-
-msgid "Error writing frame"
-msgstr "गठन लेखन में त्रुटि"
 
 
 msgid "No valid formats found"

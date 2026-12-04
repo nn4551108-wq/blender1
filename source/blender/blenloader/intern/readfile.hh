@@ -131,7 +131,7 @@ struct FileData {
   int id_flag_offset = 0;
   int id_deep_hash_offset = 0;
   /**
-   * Gives access to libraries' filepath and flag, useful for introspection of blendfiles'
+   * Gives access to libraries' filepath and flag, useful for introspection of blend-files'
    * dependencies _without_ having to fully read them.
    */
   int library_filepath_offset = 0;
@@ -151,7 +151,21 @@ struct FileData {
    */
   eID_Tag id_tag_extra = {};
 
+  /**
+   * Store mapping from old sub-data pointers (the values they have in the .blend file) to new
+   * ones, typically from value in `bhead->old` to address in memory where the sub-data was read.
+   *
+   * Lifetime of its entries has a limited scope (typically during a single ID reading, and a few
+   * other cases like user preferences reading), and the map is cleared and reused afterwards.
+   */
   OldNewMap *datamap = nullptr;
+  /**
+   * Store mapping from old global data pointers (the values they have in the .blend file) to new
+   * ones, typically from value in `bhead->old` to address in memory where the global data was
+   * read.
+   *
+   * Lifetime of its entries is similar to its FileData owner.
+   */
   OldNewMap *globmap = nullptr;
   /** Used to keep track of already loaded packed IDs to avoid loading them multiple times. */
   std::shared_ptr<Map<IDHash, ID *>> id_by_deep_hash;
@@ -160,6 +174,8 @@ struct FileData {
    * Store mapping from old ID pointers (the values they have in the .blend file) to new ones,
    * typically from value in `bhead->old` to address in memory where the ID was read.
    * Used during library-linking process (see #lib_link_all).
+   *
+   * Lifetime of its entries is similar to its FileData owner.
    */
   OldNewMap *libmap = nullptr;
 
@@ -214,6 +230,18 @@ struct FileData {
    * Set when reading a file from undo with incomplete preview, to trigger restart of preview jobs.
    */
   bool need_preview_render_restart = false;
+
+  /**
+   * Allow readfile code to accept references from linked to local data.
+   *
+   * \warning Use with caution! This can produce fully invalid data for a regular global Main
+   * data-base!
+   *
+   * \note Typically used for specific situation, e.g. the
+   * eBLOLibLinkFlags::BLO_LIBLINK_ALLOW_LOCAL_ID_REFERENCES flag from linking code, to allow
+   * copy-pasting data with (linked) dependencies into the current open blendfile.
+   */
+  bool allow_linked_to_local_references = false;
 };
 
 /**
@@ -269,7 +297,8 @@ BHead *blo_bhead_prev(FileData *fd, BHead *thisblock) ATTR_NONNULL(1, 2);
  * Warning! Caller's responsibility to ensure given bhead **is** an ID one!
  *
  * Will return `nullptr` if the name is not valid (e.g. because it has no null-char terminator, if
- * it was saved in a version of Blender with higher MAX_ID_NAME value).
+ * it was saved in a version of Blender with higher MAX_ID_NAME value, or if the data block is too
+ * small to contain it).
  */
 const char *blo_bhead_id_name(FileData *fd, const BHead *bhead);
 /**
@@ -285,7 +314,8 @@ short blo_bhead_id_flag(const FileData *fd, const BHead *bhead);
 AssetMetaData *blo_bhead_id_asset_data_address(const FileData *fd, const BHead *bhead);
 
 /**
- * Return the stored filepath (may be relative) of a library ID.
+ * Return the stored filepath (may be relative) of a library ID, or `nullptr` if the data block
+ * does not contain a valid one.
  *
  * Warning! Caller's responsibility to ensure that the given bhead **is** a Library ID one!
  */
@@ -348,6 +378,7 @@ void blo_do_versions_500(FileData *fd, Library *lib, Main *bmain);
 void blo_do_versions_501(FileData *fd, Library *lib, Main *bmain);
 void blo_do_versions_502(FileData *fd, Library *lib, Main *bmain);
 void blo_do_versions_503(FileData *fd, Library *lib, Main *bmain);
+void blo_do_versions_504(FileData *fd, Library *lib, Main *bmain);
 
 void do_versions_after_linking_250(Main *bmain);
 void do_versions_after_linking_260(Main *bmain);
@@ -365,6 +396,7 @@ void do_versions_after_linking_500(FileData *fd, Main *bmain);
 void do_versions_after_linking_501(FileData *fd, Main *bmain);
 void do_versions_after_linking_502(FileData *fd, Main *bmain);
 void do_versions_after_linking_503(FileData *fd, Main *bmain);
+void do_versions_after_linking_504(FileData *fd, Main *bmain);
 
 void do_versions_after_setup(Main *new_bmain,
                              BlendfileLinkAppendContext *lapp_context,

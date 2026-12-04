@@ -8,6 +8,7 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <cfloat>
 #include <climits>
 #include <cmath>
@@ -35,8 +36,6 @@
 #include "BLI_task_c.hh"
 #include "BLI_threads.hh"
 #include "BLI_utildefines.hh"
-
-#include "atomic_ops.h"
 
 #include "BLT_translation.hh"
 
@@ -304,6 +303,7 @@ struct ProjPaintState {
   BrushSwitchMode brush_switch_mode;
 
   float brush_size;
+  float pressure;
   Object *ob;
   /* for symmetry, we need to store modified object matrix */
   float obmat[4][4];
@@ -414,7 +414,7 @@ struct ProjPaintState {
   int bucketMin[2];
   int bucketMax[2];
   /** must lock threads while accessing these. */
-  int context_bucket_index;
+  std::atomic<int> context_bucket_index;
 
   CurveMapping *cavity_curve;
   BlurKernel *blurkernel;
@@ -4466,22 +4466,76 @@ static void project_paint_build_proj_ima(ProjPaintState *ps,
   }
 }
 
+/** The image being prepared, skips the lookup as adjacent faces typically share an image. */
+struct PrepareImageState {
+  Image *ima = nullptr;
+  int tile = -1;
+  int image_index = -1;
+};
+
+/**
+ * Return the index of `tpage` & `tile` in `used_images`,
+ * adding it when not found, -1 when the image has no buffer.
+ */
+static int project_paint_prepare_image_index(ProjPaintState *ps,
+                                             ListBaseT<PrepareImageEntry> &used_images,
+                                             Image *tpage,
+                                             const int tile,
+                                             PrepareImageState &state)
+{
+  if (state.ima == tpage && state.tile == tile) {
+    return state.image_index;
+  }
+
+  int image_index = 0;
+  for (PrepareImageEntry *e = used_images.first(); e; e = e->next, image_index++) {
+    if (e->ima == tpage && e->iuser.tile == tile) {
+      break;
+    }
+  }
+
+  if (image_index == ps->image_tot) {
+    /* XXX get appropriate ImageUser instead */
+    ImageUser iuser;
+    BKE_imageuser_default(&iuser);
+    iuser.tile = tile;
+    iuser.framenr = tpage->lastframe;
+    if (BKE_image_has_ibuf(tpage, &iuser)) {
+      PrepareImageEntry *e = MEM_new<PrepareImageEntry>("PrepareImageEntry");
+      e->ima = tpage;
+      e->iuser = iuser;
+      BLI_addtail(&used_images, e);
+      ps->image_tot++;
+    }
+    else {
+      image_index = -1;
+    }
+  }
+
+  state.ima = tpage;
+  state.tile = tile;
+  state.image_index = image_index;
+  return image_index;
+}
+
 static void project_paint_prepare_all_faces(ProjPaintState *ps,
                                             MemArena *arena,
                                             const ProjPaintFaceLookup *face_lookup,
                                             ProjPaintLayerClone *layer_clone,
-                                            const float2 *uv_map_base)
+                                            const float2 *uv_map_base,
+                                            const bool is_multi_view)
 {
   const bke::AttributeAccessor attributes = ps->mesh_eval->attributes();
   const StringRef active_uv_name = ps->mesh_eval->active_uv_map_name();
   /* Image Vars - keep track of images we have used */
   ListBaseT<PrepareImageEntry> used_images = {nullptr};
 
-  Image *tpage_last = nullptr, *tpage;
+  PrepareImageState image_state;
+  Image *tpage;
   TexPaintSlot *slot_last = nullptr;
   TexPaintSlot *slot = nullptr;
-  int tile_last = -1, tile;
-  int image_index = -1, tri_index;
+  int tile;
+  int tri_index;
   int prev_poly = -1;
   const Span<int3> corner_tris = ps->corner_tris_eval;
   const Span<int> tri_faces = ps->corner_tri_faces_eval;
@@ -4585,7 +4639,22 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
     if (skip_tri || project_paint_clone_face_skip(ps, layer_clone, slot, tri_index)) {
       continue;
     }
-    if (is_face_paintable && tpage) {
+
+    if (!is_face_paintable || !tpage) {
+      continue;
+    }
+
+    int image_index = -1;
+
+    /* With symmetry, prepare images regardless of culling as `projImages` is shared between
+     * passes and a face culled in this pass may not be culled in another, see !164840. */
+    if (is_multi_view) {
+      image_index = project_paint_prepare_image_index(ps, used_images, tpage, tile, image_state);
+    }
+
+    /* Skip culled faces, these aren't added to `bucketFaces`,
+     * see #project_paint_delayed_face_init() below. */
+    {
       ProjPaintFaceCoSS coSS;
       proj_paint_face_coSS_init(ps, corner_tris[tri_index], &coSS);
 
@@ -4629,42 +4698,16 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
           }
         }
       }
+    }
 
-      if (tpage_last != tpage || tile_last != tile) {
-        image_index = 0;
-        for (PrepareImageEntry *e = used_images.first(); e; e = e->next, image_index++) {
-          if (e->ima == tpage && e->iuser.tile == tile) {
-            break;
-          }
-        }
+    if (!is_multi_view) {
+      image_index = project_paint_prepare_image_index(ps, used_images, tpage, tile, image_state);
+    }
 
-        if (image_index == ps->image_tot) {
-          /* XXX get appropriate ImageUser instead */
-          ImageUser iuser;
-          BKE_imageuser_default(&iuser);
-          iuser.tile = tile;
-          iuser.framenr = tpage->lastframe;
-          if (BKE_image_has_ibuf(tpage, &iuser)) {
-            PrepareImageEntry *e = MEM_new<PrepareImageEntry>("PrepareImageEntry");
-            e->ima = tpage;
-            e->iuser = iuser;
-            BLI_addtail(&used_images, e);
-            ps->image_tot++;
-          }
-          else {
-            image_index = -1;
-          }
-        }
-
-        tpage_last = tpage;
-        tile_last = tile;
-      }
-
-      if (image_index != -1) {
-        /* Initialize the faces screen pixels */
-        /* Add this to a list to initialize later */
-        project_paint_delayed_face_init(ps, corner_tris[tri_index], tri_index);
-      }
+    if (image_index != -1) {
+      /* Initialize the faces screen pixels */
+      /* Add this to a list to initialize later */
+      project_paint_delayed_face_init(ps, corner_tris[tri_index], tri_index);
     }
   }
 
@@ -4678,7 +4721,10 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
 }
 
 /* run once per stroke before projection painting */
-static void project_paint_begin(const bContext *C, ProjPaintState *ps, const char symmetry_flag)
+static void project_paint_begin(const bContext *C,
+                                ProjPaintState *ps,
+                                const bool is_multi_view,
+                                const char symmetry_flag)
 {
   ProjPaintLayerClone layer_clone;
   ProjPaintFaceLookup face_lookup;
@@ -4788,7 +4834,8 @@ static void project_paint_begin(const bContext *C, ProjPaintState *ps, const cha
 
   proj_paint_state_vert_flags_init(ps);
 
-  project_paint_prepare_all_faces(ps, arena, &face_lookup, &layer_clone, uv_map_base);
+  project_paint_prepare_all_faces(
+      ps, arena, &face_lookup, &layer_clone, uv_map_base, is_multi_view);
 }
 
 static void paint_proj_begin_clone(ProjPaintState *ps, const float mouse[2])
@@ -4985,7 +5032,7 @@ static bool project_bucket_iter_init(ProjPaintState *ps, const float mval_f[2])
     ps->bucketMax[1] = ps->buckets_y;
   }
 
-  ps->context_bucket_index = ps->bucketMin[0] + ps->bucketMin[1] * ps->buckets_x;
+  ps->context_bucket_index.store(ps->bucketMin[0] + ps->bucketMin[1] * ps->buckets_x);
   return true;
 }
 
@@ -4998,8 +5045,8 @@ static bool project_bucket_iter_next(ProjPaintState *ps,
 
   const int max_bucket_idx = ps->bucketMax[0] + (ps->bucketMax[1] - 1) * ps->buckets_x;
 
-  for (int bidx = atomic_fetch_and_add_int32(&ps->context_bucket_index, 1); bidx < max_bucket_idx;
-       bidx = atomic_fetch_and_add_int32(&ps->context_bucket_index, 1))
+  for (int bidx = ps->context_bucket_index.fetch_add(1); bidx < max_bucket_idx;
+       bidx = ps->context_bucket_index.fetch_add(1))
   {
     const int bucket_y = bidx / ps->buckets_x;
     const int bucket_x = bidx - (bucket_y * ps->buckets_x);
@@ -5398,6 +5445,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
   LinkNode *node;
   ProjPixel *projPixel;
   Brush *brush = ps->brush;
+  const MTex *mtex = BKE_brush_mask_texture_get(brush, PaintMode::Texture3D);
 
   int last_index = -1;
   ProjPaintImage *last_projIma = nullptr;
@@ -5637,8 +5685,13 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
             /* Mask texture. */
             if (ps->is_maskbrush) {
-              float texmask = BKE_brush_sample_masktex(
-                  ps->paint, ps->brush, projPixel->projCoSS, thread_index, pool);
+              float texmask = BKE_brush_sample_masktex(ps->paint,
+                                                       ps->brush,
+                                                       mtex,
+                                                       projPixel->projCoSS,
+                                                       ps->pressure,
+                                                       thread_index,
+                                                       pool);
               CLAMP(texmask, 0.0f, 1.0f);
               custom_mask *= texmask;
             }
@@ -5662,7 +5715,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               /* NOTE: for clone and smear,
                * we only use the alpha, could be a special function */
               BKE_brush_sample_tex_3d(
-                  ps->paint, brush, mtex, samplecos, texrgba, thread_index, pool);
+                  ps->paint, brush, mtex, samplecos, thread_index, pool, texrgba);
 
               copy_v3_v3(texrgb, texrgba);
               custom_mask *= texrgba[3];
@@ -5988,6 +6041,7 @@ static void paint_proj_stroke_ps(const bContext * /*C*/,
   Scene *scene = ps->scene;
 
   ps->brush_size = size;
+  ps->pressure = pressure;
   ps->blend = brush->blend;
   if (eraser) {
     ps->blend = IMB_BLEND_ERASE_ALPHA;
@@ -6238,8 +6292,9 @@ void *paint_proj_new_stroke(bContext *C,
   ps_handle->orig_brush_size = BKE_brush_size_get(ps_handle->paint, ps_handle->brush);
 
   Mesh *mesh = BKE_mesh_from_object(ob);
-  ps_handle->symmetry_flags = mesh->symmetry;
+  ps_handle->symmetry_flags = mesh->symmetry & ME_SYMMETRY_XYZ;
   ps_handle->ps_views_tot = 1 + (pow_i(2, count_bits_i(ps_handle->symmetry_flags)) - 1);
+  const bool is_multi_view = (ps_handle->ps_views_tot != 1);
 
   for (int i = 0; i < ps_handle->ps_views_tot; i++) {
     ProjPaintState *ps = MEM_new<ProjPaintState>("ProjectionPaintState");
@@ -6296,10 +6351,12 @@ void *paint_proj_new_stroke(bContext *C,
       PROJ_PAINT_STATE_SHARED_MEMCPY(ps, ps_handle->ps_views[0]);
     }
 
-    project_paint_begin(C, ps, symmetry_flag_views[i]);
+    project_paint_begin(C, ps, is_multi_view, symmetry_flag_views[i]);
     if (ps->mesh_eval == nullptr) {
       goto fail;
     }
+    /* Shared views index into the first view's `projImages`. */
+    BLI_assert(ps->image_tot == ps_handle->ps_views[0]->image_tot);
 
     paint_proj_begin_clone(ps, mouse);
   }
@@ -6336,7 +6393,7 @@ void paint_proj_redraw(const bContext *C, void *ps_handle_p, bool final)
   }
 }
 
-void paint_proj_stroke_done(void *ps_handle_p, wmPaintCursor *cursor)
+void paint_proj_stroke_done(void *ps_handle_p, wmCursorOverlay *cursor)
 {
   ProjStrokeHandle *ps_handle = static_cast<ProjStrokeHandle *>(ps_handle_p);
 
@@ -6362,7 +6419,7 @@ void paint_proj_stroke_done(void *ps_handle_p, wmPaintCursor *cursor)
 
   MEM_delete(ps_handle);
   if (cursor) {
-    WM_paint_cursor_end(cursor);
+    WM_cursor_overlay_end(cursor);
   }
 }
 /* use project paint to re-apply an image */
@@ -6450,7 +6507,7 @@ static wmOperatorStatus texture_paint_camera_project_exec(bContext *C, wmOperato
   scene.toolsettings->imapaint.flag |= IMAGEPAINT_DRAWING;
 
   /* allocate and initialize spatial data structures */
-  project_paint_begin(C, &ps, 0);
+  project_paint_begin(C, &ps, false, 0);
 
   if (ps.mesh_eval == nullptr) {
     BKE_brush_size_set(ps.paint, ps.brush, orig_brush_size);
@@ -6568,6 +6625,13 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
                           V3D_OVERLAY_HIDE_OBJECT_XTRAS | V3D_OVERLAY_HIDE_OBJECT_ORIGINS;
   v3d_copy.overlay.texture_paint_mode_opacity = v3d->overlay.texture_paint_mode_opacity;
 
+  Object *paint_ob = BKE_view_layer_active_object_get(CTX_data_view_layer(C));
+  std::optional<CanvasImageData> canvas;
+  if (paint_ob != nullptr) {
+    canvas = BKE_paint_canvas_image_get(settings->imapaint, *paint_ob);
+  }
+  const bool is_float = canvas.has_value() ? BKE_image_is_float(canvas->first) : false;
+
   ibuf = ED_view3d_draw_offscreen_imbuf(depsgraph,
                                         scene,
                                         eDrawType(v3d_copy.shading.type),
@@ -6575,7 +6639,7 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
                                         region,
                                         w,
                                         h,
-                                        ImBufFlags::ByteData,
+                                        is_float ? ImBufFlags::FloatData : ImBufFlags::ByteData,
                                         R_ALPHAPREMUL,
                                         nullptr,
                                         false,
@@ -6850,8 +6914,8 @@ static std::optional<std::string> proj_paint_color_attribute_create(wmOperator *
   if (op) {
     RNA_string_get(op->ptr, "name", name);
     RNA_float_get_array(op->ptr, "color", color);
-    domain = bke::AttrDomain(RNA_enum_get(op->ptr, "domain"));
-    type = eCustomDataType(RNA_enum_get(op->ptr, "data_type"));
+    domain = RNA_enum_get<bke::AttrDomain>(op->ptr, "domain");
+    type = RNA_enum_get<eCustomDataType>(op->ptr, "data_type");
   }
 
   Mesh *mesh = id_cast<Mesh *>(ob.data);
@@ -6974,8 +7038,8 @@ static bool proj_paint_add_slot(bContext *C, wmOperator *op)
     }
 
     const ePaintCanvasSource slot_type = ob->mode == OB_MODE_SCULPT ?
-                                             ePaintCanvasSource(
-                                                 RNA_enum_get(op->ptr, "slot_type")) :
+                                             RNA_enum_get<ePaintCanvasSource>(op->ptr,
+                                                                              "slot_type") :
                                              PAINT_CANVAS_SOURCE_IMAGE;
 
     /* Create a new node. */
@@ -7105,13 +7169,11 @@ static wmOperatorStatus texture_paint_add_texture_paint_slot_exec(bContext *C, w
 
 static void get_default_texture_layer_name_for_object(Object *ob,
                                                       int texture_type,
-                                                      char *dst,
-                                                      int dst_maxncpy)
+                                                      MutableCStr dst)
 {
   Material *ma = BKE_object_material_get(ob, ob->actcol);
   const char *base_name = ma ? &ma->id.name[2] : &ob->id.name[2];
-  BLI_snprintf_utf8(
-      dst, dst_maxncpy, "%s %s", base_name, DATA_(layer_type_items[texture_type].name));
+  SNPRINTF_UTF8(dst, "%s %s", base_name, DATA_(layer_type_items[texture_type].name));
 }
 
 static wmOperatorStatus texture_paint_add_texture_paint_slot_invoke(bContext *C,
@@ -7126,7 +7188,7 @@ static wmOperatorStatus texture_paint_add_texture_paint_slot_invoke(bContext *C,
   /* Set default name. */
   char imagename[MAX_ID_NAME - 2];
   get_default_texture_layer_name_for_object(
-      ob, type, reinterpret_cast<char *>(&imagename), sizeof(imagename));
+      ob, type, MutableCStr(reinterpret_cast<char *>(&imagename), sizeof(imagename)));
   RNA_string_set(op->ptr, "name", imagename);
 
   /* Set default color. Copy the color from nodes, so it matches the existing material.
@@ -7148,7 +7210,7 @@ static void texture_paint_add_texture_paint_slot_ui(bContext *C, wmOperator *op)
   ePaintCanvasSource slot_type = PAINT_CANVAS_SOURCE_IMAGE;
 
   if (ob->mode == OB_MODE_SCULPT) {
-    slot_type = ePaintCanvasSource(RNA_enum_get(op->ptr, "slot_type"));
+    slot_type = RNA_enum_get<ePaintCanvasSource>(op->ptr, "slot_type");
     layout.prop(op->ptr, "slot_type", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
   }
 

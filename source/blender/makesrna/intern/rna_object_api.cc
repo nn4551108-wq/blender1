@@ -235,16 +235,19 @@ static Base *rna_Object_local_view_property_helper(bScreen *screen,
     BKE_report(reports, RPT_ERROR, "Viewport not in local view");
     return nullptr;
   }
+  const Main *bmain = screen->id.owner_bmain();
+  if (!bmain) {
+    BKE_report(reports, RPT_ERROR, "Can not call this function on non-original data");
+    return nullptr;
+  }
 
   if (view_layer == nullptr) {
-    win = ED_screen_window_find(screen, G_MAIN->wm.first());
+    win = ED_screen_window_find(screen, bmain->wm.first());
     view_layer = WM_window_get_active_view_layer(win);
   }
 
-  /* FIXME Using G_MAIN is weak, but should work in practice given current context (code already
-   * relies on 'G_MAIN data'). */
   BKE_view_layer_synced_ensure(
-      *G_MAIN, win ? WM_window_get_active_scene(win) : nullptr, view_layer);
+      *bmain, win ? WM_window_get_active_scene(win) : nullptr, view_layer);
   Base *base = BKE_view_layer_base_find(view_layer, ob);
   if (base == nullptr) {
     BKE_reportf(
@@ -655,12 +658,12 @@ static void rna_Object_ray_cast(Object *ob,
   float direction_unit[3];
   normalize_v3_v3(direction_unit, direction);
 
-  if (isect_ray_aabb_v3_simple(
+  /* A mesh without faces has nothing to hit. */
+  if (mesh_eval->faces_num > 0 &&
+      isect_ray_aabb_v3_simple(
           origin, direction_unit, bounds->min, bounds->max, &distmin, nullptr) &&
       distmin <= distance)
   {
-    /* Bounds will be nullopt if the mesh has no faces. */
-    BLI_assert(mesh_eval->faces_num > 0);
     const bke::bvh::Tree &bvh_tree = mesh_eval->bvh_tris();
     const bke::bvh::Ray ray(origin, direction_unit, distance);
     if (const std::optional<bke::bvh::RayHit> hit = bvh_tree.ray_intersect(ray)) {

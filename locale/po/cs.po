@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Alpha (b'c02032f9693d')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'62e45a516c66')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-05 07:25+0000\n"
+"POT-Creation-Date: 2026-11-30 08:37+0000\n"
 "PO-Revision-Date: 2025-12-01 09:17+0000\n"
 "Last-Translator: Matt Mitacek <mattmitacek@gmail.com>\n"
 "Language-Team: Czech <https://translate.blender.org/projects/blender-ui/ui/cs/>\n"
@@ -2644,10 +2644,6 @@ msgid "Collection of worlds"
 msgstr "Kolekce se slovy"
 
 
-msgid "Project"
-msgstr "Projekce"
-
-
 msgctxt "ID"
 msgid "ID Type"
 msgstr "ID typ"
@@ -3586,18 +3582,6 @@ msgstr "Použít Sílu Tlaku"
 
 msgid "Use tablet pressure for color strength"
 msgstr "Použít tlak tabletu pro sílu bravy"
-
-
-msgid "Stroke"
-msgstr "Tah"
-
-
-msgid "Fill"
-msgstr "Vyplnit"
-
-
-msgid "Both"
-msgstr "Oba"
 
 
 msgid "Object Path"
@@ -5576,6 +5560,10 @@ msgstr "Nejbližší Povrchový Bod"
 
 msgid "Shrink the location to the nearest target surface"
 msgstr "Odstranit označené Objekt(y)"
+
+
+msgid "Project"
+msgstr "Projekce"
 
 
 msgid "Shrink the location to the nearest target surface along a given axis"
@@ -8100,6 +8088,10 @@ msgid "Sound"
 msgstr "Zvuk"
 
 
+msgid "Dynamic"
+msgstr "Dynamický"
+
+
 msgid "Border"
 msgstr "Okraj"
 
@@ -8138,10 +8130,6 @@ msgstr "Mřížka"
 
 msgid "Use Snapping"
 msgstr "Použít Přychitávání"
-
-
-msgid "Dynamic"
-msgstr "Dynamický"
 
 
 msgid "Single"
@@ -13795,28 +13783,104 @@ msgid "Material slot name"
 msgstr "Název okénka materiálu"
 
 
-msgid "Utilities"
-msgstr "Nástroje"
-
-
-msgid "Metaball"
-msgstr "Meta objekt"
-
-
-msgid "Proportional Editing Falloff"
-msgstr "Způsob útlumu"
-
-
-msgid "Snap"
-msgstr "Přichytit"
+msgid "Import"
+msgstr "Importovat"
 
 
 msgid "Pivot Point"
 msgstr "Bod pro pivot"
 
 
-msgid "Bone Roll"
-msgstr "Kost"
+msgid "Snap"
+msgstr "Přichytit"
+
+
+msgid "Proportional Editing Falloff"
+msgstr "Způsob útlumu"
+
+
+msgid "Utilities"
+msgstr "Nástroje"
+
+
+msgid "Math"
+msgstr "Matematika"
+
+
+msgid "Mirror"
+msgstr "Zrcadlit"
+
+
+msgid "UV Mapping"
+msgstr "UV mapování"
+
+
+msgid "Local View"
+msgstr "Lokální pohled"
+
+
+msgid "Navigation"
+msgstr "Navigace"
+
+
+msgid "Align View"
+msgstr "Zarovnat pohled"
+
+
+msgid "Select Linked"
+msgstr "Vybrat Propojené"
+
+
+msgid "Stroke"
+msgstr "Tah"
+
+
+msgid "Assign Material"
+msgstr "Přiřadit Materiál"
+
+
+msgid "Linked"
+msgstr "Propojené"
+
+
+msgid "Layout"
+msgstr "Rozložení"
+
+
+msgid "Metaball"
+msgstr "Meta objekt"
+
+
+msgid "Light"
+msgstr "Světlo"
+
+
+msgid "Relations"
+msgstr "Vztahy"
+
+
+msgid "Keying"
+msgstr "Klíčovací sestava"
+
+
+msgid "Tracking"
+msgstr "Sledování"
+
+
+msgid "Rigid Body"
+msgstr "Tuhé Těleso"
+
+
+msgid "Apply"
+msgstr "Použít"
+
+
+msgid "Track"
+msgstr "Sledování"
+
+
+msgid "Quick Effects"
+msgstr "Rychlé Efekty"
 
 
 msgid "Show/Hide"
@@ -13827,120 +13891,48 @@ msgid "Clean Up"
 msgstr "Vyčistit"
 
 
-msgid "Local View"
-msgstr "Lokální pohled"
-
-
-msgid "UV Mapping"
-msgstr "UV mapování"
-
-
-msgid "Light"
-msgstr "Světlo"
-
-
-msgid "Mirror"
-msgstr "Zrcadlit"
-
-
-msgid "Apply"
-msgstr "Použít"
-
-
-msgid "Merge"
-msgstr "Sloučit"
-
-
-msgid "Tracking"
-msgstr "Sledování"
-
-
-msgid "Names"
-msgstr "Názvy"
-
-
-msgid "Assign Material"
-msgstr "Přiřadit Materiál"
-
-
-msgid "Mesh Select Mode"
-msgstr "Síťový mód výběru"
-
-
-msgid "Select Linked"
-msgstr "Vybrat Propojené"
-
-
-msgid "Propagate"
-msgstr "Vložit"
-
-
-msgid "Clear Transform"
-msgstr "Vyčistit transformaci"
+msgid "Make Single User"
+msgstr "Přivlastnit"
 
 
 msgid "Hooks"
 msgstr "Háky"
 
 
-msgid "Math"
-msgstr "Matematika"
+msgid "Clear Transform"
+msgstr "Vyčistit transformaci"
 
 
-msgid "Make Single User"
-msgstr "Přivlastnit"
+msgid "Propagate"
+msgstr "Vložit"
 
 
-msgid "Keying"
-msgstr "Klíčovací sestava"
+msgid "Names"
+msgstr "Názvy"
 
 
-msgid "Align View"
-msgstr "Zarovnat pohled"
-
-
-msgid "Special Characters"
-msgstr "Speciální Znaky"
-
-
-msgid "Navigation"
-msgstr "Navigace"
-
-
-msgid "Import"
-msgstr "Importovat"
-
-
-msgid "Linked"
-msgstr "Propojené"
-
-
-msgid "Rigid Body"
-msgstr "Tuhé Těleso"
-
-
-msgid "Track"
-msgstr "Sledování"
+msgid "Mesh Select Mode"
+msgstr "Síťový mód výběru"
 
 
 msgid "Face Data"
 msgstr "Data Ploch"
 
 
-msgid "Quick Effects"
-msgstr "Rychlé Efekty"
+msgid "Merge"
+msgstr "Sloučit"
 
 
-msgid "Relations"
-msgstr "Vztahy"
+msgid "Special Characters"
+msgstr "Speciální Znaky"
+
+
+msgid "Bone Roll"
+msgstr "Kost"
 
 
 msgid "Instances"
 msgstr "Instance"
-
-
-msgid "Layout"
-msgstr "Rozložení"
 
 
 msgid "Basic"
@@ -15050,6 +15042,10 @@ msgstr "Načasování"
 
 msgid "Grow"
 msgstr "Skupina"
+
+
+msgid "Fill"
+msgstr "Vyplnit"
 
 
 msgid "Hook Modifier"
@@ -17086,6 +17082,10 @@ msgstr "Body na Objem"
 
 msgid "Target Geometry"
 msgstr "Cílová Geometrie"
+
+
+msgid "Both"
+msgstr "Oba"
 
 
 msgid "Tangent Space"
@@ -19141,10 +19141,6 @@ msgid "Set Start Frame"
 msgstr "První frame"
 
 
-msgid "Convert to Radians"
-msgstr "Převést na Radiány"
-
-
 msgctxt "Operator"
 msgid "Align Bones"
 msgstr "Zarovnat"
@@ -20237,6 +20233,10 @@ msgid "Export"
 msgstr "Exportovat"
 
 
+msgid "Filepath"
+msgstr "Důležité cesty"
+
+
 msgctxt "Operator"
 msgid "Remove from Collection"
 msgstr "Odstranit z Kolekce"
@@ -20685,10 +20685,6 @@ msgstr "Trackball"
 
 msgid "Push/Pull"
 msgstr "Tlačit/tahat"
-
-
-msgid "Bake Time"
-msgstr "Čas Bake"
 
 
 msgid "Edge Slide"
@@ -21165,6 +21161,10 @@ msgstr "Převede vybrané čtyřúhleníky na trojúhelníky"
 
 msgid "Visible Objects"
 msgstr "Viditelné objekty"
+
+
+msgid "Center of Mass"
+msgstr "Těžiště"
 
 
 msgid "Apply sampling to all animations"
@@ -25873,8 +25873,8 @@ msgid "New Collection"
 msgstr "Nová Kolekce"
 
 
-msgid "Add a new collection inside selected collection"
-msgstr "Přidat novou kolekci uvnitř vybrané kolekce"
+msgid "Rename"
+msgstr "Zobrazit jméno"
 
 
 msgctxt "Operator"
@@ -25956,10 +25956,6 @@ msgstr "Prohlížeč obrázků"
 
 msgid "Clear Fake User"
 msgstr "Prohlížeč obrázků"
-
-
-msgid "Rename"
-msgstr "Zobrazit jméno"
 
 
 msgid "New ID"
@@ -26777,10 +26773,6 @@ msgstr "Původní velikost"
 msgctxt "Operator"
 msgid "Select Constraint Target"
 msgstr "Vybrat cíl vazby"
-
-
-msgid "Select bones used as targets for the currently selected bones"
-msgstr "Přidat vazbu aktivní kosti"
 
 
 msgid "All bones affected by active Keying Set"
@@ -28188,10 +28180,6 @@ msgid "Line number to jump to"
 msgstr "Poslední frame"
 
 
-msgid "Filepath"
-msgstr "Důležité cesty"
-
-
 msgctxt "Operator"
 msgid "Line Number"
 msgstr "Číslo Řádku"
@@ -29555,10 +29543,6 @@ msgid "Select new objects"
 msgstr "Vybrat nové objekty"
 
 
-msgid "Localize All"
-msgstr "Lokalizovat Vše"
-
-
 msgid "Name of the menu"
 msgstr "Název nabídky"
 
@@ -30244,60 +30228,60 @@ msgid "Restrict"
 msgstr "Omezit"
 
 
-msgid "Shadow Settings"
-msgstr "Nastavení Stínů"
-
-
-msgid "Auto-Masking"
-msgstr "Auto-Maska"
+msgid "Active Tool"
+msgstr "Aktivní nástroj"
 
 
 msgid "View Lock"
 msgstr "Zámek zobrazení"
 
 
-msgid "Active Tool"
-msgstr "Aktivní nástroj"
+msgid "Shadow Settings"
+msgstr "Nastavení Stínů"
 
 
-msgid "Curve Edit Mode"
-msgstr "Editační Režim Křivky"
-
-
-msgid "Measurement"
-msgstr "Měření"
-
-
-msgid "Guides"
-msgstr "Vodítka"
-
-
-msgid "Mesh Edit Mode"
-msgstr "Editační Režim Sítě"
-
-
-msgid "Motion Tracking"
-msgstr "Sledování Pohybu"
-
-
-msgid "Stereoscopy"
-msgstr "Stereoskopie"
-
-
-msgid "Transform Orientations"
-msgstr "Orientace transformací"
-
-
-msgid "Overlays"
-msgstr "Překrytí"
+msgid "SSAO Settings"
+msgstr "Nastavení SSAO"
 
 
 msgid "Cavity"
 msgstr "Dutina"
 
 
-msgid "SSAO Settings"
-msgstr "Nastavení SSAO"
+msgid "Overlays"
+msgstr "Překrytí"
+
+
+msgid "Guides"
+msgstr "Vodítka"
+
+
+msgid "Motion Tracking"
+msgstr "Sledování Pohybu"
+
+
+msgid "Mesh Edit Mode"
+msgstr "Editační Režim Sítě"
+
+
+msgid "Measurement"
+msgstr "Měření"
+
+
+msgid "Curve Edit Mode"
+msgstr "Editační Režim Křivky"
+
+
+msgid "Transform Orientations"
+msgstr "Orientace transformací"
+
+
+msgid "Stereoscopy"
+msgstr "Stereoskopie"
+
+
+msgid "Auto-Masking"
+msgstr "Auto-Maska"
 
 
 msgid "Chain Scaling"
@@ -30783,6 +30767,10 @@ msgid "Helpers"
 msgstr "Pomocníci"
 
 
+msgid "Splash Screen"
+msgstr "Uvítací okno"
+
+
 msgid "Denoising"
 msgstr "Odstranění šumu"
 
@@ -30904,6 +30892,10 @@ msgid "Text Rendering"
 msgstr "Zobrazení Textu"
 
 
+msgid "Font Style"
+msgstr "Velikost fontu:   8"
+
+
 msgid "Fly & Walk"
 msgstr "Létání & Chůze"
 
@@ -30982,10 +30974,6 @@ msgstr "Tab"
 
 msgid "Toolbar Item"
 msgstr "Položka panelu nástrojů"
-
-
-msgid "Text Style"
-msgstr "Styl Textu"
 
 
 msgid "User Interface"
@@ -33903,10 +33891,6 @@ msgid "Gravitation"
 msgstr "Gravitace"
 
 
-msgid "Center of Mass"
-msgstr "Těžiště"
-
-
 msgid "Permanent deform"
 msgstr "Data kostry"
 
@@ -35417,6 +35401,10 @@ msgid "Active Theme Area"
 msgstr "Aktivní vrstva"
 
 
+msgid "Text Style"
+msgstr "Styl Textu"
+
+
 msgid "Theme Bone Color Set"
 msgstr "Barva "
 
@@ -35573,36 +35561,8 @@ msgid "Theme settings for the File Browser"
 msgstr "Skrýt skryté soubory"
 
 
-msgid "Font Style"
-msgstr "Velikost fontu:   8"
-
-
 msgid "Theme settings for Font"
 msgstr "Nastavení OpenEXR kodeku"
-
-
-msgid "Shadow Size"
-msgstr "Velikost stínu"
-
-
-msgid "Shadow Alpha"
-msgstr "Alfa Stínu"
-
-
-msgid "Shadow X Offset"
-msgstr "Stín Odsazení X"
-
-
-msgid "Shadow offset in pixels"
-msgstr "Vložit barvu z bufferu"
-
-
-msgid "Shadow Y Offset"
-msgstr "Stín Odsazení Y"
-
-
-msgid "Shadow Brightness"
-msgstr "Jas Stínu"
 
 
 msgid "Theme Background Color"
@@ -35757,10 +35717,6 @@ msgid "Node Selected"
 msgstr "Skrýt označené"
 
 
-msgid "Curving of the noodle"
-msgstr "Úhle hrany"
-
-
 msgid "Wires"
 msgstr "Drát"
 
@@ -35891,6 +35847,10 @@ msgstr "Určuje šírku vlny"
 
 msgid "Panel Title"
 msgstr "Název Panelu"
+
+
+msgid "Shadow offset in pixels"
+msgstr "Vložit barvu z bufferu"
 
 
 msgid "Box Backdrop Colors"
@@ -38186,11 +38146,6 @@ msgid "Folders"
 msgstr "Složky"
 
 
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Vyčistit"
-
-
 msgid "Source List"
 msgstr "Seznam Zdrojů"
 
@@ -38450,11 +38405,6 @@ msgstr "Zvuk"
 
 
 msgctxt "Operator"
-msgid "Rename..."
-msgstr "Přejmenovat..."
-
-
-msgctxt "Operator"
 msgid "Stop Tweaking Strip Actions"
 msgstr "Zrušit Akci"
 
@@ -38596,13 +38546,13 @@ msgstr "Interaktivní zrcadlení"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "Změna cesty/souborů"
+msgid "Swap Data"
+msgstr "Zaměnit data"
 
 
 msgctxt "Operator"
-msgid "Swap Data"
-msgstr "Zaměnit data"
+msgid "Rename..."
+msgstr "Přejmenovat..."
 
 
 msgid "Storage"
@@ -38953,10 +38903,6 @@ msgid "Auto-Save Preferences"
 msgstr "Auto-Ukládat Předvolby"
 
 
-msgid "Splash Screen"
-msgstr "Uvítací okno"
-
-
 msgid "User Tooltips"
 msgstr "Uživatelská Nápověda"
 
@@ -39052,10 +38998,6 @@ msgstr "Nainstalovat..."
 
 msgid "Axis X"
 msgstr "Osa X"
-
-
-msgid "Shadow Offset X"
-msgstr "Odsazení Stínu X"
 
 
 msgid "Timer (Minutes)"
@@ -39790,16 +39732,6 @@ msgstr "Přepočítat vnitřní"
 msgctxt "Operator"
 msgid "Smooth Edges"
 msgstr "Vyhladit hrany"
-
-
-msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "Odstranit segmenth"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "Odstranit bod"
 
 
 msgctxt "Operator"
@@ -40855,10 +40787,6 @@ msgid "Reset operator defaults"
 msgstr "Defaultní nastavení"
 
 
-msgid "File Not Found"
-msgstr "Soubor nebyl nalezen"
-
-
 msgid "Today"
 msgstr "Dnes"
 
@@ -41070,14 +40998,6 @@ msgstr "Nelze odebrat smyčky v režimu úprav"
 
 msgid "Cannot remove more loops than the mesh contains"
 msgstr "Nelze odebrat více smyček, než obsahuje síť"
-
-
-msgid "%d %s mirrored, %d failed"
-msgstr "%d %s zrcadlený, %d se nezdařilo"
-
-
-msgid "%d %s mirrored"
-msgstr "%d %s zrcadlený"
 
 
 msgid "Cannot join while in edit mode"
@@ -42170,22 +42090,6 @@ msgid "Scale X: %s   Y: %s  Z: %s%s %s"
 msgstr "Měřítko X: %s   Y: %s  Z: %s%s %s"
 
 
-msgid "Time: +%s %s"
-msgstr "Čas: +%s %s"
-
-
-msgid "Time: %s %s"
-msgstr "Čas: %s %s"
-
-
-msgid "Time: +%.3f %s"
-msgstr "Čas: +%.3f %s"
-
-
-msgid "Time: %.3f %s"
-msgstr "Čas: %.3f %s"
-
-
 msgid "Shrink/Fatten: "
 msgstr "Smrštit/Roztáhnout: "
 
@@ -42224,10 +42128,6 @@ msgstr "vlastní"
 
 msgid "UV Vertex"
 msgstr "Vrchol"
-
-
-msgid "Error writing frame"
-msgstr "Inkrementální"
 
 
 msgid "No valid formats found"
@@ -42628,6 +42528,10 @@ msgstr "Nahoře"
 
 msgid "Don't Save"
 msgstr "Neukládat"
+
+
+msgid "File Not Found"
+msgstr "Soubor nebyl nalezen"
 
 
 msgid "Modified"

@@ -119,7 +119,9 @@ bool validSnap(const TransInfo *t)
 void transform_snap_flag_from_modifiers_set(TransInfo *t)
 {
   if (ELEM(t->spacetype, SPACE_ACTION, SPACE_NLA)) {
-    /* Those space-types define their own invert behavior instead of toggling it on/off. */
+    /* These space-types define their own invert behavior (invert button swaps between frames and
+     * seconds snapping). However, we still want toggle behavior, so set that flag here. */
+    SET_FLAG_FROM_TEST(t->tsnap.flag, t->modifiers & MOD_SNAP, SCE_SNAP);
     return;
   }
   if (t->spacetype == SPACE_GRAPH) {
@@ -587,7 +589,7 @@ static bool transform_snap_mixed_is_active(const TransInfo *t)
   return (t->tsnap.mode &
           (SCE_SNAP_TO_VERTEX | SCE_SNAP_TO_EDGE | SCE_SNAP_TO_FACE | SCE_SNAP_TO_FACE_MIDPOINT |
            SCE_SNAP_TO_VOLUME | SCE_SNAP_TO_EDGE_MIDPOINT | SCE_SNAP_TO_EDGE_PERPENDICULAR |
-           SCE_SNAP_TO_GRID)) != 0;
+           SCE_SNAP_TO_GRID | SCE_SNAP_TO_ORIGIN)) != 0;
 }
 
 void transform_snap_mixed_apply(TransInfo *t, float *vec)
@@ -935,7 +937,7 @@ void transform_snap_reset_from_mode(TransInfo *t, wmOperator *op)
     if ((prop = RNA_struct_find_property(op->ptr, "snap_elements")) &&
         RNA_property_is_set(op->ptr, prop))
     {
-      t->tsnap.mode = eSnapMode(RNA_property_enum_get(op->ptr, prop));
+      t->tsnap.mode = RNA_property_enum_get<eSnapMode>(op->ptr, prop);
     }
 
     /* TODO(@gfxcoder): Rename `snap_target` to `snap_source` to avoid previous ambiguity of
@@ -944,7 +946,7 @@ void transform_snap_reset_from_mode(TransInfo *t, wmOperator *op)
     if ((prop = RNA_struct_find_property(op->ptr, "snap_target")) &&
         RNA_property_is_set(op->ptr, prop))
     {
-      snap_source = eSnapSourceOP(RNA_property_enum_get(op->ptr, prop));
+      snap_source = RNA_property_enum_get<eSnapSourceOP>(op->ptr, prop);
     }
 
     if ((prop = RNA_struct_find_property(op->ptr, "snap_point")) &&
@@ -1312,7 +1314,7 @@ static void snap_target_view3d_fn(TransInfo *t, float * /*vec*/)
   eSnapMode snap_elem = SCE_SNAP_TO_NONE;
   float dist_px = SNAP_MIN_DISTANCE; /* Use a user defined value here. */
 
-  if (t->tsnap.mode & (SCE_SNAP_TO_GEOM | SCE_SNAP_TO_GRID)) {
+  if (t->tsnap.mode & (SCE_SNAP_TO_GEOM | SCE_SNAP_TO_GRID | SCE_SNAP_TO_ORIGIN)) {
     zero_v3(no); /* objects won't set this */
     snap_elem = snapObjectsTransform(t, t->mval, &dist_px, loc, no);
     found = (snap_elem != SCE_SNAP_TO_NONE);

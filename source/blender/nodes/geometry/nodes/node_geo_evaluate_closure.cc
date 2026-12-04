@@ -322,11 +322,12 @@ class EvaluateClosureOperation : public NodeOperation {
         zone_tree_operation, closure);
     zone_tree_operation.evaluate();
     this->write_outputs(zone_tree_operation, closure);
+    this->add_missing_inputs_outputs_warnings(closure);
   }
 
-  /* Write a default value for each of the needed outputs, if an input with the same name and type
-   * as the output exists, the output shares the value of that input, otherwise, the output is
-   * default initialized. */
+  /* Write a default value for each of the needed outputs, if an input with the same name as an
+   * output exists, the output shares the value of that input, otherwise, the output is default
+   * initialized. */
   void write_default_outputs()
   {
     for (const bNodeSocket *output : this->node().output_sockets()) {
@@ -345,12 +346,24 @@ class EvaluateClosureOperation : public NodeOperation {
         continue;
       }
 
-      Result &input = this->get_input(matching_input->identifier);
-      if (input.type() != result.type()) {
+      const Result &input = this->get_input(matching_input->identifier);
+      if (input.type() == result.type()) {
+        result.share_data(input);
         continue;
       }
 
-      result.share_data(input);
+      const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
+      if (!conversions.is_convertible(input.get_cpp_type(), result.get_cpp_type())) {
+        continue;
+      }
+
+      ConversionOperation conversion_operation(this->context(), input.type(), result.type());
+      Result conversion_input = this->context().create_result(input.type(), input.precision());
+      conversion_input.share_data(input);
+      conversion_operation.map_input_to_result(&conversion_input);
+      conversion_operation.evaluate();
+      result.share_data(conversion_operation.get_result());
+      conversion_operation.get_result().release();
     }
 
     this->allocate_default_remaining_outputs();
@@ -403,9 +416,6 @@ class EvaluateClosureOperation : public NodeOperation {
         temporary_inputs.append(std::move(temporary_input));
         zone_tree_operation.map_input_to_result(zone_input->identifier,
                                                 temporary_inputs.last().get());
-        this->add_warning(NodeWarningType::Error,
-                          fmt::format(fmt::runtime(TIP_("Node does not have zone input: \"{}\"")),
-                                      zone_input->name));
         continue;
       }
 
@@ -450,10 +460,6 @@ class EvaluateClosureOperation : public NodeOperation {
       const bNodeSocket *evaluate_node_output = bke::node_find_enabled_output_socket(
           const_cast<bNode &>(this->node()), zone_output->name);
       if (!evaluate_node_output) {
-        this->add_warning(
-            NodeWarningType::Error,
-            fmt::format(fmt::runtime(TIP_("Node does not have the zone output: \"{}\"")),
-                        zone_output->name));
         continue;
       }
 
@@ -504,6 +510,49 @@ class EvaluateClosureOperation : public NodeOperation {
 
     this->allocate_default_remaining_outputs();
   }
+
+  /* Adds an error for each input/output in the evaluate node that does not match a corresponding
+   * one in the provided closure. */
+  void add_missing_inputs_outputs_warnings(const compositor::ClosurePtr &closure)
+  {
+    for (const bNodeSocket *output : this->node().output_sockets()) {
+      if (!is_socket_available(output)) {
+        continue;
+      }
+
+      const bNodeSocket *closure_output = bke::node_find_enabled_input_socket(
+          const_cast<bNode &>(*closure->zone.output_node()), output->name);
+      if (closure_output) {
+        continue;
+      }
+      this->add_warning(
+          NodeWarningType::Error,
+          fmt::format(fmt::runtime(TIP_("Closure does not have output: \"{}\"")), output->name));
+    }
+    for (const bNodeSocket *input : this->node().input_sockets()) {
+      if (!is_socket_available(input)) {
+        continue;
+      }
+
+      if (input->identifier_ustr() == "Closure"_ustr) {
+        continue;
+      }
+
+      const bNodeSocket *closure_input = bke::node_find_enabled_output_socket(
+          const_cast<bNode &>(*closure->zone.input_node()), input->name);
+      if (closure_input) {
+        continue;
+      }
+      this->add_warning(
+          NodeWarningType::Error,
+          fmt::format(fmt::runtime(TIP_("Closure does not have input: \"{}\"")), input->name));
+    }
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
+  }
 };
 
 static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
@@ -515,7 +564,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  sh_geo_node_type_base(&ntype, "NodeEvaluateClosure"_ustr, NODE_EVALUATE_CLOSURE);
+  common_node_type_base(&ntype, "NodeEvaluateClosure"_ustr, NODE_EVALUATE_CLOSURE);
   ntype.ui_name = "Evaluate Closure";
   ntype.ui_description = "Execute a given closure";
   ntype.nclass = NODE_CLASS_CONVERTER;

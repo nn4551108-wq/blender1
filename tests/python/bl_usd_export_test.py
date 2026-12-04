@@ -842,40 +842,56 @@ class USDExportTest(AbstractUSDTest):
 
         stage = Usd.Stage.Open(str(export_path))
 
+        # All exported meshes should have just their original 8 faces
+        expected_face_count = 8
+
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_none_boundary_smooth_all/mesh1"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'all')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_corners_boundary_smooth_all/mesh2"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'cornersOnly')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_corners_junctions_boundary_smooth_all/mesh3"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'cornersPlus1')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_corners_junctions_concave_boundary_smooth_all/mesh4"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'cornersPlus2')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_boundaries_boundary_smooth_all/mesh5"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'boundaries')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_all_boundary_smooth_all/mesh6"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'none')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_boundaries_boundary_smooth_keep/mesh7"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'boundaries')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeAndCorner')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
+
+        mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/simple/simple"))
+        self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'bilinear')
+        self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'boundaries')
+        self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/crease_verts/crease_verts"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
@@ -1433,7 +1449,7 @@ class USDExportTest(AbstractUSDTest):
         shader_id = shader.GetIdAttr().Get()
         self.assertEqual(shader_id, "ND_open_pbr_surface_surfaceshader", "Shader is not an OpenPBR Surface")
 
-    def test_get_prim_map_export_xfrom_not_merged_animated(self):
+    def test_get_prim_map_export_xform_not_merged_animated(self):
         bpy.ops.wm.open_mainfile(filepath=str(self.testdir / "usd_anim_test.blend"))
         bpy.data.scenes["Scene"].frame_end = 2
         bpy.utils.register_class(GetPrimMapUsdExportHook)
@@ -1463,7 +1479,7 @@ class USDExportTest(AbstractUSDTest):
 
         self.assertDictEqual(prim_map, expected_prim_map)
 
-    def test_get_prim_map_export_xfrom_not_merged(self):
+    def test_get_prim_map_export_xform_not_merged(self):
         bpy.ops.wm.open_mainfile(filepath=str(self.testdir / "usd_extent_test.blend"))
         bpy.utils.register_class(GetPrimMapUsdExportHook)
         bpy.ops.wm.usd_export(filepath=str(self.tempdir / "test_prim_map_export.usda"), merge_parent_xform=False)
@@ -1486,7 +1502,7 @@ class USDExportTest(AbstractUSDTest):
 
         self.assertDictEqual(prim_map, expected_prim_map)
 
-    def test_get_prim_map_export_xfrom_merged(self):
+    def test_get_prim_map_export_xform_merged(self):
         bpy.ops.wm.open_mainfile(filepath=str(self.testdir / "usd_extent_test.blend"))
         bpy.utils.register_class(GetPrimMapUsdExportHook)
         bpy.ops.wm.usd_export(filepath=str(self.tempdir / "test_prim_map_export.usda"), merge_parent_xform=True)
@@ -1720,7 +1736,7 @@ class USDExportTest(AbstractUSDTest):
         self.assertEqual(self.round_vector(xf.GetTranslateOp().Get()), [10, 20, 30])
 
     def test_export_native_instancing_true(self):
-        """Test exporting instanced objects to native (scne graph) instances."""
+        """Test exporting instanced objects to native (scene graph) instances."""
         bpy.ops.wm.open_mainfile(filepath=str(self.testdir / "nested_instancing_test.blend"))
 
         export_path = self.tempdir / "usd_export_nested_instancing_true.usda"
@@ -1758,7 +1774,7 @@ class USDExportTest(AbstractUSDTest):
         assert prim
         assert prim.IsInstance()
 
-        # Ensure all the prototype paths are under the pototypes root.
+        # Ensure all the prototype paths are under the prototypes root.
         for prim in stage.Traverse():
             if prim.IsInstance():
                 arcs = Usd.PrimCompositionQuery.GetDirectReferences(prim).GetCompositionArcs()
@@ -1818,7 +1834,7 @@ class USDExportTest(AbstractUSDTest):
             prim = stage.GetPrimAtPath(prim_path)
             self.assertEqual(prim.IsInstance(), expected, f"Unexpected result for {prim_path}")
 
-        # Ensure all the prototype paths are under the pototypes root.
+        # Ensure all the prototype paths are under the prototypes root.
         protos_root_path = Sdf.Path("/root/prototypes")
         for prim in stage.Traverse():
             if prim.IsInstance():
@@ -2440,7 +2456,7 @@ class ExportTextureUSDHook(bpy.types.USDHook):
     def on_material_export(export_context, bl_material, usd_material):
         """
         If a texture image node exists in the given material's
-        node tree, call exprt_texture() on the image and cache
+        node tree, call export_texture() on the image and cache
         the returned path.
         """
         tex_image_node = None

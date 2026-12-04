@@ -14,6 +14,7 @@
 #include "BLI_bounds_types.hh"
 #include "BLI_compiler_attrs.hh"
 #include "BLI_function_ref.hh"
+#include "BLI_mutex.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_sys_types.hh"
 #include "BLI_vector.hh"
@@ -104,9 +105,9 @@ void BLF_unload_all();
  */
 void BLF_addref_id(int fontid);
 
-char *BLF_display_name_from_file(const char *filepath) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1);
+[[nodiscard]] char *BLF_display_name_from_file(const char *filepath) ATTR_MALLOC ATTR_NONNULL(1);
 
-char *BLF_display_name_from_id(int fontid);
+[[nodiscard]] char *BLF_display_name_from_id(int fontid) ATTR_MALLOC;
 
 /**
  * Get the metrics needed for the initial sizing of text objects.
@@ -457,7 +458,11 @@ void BLF_state_print(int fontid);
 
 /* XXX, bad design */
 extern int blf_mono_font;
-extern int blf_mono_font_render; /* don't mess drawing with render threads. */
+
+/** Font to use in depsgraph and render threads, to avoid sharing state with the
+ * main thread. Must hold lock while using. */
+extern int blf_mono_font_render;
+extern Mutex blf_mono_font_render_mutex;
 
 /**
  * Result of drawing/evaluating the string

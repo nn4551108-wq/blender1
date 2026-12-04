@@ -82,7 +82,7 @@ struct bContext {
      * Store the reason the poll function fails.
      * For more advanced or dynamic formatting, use `operator_poll_msg_dyn_params`.
      */
-    std::string operator_poll_msg = "";
+    std::optional<std::string> operator_poll_msg = {};
     /**
      * Store values to dynamically to create the string (called when a tool-tip is shown).
      */
@@ -316,8 +316,7 @@ static std::string ctx_result_brief_repr(const bContextDataResult &result)
           if (name_prop) {
             char name_buf[256];
             PointerRNA ptr_copy = result.ptr; /* Make a non-const copy. */
-            char *name = RNA_property_string_get_alloc(
-                &ptr_copy, name_prop, name_buf, sizeof(name_buf), nullptr);
+            char *name = RNA_property_string_get_alloc(&ptr_copy, name_prop, name_buf, nullptr);
             if (name && name[0] != '\0') {
               member_name = name;
               if (name != name_buf) {
@@ -803,7 +802,7 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
     iterprop = RNA_struct_iterator_property(ctx_ptr.type);
 
     RNA_PROP_BEGIN (&ctx_ptr, itemptr, iterprop) {
-      name = RNA_struct_name_get_alloc(&itemptr, name_buf, sizeof(name_buf), &namelen);
+      name = RNA_struct_name_get_alloc(&itemptr, name_buf, &namelen);
       data_dir_add(&lb, name, use_all);
       if (name != name_buf) {
         MEM_delete(name);
@@ -1271,13 +1270,13 @@ void CTX_wm_operator_poll_msg_clear(bContext *C)
   params->free_fn = nullptr;
   params->user_data = nullptr;
 
-  C->wm.operator_poll_msg = "";
+  C->wm.operator_poll_msg = {};
 }
 void CTX_wm_operator_poll_msg_set(bContext *C, const char *msg)
 {
   CTX_wm_operator_poll_msg_clear(C);
 
-  C->wm.operator_poll_msg = msg;
+  C->wm.operator_poll_msg = msg ? std::make_optional(msg) : std::nullopt;
 }
 void CTX_wm_operator_poll_msg_set(bContext *C, const StringRef msg)
 {
@@ -1305,7 +1304,7 @@ const char *CTX_wm_operator_poll_msg_get(bContext *C, bool *r_free)
   }
 
   *r_free = false;
-  return IFACE_(C->wm.operator_poll_msg.c_str());
+  return C->wm.operator_poll_msg ? IFACE_(C->wm.operator_poll_msg->c_str()) : nullptr;
 }
 
 /* data context */

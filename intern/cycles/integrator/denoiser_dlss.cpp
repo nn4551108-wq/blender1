@@ -22,7 +22,12 @@ CCL_NAMESPACE_BEGIN
 /* Application ID for Blender from NVIDIA. */
 static const int NGX_APPLICATION_ID = 100334311;
 
-void DLSSDenoiser::CUDATexture::init(Device *device, int width, int height, int num_components)
+static PassType get_actual_display_pass_type(const BufferParams &buffer_params)
+{
+  return buffer_params.get_actual_display_pass(PASS_COMBINED, PassMode::DENOISED)->type;
+}
+
+bool DLSSDenoiser::CUDATexture::init(Device *device, int width, int height, int num_components)
 {
   CUDA_ARRAY_DESCRIPTOR desc = {};
   desc.Width = width;
@@ -30,7 +35,12 @@ void DLSSDenoiser::CUDATexture::init(Device *device, int width, int height, int 
   desc.Format = CU_AD_FORMAT_FLOAT;
   desc.NumChannels = num_components;
 
-  cuda_device_assert(device, cuArrayCreate((CUarray *)&array, &desc));
+  CUresult result = cuArrayCreate((CUarray *)&array, &desc);
+  if (result != CUDA_SUCCESS) {
+    device->set_error(
+        string_printf("Failed to allocate CUDA texture for DLSS (%s)", cuewErrorString(result)));
+    return false;
+  }
 
   CUDA_TEXTURE_DESC tex_desc = {};
   tex_desc.addressMode[0] = CU_TR_ADDRESS_MODE_CLAMP;
@@ -45,6 +55,11 @@ void DLSSDenoiser::CUDATexture::init(Device *device, int width, int height, int 
   cuda_device_assert(
       device, cuTexObjectCreate((CUtexObject *)&texture_handle, &res_desc, &tex_desc, nullptr));
   cuda_device_assert(device, cuSurfObjectCreate((CUsurfObject *)&surface_handle, &res_desc));
+  if (!texture_handle || !surface_handle) {
+    return false;
+  }
+
+  return true;
 }
 void DLSSDenoiser::CUDATexture::destroy()
 {
@@ -279,20 +294,39 @@ bool DLSSDenoiser::denoise_create_if_needed(DenoiseContext &context)
    * in an interleaved buffer, so need to create these temporary textures and convert between the
    * two storage variants (in 'denoise_filter_color_preprocess',
    * 'denoise_filter_guiding_preprocess' and 'denoise_filter_color_postprocess'). */
-  tex_color_.init(cuda_device, context.buffer_params.width, context.buffer_params.height, 4);
-  tex_depth_.init(cuda_device, context.buffer_params.width, context.buffer_params.height, 1);
-  tex_diffuse_albedo_.init(
-      cuda_device, context.buffer_params.width, context.buffer_params.height, 4);
-  tex_specular_albedo_.init(
-      cuda_device, context.buffer_params.width, context.buffer_params.height, 4);
-  tex_normal_roughness_.init(
-      cuda_device, context.buffer_params.width, context.buffer_params.height, 4);
-  tex_motion_.init(cuda_device, context.buffer_params.width, context.buffer_params.height, 2);
-  tex_specular_motion_.init(
-      cuda_device, context.buffer_params.width, context.buffer_params.height, 2);
+  if (!tex_color_.init(
+          cuda_device, context.buffer_params.width, context.buffer_params.height, 4) ||
+      !tex_depth_.init(
+          cuda_device, context.buffer_params.width, context.buffer_params.height, 1) ||
+      !tex_diffuse_albedo_.init(
+          cuda_device, context.buffer_params.width, context.buffer_params.height, 4) ||
+      !tex_specular_albedo_.init(
+          cuda_device, context.buffer_params.width, context.buffer_params.height, 4) ||
+      !tex_normal_roughness_.init(
+          cuda_device, context.buffer_params.width, context.buffer_params.height, 4) ||
+      !tex_motion_.init(
+          cuda_device, context.buffer_params.width, context.buffer_params.height, 2) ||
+      !tex_specular_motion_.init(
+          cuda_device, context.buffer_params.width, context.buffer_params.height, 2) ||
+      !tex_output_.init(cuda_device,
+                        context.denoised_buffer_params.width,
+                        context.denoised_buffer_params.height,
+                        4))
+  {
+    NVSDK_NGX_CUDA_ReleaseFeature(handle_);
+    handle_ = nullptr;
 
-  tex_output_.init(
-      cuda_device, context.denoised_buffer_params.width, context.denoised_buffer_params.height, 4);
+    tex_color_.destroy();
+    tex_depth_.destroy();
+    tex_diffuse_albedo_.destroy();
+    tex_specular_albedo_.destroy();
+    tex_normal_roughness_.destroy();
+    tex_motion_.destroy();
+    tex_specular_motion_.destroy();
+    tex_output_.destroy();
+
+    return false;
+  }
 
   last_width_ = context.denoised_buffer_params.width;
   last_height_ = context.denoised_buffer_params.height;
@@ -309,8 +343,8 @@ bool DLSSDenoiser::denoise_configure_if_needed(DenoiseContext & /*context*/)
 bool DLSSDenoiser::denoise_filter_color_preprocess(const DenoiseContext &context,
                                                    const DenoisePass &pass)
 {
-  if (pass.type != PASS_COMBINED) {
-    return true;
+  if (pass.type != get_actual_display_pass_type(context.buffer_params)) {
+    return DenoiserGPU::denoise_filter_color_preprocess(context, pass);
   }
 
   /* Input params (with resolution divider applied). */
@@ -336,8 +370,8 @@ bool DLSSDenoiser::denoise_filter_color_preprocess(const DenoiseContext &context
 bool DLSSDenoiser::denoise_filter_color_postprocess(const DenoiseContext &context,
                                                     const DenoisePass &pass)
 {
-  if (pass.type != PASS_COMBINED) {
-    return true;
+  if (pass.type != get_actual_display_pass_type(context.buffer_params)) {
+    return DenoiserGPU::denoise_filter_color_postprocess(context, pass);
   }
 
   /* Output params. */
@@ -353,10 +387,6 @@ bool DLSSDenoiser::denoise_filter_color_postprocess(const DenoiseContext &contex
                                    &buffer_params.height,
                                    &buffer_params.offset,
                                    &buffer_params.stride,
-                                   &context.buffer_params.full_x,
-                                   &context.buffer_params.full_y,
-                                   &context.buffer_params.offset,
-                                   &context.buffer_params.stride,
                                    &buffer_params.pass_stride,
                                    &context.num_samples,
                                    &pass.noisy_offset,
@@ -379,6 +409,8 @@ bool DLSSDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
   const int pass_specular_albedo = context.buffer_params.get_pass_offset(
       PASS_DENOISING_SPECULAR_ALBEDO);
   const int pass_roughness = context.buffer_params.get_pass_offset(PASS_DENOISING_ROUGHNESS);
+  const int pass_backward_motion = context.buffer_params.get_pass_offset(
+      PASS_DENOISING_BACKWARD_MOTION);
   const int pass_specular_motion = context.buffer_params.get_pass_offset(
       PASS_DENOISING_SPECULAR_MOTION);
 
@@ -398,7 +430,7 @@ bool DLSSDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
                                    &pass_specular_albedo,
                                    &context.pass_denoising_normal,
                                    &pass_roughness,
-                                   &context.pass_motion,
+                                   &pass_backward_motion,
                                    &pass_specular_motion,
                                    &buffer_params.full_x,
                                    &buffer_params.full_y,
@@ -412,7 +444,7 @@ bool DLSSDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
 
 bool DLSSDenoiser::denoise_run(const DenoiseContext &context, const DenoisePass &pass)
 {
-  if (pass.type != PASS_COMBINED) {
+  if (pass.type != get_actual_display_pass_type(context.buffer_params)) {
     return true;
   }
 

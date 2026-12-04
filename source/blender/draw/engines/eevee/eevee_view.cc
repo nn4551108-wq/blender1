@@ -55,6 +55,9 @@ void ShadingView::sync()
   if (inst_.camera.is_panoramic()) {
     /* panoramic_view_overscan has included the 5% overscan (see Camera::sync). */
     float side = cam.clip_near * cam.panoramic_view_overscan;
+    if (face_id_ == PANORAMIC_FACE_NEG_Z) {
+      side *= cam.panoramic_front_face_extent;
+    }
     float near = cam.clip_near;
     float far = cam.clip_far;
     winmat = math::projection::perspective(-side, side, -side, side, near, far);
@@ -105,6 +108,10 @@ void ShadingView::render()
       with_raycast ? GPU_ATTACHMENT_TEXTURE(rbufs.prepass_normal_tx) : GPU_ATTACHMENT_NONE,
       with_raycast ? GPU_ATTACHMENT_TEXTURE(rbufs.object_id_tx) : GPU_ATTACHMENT_NONE,
       GPU_ATTACHMENT_TEXTURE(rbufs.vector_tx));
+  prepass_hide_from_raycast_fb_.ensure(GPU_ATTACHMENT_TEXTURE(rbufs.depth_tx),
+                                       GPU_ATTACHMENT_NONE,
+                                       GPU_ATTACHMENT_NONE,
+                                       GPU_ATTACHMENT_TEXTURE(rbufs.vector_tx));
 
   GBuffer &gbuf = inst_.gbuffer;
   gbuf.acquire(extent_,
@@ -145,6 +152,7 @@ void ShadingView::render()
   inst_.pipelines.deferred.render(main_view_,
                                   render_view_,
                                   prepass_fb_,
+                                  prepass_hide_from_raycast_fb_,
                                   combined_fb_,
                                   gbuffer_fb_,
                                   extent_,
@@ -161,8 +169,13 @@ void ShadingView::render()
 
   inst_.ambient_occlusion.render_pass(render_view_);
 
-  inst_.pipelines.forward.render(
-      render_view_, rbufs.depth_tx, prepass_fb_, transparent_fb_, combined_fb_, extent_);
+  inst_.pipelines.forward.render(render_view_,
+                                 rbufs.depth_tx,
+                                 prepass_fb_,
+                                 prepass_hide_from_raycast_fb_,
+                                 transparent_fb_,
+                                 combined_fb_,
+                                 extent_);
 
   inst_.lights.shape_display_draw(render_view_, combined_fb_);
 
@@ -228,7 +241,8 @@ void ShadingView::update_view()
     float2 top_right = top_right_with_overscan;
     float2 render_size = render_size_with_overscan;
 
-    float overscan = inst_.camera.overscan();
+    /* Panoramic overscan widens the face FOV. */
+    float overscan = inst_.camera.is_panoramic() ? 0.0f : inst_.camera.overscan();
     if (overscan > 0.0f) {
       /* Size of overscan on the screen. */
       const float max_size_with_overscan = math::reduce_max(render_size);
@@ -356,6 +370,7 @@ void CaptureView::render_world()
 void CaptureView::render_probes()
 {
   Framebuffer prepass_fb;
+  Framebuffer prepass_hide_from_raycast_fb;
   View view = {"Capture.View"};
 
   /* Any 90 degree FOV view will do it. */
@@ -389,6 +404,10 @@ void CaptureView::render_probes()
         with_raycast ? GPU_ATTACHMENT_TEXTURE(rbufs.prepass_normal_tx) : GPU_ATTACHMENT_NONE,
         with_raycast ? GPU_ATTACHMENT_TEXTURE(rbufs.object_id_tx) : GPU_ATTACHMENT_NONE,
         GPU_ATTACHMENT_NONE /* Motion vectors not supported. */);
+    prepass_hide_from_raycast_fb.ensure(GPU_ATTACHMENT_TEXTURE(rbufs.depth_tx),
+                                        GPU_ATTACHMENT_NONE,
+                                        GPU_ATTACHMENT_NONE,
+                                        GPU_ATTACHMENT_NONE);
 
     inst_.gbuffer.acquire(extent,
                           inst_.pipelines.probe.header_layer_count(),
@@ -427,7 +446,8 @@ void CaptureView::render_probes()
       GPU_framebuffer_bind(combined_fb_);
       /* Alpha stores transmittance. So start at 1. */
       GPU_framebuffer_clear_color(combined_fb_, {0.0, 0.0, 0.0, 1.0});
-      inst_.pipelines.probe.render(view, prepass_fb, combined_fb_, gbuffer_fb_, extent);
+      inst_.pipelines.probe.render(
+          view, prepass_fb, prepass_hide_from_raycast_fb, combined_fb_, gbuffer_fb_, extent);
     }
 
     inst_.render_buffers.release();

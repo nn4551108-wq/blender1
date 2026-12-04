@@ -420,7 +420,9 @@ static void libblock_remap_data_postprocess_collection_update(Main *bmain,
 
 static void libblock_remap_data_postprocess_obdata_relink(Main *bmain, Object *ob, ID *new_id)
 {
-  if (ob->data == new_id) {
+  /* Do not do anything if obdata has been set to null (remapping to nullptr with
+   * `ID_REMAP_FORCE_NEVER_NULL_USAGE`). */
+  if (ob->data && ob->data == new_id) {
     switch (GS(new_id->name)) {
       case ID_ME:
         multires_force_sculpt_rebuild(ob);
@@ -640,7 +642,7 @@ static void libblock_remap_foreach_idpair(ID *old_id, ID *new_id, Main *bmain, i
   /* Node trees may virtually use any kind of data-block... */
   /* XXX Yuck!!!! nodetree update can do pretty much any thing when talking about py nodes,
    *     including creating new data-blocks (see #50385), so we need to unlock main here. :(
-   *     Why can't we have re-entrent locks? */
+   *     Why can't we have re-entrant locks? */
   BKE_main_unlock(bmain);
   libblock_remap_data_postprocess_nodetree_update(bmain, new_id);
   BKE_main_lock(bmain);

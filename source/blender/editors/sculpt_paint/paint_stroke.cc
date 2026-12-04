@@ -36,6 +36,7 @@
 #include "BKE_image.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_types.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -907,8 +908,8 @@ PaintStroke::PaintStroke(bContext *C,
     event_type_ = 0;
   }
 
-  stroke_mode_ = BrushStrokeMode(RNA_enum_get(op->ptr, "mode"));
-  brush_switch_mode_ = BrushSwitchMode(RNA_enum_get(op->ptr, "brush_toggle"));
+  stroke_mode_ = RNA_enum_get<BrushStrokeMode>(op->ptr, "mode");
+  brush_switch_mode_ = RNA_enum_get<BrushSwitchMode>(op->ptr, "brush_toggle");
 
   original_ = paint_brush_type_raycast_original(*this->brush,
                                                 BKE_paintmode_get_active_from_context(C));
@@ -937,7 +938,7 @@ PaintStroke::PaintStroke(bContext *C,
 
   if (stroke_mode_ == BrushStrokeMode::Invert) {
     if (this->brush->stroke_method == BRUSH_STROKE_CURVE) {
-      RNA_enum_set(op->ptr, "mode", int(BrushStrokeMode::Normal));
+      RNA_enum_set(op->ptr, "mode", BrushStrokeMode::Normal);
     }
   }
   /* initialize here */
@@ -945,7 +946,7 @@ PaintStroke::PaintStroke(bContext *C,
   paint_runtime->stroke_active = true;
 
   if (rv3d) {
-    rv3d->rflag |= RV3D_PAINTING;
+    rv3d->runtime->tags |= bke::RV3D_TAG_PAINTING;
   }
 
   /* Preserve location from last stroke while applying and resetting
@@ -995,7 +996,7 @@ void PaintStroke::done(bContext *C, const bool is_cancel)
   this->done(is_cancel, stroke_started_);
 
   if (RegionView3D *rv3d = CTX_wm_region_view3d(C)) {
-    rv3d->rflag &= ~RV3D_PAINTING;
+    rv3d->runtime->tags &= ~bke::RV3D_TAG_PAINTING;
   }
 
   bke::paint::set_overlay_brush_override(*this->paint, eOverlayFlags(0));
@@ -1008,7 +1009,7 @@ void PaintStroke::done(bContext *C, const bool is_cancel)
   }
 
   if (stroke_cursor_) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(stroke_cursor_));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(stroke_cursor_));
   }
 }
 
@@ -1502,7 +1503,7 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
 
       if (paint_supports_smooth_stroke(*br, mode, brush_switch_mode_)) {
 
-        stroke_cursor_ = WM_paint_cursor_activate(
+        stroke_cursor_ = WM_cursor_overlay_activate(
             SPACE_TYPE_ANY, RGN_TYPE_ANY, paint_brush_cursor_poll, paint_draw_smooth_cursor, this);
       }
 
@@ -1511,7 +1512,7 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
       }
 
       if (br->stroke_method == BRUSH_STROKE_LINE) {
-        stroke_cursor_ = WM_paint_cursor_activate(
+        stroke_cursor_ = WM_cursor_overlay_activate(
             SPACE_TYPE_ANY, RGN_TYPE_ANY, paint_brush_cursor_poll, paint_draw_line_cursor, this);
       }
 
@@ -1535,14 +1536,14 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
     if (event->modifier & KM_SHIFT) {
       brush_switch_mode_ = BrushSwitchMode::Smooth;
       if (!stroke_cursor_) {
-        stroke_cursor_ = WM_paint_cursor_activate(
+        stroke_cursor_ = WM_cursor_overlay_activate(
             SPACE_TYPE_ANY, RGN_TYPE_ANY, paint_brush_cursor_poll, paint_draw_smooth_cursor, this);
       }
     }
     else {
       stroke_mode_ = BrushStrokeMode::Normal;
       if (stroke_cursor_ != nullptr) {
-        WM_paint_cursor_end(static_cast<wmPaintCursor *>(stroke_cursor_));
+        WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(stroke_cursor_));
         stroke_cursor_ = nullptr;
       }
     }
@@ -1633,7 +1634,7 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
     ARegion *region = CTX_wm_region(C);
 
     if (region && (paint->flags & PAINT_SHOW_BRUSH)) {
-      WM_paint_cursor_tag_redraw(window, region);
+      WM_cursor_overlay_tag_redraw(window, region);
     }
   }
 
