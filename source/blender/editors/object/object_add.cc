@@ -5131,7 +5131,7 @@ static wmOperatorStatus duplicate_exec(bContext *C, wmOperator *op)
     }
 
     if (link.object_new->data) {
-      DEG_id_tag_update(link.object_new->data, 0);
+      DEG_id_tag_update(link.object_new->data, ID_RECALC_GEOMETRY);
     }
 
     object_add_sync_local_view(link.base_src, base_new);

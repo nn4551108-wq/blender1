@@ -340,7 +340,7 @@ static void bake_targets_refresh(BakeTargets *targets)
     Image *ima = targets->images[i].image;
 
     if (ima) {
-      DEG_id_tag_update(&ima->id, 0);
+      DEG_id_tag_update(&ima->id, ID_RECALC_EDITORS);
     }
   }
 }

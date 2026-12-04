@@ -133,7 +133,7 @@ static wmOperatorStatus vertex_parent_set_exec(bContext *C, wmOperator *op)
     EDBM_mesh_load(bmain, obedit);
     EDBM_mesh_make(obedit, scene->toolsettings->selectmode, true);
 
-    DEG_id_tag_update(obedit->data, 0);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY_ALL_MODES);
 
     EditMesh *em = mesh->runtime->edit_mesh.get();
 
