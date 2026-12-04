@@ -2013,24 +2013,12 @@ GHOST_WindowIOS::GHOST_WindowIOS(GHOST_SystemIOS *system_ios,
   id<UISceneDelegate> scene_delegate = [scene delegate];
   GHOST_ASSERT(scene_delegate, "Scene delegate not valid");
 
-  GHOSTUIWindow *ghost_rootWindow = nullptr;
-
-  if (full_screen_) {
-    /* Init window at native res. */
-    ghost_rootWindow = [[GHOSTUIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
-    [ghost_rootWindow retain];
-    /* Ensure fullscreen. */
-    CGRect rect = ghost_rootWindow.windowScene.screen.bounds;
-    rootWindow.frame = rect;
-  }
-  else {
-    /* Init window at specified size. */
-    ghost_rootWindow = [[GHOSTUIWindow alloc]
-        initWithFrame:CGRectMake(left, bottom, width, height)];
-    ghost_rootWindow.windowScene = (UIWindowScene *)scene;
-    [ghost_rootWindow retain];
-    [ghost_rootWindow setClipsToBounds:YES];
-  }
+  /* Init window at specified size. */
+  GHOSTUIWindow *ghost_rootWindow = [[GHOSTUIWindow alloc]
+      initWithFrame:CGRectMake(left, bottom, width, height)];
+  ghost_rootWindow.windowScene = (UIWindowScene *)scene;
+  [ghost_rootWindow retain];
+  [ghost_rootWindow setClipsToBounds:YES];
 
   rootWindow = (UIWindow *)ghost_rootWindow;
 
@@ -2042,15 +2030,6 @@ GHOST_WindowIOS::GHOST_WindowIOS(GHOST_SystemIOS *system_ios,
   [uiview_controller_ viewDidLoad];
   GHOST_ASSERT(uiview_controller_, "UIViewController not valid");
 
-  /* Set presentation style depending on whether main window, dialog or temporary window. */
-  if (full_screen_) {
-    /* Initial window has no parent and is always fullscreen. */
-    uiview_controller_.modalPresentationStyle = UIModalPresentationFullScreen;
-  }
-  else {
-    /* Initial window has no parent and is always fullscreen. */
-    uiview_controller_.modalPresentationStyle = UIModalPresentationPageSheet;
-  }
   rootWindow.rootViewController = uiview_controller_;
 
   [(id)scene_delegate setWindow:rootWindow];
@@ -2129,7 +2108,6 @@ GHOST_WindowIOS::~GHOST_WindowIOS()
     [uiview_ release];
     uiview_ = nil;
   }
-
   /* Release window. */
   if (rootWindow) {
     [rootWindow release];
@@ -2139,7 +2117,6 @@ GHOST_WindowIOS::~GHOST_WindowIOS()
     [uiview_controller_ release];
     uiview_controller_ = nil;
   }
-
   if (window_title_) {
     free(window_title_);
     window_title_ = nullptr;
