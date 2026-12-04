@@ -59,7 +59,7 @@ static void do_version_shader_node_normal_map_string_sock(bNodeTree &ntree, bNod
 
 static void do_version_shader_node_color_attribute_string_sock(bNodeTree &ntree, bNode &node)
 {
-  if (blender::bke::node_find_socket(node, SOCK_IN, "UV Map"_ustr)) {
+  if (blender::bke::node_find_socket(node, SOCK_IN, "Color Attribute"_ustr)) {
     return;
   }
   auto &storage = *static_cast<NodeShaderVertexColor *>(node.storage);
