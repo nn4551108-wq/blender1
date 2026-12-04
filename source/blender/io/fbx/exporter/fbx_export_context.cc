@@ -15,6 +15,18 @@
 
 namespace blender::io::fbx {
 
+void write_static_values(ufbxw_scene *fbx, const ufbxw_id element, Span<FbxAnimatableValue> values)
+{
+  for (const FbxAnimatableValue &value : values) {
+    if (value.components == 3) {
+      ufbxw_set_vec3(fbx, element, value.name, {value.value.x, value.value.y, value.value.z});
+    }
+    else {
+      ufbxw_set_real(fbx, element, value.name, value.value.x);
+    }
+  }
+}
+
 double fbx_meters_per_unit(const eFBXSceneUnits units)
 {
   switch (units) {

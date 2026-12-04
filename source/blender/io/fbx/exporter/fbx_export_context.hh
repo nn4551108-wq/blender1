@@ -27,6 +27,7 @@ namespace blender {
 struct Bone;
 struct Image;
 struct Key;
+struct Material;
 }  // namespace blender
 
 namespace blender::io::fbx {
@@ -53,6 +54,19 @@ struct FbxExportShapeKey {
   const Key *key; /* Original datablock. */
   Vector<FbxExportShape> channels;
 };
+
+/* A property of an exported FBX element that can be animated, with its current value in exported
+ * units. */
+struct FbxAnimatableValue {
+  const char *name = nullptr;
+  int components = 1;
+  double3 value = double3(0.0);
+  double unit = 1.0;
+  double curve_scale = 1.0;
+};
+
+/* Writes the current values as static properties of the element. */
+void write_static_values(ufbxw_scene *fbx, ufbxw_id element, Span<FbxAnimatableValue> values);
 
 struct FbxExportNode {
   Object *object = nullptr; /* Original object, also for instances. */
@@ -100,8 +114,11 @@ struct FbxExportContext : NonCopyable, NonMovable {
   /* Armature index in nodes -> exported bones. */
   Map<int64_t, FbxExportArmature> armature_bones;
 
-  /* Object index in nodes -> exported camera attribute. */
-  Map<int64_t, ufbxw_camera> cameras;
+  /* Object index in nodes -> exported camera or light attribute, for animation. */
+  Map<int64_t, ufbxw_id> node_attributes;
+
+  /* Evaluated material -> exported material. */
+  Map<const Material *, ufbxw_material> materials;
 
   /* Shape key datablocks with blend channels, in export order (a vector rather than a map keyed by
    * pointer, so that animation is written in the same order on every export). */

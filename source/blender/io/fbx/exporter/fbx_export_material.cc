@@ -54,6 +54,12 @@ static float3 color_input(const bNode *node, const char *name, const float3 fall
   return socket ? float3(socket->default_value_typed<bNodeSocketValueRGBA>()->value) : fallback;
 }
 
+float3 material_diffuse_color_get(const Material *mat)
+{
+  return color_input(
+      find_principled(mat), "Base Color", mat ? float3(mat->r, mat->g, mat->b) : float3(0.8f));
+}
+
 struct FbxTextureSocket {
   const char *socket;
   const char *property;
@@ -80,8 +86,7 @@ ufbxw_material export_material(FbxExportContext &ctx, const Material *mat)
   const ufbxw_id id = fmat.id;
   ufbxw_set_name(ctx.fbx, id, mat ? BKE_id_name(mat->id) : "<null material>");
   const bNode *shader = find_principled(mat);
-  const float3 base_color = color_input(
-      shader, "Base Color", mat ? float3(mat->r, mat->g, mat->b) : float3(0.8f));
+  const float3 base_color = material_diffuse_color_get(mat);
   const float roughness = float_input(shader, "Roughness", mat ? mat->roughness : 0.5f);
   const float metallic = float_input(shader, "Metallic", mat ? mat->metallic : 0.0f);
   const float specular = float_input(shader, "Specular IOR Level", mat ? mat->spec : 0.5f);

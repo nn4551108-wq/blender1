@@ -21,6 +21,33 @@
 
 namespace blender::io::fbx {
 
+constexpr double mm_to_inch = 1.0 / 25.4;
+
+Vector<FbxAnimatableValue> camera_animatable_values_get(const FbxExportContext &ctx,
+                                                        const Object &object)
+{
+  const Camera &camera = *id_cast<const Camera *>(object.data);
+  const double scale = ctx.length_scale;
+  const double film_width = camera.sensor_x * mm_to_inch;
+  const auto real = [](const char *name,
+                       const double value,
+                       const double unit = 1.0,
+                       const double curve_scale = 1.0) {
+    return FbxAnimatableValue{name, 1, double3(value, 0.0, 0.0), unit, curve_scale};
+  };
+  return {
+      real("FocalLength", camera.lens),
+      /* Match Python exporter (animated focus distance in mm). */
+      real("FocusDistance", BKE_camera_object_dof_distance(&object) * scale, scale, 1000.0),
+      real("NearPlane", camera.clip_start * scale, scale),
+      real("FarPlane", camera.clip_end * scale, scale),
+      real("FilmOffsetX", film_width * camera.shiftx),
+      real("FilmOffsetY", film_width * camera.shifty),
+      /* Match Python exporter and importers: ortho scale is unit-less. */
+      real("OrthoZoom", camera.ortho_scale),
+  };
+}
+
 ufbxw_camera export_camera(FbxExportContext &ctx,
                            const FbxExportNode &record,
                            const Object &object)
@@ -44,14 +71,11 @@ ufbxw_camera export_camera(FbxExportContext &ctx,
   ufbxw_set_real(ctx.fbx, id, "AspectWidth", render.xsch);
   ufbxw_set_real(ctx.fbx, id, "AspectHeight", render.ysch);
   ufbxw_set_real(ctx.fbx, id, "PixelAspectRatio", double(render.xasp) / render.yasp);
-  constexpr double mm_to_inch = 1.0 / 25.4;
   const double film_width = camera.sensor_x * mm_to_inch;
   const double film_height = camera.sensor_y * mm_to_inch;
   ufbxw_set_real(ctx.fbx, id, "FilmWidth", film_width);
   ufbxw_set_real(ctx.fbx, id, "FilmHeight", film_height);
   ufbxw_set_real(ctx.fbx, id, "FilmAspectRatio", film_width / film_height);
-  ufbxw_set_real(ctx.fbx, id, "FilmOffsetX", film_width * camera.shiftx);
-  ufbxw_set_real(ctx.fbx, id, "FilmOffsetY", film_width * camera.shifty);
   ufbxw_set_int(ctx.fbx, id, "ApertureMode", 3); /* Focal length. */
   ufbxw_set_int(ctx.fbx, id, "GateFit", camera.sensor_fit == CAMERA_SENSOR_FIT_VERT ? 1 : 2);
   const double angle_x = RAD2DEG(2.0 * atan(camera.sensor_x / (2.0 * camera.lens)));
@@ -59,13 +83,9 @@ ufbxw_camera export_camera(FbxExportContext &ctx,
   ufbxw_set_real(ctx.fbx, id, "FieldOfView", angle_x);
   ufbxw_set_real(ctx.fbx, id, "FieldOfViewX", angle_x);
   ufbxw_set_real(ctx.fbx, id, "FieldOfViewY", angle_y);
-  ufbxw_set_real(ctx.fbx, id, "FocalLength", camera.lens);
   ufbxw_set_bool(ctx.fbx, id, "UseDepthOfField", camera.dof.flag & CAM_DOF_ENABLED);
-  ufbxw_set_real(ctx.fbx, id, "FocusDistance", BKE_camera_object_dof_distance(&object) * scale);
   ufbxw_set_int(ctx.fbx, id, "CameraProjectionType", camera.type == CAM_ORTHO ? 1 : 0);
-  ufbxw_set_real(ctx.fbx, id, "OrthoZoom", camera.ortho_scale * scale);
-  ufbxw_set_real(ctx.fbx, id, "NearPlane", camera.clip_start * scale);
-  ufbxw_set_real(ctx.fbx, id, "FarPlane", camera.clip_end * scale);
+  write_static_values(ctx.fbx, id, camera_animatable_values_get(ctx, object));
 
   /* Properties below were exported by Python exporter as well, so do the same. */
   ufbxw_set_vec3(ctx.fbx, id, "BackgroundColor", {0, 0, 0});

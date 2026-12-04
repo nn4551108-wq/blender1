@@ -10,8 +10,13 @@
 
 #include "fbx_export_context.hh"
 
+namespace blender {
+struct Light;
+}
+
 namespace blender::io::fbx {
 
-void export_light(FbxExportContext &ctx, const FbxExportNode &record, const Object &object);
+ufbxw_light export_light(FbxExportContext &ctx, const FbxExportNode &record, const Object &object);
+Vector<FbxAnimatableValue> light_animatable_values_get(const Light &light);
 
 }  // namespace blender::io::fbx

@@ -16,6 +16,7 @@ struct Material;
 namespace io::fbx {
 
 ufbxw_material export_material(FbxExportContext &ctx, const Material *mat);
+float3 material_diffuse_color_get(const Material *mat);
 
 }  // namespace io::fbx
 }  // namespace blender

@@ -1848,6 +1848,173 @@ class FBXExportTest(unittest.TestCase):
                 self.assertAlmostEqual(camera.lens, lens, places=4)
                 self.assertAlmostEqual(camera.dof.focus_distance, focus_distance, places=4)
 
+    def test_animated_camera_properties(self):
+        camera = bpy.data.cameras.new('Camera')
+        camera.type = 'ORTHO'
+        self.add_object('Camera', camera)
+        scene = bpy.context.scene
+        scene.frame_start, scene.frame_end = 1, 5
+        keys = ((1, 0.5, 50, -0.2, 0.1, 4), (5, 2, 200, 0.3, -0.4, 9))
+        for frame, clip_start, clip_end, shift_x, shift_y, ortho_scale in keys:
+            camera.clip_start, camera.clip_end = clip_start, clip_end
+            camera.shift_x, camera.shift_y = shift_x, shift_y
+            camera.ortho_scale = ortho_scale
+            for path in ('clip_start', 'clip_end', 'shift_x', 'shift_y', 'ortho_scale'):
+                camera.keyframe_insert(data_path=path, frame=frame)
+
+        def sample():
+            return (camera.clip_start, camera.clip_end, camera.shift_x, camera.shift_y,
+                    camera.ortho_scale)
+        expected = sample_frames(range(1, 6), sample)
+        scene.frame_set(3)
+        self.export()
+        self.import_exported(anim_offset=0)
+        camera = bpy.data.objects['Camera'].data
+        for frame, values in expected.items():
+            with self.subTest(frame=frame):
+                bpy.context.scene.frame_set(frame)
+                self.assert_close(sample(), values)
+
+    def test_animated_light_properties(self):
+        light = bpy.data.lights.new('Spot', 'SPOT')
+        self.add_object('Spot', light)
+        scene = bpy.context.scene
+        scene.frame_start, scene.frame_end = 1, 5
+        light.exposure = 1
+        keys = ((1, (1, 0.5, 0.2), 100, 0.6, 0.1), (5, (0.2, 0.4, 1), 300, 1.2, 0.5))
+        for frame, color, energy, spot_size, spot_blend in keys:
+            light.color, light.energy = color, energy
+            light.spot_size, light.spot_blend = spot_size, spot_blend
+            for path in ('color', 'energy', 'spot_size', 'spot_blend'):
+                light.keyframe_insert(data_path=path, frame=frame)
+
+        def sample():
+            return (*light.color, light.energy * 2 ** light.exposure, light.spot_size,
+                    light.spot_blend)
+        expected = sample_frames(range(1, 6), sample)
+        scene.frame_set(3)
+        self.export()
+        self.import_exported(anim_offset=0)
+        light = bpy.data.objects['Spot'].data
+        for frame, values in expected.items():
+            with self.subTest(frame=frame):
+                bpy.context.scene.frame_set(frame)
+                self.assert_close(sample(), values, places=3)
+
+    def test_animated_visibility(self):
+        obj = self.mesh_object('Blinking')
+        self.mesh_object('Static')
+        scene = bpy.context.scene
+        scene.frame_start, scene.frame_end = 1, 5
+        for frame, hidden in ((1, False), (3, True), (4, False)):
+            obj.hide_viewport = hidden
+            obj.hide_render = hidden
+            obj.keyframe_insert(data_path='hide_viewport', frame=frame)
+            obj.keyframe_insert(data_path='hide_render', frame=frame)
+        expected = sample_frames(range(1, 6), lambda: obj.hide_viewport)
+        self.assertEqual(list(expected.values()), [False, False, True, False, False])
+        scene.frame_set(1)
+
+        text = self.export(ascii=True)
+        # Only the animated object gets a visibility curve, with a key at every change.
+        self.assertEqual(len(re.findall(r'AnimationCurveNode: \d+, "AnimCurveNode::Visibility"',
+                                        text)), 1)
+        self.export()
+        self.import_exported(anim_offset=0)
+        obj = bpy.data.objects['Blinking']
+        for frame, hidden in expected.items():
+            with self.subTest(frame=frame):
+                bpy.context.scene.frame_set(frame)
+                self.assertEqual(obj.hide_viewport, hidden)
+                self.assertEqual(obj.hide_render, hidden)
+        self.assertIsNone(bpy.data.objects['Static'].animation_data)
+
+    def test_animated_custom_properties(self):
+        obj = self.empty('Props')
+        rig = self.armature_object('Rig', [('Bone', None, (0, 0, 0), (0, 0, 1))])
+        pose_bone = rig.pose.bones['Bone']
+        obj['number'] = 0.0
+        obj['count'] = 0
+        obj['vector'] = [0.0, 0.0, 0.0]
+        obj['constant'] = 5.0
+        obj['text'] = 'hello'
+        pose_bone['weight'] = 0.0
+        scene = bpy.context.scene
+        scene.frame_start, scene.frame_end = 1, 5
+        for frame, number, count, vector, weight in (
+                (1, 0.5, 1, (1, 2, 3), 0.0), (5, 2.5, 4, (-1, 0, 5), 1.0)):
+            obj['number'], obj['count'], obj['vector'] = number, count, vector
+            pose_bone['weight'] = weight
+            for path in ('["number"]', '["count"]', '["vector"]'):
+                obj.keyframe_insert(data_path=path, frame=frame)
+            pose_bone.keyframe_insert(data_path='["weight"]', frame=frame)
+
+        def sample():
+            return (obj['number'], obj['count'], *obj['vector'], rig.pose.bones['Bone']['weight'])
+        expected = sample_frames(range(1, 6), sample)
+        scene.frame_set(3)
+        text = self.export(ascii=True)
+        curve_nodes = re.findall(r'AnimationCurveNode: \d+, "AnimCurveNode::(\w+)"', text)
+        self.assertNotIn('constant', curve_nodes)
+        self.export()
+        self.import_exported(anim_offset=0)
+        obj = bpy.data.objects['Props']
+        rig = bpy.data.objects['Rig']
+        for frame, values in expected.items():
+            with self.subTest(frame=frame):
+                bpy.context.scene.frame_set(frame)
+                self.assert_close(sample(), values)
+        self.assertAlmostEqual(obj['constant'], 5.0)
+
+    def test_animated_material_color(self):
+        material, shader = self.material_object('Colored')
+        scene = bpy.context.scene
+        scene.frame_start, scene.frame_end = 1, 5
+        base_color = shader.inputs['Base Color']
+        for frame, color in ((1, (1, 0, 0, 1)), (5, (0, 0.5, 1, 1))):
+            base_color.default_value = color
+            base_color.keyframe_insert(data_path='default_value', frame=frame)
+        expected = sample_frames(range(1, 6), lambda: tuple(base_color.default_value[:3]))
+        scene.frame_set(3)
+        self.export()
+        self.import_exported(anim_offset=0)
+        base_color = principled(bpy.data.materials['ColoredMaterial']).inputs['Base Color']
+        for frame, color in expected.items():
+            with self.subTest(frame=frame):
+                bpy.context.scene.frame_set(frame)
+                self.assert_close(tuple(base_color.default_value[:3]), color)
+
+    def test_action_takes_animated_properties(self):
+        obj = self.empty('Props')
+        obj['other'] = 2.0
+        light = bpy.data.lights.new('Light', 'POINT')
+        self.add_object('Light', light)
+        # Object data Actions get their own takes. Only properties that change are written.
+        for frame, value in ((1, 1.0), (3, 4.0)):
+            obj['animated'] = value
+            light.energy = value * 100
+            obj.keyframe_insert(data_path='["animated"]', frame=frame)
+            light.keyframe_insert(data_path='energy', frame=frame)
+        obj.animation_data.action.name = 'PropsAction'
+        light.animation_data.action.name = 'LightAction'
+        text = self.export(ascii=True, animation_mode='ACTIONS')
+        self.assertEqual(len(re.findall(r'AnimationStack: \d+, "AnimStack::(\w+)"', text)), 2)
+        curve_nodes = re.findall(r'AnimationCurveNode: \d+, "AnimCurveNode::(\w+)"', text)
+        self.assertEqual(curve_nodes.count('animated'), 1)
+        self.assertEqual(curve_nodes.count('Intensity'), 1)
+        self.assertNotIn('other', curve_nodes)
+        self.assertNotIn('Visibility', curve_nodes)
+        self.assertNotIn('Color', curve_nodes)
+
+    def test_static_ortho_scale(self):
+        camera = bpy.data.cameras.new('Camera')
+        camera.type = 'ORTHO'
+        camera.ortho_scale = 7.5
+        self.add_object('Camera', camera)
+        self.export()
+        self.import_exported()
+        self.assertAlmostEqual(bpy.data.objects['Camera'].data.ortho_scale, 7.5, places=4)
+
     def test_camera_light_hierarchy_and_instances(self):
         parent = self.empty('Parent', location=(1, 2, 3), rotation=(0.2, 0.3, 0.4), scale=(2, 2, 2))
         camera = bpy.data.cameras.new('SharedCamera')

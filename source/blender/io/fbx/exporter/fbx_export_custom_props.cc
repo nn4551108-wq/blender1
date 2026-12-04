@@ -50,6 +50,24 @@ static bool get_property_vector(const IDProperty &prop, ufbxw_vec3 &vector)
   }
 }
 
+std::optional<double3> animatable_custom_property_value_get(const IDProperty *prop)
+{
+  ufbxw_vec3 vector;
+  if (!prop) {
+    return std::nullopt;
+  }
+  if (ELEM(prop->type, IDP_INT, IDP_BOOLEAN)) {
+    return double3(IDP_int_or_bool_get(prop), 0.0, 0.0);
+  }
+  if (ELEM(prop->type, IDP_FLOAT, IDP_DOUBLE)) {
+    return double3(IDP_coerce_to_double_or_zero(prop), 0.0, 0.0);
+  }
+  if (get_property_vector(*prop, vector)) {
+    return double3(vector.x, vector.y, vector.z);
+  }
+  return std::nullopt;
+}
+
 static void export_property_group(const FbxExportContext &ctx,
                                   const ufbxw_id element,
                                   const IDProperty *group,

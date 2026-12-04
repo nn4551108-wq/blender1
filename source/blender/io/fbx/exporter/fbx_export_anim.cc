@@ -10,11 +10,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 
 #include "ANIM_action.hh"
+#include "BKE_action.hh"
 #include "BKE_anim_data.hh"
 #include "BKE_camera.h"
+#include "BKE_idprop.hh"
 #include "BKE_key.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
@@ -32,20 +35,28 @@
 #include "DNA_anim_types.h"
 #include "DNA_camera_types.h"
 #include "DNA_key_types.h"
+#include "DNA_light_types.h"
+#include "DNA_material_types.h"
+#include "DNA_node_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 #include "RNA_access.hh"
 #include "RNA_path.hh"
 
 #include "fbx_export.hh"
+#include "fbx_export_camera.hh"
+#include "fbx_export_custom_props.hh"
+#include "fbx_export_light.hh"
+#include "fbx_export_material.hh"
 #include "fbx_export_scene.hh"
 #include "fbx_export_transform.hh"
 
 namespace blender::io::fbx {
 
-/* Note: in an Action take, tracks of the IDs the take animates are "bound": they record constant
- * channels too, so that each take is independent of the static pose. Other tracks only record
- * channels that change (e.g. through drivers or constraints). */
+/* Note: in an Action take, transform and shape key tracks of the IDs the take animates are
+ * "bound": they write constant channels too (except shapes that stay at zero), so that each take
+ * is independent of the static pose. Other tracks and all property tracks only write channels
+ * that change (e.g. through drivers or constraints). */
 
 struct TransformTrack {
   int64_t object_index;
@@ -57,12 +68,21 @@ struct TransformTrack {
   bool bound = false;
 };
 
-struct CameraTrack {
-  int64_t object_index;
-  ufbxw_camera camera;
-  Vector<float> focal_lengths;
-  Vector<float> focus_distances;
-  bool bound = false;
+/* Animatable property of an exported element. Unlike transforms, it is only written when it
+ * changes. */
+struct PropertyTrack {
+  ufbxw_id element;
+  std::string name;
+  /* Original IDs whose Actions animate the property. */
+  Vector<const ID *> owners;
+  /* Evaluates the current value, in exported units. */
+  std::function<double3()> sample;
+  int components = 1;
+  double unit = 1.0;
+  double curve_scale = 1.0;
+  bool stepped = false;
+  double3 initial; /* Static value, as written to the file. */
+  Vector<double3> samples;
 };
 
 struct ShapeTrack {
@@ -74,8 +94,8 @@ struct ShapeTrack {
 /* Everything that can be animated. */
 struct AnimTracks {
   Vector<TransformTrack> transforms;
-  Vector<CameraTrack> cameras;
   Vector<ShapeTrack> shapes;
+  Vector<PropertyTrack> properties;
 };
 
 /* Call fn for each sample index that needs a key. Skips samples that are linear between
@@ -226,23 +246,59 @@ static void write_real_keys(ufbxw_scene *fbx,
   ufbxw_anim_finish_keyframes(fbx, property);
 }
 
-static void write_camera_channel(ufbxw_scene *fbx,
-                                 ufbxw_camera camera,
+static void write_property_track(ufbxw_scene *fbx,
                                  ufbxw_anim_layer layer,
-                                 const char *name,
                                  Span<ufbxw_ktime> times,
-                                 Span<float> samples,
-                                 bool force,
-                                 double value_scale = 1.0,
-                                 const double unit = 1.0)
+                                 const PropertyTrack &track)
 {
-  const double initial = ufbxw_get_real(fbx, camera.id, name);
-  if (!force && samples_match(samples, initial, 1.0, 1e-6 * unit)) {
+  const int components = track.components;
+  if (std::ranges::all_of(track.samples,
+                          [&](const double3 &value) {
+                            for (int c = 0; c < components; c++) {
+                              const double tolerance = 1e-6 * std::max(track.unit,
+                                                                       std::abs(track.initial[c]));
+                              if (std::abs(value[c] - track.initial[c]) > tolerance) {
+                                return false;
+                              }
+                            }
+                            return true;
+                          }))
+  {
     return;
   }
-  const ufbxw_anim_prop property = ufbxw_animate_prop(fbx, camera.id, name, layer);
-  ufbxw_anim_set_default_value(fbx, property, 0, initial * value_scale);
-  write_real_keys(fbx, property, times, samples, value_scale, unit);
+  const ufbxw_anim_prop property = ufbxw_animate_prop_len(
+      fbx, track.element, track.name.data(), track.name.size(), layer);
+  const double scale = track.curve_scale;
+  const uint32_t type = track.stepped ? UFBXW_KEYFRAME_CONSTANT : UFBXW_KEYFRAME_LINEAR;
+  for (int c = 0; c < components; c++) {
+    ufbxw_anim_set_default_value(fbx, property, c, track.initial[c] * scale);
+  }
+  const auto write_key = [&](const int64_t i) {
+    const double3 value = track.samples[i] * scale;
+    if (components == 3) {
+      ufbxw_anim_add_keyframe_vec3(fbx, property, times[i], {value.x, value.y, value.z}, type);
+    }
+    else {
+      ufbxw_anim_add_keyframe_real(fbx, property, times[i], value.x, type);
+    }
+  };
+  if (track.stepped) {
+    /* Key the ends and every change. */
+    for (const int64_t i : track.samples.index_range()) {
+      if (i == 0 || i == track.samples.size() - 1 || track.samples[i] != track.samples[i - 1]) {
+        write_key(i);
+      }
+    }
+  }
+  else {
+    for_each_key(
+        times,
+        components,
+        [&](const int64_t i, const int c) { return track.samples[i][c]; },
+        write_key,
+        track.unit);
+  }
+  ufbxw_anim_finish_keyframes(fbx, property);
 }
 
 static void sample_shape_channels(const Key &key,
@@ -503,6 +559,134 @@ class ActionIsolation : NonCopyable, NonMovable {
   }
 };
 
+static void add_track(AnimTracks &tracks, PropertyTrack track)
+{
+  track.initial = track.sample();
+  tracks.properties.append(std::move(track));
+}
+
+static void add_value_tracks(AnimTracks &tracks,
+                             const ufbxw_id element,
+                             const ID &owner,
+                             std::function<Vector<FbxAnimatableValue>()> get_values)
+{
+  const Vector<FbxAnimatableValue> values = get_values();
+  for (const int64_t i : values.index_range()) {
+    PropertyTrack track;
+    track.element = element;
+    track.name = values[i].name;
+    track.owners.append(&owner);
+    track.components = values[i].components;
+    track.unit = values[i].unit;
+    track.curve_scale = values[i].curve_scale;
+    track.sample = [get_values, i]() {
+      const Vector<FbxAnimatableValue> values = get_values();
+      return i < values.size() ? values[i].value : double3(0.0);
+    };
+    add_track(tracks, std::move(track));
+  }
+}
+
+static void add_custom_property_tracks(FbxExportContext &ctx,
+                                       AnimTracks &tracks,
+                                       const ufbxw_id element,
+                                       const ID &owner,
+                                       const std::function<const IDProperty *()> &get_group)
+{
+  const IDProperty *group = get_group();
+  if (!group) {
+    return;
+  }
+  for (const IDProperty &prop : group->data.group) {
+    const std::optional<double3> value = animatable_custom_property_value_get(&prop);
+    if (!value ||
+        !(ufbxw_get_prop_flags(ctx.fbx, element, prop.name) & UFBXW_PROP_FLAG_USER_DEFINED))
+    {
+      continue;
+    }
+    PropertyTrack track;
+    track.element = element;
+    track.name = prop.name;
+    track.owners.append(&owner);
+    track.components = prop.type == IDP_ARRAY ? 3 : 1;
+    track.stepped = ELEM(prop.type, IDP_INT, IDP_BOOLEAN);
+    track.sample = [get_group, name = std::string(prop.name), fallback = *value]() {
+      return animatable_custom_property_value_get(IDP_GetPropertyFromGroup_null(get_group(), name))
+          .value_or(fallback);
+    };
+    add_track(tracks, std::move(track));
+  }
+}
+
+static void add_property_tracks(FbxExportContext &ctx, AnimTracks &tracks)
+{
+  for (const int64_t i : ctx.nodes.index_range()) {
+    const FbxExportNode &record = ctx.nodes[i];
+    const Object &object = *record.object;
+
+    /* Visibility. */
+    PropertyTrack visibility;
+    visibility.element = record.fnode.id;
+    visibility.name = "Visibility";
+    visibility.owners.append(&object.id);
+    visibility.stepped = true;
+    visibility.sample = [&ctx, i]() { return double3(ctx.nodes[i].visible ? 1.0 : 0.0); };
+    add_track(tracks, std::move(visibility));
+
+    /* Custom properties for objects and bones. */
+    add_custom_property_tracks(ctx, tracks, record.fnode.id, object.id, [&ctx, i]() {
+      return static_cast<const IDProperty *>(ctx.get_evaluated_object(i)->id.properties);
+    });
+    if (const FbxExportArmature *armature = ctx.armature_bones.lookup_ptr(i)) {
+      for (const FbxExportBone &bone : armature->bones) {
+        add_custom_property_tracks(
+            ctx, tracks, bone.node.id, object.id, [&ctx, i, &bone]() -> const IDProperty * {
+              const bPoseChannel *pchan = BKE_pose_channel_find_name(
+                  ctx.get_evaluated_object(i)->pose, bone.bone->name);
+              return pchan ? pchan->prop : nullptr;
+            });
+      }
+    }
+
+    /* Animatable values of specific object types. */
+    const ufbxw_id attribute = ctx.node_attributes.lookup_default(i, 0);
+    if (attribute && object.type == OB_CAMERA) {
+      add_value_tracks(tracks, attribute, *static_cast<const ID *>(object.data), [&ctx, i]() {
+        return camera_animatable_values_get(ctx, *ctx.get_evaluated_object(i));
+      });
+    }
+    else if (attribute && object.type == OB_LAMP) {
+      add_value_tracks(tracks, attribute, *static_cast<const ID *>(object.data), [&ctx, i]() {
+        return light_animatable_values_get(
+            *id_cast<const Light *>(ctx.get_evaluated_object(i)->data));
+      });
+    }
+  }
+
+  /* Material colors, in export order. */
+  Vector<std::pair<const Material *, ufbxw_material>> materials;
+  for (const auto item : ctx.materials.items()) {
+    if (item.key) {
+      materials.append({DEG_get_original(item.key), item.value});
+    }
+  }
+  std::ranges::sort(materials, {}, [](const auto &item) { return item.second.id; });
+  for (const auto &[material, fmat] : materials) {
+    PropertyTrack track;
+    track.element = fmat.id;
+    track.name = "DiffuseColor";
+    track.owners.append(&material->id);
+    if (material->nodetree) {
+      track.owners.append(&material->nodetree->id);
+    }
+    track.components = 3;
+    track.sample = [&ctx, material]() {
+      return double3(material_diffuse_color_get(DEG_get_evaluated(ctx.depsgraph, material)));
+    };
+    add_track(tracks, std::move(track));
+  }
+}
+
 /* Create tracks for everything that can be animated, with the current (static) values. */
 static AnimTracks collect_anim_tracks(FbxExportContext &ctx)
 {
@@ -523,14 +707,12 @@ static AnimTracks collect_anim_tracks(FbxExportContext &ctx)
     const float4x4 local = export_local_matrix(ctx, record);
     tracks.transforms.append({i, record.fnode, nullptr, decompose_transform(local), {}});
   }
-  for (const auto item : ctx.cameras.items()) {
-    tracks.cameras.append({item.key, item.value, {}, {}});
-  }
   for (FbxExportShapeKey &shape_key : ctx.shape_keys) {
     if (!shape_key.channels.is_empty()) {
       tracks.shapes.append({shape_key.key, shape_key.channels});
     }
   }
+  add_property_tracks(ctx, tracks);
   return tracks;
 }
 
@@ -556,11 +738,9 @@ static bool bake_animation(FbxExportContext &ctx,
     track.samples.clear();
     any_bound |= track.bound;
   }
-  for (CameraTrack &track : tracks.cameras) {
-    track.bound = is_bound(*static_cast<const ID *>(ctx.nodes[track.object_index].object->data));
-    track.focal_lengths.clear();
-    track.focus_distances.clear();
-    any_bound |= track.bound;
+  for (PropertyTrack &track : tracks.properties) {
+    track.samples.clear();
+    any_bound |= std::ranges::any_of(track.owners, [&](const ID *id) { return is_bound(*id); });
   }
   for (ShapeTrack &track : tracks.shapes) {
     track.bound = is_bound(track.key->id);
@@ -569,7 +749,7 @@ static bool bake_animation(FbxExportContext &ctx,
     }
     any_bound |= track.bound;
   }
-  const bool empty = tracks.transforms.is_empty() && tracks.cameras.is_empty() &&
+  const bool empty = tracks.transforms.is_empty() && tracks.properties.is_empty() &&
                      tracks.shapes.is_empty();
   if (empty || (take && !any_bound)) {
     return false;
@@ -601,15 +781,12 @@ static bool bake_animation(FbxExportContext &ctx,
                                                                    track.samples.last().rotation;
       track.samples.append(decompose_transform(local, &previous_rotation));
     }
-    for (CameraTrack &track : tracks.cameras) {
-      const Object &object = *ctx.get_evaluated_object(track.object_index);
-      const Camera &camera = *id_cast<const Camera *>(object.data);
-      track.focal_lengths.append(camera.lens);
-      track.focus_distances.append(BKE_camera_object_dof_distance(&object) * ctx.length_scale);
-    }
     for (ShapeTrack &track : tracks.shapes) {
       sample_shape_channels(
           *DEG_get_evaluated(ctx.depsgraph, track.key), track.channels, shape_weights);
+    }
+    for (PropertyTrack &track : tracks.properties) {
+      track.samples.append(track.sample());
     }
   }
 
@@ -632,19 +809,8 @@ static bool bake_animation(FbxExportContext &ctx,
   for (const ShapeTrack &track : tracks.shapes) {
     write_shape_channels(ctx.fbx, layer, times, track.channels, track.bound);
   }
-  for (const CameraTrack &track : tracks.cameras) {
-    write_camera_channel(
-        ctx.fbx, track.camera, layer, "FocalLength", times, track.focal_lengths, track.bound);
-    /* Match the Python exporter by multiplying animated focus distances by 1000. */
-    write_camera_channel(ctx.fbx,
-                         track.camera,
-                         layer,
-                         "FocusDistance",
-                         times,
-                         track.focus_distances,
-                         track.bound,
-                         1000.0,
-                         ctx.length_scale);
+  for (const PropertyTrack &track : tracks.properties) {
+    write_property_track(ctx.fbx, layer, times, track);
   }
   return true;
 }
@@ -740,9 +906,11 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
     if (record.skin_armatures.is_empty()) {
       targets.add(&record.object->id);
     }
-    if (ctx.cameras.contains(i)) {
-      targets.add(record.object->data);
-    }
+  }
+  /* Collect the static values before any take is evaluated. */
+  AnimTracks tracks = collect_anim_tracks(ctx);
+  for (const PropertyTrack &track : tracks.properties) {
+    targets.add_multiple(track.owners);
   }
   for (const FbxExportShapeKey &shape_key : ctx.shape_keys) {
     targets.add(&shape_key.key->id);
@@ -777,8 +945,6 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
   std::stable_sort(takes.begin(), takes.begin() + active_takes, by_name);
   std::stable_sort(takes.begin() + active_takes, takes.end(), by_name);
 
-  /* Collect the static values before any take is evaluated. */
-  AnimTracks tracks = collect_anim_tracks(ctx);
   /* Actions are evaluated in their own time, without scene time remapping. */
   scene.r.framelen = 1.0f;
   for (const ActionTake &take : takes) {

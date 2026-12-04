@@ -516,7 +516,7 @@ static void export_mesh_data(FbxExportContext &ctx,
 void export_object_data(FbxExportContext &ctx)
 {
   Map<const ID *, FbxExportMesh> meshes;
-  Map<const Material *, ufbxw_material> materials;
+  Map<const Material *, ufbxw_material> &materials = ctx.materials;
 
   /* Node index and whether mesh modifiers are applied. */
   Vector<std::pair<int64_t, bool>> skinned_meshes;
@@ -541,12 +541,15 @@ void export_object_data(FbxExportContext &ctx)
     if (object->type == OB_CAMERA) {
       const ufbxw_camera camera = export_camera(ctx, record, *object);
       if (ctx.params.export_animation) {
-        ctx.cameras.add_new(i, camera);
+        ctx.node_attributes.add_new(i, camera.id);
       }
       continue;
     }
     if (object->type == OB_LAMP) {
-      export_light(ctx, record, *object);
+      const ufbxw_light light = export_light(ctx, record, *object);
+      if (ctx.params.export_animation) {
+        ctx.node_attributes.add_new(i, light.id);
+      }
       continue;
     }
     if (object->type == OB_MESH || record.instance_mesh || is_other_geometry_type(*object)) {
