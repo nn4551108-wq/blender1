@@ -44,19 +44,18 @@ void MetalFXDenoiser::mtlfx_reset()
   mtlfx_release_resource(specular_albedo_texture);
   mtlfx_release_resource(specular_hit_distance_texture);
   mtlfx_release_resource(output_texture);
-  
-  mtlfx_release_resource(color_pre_pso);
-  mtlfx_release_resource(guiding_pre_pso);
-  mtlfx_release_resource(color_post_pso);
-  
-  mtlfx_release_resource(color_pre_fn);
-  mtlfx_release_resource(guiding_pre_fn);
-  mtlfx_release_resource(color_post_fn);
 }
 
 MetalFXDenoiser::~MetalFXDenoiser()
 {
   mtlfx_reset();
+  
+  mtlfx_release_resource(color_pre_pso);
+  mtlfx_release_resource(color_post_pso);
+  mtlfx_release_resource(guiding_pre_pso);
+  mtlfx_release_resource(color_pre_fn);
+  mtlfx_release_resource(color_post_fn);
+  mtlfx_release_resource(guiding_pre_fn);
 }
 
 bool MetalFXDenoiser::is_device_supported(const DeviceInfo &device)
