@@ -374,17 +374,6 @@ static VChar *vfont_glyph_find_or_placeholder(const VFontData *vfd,
   return che;
 }
 
-static VChar *vfont_char_ensure_or_placeholder(VFont *vfont,
-                                               char32_t charcode,
-                                               VCharPlaceHolder &che_placeholder)
-{
-  VChar *che = vfont_char_ensure(vfont, charcode);
-  if (che == nullptr) [[unlikely]] {
-    che = vfont_placeholder_ensure(che_placeholder, charcode);
-  }
-  return che;
-}
-
 static VChar *vfont_glyph_ensure_or_placeholder(VFont *vfont,
                                                 uint glyph_index,
                                                 VCharPlaceHolder &che_placeholder)
@@ -600,31 +589,27 @@ static void vfont_char_build_impl(const Curve &cu,
 
 void BKE_vfont_char_build(const Curve &cu,
                           ListBaseT<Nurb> *nubase,
-                          const uint charcode,
+                          uint charcode,
                           const CharInfo *info,
                           const bool is_smallcaps,
                           const float2 &offset,
-                          const float rotate,
-                          const int charidx,
+                          float rotate,
+                          int charidx,
                           const float fsize)
 {
-  /* C0 control characters do not generate geometry. */
-  if (charcode < 32) {
-    return;
-  }
-
-  VFont *vfont = vfont_from_charinfo(cu, info);
-  VFontData *vfd = vfont_data_ensure(vfont);
+  VFontData *vfd = vfont_data_ensure(vfont_from_charinfo(cu, info));
   if (!vfd) {
     return;
   }
-  VCharPlaceHolder vchar_placeholder = {
-      /*metrics*/ &vfd->metrics,
-  };
-
-  VChar *vchar = vfont_char_ensure_or_placeholder(vfont, charcode, vchar_placeholder);
-
-  vfont_char_build_impl(cu, nubase, vchar, info, is_smallcaps, offset, rotate, charidx, fsize);
+  VChar *che = nullptr;
+  /* C0 control characters should not generate geometry. */
+  if (charcode >= 32) {
+    VCharPlaceHolder che_placeholder = {
+        /*metrics*/ &vfd->metrics,
+    };
+    che = vfont_char_find_or_placeholder(vfd, charcode, che_placeholder);
+  }
+  vfont_char_build_impl(cu, nubase, che, info, is_smallcaps, offset, rotate, charidx, fsize);
 }
 
 static void vfont_glyphs_build_impl(const Curve &cu,
@@ -1394,7 +1379,10 @@ static VFontCharRef vfont_char_ref_ensure(const VFontShapeData &shape_data,
     }
   }
   else if (!ELEM(char_ref.charcode, '\n', '\0')) {
-    char_ref.vchar = vfont_char_ensure_or_placeholder(vfont, char_ref.charcode, vchar_placeholder);
+    char_ref.vchar = vfont_char_ensure(vfont, char_ref.charcode);
+    if (char_ref.vchar == nullptr) {
+      char_ref.vchar = vfont_placeholder_ensure(vchar_placeholder, char_ref.charcode);
+    }
   }
   return char_ref;
 }
