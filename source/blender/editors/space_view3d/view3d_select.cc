@@ -3377,6 +3377,8 @@ struct ClosestGreasePencilDrawing {
   int info_index = -1;
   bke::greasepencil::Drawing *drawing = nullptr;
   ed::curves::FindClosestData elem;
+  int layer_index = -1;
+  int curve_index = -1;
 };
 
 /**
@@ -3443,6 +3445,7 @@ static bool ed_grease_pencil_select_pick(bContext *C,
                                         visible_handle_elements)
                                        .slice_content(range);
 
+            OffsetIndices<int> points_by_curve = curves.points_by_curve();
             std::optional<ed::curves::FindClosestData> new_closest_elem =
                 ed::curves::closest_elem_find_screen_space(vc,
                                                            curves.points_by_curve(),
@@ -3458,6 +3461,19 @@ static bool ed_grease_pencil_select_pick(bContext *C,
               new_closest.elem = *new_closest_elem;
               new_closest.info_index = i;
               new_closest.drawing = &info.drawing;
+              new_closest.layer_index = info.layer_index;
+              if (selection_domain == bke::AttrDomain::Point) {
+                int curve_index = 0;
+                for (auto curve_i : points_by_curve.index_range()) {
+                  IndexRange points = points_by_curve[curve_i];
+                  if (points.contains(new_closest.elem.index)) {
+                    new_closest.curve_index = curve_index;
+                  }
+                  curve_index++;
+                }
+                return;
+              }
+              new_closest.curve_index = new_closest.elem.index;
             }
           };
 
@@ -3532,6 +3548,12 @@ static bool ed_grease_pencil_select_pick(bContext *C,
                                        return {};
                                      });
 
+  /* Select layer and material slot. */
+  grease_pencil.set_active_layer(grease_pencil.layers_for_write()[closest.layer_index]);
+  const bke::CurvesGeometry &curves = closest.drawing->strokes();
+  const VArray<int> materials = *curves.attributes().lookup_or_default<int>(
+      "material_index", bke::AttrDomain::Curve, 0);
+  object->actcol = materials[closest.curve_index] + 1;
   /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
    * generic attribute for now. */
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
