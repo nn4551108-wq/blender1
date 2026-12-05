@@ -290,6 +290,13 @@ bool supports_symmetry_tiling(PaintMode paint_mode, const Brush &brush);
  * gets a different starting point in the perlin noise. */
 float3 BKE_paint_seed_hsv_jitter();
 
+bool BKE_paint_rake_rotation_active(const Brush &brush, PaintMode paint_mode);
+
+float BKE_paint_rake_rotation_spacing(const Paint &paint,
+                                      const Brush &brush,
+                                      bool in_stroke,
+                                      bool is_first_dab);
+
 bool BKE_paint_calculate_rake_rotation(Paint &paint,
                                        const Brush &brush,
                                        const float mouse_pos[2],
