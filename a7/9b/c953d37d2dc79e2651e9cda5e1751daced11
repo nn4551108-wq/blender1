@@ -1,1 +1,2 @@
 Referenced by issue #135116, Leaks while using generated metarig rigs
+Referenced by issue #155487, Memory leak with opensubdiv+rendered viewport manipulation
