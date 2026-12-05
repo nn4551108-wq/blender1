@@ -1118,25 +1118,23 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
 
 static bool get_flip(const std::optional<SiteInfo> &site0,
                      const std::optional<SiteInfo> &site1,
-                     const OutData &point_i,
-                     const OutData &point_j)
+                     const float2 L0,
+                     const float2 L1)
 {
   if (site1 && site0) {
     if (site1->site_type == SiteType::Point) {
       if (site0->site_type == SiteType::Point) {
-        if (math::dot(site1->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) >
-            0.0f)
-        {
+        if (math::dot(site1->vert.co - L0, math::orthogonal(L1 - L0)) > 0.0f) {
           return true;
         }
       }
       else if (site0->site_type == SiteType::Line) {
-        if (is_point_close(site1->vert.co, point_j.co)) {
+        if (is_point_close(site1->vert.co, L1)) {
           int S = 1;
-          if (is_point_close(site0->vert.co, point_j.co)) {
+          if (is_point_close(site0->vert.co, L1)) {
             S = -1;
           }
-          if (math::dot(point_i.co - site0->vert.co,
+          if (math::dot(L0 - site0->vert.co,
                         math::orthogonal(site0->other_vert.co - site0->vert.co)) *
                   S >
               0.0f)
@@ -1144,12 +1142,12 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
             return true;
           }
         }
-        else if (is_point_close(site1->vert.co, point_i.co)) {
+        else if (is_point_close(site1->vert.co, L0)) {
           int S = 1;
-          if (is_point_close(site0->vert.co, point_i.co)) {
+          if (is_point_close(site0->vert.co, L0)) {
             S = -1;
           }
-          if (math::dot(point_j.co - site0->vert.co,
+          if (math::dot(L1 - site0->vert.co,
                         math::orthogonal(site0->other_vert.co - site0->vert.co)) *
                   S <
               0.0f)
@@ -1157,19 +1155,19 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
             return true;
           }
         }
-        else if (side_of_prabla(site1->vert.co, point_i.co, point_j.co, site0->vert.co)) {
+        else if (side_of_prabla(site1->vert.co, L0, L1, site0->vert.co)) {
           return true;
         }
       }
     }
     else if (site1->site_type == SiteType::Line) {
       if (site0->site_type == SiteType::Point) {
-        if (is_point_close(site0->vert.co, point_j.co)) {
+        if (is_point_close(site0->vert.co, L1)) {
           int S = 1;
-          if (is_point_close(site1->vert.co, point_j.co)) {
+          if (is_point_close(site1->vert.co, L1)) {
             S = -1;
           }
-          if (math::dot(point_i.co - site1->vert.co,
+          if (math::dot(L0 - site1->vert.co,
                         math::orthogonal(site1->other_vert.co - site1->vert.co)) *
                   S <
               0.0f)
@@ -1177,12 +1175,12 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
             return true;
           }
         }
-        else if (is_point_close(site0->vert.co, point_i.co)) {
+        else if (is_point_close(site0->vert.co, L0)) {
           int S = 1;
-          if (is_point_close(site1->vert.co, point_i.co)) {
+          if (is_point_close(site1->vert.co, L0)) {
             S = -1;
           }
-          if (math::dot(point_j.co - site1->vert.co,
+          if (math::dot(L1 - site1->vert.co,
                         math::orthogonal(site1->other_vert.co - site1->vert.co)) *
                   S >
               0.0f)
@@ -1190,22 +1188,22 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
             return true;
           }
         }
-        else if (!side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
+        else if (!side_of_prabla(site0->vert.co, L0, L1, site1->vert.co)) {
           return true;
         }
       }
       else if (site0->site_type == SiteType::Line) {
-        if (is_point_close(site0->vert.co, point_j.co)) {
+        if (is_point_close(site0->vert.co, L1)) {
           return true;
         }
-        else if (is_point_close(site0->vert.co, point_i.co)) {
-          if (is_point_close(site1->vert.co, point_j.co)) {
+        else if (is_point_close(site0->vert.co, L0)) {
+          if (is_point_close(site1->vert.co, L1)) {
             return false;
           }
           return true;
         }
         if (math::dot(math::orthogonal(site0->other_vert.co - site0->vert.co),
-                      math::orthogonal(point_j.co - point_i.co)) > 0.0f)
+                      math::orthogonal(L1 - L0)) > 0.0f)
         {
           return true;
         }
@@ -1214,14 +1212,13 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
   }
   else if (site1) {
     if (site1->site_type == SiteType::Point) {
-      if (math::dot(site1->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) < 0.0f)
-      {
+      if (math::dot(site1->vert.co - L0, math::orthogonal(L1 - L0)) < 0.0f) {
         return true;
       }
     }
     else if (site1->site_type == SiteType::Line) {
       if (math::dot(math::orthogonal(site1->other_vert.co - site1->vert.co),
-                    math::orthogonal(point_j.co - point_i.co)) < 0.0f)
+                    math::orthogonal(L1 - L0)) < 0.0f)
       {
         return true;
       }
@@ -1230,14 +1227,13 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
   else {
     BLI_assert(site0);
     if (site0->site_type == SiteType::Point) {
-      if (math::dot(site0->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) < 0.0f)
-      {
+      if (math::dot(site0->vert.co - L0, math::orthogonal(L1 - L0)) < 0.0f) {
         return true;
       }
     }
     else if (site0->site_type == SiteType::Line) {
       if (math::dot(math::orthogonal(site0->other_vert.co - site0->vert.co),
-                    math::orthogonal(point_j.co - point_i.co)) > 0.0f)
+                    math::orthogonal(L1 - L0)) > 0.0f)
       {
         return true;
       }
@@ -1549,7 +1545,7 @@ static VoronoiDiagram create_voronoi_diagram(const bke::CurvesGeometry &curves,
                                                 std::make_optional(sites[vintersection[1]]) :
                                                 std::nullopt;
 
-      const bool flip = get_flip(site0, site1, point_i, point_j);
+      const bool flip = get_flip(site0, site1, point_i.co, point_j.co);
 
       Edge edge0 = Edge();
       Edge edge1 = Edge();
