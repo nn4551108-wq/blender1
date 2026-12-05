@@ -1,3 +1,4 @@
 Referenced by commit 8a7859b9adf, Fix T73428: Editor type dropdown menu missing in VSE
 Referenced by issue #126336, VSE: Set "box select" default tool for preview and show toolbars
 Referenced by issue #73453, Sequencer: Selecting playhead deselects all selected strips
+Referenced by pull request #126336, VSE: Set "box select" default tool for preview and show toolbars
