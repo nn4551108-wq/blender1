@@ -59,6 +59,9 @@ static float2 homogeneous_to_float2(const HomogeneousPoint &h)
   return float2(h) / h.z;
 }
 
+using ProjectionFunc = FunctionRef<float2(const float3)>;
+using ReprojectionFunc = FunctionRef<float3(const float2)>;
+
 constexpr int NULL_INDEX = -1;
 
 constexpr int Border_Top = -1;
@@ -744,7 +747,7 @@ static Array<float2> ab_to_xy_site(const float2 ab, const SiteInfo &site_i, cons
 
 static Vector<SiteInfo> create_sites(const bke::CurvesGeometry &curves,
                                      const IndexMask &strokes,
-                                     const float4x4 &transform)
+                                     const ProjectionFunc project_func)
 {
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
   const Span<float3> input_positions = curves.positions();
@@ -757,7 +760,7 @@ static Vector<SiteInfo> create_sites(const bke::CurvesGeometry &curves,
     for (const int point_i : points_by_curve[curve_i]) {
       SiteInfo site = SiteInfo();
       site.site_type = SiteType::Point;
-      site.vert.co = float2(math::transform_point(transform, input_positions[point_i]));
+      site.vert.co = float2(project_func(input_positions[point_i]));
       site.orig_index = orig_index;
       orig_index++;
 
@@ -779,8 +782,8 @@ static Vector<SiteInfo> create_sites(const bke::CurvesGeometry &curves,
       SiteInfo site1 = SiteInfo();
       site0.site_type = SiteType::Line;
       site1.site_type = SiteType::Line;
-      site0.vert.co = float2(math::transform_point(transform, pos0));
-      site1.vert.co = float2(math::transform_point(transform, pos1));
+      site0.vert.co = project_func(pos0);
+      site1.vert.co = project_func(pos1);
 
       site0.other_vert = site1.vert;
       site1.other_vert = site0.vert;
@@ -800,7 +803,8 @@ static Vector<SiteInfo> create_sites(const bke::CurvesGeometry &curves,
 
 static bke::CurvesGeometry create_curves_from_cells(const Span<Cell> cells,
                                                     const Span<Edge> all_edge,
-                                                    const Span<OutData> out_points)
+                                                    const Span<OutData> out_points,
+                                                    const ReprojectionFunc reproject_func)
 {
   Vector<float2> points;
   Vector<int> points_offsets;
@@ -876,7 +880,7 @@ static bke::CurvesGeometry create_curves_from_cells(const Span<Cell> cells,
   dst_curves.offsets_for_write().copy_from(points_offsets);
 
   for (const int i : points.index_range()) {
-    dst_curves.positions_for_write()[i] = float3(points[i].x, 0.0f, points[i].y);
+    dst_curves.positions_for_write()[i] = reproject_func(points[i]);
   }
 
   dst_curves.fill_curve_types(CURVE_TYPE_POLY);
@@ -909,7 +913,8 @@ class VoronoiDiagram {
 static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
                                                 const VoronoiDiagram &vori_b,
                                                 const float smooth_k,
-                                                const OperationMode operation_mode)
+                                                const OperationMode operation_mode,
+                                                const ReprojectionFunc reproject_func)
 {
   constexpr int num_ab_points = 63;
   Array<float2> ab_points(num_ab_points);
@@ -1088,7 +1093,7 @@ static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
   dst_curves.offsets_for_write().copy_from(points_offsets);
 
   for (const int i : points.index_range()) {
-    dst_curves.positions_for_write()[i] = float3(points[i].x, 0.0f, points[i].y);
+    dst_curves.positions_for_write()[i] = reproject_func(points[i]);
   }
 
   dst_curves.fill_curve_types(CURVE_TYPE_POLY);
@@ -1233,9 +1238,9 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
 
 static VoronoiDiagram create_voronoi_diagram(const bke::CurvesGeometry &curves,
                                              const IndexMask &strokes,
-                                             const float4x4 &transform)
+                                             const ProjectionFunc project_func)
 {
-  Vector<SiteInfo> sites = create_sites(curves, strokes, transform);
+  Vector<SiteInfo> sites = create_sites(curves, strokes, project_func);
 
   Vector<OutData> out_points;
 
@@ -1788,15 +1793,15 @@ static void node_geo_exec(GeoNodeExecParams params)
       break;
   }
 
-  // const float4x4 view = math::invert(viewinv);
+  const float4x4 view = math::invert(viewinv);
 
-  // auto projection_func = [&](const float3 position) {
-  //   return float2(math::transform_point(viewinv, position));
-  // };
+  auto projection_func = [&](const float3 position) {
+    return float2(math::transform_point(viewinv, position));
+  };
 
-  // auto reprojection_func = [&](const float2 position) {
-  //   return math::transform_point(view, float3(position, 0.0f));
-  // };
+  auto reprojection_func = [&](const float2 position) {
+    return math::transform_point(view, float3(position, 0.0f));
+  };
 
   geometry::foreach_real_geometry(geometry, [&](GeometrySet &geometry) {
     if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
@@ -1815,9 +1820,10 @@ static void node_geo_exec(GeoNodeExecParams params)
 
         if (curves.curves_num() == 1) {
           const algo::VoronoiDiagram vori = algo::create_voronoi_diagram(
-              curves, curves.curves_range(), viewinv);
+              curves, curves.curves_range(), projection_func);
 
-          curves = algo::create_curves_from_cells(vori.cells, vori.all_edge, vori.out_points);
+          curves = algo::create_curves_from_cells(
+              vori.cells, vori.all_edge, vori.out_points, reprojection_func);
           drawing->tag_topology_changed();
           continue;
         }
@@ -1835,15 +1841,16 @@ static void node_geo_exec(GeoNodeExecParams params)
         const VArray<MenuValue> operation_modes = curve_evaluator->get_evaluated<MenuValue>(1);
 
         const algo::VoronoiDiagram vori_a = algo::create_voronoi_diagram(
-            curves, curves.curves_range().take_front(1), viewinv);
+            curves, curves.curves_range().take_front(1), projection_func);
         const algo::VoronoiDiagram vori_b = algo::create_voronoi_diagram(
-            curves, curves.curves_range().drop_front(1), viewinv);
+            curves, curves.curves_range().drop_front(1), projection_func);
 
         const OperationMode oper_mode = OperationMode(operation_modes[1].value);
 
         /* Divide by 4 */
         const float smooth_k = smooth[1] / 4.0f;
-        curves = algo::create_smooth_curves(vori_a, vori_b, smooth_k, oper_mode);
+        curves = algo::create_smooth_curves(
+            vori_a, vori_b, smooth_k, oper_mode, reprojection_func);
         drawing->tag_topology_changed();
       }
     }
