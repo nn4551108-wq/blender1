@@ -494,7 +494,7 @@
 
 // -- Version
 
-#define UFBXW_SOURCE_VERSION ufbxw_pack_version(0, 5, 0)
+#define UFBXW_SOURCE_VERSION ufbxw_pack_version(0, 6, 0)
 
 #ifdef UFBXWI_FEATURE_API
 ufbxw_abi_data_def const uint32_t ufbxw_source_version = UFBXW_SOURCE_VERSION;
@@ -10755,7 +10755,7 @@ static void ufbxwi_binary_dom_write_array(ufbxwi_save_context *sc, const char *t
 
 	// Don't deflate tiny buffers
 	// TODO: Determine a better cutoff point
-	if (data_size >= 16 && sc->opts.deflate.create_cb.fn && !sc->opts.disable_compression) {
+	if (data_size >= 32 && sc->opts.deflate.create_cb.fn && !sc->opts.disable_compression) {
 		encoding = 1;
 	}
 
@@ -11393,7 +11393,6 @@ static void ufbxwi_save_mesh_data(ufbxwi_save_context *sc, ufbxwi_element *eleme
 {
 	ufbxwi_mesh *mesh = (ufbxwi_mesh*)element;
 
-	// Same fields and order as written by Maya.
 	const ufbxw_subdivision_options *subdivision = &mesh->subdivision;
 	if (subdivision->enabled) {
 		ufbxwi_dom_value(sc, "Smoothness", "I", (int32_t)subdivision->display_mode);
