@@ -331,7 +331,7 @@ struct PaintStroke : NonCopyable, NonMovable {
                           const Brush &brush,
                           PaintMode mode,
                           bool first_modal);
-  bool update_stroke_step(bContext *C,
+  bool update_regular_stroke(bContext *C,
                           wmOperator *op,
                           const Brush &brush,
                           const PaintSample &sample_average,

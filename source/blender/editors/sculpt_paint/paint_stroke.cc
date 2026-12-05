@@ -1462,12 +1462,12 @@ void PaintStroke::update_line_stroke(const wmEvent *event,
   }
 }
 
-bool PaintStroke::update_stroke_step(bContext *C,
-                                     wmOperator *op,
-                                     const Brush &brush,
-                                     const PaintSample &sample_average,
-                                     float pressure,
-                                     const PaintMode mode)
+bool PaintStroke::update_regular_stroke(bContext *C,
+                                        wmOperator *op,
+                                        const Brush &brush,
+                                        const PaintSample &sample_average,
+                                        float pressure,
+                                        const PaintMode mode)
 {
   float2 mouse;
   const bool has_stroke_sample = paint_smooth_stroke(*this->brush,
@@ -1670,7 +1670,7 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
     this->update_line_stroke(event, *br, mode, first_modal);
   }
   else if (first_modal || (!is_airbrush && is_motion_event) || is_airbrush_timer_event) {
-    if (this->update_stroke_step(C, op, *br, sample_average, pressure, mode)) {
+    if (this->update_regular_stroke(C, op, *br, sample_average, pressure, mode)) {
       needs_redraw = true;
     }
   }
