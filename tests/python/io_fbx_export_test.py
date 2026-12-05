@@ -880,6 +880,27 @@ class FBXExportTest(unittest.TestCase):
         self.assert_bone_parent(child, rig, "Tip")
         self.assert_close(child.matrix_world, expected_child)
 
+    def test_bone_parent_head_tail_factor(self):
+        # Children can be placed between the head and the tail of their parent bone.
+        rig = self.armature_object("Rig", (("Bone", None, (0, 0, 0), (0, 0, 1)),))
+        for factor in (0.0, 0.5):
+            child = self.empty("Child%g" % factor)
+            parent_to_bone(child, rig, "Bone")
+            child.matrix_parent_inverse.identity()
+            child.parent_bone_head_tail_factor = factor
+        bpy.context.view_layer.update()
+        expected = {obj.name: obj.matrix_world.translation.copy()
+                    for obj in bpy.data.objects if obj.parent}
+        self.assert_close(expected["Child0"], (0, 0, 0))
+        self.assert_close(expected["Child0.5"], (0, 0, 0.5))
+        text = self.export(ascii=True)
+        # At the head, the local transform relative to the bone node is identity.
+        self.assertNotRegex(text, r'"Model::Child0", "Null" \{[^}]*Lcl Translation')
+        self.assertRegex(text, r'"Model::Child0.5", "Null" \{[^}]*Lcl Translation')
+        self.import_exported()
+        for name, location in expected.items():
+            self.assert_close(bpy.data.objects[name].matrix_world.translation, location, msg=name)
+
     def test_static_mesh_skinning(self):
         rig = self.armature_object("Rig", (("Root", None, (0, 0, 0), (0, 1, 0)),
                                            ("Tip", "Root", (0, 1, 0), (0, 2, 0))),
